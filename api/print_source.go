@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -26,6 +28,25 @@ type printSource struct {
 func (p *printSource) number() string {
 	n, _ := p.fields["number"].(string)
 	return n
+}
+
+// sum - jadval qismi ustunining yiğindisi; blank - qatorlar bor, ammo birortasida qiymat yöq.
+func (p *printSource) sum(section, field string) (f metadata.FieldDef, total decimal.Decimal, blank bool) {
+	for _, x := range p.owner.Sections[section] {
+		if x.Name == field {
+			f = x
+		}
+	}
+	blank = len(p.sections[section]) > 0
+	for _, row := range p.sections[section] {
+		if row[field] == nil {
+			continue
+		}
+		if d, err := decimal.NewFromString(fmt.Sprint(row[field])); err == nil {
+			total, blank = total.Add(d), false
+		}
+	}
+	return f, total, blank
 }
 
 // printOwner - bosma şakl egasi; kind - Konfiguratordagi tur nomi.

@@ -9465,31 +9465,43 @@ function decSum(values, scale) {
   return (neg ? "-" : "") + out;
 }
 
-// sheetView (2026-12-07, B76): maketli bosma shakl - server tayyorlagan varaq (print-sheet) HTML jadval sifatida;
-// sahifa o'lchami va ustunlar mm'da, chop etishda @page. PDF - serverdan (o'rnatilgan shrift, ko'rinish bir xil).
+// sheetView (2026-12-07, B76): maketli bosma şakl. Server varaqni tayyor beradi (print-sheet): sahifalar, qator balandligi,
+// matn qatorlari, takrorlangan şapka. Bu yerda faqat çiziladi - PDF (internal/printdoc) bilan bir xil joyda, mm'da.
 function sheetView(sheet) {
-  const pg = sheet.page;
-  const style = h("style", null, `@page { size: ${pg.width}mm ${pg.height}mm; margin: ${pg.margins.map((m) => m + "mm").join(" ")}; }`);
-  const pages = [[]];
-  for (const r of sheet.rows || []) {
-    if (r.page_break && pages[pages.length - 1].length) pages.push([]);
-    pages[pages.length - 1].push(r);
-  }
-  const border = (b) => {
-    if (!b) return "";
-    const sides = b === "all" ? "TRBL" : b;
-    return [["T", "top"], ["R", "right"], ["B", "bottom"], ["L", "left"]].filter(([k]) => sides.includes(k)).map(([, s]) => `border-${s}: 0.2mm solid #000;`).join("");
-  };
-  const width = sheet.columns.reduce((a, b) => a + b, 0);
-  return h("div", null, style, ...pages.map((rows) => h("div", { class: "print-sheet-page", style: `width: ${pg.width - pg.margins[1] - pg.margins[3]}mm; min-height: ${pg.height - pg.margins[0] - pg.margins[2]}mm;` },
-    h("table", { class: "print-sheet", style: `width: ${width}mm; font-size: ${sheet.font_size}pt;` },
-      h("colgroup", null, ...sheet.columns.map((w) => h("col", { style: `width: ${w}mm` }))),
-      h("tbody", null, ...rows.map((r) => h("tr", { style: r.height ? `height: ${r.height}mm` : null },
-        ...r.cells.map((c) => h("td", {
-          colspan: c.span > 1 ? String(c.span) : null,
-          style: [c.bold ? "font-weight: bold;" : "", c.italic ? "font-style: italic;" : "", c.size ? `font-size: ${c.size}pt;` : "",
-            c.align ? `text-align: ${c.align};` : "", border(c.border), c.fill ? `background: ${c.fill};` : ""].join("") || null,
-        }, c.text || "")))))))));
+  const pg = sheet.page, [top, , , left] = pg.margins;
+  const xs = [left];
+  for (const w of sheet.columns) xs.push(xs[xs.length - 1] + w);
+  const box = (x, y, w, h) => `left:${x.toFixed(3)}mm;top:${y.toFixed(3)}mm;width:${w.toFixed(3)}mm;height:${h.toFixed(3)}mm;`;
+  const LINE = 0.2; // mm, çiziq katak çetining örtasidan ötadi
+  const rows = sheet.rows || [];
+  const pages = [];
+  let fills, lines, texts, y = 0;
+  const flush = () => { if (fills) pages.push([...fills, ...lines, ...texts]); fills = []; lines = []; texts = []; y = top; };
+  flush();
+  rows.forEach((r, i) => {
+    if (r.page_break) flush();
+    for (const c of r.cells) {
+      const x = xs[c.col], w = xs[Math.min(c.col + (c.span || 1), xs.length - 1)] - x;
+      const hgt = rows.slice(i, i + (c.rowspan || 1)).reduce((s, q) => s + q.height, 0);
+      if (c.fill) fills.push(h("div", { style: box(x, y, w, hgt) + `background:${c.fill};` }));
+      if (c.border) {
+        const sides = c.border === "all" ? "TRBL" : c.border;
+        lines.push(h("div", { class: "ps-line", style: box(x - LINE / 2, y - LINE / 2, w + LINE, hgt + LINE) +
+          `border-width:${["T", "R", "B", "L"].map((k) => (sides.includes(k) ? LINE + "mm" : "0")).join(" ")};` }));
+      }
+      const img = c.image_key && (sheet.images || {})[c.image_key];
+      if (img) texts.push(h("img", { class: "ps-img", alt: "", src: `data:${img.type};base64,${img.data}`, style: box(x, y, w, hgt) + (c.align ? `object-position:${c.align} top;` : "") }));
+      else if ((c.lines || []).length) {
+        texts.push(h("div", { class: "ps-text", style: box(x, y, w, hgt) + `font-size:${c.size || sheet.font_size}pt;` +
+          (c.bold ? "font-weight:bold;" : "") + (c.italic ? "font-style:italic;" : "") + (c.align ? `text-align:${c.align};` : "") }, c.lines.join("\n")));
+      }
+    }
+    y += r.height;
+  });
+  flush();
+  // Hoşiya sahifaning özida: brauzer sarlavha va sana qöşmaydi, varaq 0.5 mm qisqa - yaxlitlaşdan böş sahifa çiqmasin.
+  const css = `@page { size: ${pg.width}mm ${pg.height}mm; margin: 0; } @media print { .print-sheet-page { height: ${pg.height - 0.5}mm !important; } }`;
+  return h("div", null, h("style", null, css), ...pages.map((els) => h("div", { class: "print-sheet-page", style: `width:${pg.width}mm;height:${pg.height}mm;` }, ...els)));
 }
 
 // Muallif HTML shabloni (2026-12-07, 4b): server tayyor HTML beradi (qiymatlar ekranlangan, qat'iy CSP);
@@ -9554,7 +9566,7 @@ async function printView(docName, id, formName) {
     pdf.addEventListener("click", () => act(slot, [pdf], () => downloadAuthed(`/api/v1/documents/${enc(docName)}/${enc(id)}/print.pdf?${q}`)));
     return h("div", null,
       h("div", { class: "print-toolbar actions-bar" },
-        h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")), pdf,
+        h("button", { type: "button", class: "btn primary", onclick: () => document.fonts.ready.then(() => window.print()) }, t("report.print")), pdf,
         h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
       slot, warn, sheetView(sheet));
   }

@@ -3416,6 +3416,17 @@ function printPreview(current) {
   return { root, changed: () => { buttons(); root.hidden = !current(); clearTimeout(timer); if (frame && shown !== current()) clear(); if (st.open) timer = setTimeout(run, 400); } };
 }
 
+// uploadAsset - bosma şakl fayli (rasm, Excel blank) sxema papkasiga; javob - yozilgan yöl.
+async function uploadAsset(file) {
+  const headers = { "Content-Type": "application/octet-stream" };
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const r = await fetch("/api/v1/configurator/assets?path=" + enc("templates/" + file.name), { method: "POST", headers, body: file });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw apiError(d, r.status);
+  return d.path;
+}
+
 // --- Maket muharriri (2026-12-07, B76) --------------------------------------
 // print_forms[].layout - sahifa, ustunlar (mm), nomli sohalar (qatorlar, kataklar). Model - YAML'dagi shakl
 // (props JSON); bo'sh/standart qiymatlar olib tashlanadi. To'r - ko'rinish ham (qalin, tekislash, chegara, fon).
@@ -3448,6 +3459,9 @@ function layoutCtx() {
   return {
     header: ["date"].concat(o.numbered ? ["number"] : [], owHeaderFields().map((f) => f.name)),
     sections: Object.fromEntries(owSections().map((s) => [s.name, ["n"].concat((s.fields || []).map((f) => f.name))])),
+    sums: owSections().flatMap((s) => (s.fields || []).filter((f) => f.type === "decimal" || f.type === "int64").map((f) => `sum:${s.name}.${f.name}`)),
+    images: owHeaderFields().filter((f) => f.format === "image").map((f) => f.name)
+      .concat(((state.meta && state.meta.constants) || []).filter((f) => f.format === "image").map((f) => "const." + f.name)).map((n) => `{${n}}`),
   };
 }
 
@@ -3466,20 +3480,56 @@ function opt(obj, k, v, def) {
   else obj[k] = v;
 }
 
-function rowSpan(row) { return (row.cells || []).reduce((s, c) => s + (c.span || 1), 0); }
+// layPlace - soha qatorlaridagi kataklarning birinçi ustuni va qator oxiridagi böş ustunlar: HTML jadvaldagi rowspan qoidasi
+// (serverda metadata.PlaceCells).
+function layPlace(rows, n) {
+  const busy = new Array(n).fill(0); // manfiy - şu qatorda, musbat - yuqoridagi rowspan
+  const next = () => { let i = 0; busy.forEach((b, k) => { if (b < 0) i = k + 1; }); while (i < n && busy[i]) i++; return i; };
+  return rows.map((r) => {
+    const at = (r.cells || []).map((c) => {
+      const i = next();
+      for (let k = i; k < Math.min(i + (c.span || 1), n); k++) busy[k] = -(c.rowspan || 1);
+      return i;
+    });
+    const from = next();
+    let free = 0;
+    while (from + free < n && !busy[from + free]) free++;
+    busy.forEach((b, k) => { busy[k] = b < 0 ? -b - 1 : Math.max(b - 1, 0); });
+    return { at, free };
+  });
+}
 
-// trimRow - ustunlar soni kamayganda qatorni moslaydi (ortiq kataklar olib tashlanadi, oxirgisining span'i qisqaradi).
-function trimRow(row, n) {
-  let used = 0;
-  const out = [];
-  for (const c of row.cells || []) {
-    if (used >= n) break;
-    const span = Math.min(c.span || 1, n - used);
-    opt(c, "span", span, 1);
-    out.push(c);
-    used += span;
+// layTrim - ustunlar kamayganda sohani moslaydi: çegaradan taşqaridagi kataklar olinadi, kesilgani qisqaradi.
+function layTrim(a, was, n) {
+  const place = layPlace(a.rows || [], was);
+  (a.rows || []).forEach((r, j) => {
+    r.cells = (r.cells || []).filter((c, k) => place[j].at[k] < n);
+    r.cells.forEach((c, k) => opt(c, "span", Math.min(c.span || 1, n - place[j].at[k]), 1));
+  });
+}
+
+// layCross - ri qatoridan oldin boşlanib uni ham egallagan kataklar.
+function layCross(a, ri) {
+  return a.rows.slice(0, ri).flatMap((r, j) => (r.cells || []).filter((c) => j + (c.rowspan || 1) > ri));
+}
+
+function layInsertRow(a, ri, n) {
+  for (const c of layCross(a, ri)) c.rowspan = (c.rowspan || 1) + 1;
+  a.rows.splice(ri, 0, { cells: [] });
+  if (layPlace(a.rows, n)[ri].free) a.rows[ri].cells.push({ text: "" });
+}
+
+function layDeleteRow(a, ri, n) {
+  const place = layPlace(a.rows, n);
+  for (const c of layCross(a, ri)) opt(c, "rowspan", c.rowspan - 1, 1);
+  // Şu qatorda boşlanib pastga davom etgan katak keyingi qatorga ötadi.
+  const down = (a.rows[ri].cells || []).map((c, k) => [place[ri].at[k], c]).filter(([, c]) => (c.rowspan || 1) > 1);
+  if (down.length) {
+    down.forEach(([, c]) => opt(c, "rowspan", c.rowspan - 1, 1));
+    const next = a.rows[ri + 1];
+    next.cells = (next.cells || []).map((c, k) => [place[ri + 1].at[k], c]).concat(down).sort((x, y) => x[0] - y[0]).map(([, c]) => c);
   }
-  row.cells = out;
+  a.rows.splice(ri, 1);
 }
 
 function layoutEditor(l, dirty, ctx) {
@@ -3528,14 +3578,14 @@ function layoutEditor(l, dirty, ctx) {
       el("button", { type: "button", onclick: () => { l.columns.push(20); dirty(); redraw(); } }, "+"),
       el("button", { type: "button", disabled: l.columns.length <= 1, onclick: () => {
         l.columns.pop();
-        for (const a of l.areas) for (const r of a.rows || []) trimRow(r, l.columns.length);
+        for (const a of l.areas) layTrim(a, l.columns.length + 1, l.columns.length);
         sel = null; dirty(); redraw();
       } }, "−"));
   }
 
   const grids = el("div");
   function cellStyle(td, c) {
-    td.textContent = c.text || "";
+    td.textContent = c.image ? "🖼 " + c.image : c.text || "";
     td.style.fontWeight = c.bold ? "bold" : "";
     td.style.fontStyle = c.italic ? "italic" : "";
     td.style.fontSize = c.size ? c.size + "pt" : "";
@@ -3549,20 +3599,22 @@ function layoutEditor(l, dirty, ctx) {
     const total = l.columns.reduce((s, x) => s + (+x || 0), 0) || 1;
     grids.replaceChildren(...l.areas.map((a, ai) => {
       a.rows = a.rows || [];
-      const eachSel = el("select", { onchange: (ev) => { opt(a, "each", ev.target.value); dirty(); if (sel && sel.a === ai) redrawPanel(); } },
+      const eachSel = el("select", { onchange: (ev) => { opt(a, "each", ev.target.value); if (a.each) delete a.repeat; repeat.checked = !!a.repeat; repeat.disabled = !!a.each; dirty(); if (sel && sel.a === ai) redrawPanel(); } },
         el("option", { value: "" }, "—"), Object.keys(ctx.sections).map((s) => el("option", { value: s, selected: a.each === s }, s)));
+      const place = layPlace(a.rows, l.columns.length);
+      const repeat = el("input", { type: "checkbox", "data-lay": "repeat", checked: !!a.repeat, disabled: !!a.each, onchange: (ev) => { opt(a, "repeat", ev.target.checked); dirty(); } });
       const tbl = el("table", { class: "lay-grid" },
         el("colgroup", null, l.columns.map((w) => el("col", { style: `width:${(100 * (+w || 0) / total).toFixed(2)}%` }))),
         a.rows.map((r, ri) => {
           const tr = el("tr", r.height ? { style: `height:${r.height * 3.78}px` } : null);
           (r.cells || []).forEach((c, ci) => {
-            const td = el("td", { colspan: c.span || 1, class: sel && sel.a === ai && sel.r === ri && sel.c === ci ? "sel" : "" });
+            const td = el("td", { colspan: c.span || 1, rowspan: c.rowspan || 1, class: sel && sel.a === ai && sel.r === ri && sel.c === ci ? "sel" : "" });
             cellStyle(td, c);
-            if (!c.text) td.classList.add("empty");
+            if (!c.text && !c.image) td.classList.add("empty");
             td.addEventListener("click", () => { sel = { a: ai, r: ri, c: ci }; redrawGrid(); redrawPanel(); });
             tr.append(td);
           });
-          const free = l.columns.length - rowSpan(r);
+          const free = place[ri].free;
           if (free > 0) {
             const td = el("td", { colspan: free, class: "free", title: t("cfg.lay_add_cell") }, "+");
             td.addEventListener("click", () => { r.cells = r.cells || []; r.cells.push({ text: "" }); sel = { a: ai, r: ri, c: r.cells.length - 1 }; dirty(); redrawGrid(); redrawPanel(); });
@@ -3575,7 +3627,8 @@ function layoutEditor(l, dirty, ctx) {
           el("b", null, t("cfg.lay_area") + " "),
           el("input", { type: "text", value: a.name || "", class: "lay-name", oninput: (ev) => { a.name = ev.target.value; dirty(); } }),
           el("label", { title: t("cfg.lay_each_hint") }, t("cfg.lay_each") + " ", eachSel),
-          el("button", { type: "button", onclick: () => { a.rows.push({ cells: [{ text: "", span: l.columns.length > 1 ? l.columns.length : undefined }] }); trimRow(a.rows[a.rows.length - 1], l.columns.length); dirty(); redrawGrid(); } }, "+ " + t("cfg.lay_row")),
+          el("label", { title: t("cfg.lay_repeat_hint") }, repeat, " " + t("cfg.lay_repeat")),
+          el("button", { type: "button", onclick: () => { const c = { text: "" }; opt(c, "span", l.columns.length, 1); a.rows.push({ cells: [c] }); dirty(); redrawGrid(); } }, "+ " + t("cfg.lay_row")),
           el("button", { type: "button", disabled: ai === 0, onclick: () => { l.areas.splice(ai - 1, 0, l.areas.splice(ai, 1)[0]); sel = null; dirty(); redraw(); } }, "↑"),
           el("button", { type: "button", class: "ow-del", title: t("cfg.lay_del_area"), onclick: () => { if (confirm(t("cfg.lay_del_area") + "?")) { l.areas.splice(ai, 1); sel = null; dirty(); redraw(); } } }, "✕")),
         tbl);
@@ -3594,12 +3647,47 @@ function layoutEditor(l, dirty, ctx) {
     const c = r && r.cells[sel.c];
     if (!c) { panel.replaceChildren(el("p", { class: "muted" }, t("cfg.lay_select"))); return; }
     const repaint = () => { dirty(); redrawGrid(); };
-    const text = el("textarea", { rows: "2", oninput: (ev) => { opt(c, "text", ev.target.value); dirty(); redrawGrid(); } }, c.text || "");
-    const names = a.each ? (ctx.sections[a.each] || []).concat(ctx.header) : ctx.header;
-    const chips = el("div", { class: "lay-chips" }, names.map((n) => el("button", { type: "button", class: "chip", onclick: () => {
+    const n = l.columns.length, place = layPlace(a.rows, n), col = place[sel.r].at[sel.c], rs = c.rowspan || 1;
+    const text = el("textarea", { rows: "2", disabled: !!c.image, oninput: (ev) => { opt(c, "text", ev.target.value); dirty(); redrawGrid(); } }, c.text || "");
+    const names = a.each ? (ctx.sections[a.each] || []).concat(ctx.header) : ctx.header.concat(ctx.sums);
+    const chips = el("div", { class: "lay-chips", hidden: !!c.image }, names.map((n) => el("button", { type: "button", class: "chip", onclick: () => {
       c.text = (c.text || "") + "{" + n + "}"; text.value = c.text; dirty(); redrawGrid();
     } }, "{" + n + "}")));
-    const maxSpan = l.columns.length - (rowSpan(r) - (c.span || 1));
+    // Kengaytiriş: oxirgi katak böş ustunlarga; soha içida rowspan bölmasa örtadagisi ham (keyingilari surilib).
+    const flat = !a.rows.some((x) => (x.cells || []).some((y) => (y.rowspan || 1) > 1));
+    const maxSpan = (c.span || 1) + (flat || (rs === 1 && sel.c === r.cells.length - 1) ? place[sel.r].free : 0);
+    // Pastga birlaştiriş: tagidagi katak xuddi şu ustunlarda bölsa (yoki u yer böş bölsa) matni qöşilib olinadi.
+    const below = a.rows[sel.r + rs];
+    const under = below ? place[sel.r + rs].at.findIndex((x, k) => x === col && (below.cells[k].span || 1) === (c.span || 1)) : -1;
+    const canDown = under >= 0 && (below.cells[under].rowspan || 1) === 1;
+    const mergeDown = () => {
+      const [x] = below.cells.splice(under, 1);
+      if (x.text && !c.image) c.text = [c.text, x.text].filter(Boolean).join("\n");
+      c.rowspan = rs + 1;
+      repaint(); redrawPanel();
+    };
+    const splitDown = () => {
+      const row = a.rows[sel.r + rs - 1], at = place[sel.r + rs - 1].at;
+      const x = { text: "" };
+      opt(x, "span", c.span, 1);
+      const k = at.findIndex((v) => v > col);
+      row.cells = row.cells || [];
+      row.cells.splice(k < 0 ? row.cells.length : k, 0, x);
+      opt(c, "rowspan", rs - 1, 1);
+      repaint(); redrawPanel();
+    };
+    // Rasm: örinbosar yoki sxema papkasidagi fayl; yuklangan fayl templates/ ga yoziladi.
+    const setImage = (v) => { opt(c, "image", v.trim()); if (c.image) delete c.text; dirty(); redrawGrid(); redrawPanel(); };
+    const picker = el("input", { type: "file", accept: ".png,.jpg,.jpeg", hidden: true, onchange: async (ev) => {
+      const f = ev.target.files[0];
+      if (!f) return;
+      try { const path = await uploadAsset(f); if (a.rows[sel.r] === r && r.cells.includes(c)) setImage(path); } catch (e) { imgErr.textContent = e.message; }
+    } });
+    const imgErr = el("span", { class: "err" });
+    const list = el("datalist", { id: "lay-images" }, ctx.images.map((v) => el("option", { value: v })));
+    const imageBar = el("div", { class: "lay-bar" }, el("label", { title: t("cfg.lay_image_hint") }, t("cfg.lay_image") + " ",
+      el("input", { type: "text", "data-lay": "image", list: "lay-images", value: c.image || "", placeholder: ctx.images[0] || "templates/logo.png", onchange: (ev) => setImage(ev.target.value) })), list, picker,
+      el("button", { type: "button", onclick: () => picker.click() }, t("cfg.lay_upload")), imgErr);
     const border = String(c.border === "all" ? "TRBL" : (c.border || "")).toUpperCase();
     const bChecks = ["T", "R", "B", "L"].map((k) => el("label", null, el("input", { type: "checkbox", checked: border.includes(k), onchange: (ev) => {
       let b = String(c.border === "all" ? "TRBL" : (c.border || "")).toUpperCase().replace(k, "");
@@ -3612,7 +3700,7 @@ function layoutEditor(l, dirty, ctx) {
     const fill = el("input", { type: "color", value: c.fill || "#eeeeee", oninput: (ev) => { c.fill = ev.target.value; fillOn.checked = true; repaint(); } });
     panel.replaceChildren(
       el("div", { class: "ow-sub" }, t("cfg.lay_cell") + (a.each ? " · " + t("cfg.lay_each") + " " + a.each : "")),
-      text, chips,
+      text, chips, imageBar,
       el("div", { class: "lay-bar" },
         el("label", null, t("cfg.lay_span") + " ", num(c.span || 1, "", (ev) => { const v = Math.max(1, Math.min(maxSpan, Math.round(+ev.target.value || 1))); opt(c, "span", v, 1); repaint(); }, { min: 1, max: maxSpan })),
         el("label", null, el("input", { type: "checkbox", checked: !!c.bold, onchange: (ev) => { opt(c, "bold", ev.target.checked); repaint(); } }), " B"),
@@ -3623,22 +3711,26 @@ function layoutEditor(l, dirty, ctx) {
       el("div", { class: "lay-bar" }, el("span", null, t("cfg.lay_border") + ":"), bChecks,
         el("label", null, fillOn, " " + t("cfg.lay_fill") + " "), fill),
       el("div", { class: "lay-bar" },
-        el("button", { type: "button", disabled: sel.c >= r.cells.length - 1, onclick: () => {
+        el("button", { type: "button", disabled: sel.c >= r.cells.length - 1 || place[sel.r].at[sel.c + 1] !== col + (c.span || 1) || (r.cells[sel.c + 1].rowspan || 1) !== rs, onclick: () => {
           const next = r.cells[sel.c + 1];
           opt(c, "span", (c.span || 1) + (next.span || 1), 1);
-          if (next.text) c.text = ((c.text || "") + " " + next.text).trim();
+          if (next.text && !c.image) c.text = ((c.text || "") + " " + next.text).trim();
           r.cells.splice(sel.c + 1, 1); dirty(); redrawGrid(); redrawPanel();
         } }, t("cfg.lay_merge")),
         el("button", { type: "button", disabled: (c.span || 1) < 2, onclick: () => {
-          opt(c, "span", (c.span || 1) - 1, 1); r.cells.splice(sel.c + 1, 0, { text: "" }); dirty(); redrawGrid(); redrawPanel();
+          const x = { text: "" };
+          opt(x, "rowspan", c.rowspan, 1);
+          opt(c, "span", (c.span || 1) - 1, 1); r.cells.splice(sel.c + 1, 0, x); dirty(); redrawGrid(); redrawPanel();
         } }, t("cfg.lay_split")),
+        el("button", { type: "button", "data-lay": "down", disabled: !canDown, onclick: mergeDown }, t("cfg.lay_merge_down")),
+        el("button", { type: "button", "data-lay": "up", disabled: rs < 2, onclick: splitDown }, t("cfg.lay_split_down")),
         el("button", { type: "button", onclick: () => { r.cells.splice(sel.c, 1); sel = null; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_del_cell"))),
       el("div", { class: "lay-bar" },
         el("span", null, t("cfg.lay_row") + ":"),
         el("label", null, t("cfg.lay_height") + " ", num(r.height, "auto", (ev) => { opt(r, "height", +ev.target.value); repaint(); })),
-        el("button", { type: "button", onclick: () => { a.rows.splice(sel.r, 0, { cells: [{ text: "" }] }); sel = { a: sel.a, r: sel.r, c: 0 }; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_row_above")),
-        el("button", { type: "button", onclick: () => { a.rows.splice(sel.r + 1, 0, { cells: [{ text: "" }] }); sel = { a: sel.a, r: sel.r + 1, c: 0 }; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_row_below")),
-        el("button", { type: "button", onclick: () => { a.rows.splice(sel.r, 1); sel = null; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_del_row"))));
+        el("button", { type: "button", onclick: () => { layInsertRow(a, sel.r, n); sel = { a: sel.a, r: sel.r, c: 0 }; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_row_above")),
+        el("button", { type: "button", onclick: () => { layInsertRow(a, sel.r + 1, n); sel = { a: sel.a, r: sel.r + 1, c: 0 }; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_row_below")),
+        el("button", { type: "button", onclick: () => { layDeleteRow(a, sel.r, n); sel = null; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_del_row"))));
   }
 
   let scriptHost = null; // Monaco bir marta yaratiladi (qayta chizishda kursor yo'qolmasin)

@@ -607,6 +607,20 @@ func (p *page) size(w, h int) {
 	}
 }
 
+// pdf - sahifaning brauzer çop etgan natijasi (Ctrl+P), sahifa ölçami CSS'dan.
+func (p *page) pdf() []byte {
+	p.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), waitFor)
+	defer cancel()
+	var r struct {
+		Data []byte `json:"data"`
+	}
+	if err := p.b.call(ctx, p.session, "Page.printToPDF", map[string]any{"preferCSSPageSize": true, "printBackground": true}, &r); err != nil {
+		p.t.Fatal(err)
+	}
+	return r.Data
+}
+
 // screenshot - yiqilgan test rasmi: IRMOQ_UITEST_ARTIFACTS papkasiga (CI uni yuklaydi).
 func (p *page) screenshot(suffix ...string) {
 	dir := os.Getenv("IRMOQ_UITEST_ARTIFACTS")

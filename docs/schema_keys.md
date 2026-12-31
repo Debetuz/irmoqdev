@@ -87,7 +87,9 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 ## Bosma şakl va HTML
 
 `print_forms[].translations` - til böyiça `title`, `heading`, `footer`. `layout` ichida `page.margins` (mm),
-`font_size`, `areas[].rows[]`, har qatorda `cells` (`text`, `span`, `bold`, `italic`, `size`, `align`, `border`, `fill`).
+`font_size`, `areas[].rows[]`, har qatorda `cells` (`text`, `span`, `bold`, `italic`, `size`, `align`, `border`, `fill`, `rowspan`, `image`).
+Sohada `repeat: true` - jadval şapkasi keyingi sahifada ham çiqadi (`each` bilan birga bölmaydi). `image` - sxema papkasidagi `.png`/`.jpg`
+yöli yoki `format: image` maydoni örinbosari (`"{const.logo}"`); `text` bilan birga yozilmaydi. `{sum:rows.amount}` - ustun yiğindisi.
 `html` yoki formadagi `template` - Go `html/template` matni (`.Header.<maydon>`, `range .Sections.<qism>`).
 
 ## HTTP xizmat, reglament işi, AI

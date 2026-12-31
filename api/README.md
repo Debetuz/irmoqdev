@@ -88,6 +88,8 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
   skript qatorlari almaşadi (`internal/yamlscript`), `old` fayldagidan farq qilsa 409. `module` - obyekt moduli (`modules/<obyekt>.tengo`) va import joylari (`schemacheck.ModuleUses`).
 - Bosma şaklni köriş (2027-01-01, `print_preview.go`): `POST /configurator/print-preview/{kind}/{name}/{id}?lang=&format=view|pdf|xlsx` `{form, user?}` - saqlanmagan
   şakl haqiqiy yozuv bilan; `user` - öşa foydalanuvçining öqiş huquqi, `row_access` va yaşirin maydonlari bilan. Yozuvni hamma şakl turi `printSource` dan oladi.
+- Bosma şakl fayli (2027-01-01, `configurator_assets.go`): `POST /configurator/assets?path=templates/logo.png` - tana fayl mazmuni (.png, .jpg, .xlsx, 5 MB gaça),
+  javob `{path}`. Bor fayl almaştirilmaydi: nomi band, mazmuni boşqa bölsa `_2` qöşiladi.
 - Obyekt amallari va qidiruv (2026-12-26, `ui/configurator_tools.js`, `configurator_refs.go`, `internal/schemarefs`):
   `GET .../objects/{kind}/{name}/usages`, `POST .../copy`, `POST .../rename`, `DELETE .../objects/{kind}/{name}`,
   `GET /configurator/files` (Ctrl+P), `GET /configurator/search` (Ctrl+Shift+F). Yozuvi bor obyekt nomi - 409 `has_data`.
@@ -192,6 +194,9 @@ Hujjat YAML'ida `print_forms:` (`name`, `title`, `heading` — `{maydon}` /
 saqlangan hujjatda "Chop etish: ..." tugmasi A4 varaqni ochadi; chop etish/PDF
 — brauzerdan. HTML shablon yo'q (XSS yuzasi). `/metadata` ->
 `documents[].print_forms`.
+
+Maketli şakl (`layout`, 2027-01-01): server varaqni sahifalarga bölib beradi (`internal/printdoc`: matn qatorlari, qator balandligi, takrorlangan
+şapka, kiçraytirilgan rasmlar), brauzer (`app.js` `sheetView`) va PDF öşa qutilarni çizadi. `GET /ui/print-font/{name}` - varaq şrifti.
 
 ## Veb-interfeys (2026-09-14)
 

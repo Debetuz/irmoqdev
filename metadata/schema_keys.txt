@@ -426,12 +426,15 @@ rawLayout.page 0.24.0
 rawLayout.script 0.24.0
 rawLayoutArea.each 0.24.0
 rawLayoutArea.name 0.24.0
+rawLayoutArea.repeat 0.67.0
 rawLayoutArea.rows 0.24.0
 rawLayoutCell.align 0.24.0
 rawLayoutCell.bold 0.24.0
 rawLayoutCell.border 0.24.0
 rawLayoutCell.fill 0.24.0
+rawLayoutCell.image 0.67.0
 rawLayoutCell.italic 0.24.0
+rawLayoutCell.rowspan 0.67.0
 rawLayoutCell.size 0.24.0
 rawLayoutCell.span 0.24.0
 rawLayoutCell.text 0.24.0

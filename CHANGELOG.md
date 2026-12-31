@@ -48,6 +48,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Bosma şaklni saqlamasdan köriş (O107).** Muharrirdagi «Köriş» tugmasi şaklni tanlangan haqiqiy hujjat bilan darrov çizadi va har
   özgarişdan keyin yangilaydi; maketni PDF, blankni Excel qilib yuklab olsa ham böladi. «Kim nomidan» tanlansa, şakl öşa
   foydalanuvçining huquqlari bilan çiqadi: yaşirin maydon böş, unga yopiq hujjat oçilmaydi.
+- **Bosma şakl maketida logotip, birlaştiriş va takrorlanadigan şapka (O108).** Katakka rasm qöyiladi: Konfiguratordan yuklangan fayl
+  yoki bazadagi rasm maydoni (tovar surati, korxona logotipi). Katak pastga ham birlaşadi, jadval şapkasi har sahifada takrorlanadi,
+  ustun jamisi skriptsiz `{sum:rows.amount}` bilan çiqadi. Ekrandagi varaq, brauzerdan çop etiş va PDF bir xil: matn bir joydan köçadi,
+  sahifalar soni teng.
 - **Savdo tezlaşdi (O102).** «Narxlarni belgilaş» hujjatidagi «Barça tovarlar bilan töldiriş» 1000 ta tovarda 1,2 soniya örniga 0,02 soniya
   oladi. Kassa sotuvidagi qoldiq tekşiruvi va internet-dökon buyurtmasi ham har qatorga alohida sörov yubormaydi.
 - **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.
@@ -71,6 +75,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Qayta kelgan eski xabar yangi tahrirni bosmaydi.** Filial tovar yoki hujjatni özgartirgandan keyin markazdan şu yozuvning
   eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
   faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
+- **Bosma şakl PDF'i emoji bor nomda yiqilmaydi.** Tovar nomida 😀 kabi belgi bölsa, maketli şaklning PDF'i xato berardi. Endi örnida □ çiqadi.
+- **Brauzerdan çop etişda ortiqça bet yöq.** Maketli şakl çop etilganda dasturning ogohlantiriş qatori alohida betga tuşib, oxirida böş bet çiqişi
+  mumkin edi.
 - **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
   Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
 

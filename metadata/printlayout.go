@@ -1,7 +1,11 @@
 package metadata
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	_ "image/jpeg" // maket rasmi: JPEG
+	_ "image/png"  // maket rasmi: PNG
 	"regexp"
 	"strings"
 )
@@ -28,6 +32,17 @@ import (
 // Skriptsiz maket sohalarni e'lon qilingan tartibda chiqaradi: `each` sohasi tabel qismining har qatori uchun
 // (qator ustunlari + `{n}`), boshqalari bir marta (sarlavha maydonlari, `{number}`, `{date}`, `{const.x}`,
 // `{words:x}`, `{a.b}` havola yo'li). Skript bo'lsa - chiqarishni skript boshqaradi (`sheet.put`, `sheet.new_page`).
+//
+// 2027-01-01 (O108):
+//
+//	- name: caption
+//	  repeat: true                                                    # jadval şapkasi har yangi sahifada takrorlanadi
+//	  rows:
+//	    - cells: [{image: "{const.logo}", rowspan: 2}, {text: "Miqdor", span: 2}]   # rowspan - pastga birlaştiriş
+//	    - cells: [{text: "dona"}, {text: "kg"}]                       # rowspan band qilgan ustun taşlab ketiladi (HTML kabi)
+//
+// `image` - sxema papkasidagi .png/.jpg fayl yoki `format: image` maydoni/konstantasining örinbosari. `{sum:rows.amount}` -
+// jadval qismi ustunining yig'indisi.
 
 // LayoutDef — maket.
 type LayoutDef struct {
@@ -36,6 +51,8 @@ type LayoutDef struct {
 	FontSize float64      `json:"font_size"`
 	Areas    []LayoutArea `json:"areas"`
 	Script   string       `json:"-"`
+	// Images - katak rasmlarining fayllari (yöl -> mazmun), sxema yuklanganda öqiladi.
+	Images map[string][]byte `json:"-"`
 }
 
 // LayoutPage — sahifa (mm). Width/Height - aniqlangan o'lcham (Size va Landscape hisobga olingan).
@@ -49,9 +66,11 @@ type LayoutPage struct {
 
 // LayoutArea — nomli soha (qatorlar).
 type LayoutArea struct {
-	Name string      `json:"name"`
-	Each string      `json:"each,omitempty"`
-	Rows []LayoutRow `json:"rows"`
+	Name string `json:"name"`
+	Each string `json:"each,omitempty"`
+	// Repeat - jadval şapkasi: jadval keyingi sahifaga ötganda uning boşida takrorlanadi.
+	Repeat bool        `json:"repeat,omitempty"`
+	Rows   []LayoutRow `json:"rows"`
 }
 
 // LayoutRow — maket qatori.
@@ -70,6 +89,10 @@ type LayoutCell struct {
 	Align  string  `json:"align,omitempty"`  // left | center | right
 	Border string  `json:"border,omitempty"` // "" | all | chiziqlar: T, R, B, L birikmasi ("TB", "LR")
 	Fill   string  `json:"fill,omitempty"`   // fon rangi #rrggbb
+	// RowSpan - katak neçta qatorni egallaydi (0, 1 - bitta); keyingi qatorlarda uning ustunlari taşlab ketiladi.
+	RowSpan int `json:"rowspan,omitempty"`
+	// Image - rasm: sxema papkasidagi fayl yoki bitta örinbosar; matn bilan birga bölmaydi.
+	Image string `json:"image,omitempty"`
 }
 
 type rawLayout struct {
@@ -89,9 +112,10 @@ type rawLayoutPage struct {
 }
 
 type rawLayoutArea struct {
-	Name string         `yaml:"name"`
-	Each string         `yaml:"each"`
-	Rows []rawLayoutRow `yaml:"rows"`
+	Name   string         `yaml:"name"`
+	Each   string         `yaml:"each"`
+	Repeat bool           `yaml:"repeat"`
+	Rows   []rawLayoutRow `yaml:"rows"`
 }
 
 type rawLayoutRow struct {
@@ -100,14 +124,16 @@ type rawLayoutRow struct {
 }
 
 type rawLayoutCell struct {
-	Text   string  `yaml:"text"`
-	Span   int     `yaml:"span"`
-	Bold   bool    `yaml:"bold"`
-	Italic bool    `yaml:"italic"`
-	Size   float64 `yaml:"size"`
-	Align  string  `yaml:"align"`
-	Border string  `yaml:"border"`
-	Fill   string  `yaml:"fill"`
+	Text    string  `yaml:"text"`
+	Span    int     `yaml:"span"`
+	Bold    bool    `yaml:"bold"`
+	Italic  bool    `yaml:"italic"`
+	Size    float64 `yaml:"size"`
+	Align   string  `yaml:"align"`
+	Border  string  `yaml:"border"`
+	Fill    string  `yaml:"fill"`
+	RowSpan int     `yaml:"rowspan"`
+	Image   string  `yaml:"image"`
 }
 
 // PageSizes — nomli sahifa o'lchamlari (mm, kitob holatida).
@@ -118,11 +144,14 @@ var (
 	layoutParamRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	layoutBorder  = regexp.MustCompile(`^(all|[TRBL]{1,4})$`)
 	layoutFill    = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	layoutImageRe = regexp.MustCompile(`^\{[^{}]+\}$`)
 )
 
 const (
 	layoutMaxColumns = 40
 	layoutMaxCells   = 2000
+	layoutMaxImage   = 5 << 20  // bayt
+	layoutMaxPixels  = 40 << 20 // rasm nuqtalari
 )
 
 // parseLayout — `print_forms[i].layout` (nil - maket yo'q).
@@ -198,6 +227,7 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 	}
 	seen := map[string]bool{}
 	cells := 0
+	overflow := false
 	for i, ra := range raw.Areas {
 		ap := fmt.Sprintf("%s.areas[%d]", path, i)
 		if !layoutAreaRe.MatchString(ra.Name) {
@@ -209,7 +239,10 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 			continue
 		}
 		seen[strings.ToLower(ra.Name)] = true
-		area := LayoutArea{Name: ra.Name, Each: ra.Each}
+		area := LayoutArea{Name: ra.Name, Each: ra.Each, Repeat: ra.Repeat}
+		if ra.Repeat && ra.Each != "" {
+			el.addf(ap+".repeat", "%s: soha %s: repeat va each birga bölmaydi - takrorlanadigan soha jadval şapkasi", owner, ra.Name)
+		}
 		if len(ra.Rows) == 0 {
 			el.addf(ap+".rows", "%s: soha %s - kamida bitta qator", owner, ra.Name)
 		}
@@ -222,13 +255,33 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 			span := 0
 			for k, rc := range rr.Cells {
 				cp := fmt.Sprintf("%s.cells[%d]", rp, k)
-				c := LayoutCell{Text: rc.Text, Span: rc.Span, Bold: rc.Bold, Italic: rc.Italic, Size: rc.Size, Align: strings.ToLower(rc.Align), Border: rc.Border, Fill: rc.Fill}
+				c := LayoutCell{Text: rc.Text, Span: rc.Span, Bold: rc.Bold, Italic: rc.Italic, Size: rc.Size, Align: strings.ToLower(rc.Align), Border: rc.Border, Fill: rc.Fill,
+					RowSpan: rc.RowSpan, Image: strings.TrimSpace(rc.Image)}
 				if c.Span == 0 {
 					c.Span = 1
 				}
 				if c.Span < 0 {
 					el.addf(cp+".span", "%s: span musbat bo'lishi kerak", owner)
 					c.Span = 1
+				}
+				if c.RowSpan < 0 || c.RowSpan > len(ra.Rows)-j {
+					el.addf(cp+".rowspan", "%s: soha %s: rowspan %d - şu qatordan soha oxirigaça %d ta qator bor", owner, ra.Name, rc.RowSpan, len(ra.Rows)-j)
+					c.RowSpan = 0
+				}
+				if c.RowSpan == 1 {
+					c.RowSpan = 0
+				}
+				if c.Image != "" {
+					if c.Text != "" {
+						el.addf(cp+".image", "%s: katakda text va image birga bölmaydi", owner)
+					}
+					if strings.Contains(c.Image, "{") {
+						if !layoutImageRe.MatchString(c.Image) {
+							el.addf(cp+".image", "%s: image %q - bitta örinbosar ({const.logo}) yoki sxema ichidagi .png/.jpg yöl", owner, c.Image)
+						}
+					} else if !layoutImagePath(c.Image) {
+						el.addf(cp+".image", "%s: image %q - sxema ichidagi nisbiy .png yoki .jpg yöl bölişi kerak", owner, c.Image)
+					}
 				}
 				span += c.Span
 				switch c.Align {
@@ -255,8 +308,18 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 			}
 			if span > len(raw.Columns) {
 				el.addf(rp, "%s: soha %s: qatordagi kataklar (span bilan) %d ta - ustunlar %d ta", owner, ra.Name, span, len(raw.Columns))
+				overflow = true
 			}
 			area.Rows = append(area.Rows, row)
+		}
+		if !overflow {
+			for j, at := range PlaceCells(area.Rows, len(raw.Columns)) {
+				for k, col := range at {
+					if col < 0 {
+						el.addf(fmt.Sprintf("%s.rows[%d].cells[%d]", ap, j, k), "%s: soha %s: katakka joy yöq (span %d) - ustunlarni yuqoridagi rowspan band qilgan", owner, ra.Name, area.Rows[j].Cells[k].Span)
+					}
+				}
+			}
 		}
 		ld.Areas = append(ld.Areas, area)
 	}
@@ -264,6 +327,136 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 		el.addf(path, "%s: kataklar %d tadan ko'p", owner, layoutMaxCells)
 	}
 	return ld
+}
+
+// freeColumn - navbatdagi katakning ustuni, HTML jadvaldagidek: oxirgi qöyilgan katakdan keyingi birinçi böş ustun;
+// span undan boşlab böş ustunlarga sig'işi kerak. -1 - joy yöq. busy: 0 - böş, manfiy - şu qatorda qöyilgan, musbat -
+// yuqoridagi rowspan.
+func freeColumn(busy []int, span int) int {
+	at := 0
+	for i, n := range busy {
+		if n < 0 {
+			at = i + 1
+		}
+	}
+	for at < len(busy) && busy[at] != 0 {
+		at++
+	}
+	for k := at; k < at+span; k++ {
+		if k >= len(busy) || busy[k] != 0 {
+			return -1
+		}
+	}
+	return at
+}
+
+// PlaceCells - soha qatorlaridagi har katakning birinçi ustuni (qator böyiça); joy topilmagan katak - -1.
+func PlaceCells(rows []LayoutRow, columns int) [][]int {
+	busy := make([]int, columns)
+	out := make([][]int, len(rows))
+	for j, r := range rows {
+		out[j] = make([]int, len(r.Cells))
+		for k, c := range r.Cells {
+			out[j][k] = freeColumn(busy, max(c.Span, 1))
+			for i := out[j][k]; i >= 0 && i < out[j][k]+max(c.Span, 1); i++ {
+				busy[i] = -max(c.RowSpan, 1)
+			}
+		}
+		for i, n := range busy {
+			switch {
+			case n > 0:
+				busy[i]--
+			case n < 0:
+				busy[i] = -n - 1
+			}
+		}
+	}
+	return out
+}
+
+func layoutImagePath(p string) bool {
+	low := strings.ToLower(p)
+	return schemaAssetPath(p) && (strings.HasSuffix(low, ".png") || strings.HasSuffix(low, ".jpg") || strings.HasSuffix(low, ".jpeg"))
+}
+
+// schemaAssetPath - sxema papkasi içidagi nisbiy yöl (Excel blank, rasm).
+func schemaAssetPath(p string) bool {
+	return p != "" && !strings.HasPrefix(p, "/") && !strings.Contains(p, "\\") && !strings.Contains(p, "..") && !strings.Contains(p, ":")
+}
+
+// loadLayoutImages - maket kataklaridagi rasm fayllari.
+func loadLayoutImages(el errorList, o *PrintOwner, pf *PrintFormDef, read func(string) ([]byte, error)) {
+	if pf.Layout == nil {
+		return
+	}
+	for _, a := range pf.Layout.Areas {
+		for _, r := range a.Rows {
+			for _, c := range r.Cells {
+				if c.Image == "" || strings.Contains(c.Image, "{") || pf.Layout.Images[c.Image] != nil {
+					continue
+				}
+				data, err := read(c.Image)
+				if err != nil {
+					el.addf("print_forms", "%s: bosma şakl %s: rasm fayli topilmadi: %s", o.Label, pf.Name, c.Image)
+					continue
+				}
+				if err := CheckPrintImage(data); err != nil {
+					el.addf("print_forms", "%s: bosma şakl %s: rasm %s: %v", o.Label, pf.Name, c.Image, err)
+					continue
+				}
+				if pf.Layout.Images == nil {
+					pf.Layout.Images = map[string][]byte{}
+				}
+				pf.Layout.Images[c.Image] = data
+			}
+		}
+	}
+}
+
+// CheckPrintImage - maketga qöyiladigan rasm fayli: PNG yoki JPEG, ölçami çegarada.
+func CheckPrintImage(data []byte) error {
+	if len(data) > layoutMaxImage {
+		return fmt.Errorf("fayl %d MB dan katta", layoutMaxImage>>20)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("PNG yoki JPEG emas")
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > layoutMaxPixels/cfg.Height {
+		return fmt.Errorf("ölçami %dx%d nuqta - juda katta", cfg.Width, cfg.Height)
+	}
+	return nil
+}
+
+// layoutImageField - örinbosar rasm maydonimi (format: image); "" - töğri.
+func layoutImageField(reg *SchemaRegistry, o *PrintOwner, section []FieldDef, ph string) string {
+	f, found := findField(section, ph)
+	if !found {
+		f, found = findField(o.Fields, ph)
+	}
+	if !found {
+		px, ok := ParsePrintExtra(o, ph)
+		switch {
+		case ok && px.Kind == "const":
+			var c ConstantDef
+			if c, found = reg.Constant(px.Path[0]); found {
+				f = c.Field
+			}
+		case ok && px.Kind == "ref":
+			fields, _, msg := RefPathFields(o, px.Path)
+			if msg != "" {
+				return msg
+			}
+			f, found = fields[len(fields)-1], true
+		}
+	}
+	if !found {
+		return "bunday maydon yöq"
+	}
+	if f.Format != FormatImage {
+		return "rasm maydoni emas (type: string, format: image)"
+	}
+	return ""
 }
 
 // Area — nom bo'yicha soha (katta-kichik harfga sezgir emas); yo'q bo'lsa nil.
@@ -292,12 +485,14 @@ func checkLayoutDoc(reg *SchemaRegistry, o *PrintOwner, pf *PrintFormDef) []stri
 	}
 	for _, a := range l.Areas {
 		var cols map[string]bool
+		var section []FieldDef
 		if a.Each != "" {
 			fs, ok := o.Sections[a.Each]
 			if !ok {
 				msgs = append(msgs, fmt.Sprintf("soha %s: each %q - bunday tabel qismi yo'q", a.Name, a.Each))
 				continue
 			}
+			section = fs
 			cols = map[string]bool{"n": true}
 			for _, f := range fs {
 				cols[f.Name] = true
@@ -308,6 +503,11 @@ func checkLayoutDoc(reg *SchemaRegistry, o *PrintOwner, pf *PrintFormDef) []stri
 		}
 		for _, r := range a.Rows {
 			for _, c := range r.Cells {
+				if strings.Contains(c.Image, "{") {
+					if msg := layoutImageField(reg, o, section, strings.Trim(c.Image, "{}")); msg != "" {
+						msgs = append(msgs, fmt.Sprintf("soha %s: image %s - %s", a.Name, c.Image, msg))
+					}
+				}
 				for _, m := range printPlaceholderRe.FindAllStringSubmatch(c.Text, -1) {
 					ph := m[1]
 					if cols[ph] || headerSet[ph] {

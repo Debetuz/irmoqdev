@@ -12,6 +12,7 @@ import (
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/internal/printdoc"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Bosma shakl maketi (2026-12-07, B76; metadata/printlayout.go, internal/printdoc):
@@ -56,6 +57,24 @@ func printNumber(f metadata.FieldDef, v any, lang string) string {
 	return out
 }
 
+// printImage - katak rasmining mazmuni: maketning öz fayli yoki `format: image` maydonidagi id. Topilmasa nil (katak böş).
+func (s *Server) printImage(r *http.Request, l *metadata.LayoutDef) func(string) []byte {
+	return func(ref string) []byte {
+		if data := l.Images[ref]; data != nil {
+			return data
+		}
+		as, ok := s.Store.(storage.AttachmentStore)
+		if !ok || !uuidRe.MatchString(ref) {
+			return nil
+		}
+		a, data, err := as.GetAttachment(r.Context(), ref)
+		if err != nil || a.Table != imagesTable || !allowedImageTypes[a.ContentType] {
+			return nil
+		}
+		return data
+	}
+}
+
 // buildSheet - yozuvni maketga joylaydi (varaq va fayl nomi).
 func (s *Server) buildSheet(r *http.Request, src *printSource, pf *metadata.PrintFormDef, lang string) (*printdoc.Sheet, string, error) {
 	l := pf.Layout
@@ -83,14 +102,14 @@ func (s *Server) buildSheet(r *http.Request, src *printSource, pf *metadata.Prin
 		for _, a := range l.Areas {
 			for _, row := range a.Rows {
 				for _, c := range row.Cells {
-					texts = append(texts, c.Text)
+					texts = append(texts, c.Text, c.Image)
 				}
 			}
 		}
 		hp, sp := s.printValues(r, src, lang, metadata.PrintPlaceholders(texts...))
 		puts = printdoc.Declarative(l, hp, sp)
 	}
-	sheet, err := printdoc.Build(l, puts)
+	sheet, err := printdoc.Build(l, puts, s.printImage(r, l))
 	if err != nil {
 		return nil, "", err
 	}

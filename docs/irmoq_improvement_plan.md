@@ -388,7 +388,7 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O107. (2027-01-01) Örtaça. Muharrirda «Köriş» tugmasi: tanlangan hujjat bilan HTML va PDF, saqlamasdan. Maydon huquqlari va `row_access` haqiqiy çop etişdagidek.
 - [ ] O112. Past. `[Sonnet 5.6, medium]` Konfigurator kiriş oynasida ikki bosqiçli kod maydoni yöq: kodi yoqilgan administrator avval dasturning öziga
   kirib, Konfiguratorni şu brauzerda oçişi kerak. Dasturdagi kabi ikkinçi qadam qöşiladi (Codex, O107 tekşiruvi).
-- [ ] O108. Örtaça. `[Opus 5.6, high; Codex tekşiruvi]` Maketda (`metadata/printlayout.go`, `internal/printdoc`): rasm (logotip), kataklarni pastga birlaştiriş, har sahifada takrorlanadigan
+- [x] O108. (2027-01-01) Örtaça. `[Opus 5.6, high; Codex tekşiruvi]` Maketda (`metadata/printlayout.go`, `internal/printdoc`): rasm (logotip), kataklarni pastga birlaştiriş, har sahifada takrorlanadigan
   jadval şapkasi, `{sum:rows.amount}` (hozir faqat Excel blankda bor). Brauzer va PDF körinişi bir xil qolsin.
 - [ ] O109. Past, O108 dan keyin. `[Opus 5.6, high]` Excel blankni Konfiguratordan yuklaş (hozir faqat faylni qölda qöyib, YAML'da `template:` yozib ulanadi) va tayyor
   blankdan maket yasaş: matn, birlaştiriş, çegara, ustun kengligi köçadi, köçmagani röyxat bölib körsatiladi. Blank özi ham saqlanadi.

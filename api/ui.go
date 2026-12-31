@@ -11,6 +11,7 @@ import (
 	"path"
 	"sync"
 
+	"github.com/Debetuz/irmoqdev/internal/printdoc"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -51,6 +52,19 @@ func (s *Server) handleMonacoAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(data)
+}
+
+// GET /ui/print-font/{name} - bosma varaq şrifti (regular, bold, italic): brauzer va PDF bir xil harf çizsin.
+func (s *Server) handlePrintFont(w http.ResponseWriter, r *http.Request) {
+	data := printdoc.Font(r.PathValue("name"))
+	if data == nil {
+		writeError(w, fmt.Errorf("%w: ui/print-font/%s", storage.ErrNotFound, r.PathValue("name")))
+		return
+	}
+	w.Header().Set("Content-Type", "font/ttf")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(data)
 }

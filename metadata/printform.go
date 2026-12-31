@@ -99,7 +99,7 @@ func parsePrintForms(el errorList, o *PrintOwner, raw []rawPrintForm) []PrintFor
 			el.addf(p+".html", "%s bosma şakl %s: html layout va template bilan birga ishlatilmaydi", o.Label, rp.Name)
 			pf.htmlSrc = ""
 		}
-		if t := rp.Template; t != "" && (strings.HasPrefix(t, "/") || strings.Contains(t, "\\") || strings.Contains(t, "..") || strings.Contains(t, ":") || !strings.HasSuffix(strings.ToLower(t), ".xlsx")) {
+		if t := rp.Template; t != "" && (!schemaAssetPath(t) || !strings.HasSuffix(strings.ToLower(t), ".xlsx")) {
 			el.addf(p+".template", "%s: bosma shakl %s: template %q - sxema ichidagi nisbiy .xlsx yo'l bo'lishi kerak", o.Label, rp.Name, t)
 			pf.Template = ""
 		}
@@ -150,7 +150,7 @@ func parsePrintForms(el errorList, o *PrintOwner, raw []rawPrintForm) []PrintFor
 		for _, tpl := range tpls {
 			for _, m := range printPlaceholderRe.FindAllStringSubmatch(tpl.text, -1) {
 				n := m[1]
-				if strings.HasPrefix(n, "const.") || strings.HasPrefix(n, "words:") || strings.Contains(n, ".") {
+				if strings.HasPrefix(n, "const.") || strings.HasPrefix(n, "words:") || strings.Contains(n, ".") { // sum: ham
 					continue // kengaytirilgan o'rinbosar - link bosqichida (printextra.go)
 				}
 				if !headerSet[n] && !(o.Numbered && n == "number") && !(o.Dated && n == DocumentDateColumn) {
@@ -167,6 +167,7 @@ func parsePrintForms(el errorList, o *PrintOwner, raw []rawPrintForm) []PrintFor
 // {maydon} - sarlavha maydoni; {number} - raqamlash bo'lsa; {today}; {bo'lim.maydon} va {bo'lim.#} - tabel
 // qismi; {sum:bo'lim.maydon} - tabel qismining son ustuni yig'indisi; {const:nom} - konstanta (matn yoki son).
 func loadPrintTemplate(el errorList, reg *SchemaRegistry, o *PrintOwner, pf *PrintFormDef, read func(string) ([]byte, error), placeholders func([]byte) ([]string, error)) {
+	loadLayoutImages(el, o, pf, read)
 	if pf.Template == "" {
 		return
 	}

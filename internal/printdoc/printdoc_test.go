@@ -29,14 +29,14 @@ func TestBuildAndPDF(t *testing.T) {
 	if len(puts) != 3 || puts[2].Params["n"] != "2" || puts[1].Params["number"] != "SAL-1" {
 		t.Fatalf("puts = %+v", puts)
 	}
-	s, err := Build(l, append(puts, Put{NewPage: true}, Put{Area: "head", Params: map[string]string{"number": "2"}}))
+	s, err := Build(l, append(puts, Put{NewPage: true}, Put{Area: "head", Params: map[string]string{"number": "2"}}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(s.Rows) != 4 || s.Rows[0].Cells[0].Text != "Hujjat № SAL-1" || s.Rows[2].Cells[1].Text != "Қовун ўрик ғишт ҳа" || s.Rows[2].Cells[3].Text != "" || !s.Rows[3].PageBreak {
 		t.Fatalf("sheet = %+v", s.Rows)
 	}
-	if _, err := Build(l, []Put{{Area: "nope"}}); err == nil || !strings.Contains(err.Error(), "nope") {
+	if _, err := Build(l, []Put{{Area: "nope"}}, nil); err == nil || !strings.Contains(err.Error(), "nope") {
 		t.Fatalf("noma'lum soha: %v", err)
 	}
 	// Uzun matn ko'p qatorga bo'linadi, sahifa oxirida yangi sahifa.
@@ -44,7 +44,7 @@ func TestBuildAndPDF(t *testing.T) {
 	for i := 0; i < 120; i++ {
 		many = append(many, Put{Area: "row", Params: map[string]string{"item": strings.Repeat("uzun matn ", 30)}})
 	}
-	s2, _ := Build(l, many)
+	s2, _ := Build(l, many, nil)
 	var buf bytes.Buffer
 	if err := PDF(s2, &buf); err != nil {
 		t.Fatal(err)

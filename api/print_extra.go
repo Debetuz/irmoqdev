@@ -19,6 +19,8 @@ import (
 // Bosma shaklning kengaytirilgan o'rinbosarlari (2026-12-07, P2; metadata/printextra.go):
 // {customer.tin}, {const.company_name}, {words:total}, {words:sum:rows.amount:USD}.
 //
+// {sum:rows.amount} - ustun yiğindisi, son til namunasida.
+//
 //	GET /api/v1/documents/{name}/{id}/print-values?form=Invoice&lang=ru -> {"values": {"customer.tin": "...", ...}}
 //
 // Havola bo'ylab o'qishda har pog'onada ma'lumotnomani o'qish ruxsati, qator cheklovi va yashirin
@@ -69,18 +71,22 @@ func (s *Server) printExtras(r *http.Request, src *printSource, lang string, phs
 			if cd, ok := s.reg().Constant(px.Path[0]); ok {
 				out[ph] = s.printText(r.Context(), cd.Field, consts[px.Path[0]], lang, labels)
 			}
+		case "sum":
+			f, amount, blank := src.sum(px.Section, px.Field)
+			switch {
+			case src.hidden[px.Section+"."+px.Field]:
+			case blank && src.incomplete:
+				out[ph] = ""
+			default:
+				out[ph] = printNumber(f, amount, lang)
+			}
 		case "words":
 			if (px.Section == "" && src.hidden[px.Field]) || (px.Section != "" && src.hidden[px.Section+"."+px.Field]) {
 				continue
 			}
 			amount, blank := decimal.Zero, false
 			if px.Section != "" {
-				blank = len(src.sections[px.Section]) > 0
-				for _, row := range src.sections[px.Section] {
-					if d, err := decimal.NewFromString(fmt.Sprint(row[px.Field])); err == nil && row[px.Field] != nil {
-						amount, blank = amount.Add(d), false
-					}
-				}
+				_, amount, blank = src.sum(px.Section, px.Field)
 			} else if v := src.fields[px.Field]; v != nil {
 				amount, _ = decimal.NewFromString(fmt.Sprint(v))
 			} else {

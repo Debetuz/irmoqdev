@@ -683,7 +683,9 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     kataklar - `text`, `span`, `bold`, `italic`, `size`, `align`, `border: all|TB|...`, `fill: "#eeeeee"`). Skriptsiz
     sohalar tartibda çiqadi, `each: rows` - har qator uçun (`{n}`, qator ustunlari). Murakkab şakl - `script`:
     `sheet.put(layout.area("row", {item: query.title("Catalog.Items", r.item), sum: fmt_num(s, 2)}))`, `sheet.new_page()`.
-    Brauzerda va "Скачать PDF" da bir xil körinadi (namunalar - `documents/sale.yaml`: Waybill, Receipt80).
+    Şapka `repeat: true` bölsa, jadval keyingi sahifaga ötganda uning boşida takrorlanadi. Pastga birlaştiriş - `rowspan: 2`
+    (keyingi qatorda band ustun uçun katak YOZILMAYDI), rasm - `image: templates/logo.png` yoki `image: "{const.logo}"` (`format: image`
+    maydoni), jami - `{sum:rows.amount}`. Brauzerda va "Скачать PDF" da bir xil körinadi (namunalar - `documents/sale.yaml`: Waybill, Receipt80).
 28. **HTML şablon (IRMOQ keyingi versiya).** Bosma şaklda `html: |` yoki formada `form: {html: [{name, title, template}]}`.
     Go şablon tili: `{{.Header.customer}}`, `{{index .Header "customer.tin"}}`, `{{range .Sections.rows}}{{.n}} {{.item}}{{end}}`,
     `{{if ...}}`, `{{with ...}}`. Qiymatlar tayyor matn (son, sana, havola nomi) va avtomatik ekranlanadi. `<script>` işlamaydi

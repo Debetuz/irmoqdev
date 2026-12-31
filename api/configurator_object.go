@@ -323,13 +323,13 @@ func tidyPrintForms(list *yaml.Node) {
 		}
 		if i := mapKey(l, "areas"); i >= 0 {
 			for _, a := range l.Content[i+1].Content {
-				orderKeys(a, "name", "each", "rows")
+				orderKeys(a, "name", "each", "repeat", "rows")
 				if r := mapKey(a, "rows"); r >= 0 {
 					for _, row := range a.Content[r+1].Content {
 						orderKeys(row, "height", "cells")
 						if c := mapKey(row, "cells"); c >= 0 {
 							for _, cell := range row.Content[c+1].Content {
-								orderKeys(cell, "text", "span", "bold", "italic", "size", "align", "border", "fill")
+								orderKeys(cell, "text", "image", "span", "rowspan", "bold", "italic", "size", "align", "border", "fill")
 								cell.Style = yaml.FlowStyle
 							}
 							if len(row.Content[c+1].Content) == 0 {

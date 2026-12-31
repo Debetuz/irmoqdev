@@ -118,7 +118,7 @@ func LayerFilesFromSet(base fs.FS, locked bool, files map[string][]byte, manifes
 		// Hamkor papkasidagi boshqa fayllar (README.md va h.k.) qatlamga tushmaydi: faqat manifestdagilar va sxema fayllari.
 		if _, listed := manifest[p]; !listed {
 			switch strings.ToLower(path.Ext(p)) {
-			case ".yaml", ".yml", ".tengo", ".json":
+			case ".yaml", ".yml", ".tengo", ".json", ".xlsx", ".png", ".jpg", ".jpeg": // bosma şakl blanki va rasmi ham sxema fayli
 			default:
 				continue
 			}

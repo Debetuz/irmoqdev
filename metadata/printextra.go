@@ -4,6 +4,7 @@ package metadata
 //
 //	{customer.tin}          - sarlavhadagi havola bo'ylab ma'lumotnoma rekviziti (bir necha pog'ona: {customer.bank.title})
 //	{const.company_name}    - konstanta
+//	{sum:rows.amount}       - tabel qismi son ustunining yig'indisi (2027-01-01)
 //	{words:total}           - son sarlavha maydoni so'z bilan (summa, standart valyuta UZS)
 //	{words:sum:rows.amount} - tabel qismi ustuni yig'indisi so'z bilan
 //	{words:total:USD}       - valyuta bilan (UZS, USD, RUB)
@@ -18,10 +19,10 @@ import (
 
 // PrintExtra — kengaytirilgan o'rinbosar.
 type PrintExtra struct {
-	Kind     string   // "ref", "const", "words"
+	Kind     string   // "ref", "const", "words", "sum"
 	Path     []string // ref: [sarlavha maydoni, rekvizit, ...]; const: [nom]
-	Field    string   // words: sarlavha maydoni yoki ""
-	Section  string   // words: sum:<Section>.<Field>
+	Field    string   // words: sarlavha maydoni yoki ""; sum: ustun
+	Section  string   // words: sum:<Section>.<Field>; sum
 	Currency string   // words
 }
 
@@ -29,11 +30,15 @@ type PrintExtra struct {
 var WordsCurrencies = []string{"UZS", "USD", "RUB"}
 
 // ParsePrintExtra — o'rinbosar matnini ajratadi; ok=false bo'lsa bu kengaytirilgan o'rinbosar emas
-// (oddiy maydon, {number}, {date}, tabel qismi {bo'lim.maydon} yoki {sum:...}).
+// (oddiy maydon, {number}, {date}, tabel qismi {bo'lim.maydon}).
 func ParsePrintExtra(o *PrintOwner, ph string) (PrintExtra, bool) {
 	switch {
 	case strings.HasPrefix(ph, "const."):
 		return PrintExtra{Kind: "const", Path: []string{strings.TrimPrefix(ph, "const.")}}, true
+	case strings.HasPrefix(ph, "sum:"):
+		px := PrintExtra{Kind: "sum"}
+		px.Section, px.Field, _ = strings.Cut(strings.TrimPrefix(ph, "sum:"), ".")
+		return px, true
 	case strings.HasPrefix(ph, "words:"):
 		rest := strings.TrimPrefix(ph, "words:")
 		px := PrintExtra{Kind: "words", Currency: "UZS"}
@@ -106,6 +111,12 @@ func checkPrintExtra(reg *SchemaRegistry, o *PrintOwner, ph string) (bool, strin
 	case "ref":
 		if _, _, msg := RefPathFields(o, px.Path); msg != "" {
 			return true, msg
+		}
+	case "sum":
+		if f, ok := o.sectionField(px.Section, px.Field); !ok {
+			return true, fmt.Sprintf("%q tabel qismida %q maydoni yo'q", px.Section, px.Field)
+		} else if !f.Type.IsNumeric() {
+			return true, "faqat son ustun yig'iladi"
 		}
 	case "words":
 		if strings.Contains(px.Currency, ".") {

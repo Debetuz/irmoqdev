@@ -1055,12 +1055,22 @@ input.deadline-over { background: color-mix(in srgb, var(--danger, #dc2626) 14%,
 /* Bosma shakl maketi (2026-12-07, B76): varaq mm'da; ekranda oq qog'oz, chop etishda @page. */
 .html-frame { width: 100%; min-height: 60px; border: 0; background: #fff; display: block; }
 .print-html { max-width: 210mm; margin: 0 auto; box-shadow: 0 1px 4px rgba(0,0,0,.2); min-height: 297mm; }
-.print-sheet-page { background: #fff; color: #000; margin: 0 auto 16px; padding: 10mm; box-sizing: content-box; box-shadow: 0 1px 4px rgba(0,0,0,.2); font-family: "DejaVu Sans", Arial, sans-serif; }
-.print-sheet { border-collapse: collapse; table-layout: fixed; color: #000; }
-.print-sheet td { padding: 1mm; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Kataklar joyi, matn qatorlari va sahifalar serverda hisoblangan (internal/printdoc) - PDF'dagidek; brauzer faqat çizadi. */
+@font-face { font-family: "Irmoq Print"; src: url(/ui/print-font/regular) format("truetype"); }
+@font-face { font-family: "Irmoq Print"; font-weight: bold; src: url(/ui/print-font/bold) format("truetype"); }
+@font-face { font-family: "Irmoq Print"; font-style: italic; src: url(/ui/print-font/italic) format("truetype"); }
+@font-face { font-family: "Irmoq Print"; font-weight: bold; font-style: italic; src: url(/ui/print-font/bold) format("truetype"); }
+.print-sheet-page { position: relative; background: #fff; color: #000; margin: 0 auto 16px; box-shadow: 0 1px 4px rgba(0,0,0,.2); overflow: hidden; font-family: "Irmoq Print", "DejaVu Sans", Arial, sans-serif; line-height: 1.25; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.print-sheet-page > * { position: absolute; box-sizing: border-box; }
+.ps-line { border: 0 solid #000; }
+.ps-text { padding: 1mm; white-space: pre; }
+.ps-img { padding: 1mm; object-fit: contain; object-position: left top; }
 @media print {
-  .print-sheet-page { box-shadow: none; padding: 0; margin: 0; break-after: page; }
+  .print-sheet-page { box-shadow: none; margin: 0; break-after: page; break-inside: avoid; }
   .print-sheet-page:last-child { break-after: auto; }
+  /* Bet oʻlchami qogʻozning oʻzi: dastur oynasining chekkasi va ogohlantirishlari varaqni surib, ortiqcha bet qoʻshmasin */
+  .main:has(.print-sheet-page) { padding: 0; }
+  .storage-notice { display: none !important; }
 }
 .btn[hidden], button[hidden] { display: none; }
 /* B80: foydalanuvchi qo'llanmasi */

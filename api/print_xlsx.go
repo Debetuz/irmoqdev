@@ -131,7 +131,9 @@ func (s *Server) writePrintXLSX(w http.ResponseWriter, r *http.Request, src *pri
 	// Kengaytirilgan o'rinbosarlar (2026-12-07): {customer.tin}, {const.x}, {words:total}.
 	if phs, err := xlsx.Placeholders(pf.TemplateData); err == nil {
 		for k, v := range s.printExtras(r, src, lang, phs) {
-			data.Scalars[k] = xlsx.Value{Text: v}
+			if _, ok := data.Scalars[k]; !ok { // {sum:...} yuqorida SON bölib yozilgan
+				data.Scalars[k] = xlsx.Value{Text: v}
+			}
 		}
 	}
 	outData, err := xlsx.Fill(pf.TemplateData, data)

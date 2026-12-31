@@ -7146,4 +7146,15 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - **Codex tekşiruvi (O107).** `row_access` çiqariladigan yozuvning özida yana tekşiriladi (`rowReadable`, haqiqiy çop etişda ham): huquq tekşiruvi
   bilan öqiş orasida yozuv boşqa doiraga ötişi mumkin edi. Havola nomlari «Kim nomidan» tanlangan foydalanuvçi huquqida serverda olinadi. Ataylab
   qoldirildi: maket skriptidagi sörov `hidden_fields` ga böysunmaydi (saqlangan şaklda ham şunday, skriptni konfiguratsiya muallifi yozadi).
+- **Maket sahifalarga serverda bölinadi (O108).** Ilgari PDF qatorlarni fpdf bilan, brauzer esa HTML jadval bilan özi bölardi: matn boşqa joydan
+  köçar, sahifalar soni farq qilardi. Endi matn qatorlari, balandlik, sahifa çegarasi va takrorlangan şapka `internal/printdoc/paginate.go` da
+  hisoblanadi (`Build`), PDF va brauzer (`sheetView`) tayyor qutilarni mm'da çizadi. Şuning uçun brauzer `@page margin: 0` bilan çop etadi va
+  örnatilgan şriftni yuklab oladi (`/ui/print-font/`).
+- **`repeat: true` sohaning belgisi, alohida `header:` bölimi emas**: şapkadan keyingi `each` sohasi (skriptda - bir neça marta çiqarilgan soha)
+  uning jadvali hisoblanadi. Şapka sahifa oxirida yolğiz qolmaydi. Belgisiz maketlar tuzilmasi özgarmagan.
+- **`rowspan` HTML qoidasi böyiça** (`metadata.PlaceCells`): band ustunlar taşlab ketiladi, böş katak yozilmaydi. Birlaşgan qatorlar bir sahifada
+  turadi, sahifadan baland bölsagina bölinadi.
+- **Rasm qayta kodlanadi** (300 dpi, PNG yoki JPEG): surat EXIF'dagi joy maʼlumoti varaqqa tuşmaydi, ikkala körinişda bir xil baytlar. Sxemadagi
+  fayl sxema bilan birga öqiladi va tekşiriladi (5 MB). Konfigurator yuklagan fayl (`POST /configurator/assets`) bor faylni almaştirmaydi:
+  mazmuni bir xil bölsa öşa yöl qaytadi, boşqa bölsa nomiga `_2` qöşiladi.
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.
