@@ -200,6 +200,8 @@ type ChoiceCondition struct {
 	// (ota zanjiri bo'yicha) bo'lishi kerak; ro'yxat ichida YOKI, shartlar orasida VA. Nomlar Link'da hisob
 	// nomiga keltiriladi (kod ham yozilishi mumkin). UI tanlovni toraytiradi, query.account tekshiradi.
 	InHierarchy []string
+	// Except (0.66) - InHierarchy içidan çiqarib taşlanadigan hisoblar (özi yoki ota zanjiridagi biri şu röyxatda).
+	Except []string
 	// Required — bog'lovchi maydon bo'sh bo'lsa ro'yxat BO'SH (B70, egasi tanlanmagan bo'ysunuvchi ma'lumotnoma:
 	// to'liq ro'yxat "boshqa kontragentning shartnomasini" tanlashga olib kelardi).
 	Required bool

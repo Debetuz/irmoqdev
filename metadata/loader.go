@@ -70,6 +70,8 @@ type rawChoiceCondition struct {
 	Value       *string `yaml:"value"`
 	// InHierarchy (0.44) - hisoblar rejasiga havola: faqat shu guruh(lar) ichidagi hisoblar.
 	InHierarchy stringList `yaml:"in_hierarchy"`
+	// Except (0.66) - in_hierarchy içidan çiqarib taşlanadigan hisob yoki guruhlar.
+	Except stringList `yaml:"except"`
 }
 
 type rawKind struct {
@@ -2418,9 +2420,18 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 							el.addf(fmt.Sprintf("%s.in_hierarchy[%d]", cp, k), "choice_filter: in_hierarchy'da bo'sh hisob nomi")
 						}
 					}
+					for k, n := range rc.Except {
+						if strings.TrimSpace(n) == "" {
+							el.addf(fmt.Sprintf("%s.except[%d]", cp, k), "choice_filter: except'da böş hisob nomi")
+						}
+					}
 					c.InHierarchy = append([]string(nil), rc.InHierarchy...)
+					c.Except = append([]string(nil), rc.Except...)
 					f.ChoiceFilter = append(f.ChoiceFilter, c)
 					continue
+				}
+				if len(rc.Except) > 0 {
+					el.addf(cp+".except", "choice_filter: except faqat in_hierarchy bilan birga beriladi")
 				}
 				switch {
 				case rc.Field == "":
@@ -3248,16 +3259,18 @@ func checkChoiceFilter(el errorList, obj, path string, group []FieldDef, idx int
 				el.addf(cp, "%s: hisoblar rejasiga havolada choice_filter faqat in_hierarchy bilan (maydon %s)", obj, f.Name)
 				continue
 			}
-			for k, n := range c.InHierarchy {
-				a, ok := chart.Account(n)
-				if !ok {
-					a, ok = chart.AccountByCode(n)
+			for key, names := range map[string][]string{"in_hierarchy": c.InHierarchy, "except": c.Except} {
+				for k, n := range names {
+					a, ok := chart.Account(n)
+					if !ok {
+						a, ok = chart.AccountByCode(n)
+					}
+					if !ok {
+						el.addf(fmt.Sprintf("%s.%s[%d]", cp, key, k), "%s: ChartOfAccounts.%s'da %q hisobi yo'q (nom yoki kod)", obj, chart.Name, n)
+						continue
+					}
+					names[k] = a.Name
 				}
-				if !ok {
-					el.addf(fmt.Sprintf("%s.in_hierarchy[%d]", cp, k), "%s: ChartOfAccounts.%s'da %q hisobi yo'q (nom yoki kod)", obj, chart.Name, n)
-					continue
-				}
-				c.InHierarchy[k] = a.Name
 			}
 		}
 		return

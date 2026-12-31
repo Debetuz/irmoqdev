@@ -117,6 +117,10 @@ func (q *queryNamespace) account(args ...tengo.Object) (tengo.Object, error) {
 			return nil, fmt.Errorf("businesslogic: query.account: Catalog.%s.%s (%s): hisob %s ruxsat etilgan guruhga kirmaydi (%s)",
 				catName, fd.Name, from, acc.label(), strings.Join(c.InHierarchy, ", "))
 		}
+		if len(c.Except) > 0 && cc.within(acc, c.Except) {
+			return nil, fmt.Errorf("businesslogic: query.account: Catalog.%s.%s (%s): hisob %s bu maydonda ruxsat etilmagan (except: %s)",
+				catName, fd.Name, from, acc.label(), strings.Join(c.Except, ", "))
+		}
 	}
 	return &tengo.String{Value: acc.id}, nil
 }

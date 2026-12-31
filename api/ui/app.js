@@ -1531,7 +1531,8 @@ function refLabels(catalog) {
 }
 
 // accountWithin (0.44) — choice_filter `in_hierarchy` (hisob nomlari): hisob o'zi yoki ota zanjiridagi biri
-// ro'yxatda bo'lsa mos (ro'yxat ichida YOKI, shartlar orasida VA). Shart yo'q bo'lsa hammasi mos.
+// ro'yxatda bo'lsa mos (ro'yxat ichida YOKI, shartlar orasida VA). Shart yo'q bo'lsa hammasi mos. `except` (0.66) -
+// özi yoki otasi şu röyxatda bölgan hisob çiqarib taşlanadi.
 function accountWithin(list, conds) {
   const hier = (conds || []).filter((c) => Array.isArray(c.in_hierarchy) && c.in_hierarchy.length);
   if (!hier.length) return () => true;
@@ -1543,8 +1544,84 @@ function accountWithin(list, conds) {
   };
   return (a) => {
     const names = chain(a);
-    return hier.every((c) => c.in_hierarchy.some((n) => names.has(n)));
+    return hier.every((c) => c.in_hierarchy.some((n) => names.has(n)) && !(c.except || []).some((n) => names.has(n)));
   };
+}
+
+// chooseAccount (0.66) - hisob tanlaş oynasi, 1C "План счетов" kabi: guruhlar daraxtda (tanlanmaydi), kod yoki nom
+// böyiça qidiruv, ↑↓ va Enter. Faqat maydon şarti (choice_filter) ruxsat bergan hisoblar. Natija: hisob, "" - tozalaş,
+// null - bekor.
+function chooseAccount(f, current) {
+  const back = document.activeElement;
+  return new Promise((resolve) => {
+    const search = h("input", { type: "text", placeholder: t("ref.search_placeholder"), autocomplete: "off" });
+    const tbody = h("tbody");
+    const within = { all: null, ok: null };
+    let picks = []; // [{a, tr}] - tanlanadigan qatorlar, körinişdagi tartibda
+    let active = -1;
+    const close = (res) => {
+      overlay.remove();
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("hashchange", cancel);
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+      resolve(res);
+    };
+    const cancel = () => close(null);
+    const setActive = (i) => {
+      if (!picks.length) { active = -1; return; }
+      active = Math.max(0, Math.min(picks.length - 1, i));
+      picks.forEach((p, k) => p.tr.classList.toggle("selected", k === active));
+      picks[active].tr.scrollIntoView({ block: "nearest" });
+    };
+    // Klaviş oynaniki: ostidagi forma va boşqa oynaga ötmaydi.
+    const onKey = (e) => {
+      if (!isTopOverlay(overlay)) return;
+      if (e.key === "Escape") cancel();
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") setActive(active + (e.key === "ArrowDown" ? 1 : -1));
+      else if (e.key === "Enter" && e.target === search) { if (picks[active]) close(picks[active].a); }
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const draw = () => {
+      const list = within.all;
+      if (!list) return;
+      const q = search.value.trim().toLowerCase();
+      const kids = new Map();
+      const ids = new Set(list.map((a) => a.id));
+      for (const a of list) { const p = ids.has(a.parent_id) ? a.parent_id : ""; if (!kids.has(p)) kids.set(p, []); kids.get(p).push(a); }
+      const hit = (a) => a.code.toLowerCase().startsWith(q) || a.title.toLowerCase().includes(q);
+      picks = [];
+      // Guruh qatori faqat içida tanlanadigan hisob qolsa çiqadi; guruh topilsa içidagilari ham.
+      const walk = (parent, depth, found) => (kids.get(parent) || []).flatMap((a) => {
+        const match = found || !q || hit(a);
+        const ok = match && !a.is_group && a.is_active && within.ok(a);
+        const tr = h("tr", { class: ok ? "clickable" : "acc-group" },
+          h("td", { class: "nowrap", style: `padding-left:${12 + Math.min(depth, 8) * 18}px` }, a.code), h("td", null, a.title));
+        if (ok) { picks.push({ a, tr }); tr.addEventListener("click", () => close(a)); }
+        const sub = walk(a.id, depth + 1, match);
+        return ok || sub.length ? [tr, ...sub] : [];
+      });
+      const trs = walk("", 0, false);
+      tbody.replaceChildren(...(trs.length ? trs : [h("tr", null, h("td", { class: "muted", colspan: "2" }, t("ref.nothing_found")))]));
+      const cur = picks.findIndex((p) => p.a.id === current);
+      setActive(cur >= 0 ? cur : 0);
+    };
+    search.addEventListener("input", draw);
+    const overlay = h("div", { class: "overlay" }, h("div", { class: "card choose-list choose-account", role: "dialog", "aria-modal": "true", "aria-label": metaLbl("charts", f.ref_name) },
+      h("h2", null, metaLbl("charts", f.ref_name)), search,
+      h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, h("tr", null, h("th", null, t("common.code")), h("th", null, t("common.name")))), tbody)),
+      (f.choice_filter || []).length ? h("p", { class: "muted small" }, t("chart.only_allowed")) : null,
+      h("div", { class: "form-actions" },
+        current ? h("button", { type: "button", class: "btn", onclick: () => close("") }, t("sec.clear")) : null,
+        h("button", { type: "button", class: "btn", onclick: cancel }, t("common.cancel")))));
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("hashchange", cancel);
+    document.body.append(overlay);
+    search.focus();
+    chartAccounts(f.ref_name).then((list) => { within.all = list; within.ok = accountWithin(list, f.choice_filter); draw(); })
+      .catch((err) => { toast(err, "err"); cancel(); });
+  });
 }
 
 // chartAccounts — hisoblar rejasining bazadagi to'liq ro'yxati (oldindan
@@ -1816,7 +1893,8 @@ function buildInput(f, value, opts) {
   }
   if (f.type === "ref" && f.ref_kind === "chart") {
     // Hisob tanlash (2026-09-18): faqat provodka yoziladigan (barg), faol
-    // hisoblar; joriy qiymat nofaol/guruh bo'lsa ham ko'rinib qoladi.
+    // hisoblar; joriy qiymat nofaol/guruh bo'lsa ham ko'rinib qoladi. Bosilganda brauzer röyxati emas, hisoblar
+    // rejasi oynasi oçiladi (0.66); fokusda kod yozib tanlaş avvalgidek işlaydi.
     const el = h("select", { disabled }, h("option", { value: "" }, t("common.select_account")));
     selectValue(el, value ? String(value).toLowerCase() : "");
     if (denied) el.title = t("errors.no_access");
@@ -1830,6 +1908,20 @@ function buildInput(f, value, opts) {
       }
       selectValue(el, cur);
     }).catch((err) => toast(err, "err"));
+    const choose = async () => {
+      const a = await chooseAccount(f, el.value);
+      if (a === null || (a ? a.id : "") === el.value) return;
+      if (a && ![...el.options].some((o) => o.value === a.id)) el.append(h("option", { value: a.id }, `${a.code} ${a.title}`));
+      el.value = a ? a.id : "";
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const opens = (e) => (e.type === "mousedown" ? e.button === 0 : e.key === "F4" || e.key === " " || (e.altKey && e.key === "ArrowDown"));
+    for (const ev of ["mousedown", "keydown"]) el.addEventListener(ev, (e) => {
+      if (el.disabled || denied || !opens(e)) return;
+      e.preventDefault();
+      el.focus();
+      choose();
+    });
     return { el, get: () => (f.optional && el.value === "" ? null : required(el.value)), blank: () => el.value === "" };
   }
   if (f.type === "timestamp") {

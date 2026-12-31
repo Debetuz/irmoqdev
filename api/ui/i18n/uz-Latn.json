@@ -307,6 +307,7 @@
   "chart.predefined_notice_group": "Oldindan belgilangan hisob (skriptdagi nomi: {name}). U sxemada (YAML) özgartiriladi; dasturda uning ostiga subhisob qöşiş mumkin.",
   "chart.predefined_notice_leaf": "Oldindan belgilangan hisob (skriptdagi nomi: {name}). U sxemada (YAML) özgartiriladi; dasturda uning ostiga subhisob qöşiş mumkin emas — bu barg hisob.",
   "chart.predefined_tip": "Sxemada eʼlon qilingan — skript unga nom bilan murojaat qiladi",
+  "chart.only_allowed": "Faqat şu maydonda tanlaş mumkin bölgan hisoblar körsatilgan.",
   "chart.root": "— ildiz (ota hisobsiz) —",
   "chart.title": "Hisoblar rejasi",
   "common.active": "Faol",

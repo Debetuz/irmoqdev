@@ -307,6 +307,7 @@
   "chart.predefined_notice_group": "Predefined account (script name: {name}). It is edited in the schema (YAML); you can add a sub-account under it in the app.",
   "chart.predefined_notice_leaf": "Predefined account (script name: {name}). It is edited in the schema (YAML); sub-accounts cannot be added — this is a leaf account.",
   "chart.predefined_tip": "Declared in the schema — scripts refer to it by name",
+  "chart.only_allowed": "Only the accounts allowed in this field are shown.",
   "chart.root": "— root (no parent) —",
   "chart.title": "Chart of accounts",
   "common.active": "Active",

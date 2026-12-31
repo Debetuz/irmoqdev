@@ -216,7 +216,10 @@ yozing (5-qoidaga qarang).
      optional: true
      choice_filter:
        - in_hierarchy: [acc_9400, acc_9100]
+         except: [acc_9433]                # 0.66: guruh ichidan chiqarib tashlanadi (hisob yoki guruh)
    ```
+   Maydon bosilganda hisoblar rejasi oynasi ochiladi: guruhlar daraxtda, faqat shu
+   shart ruxsat bergan hisoblar.
    Skriptda shunday maydonni `query.account("Catalog.ExpenseItems", id,
    "account", "acc_9431")` o'qiydi: elementda bo'lmasa — guruhlarida
    (yuqoriga), hech qaerda bo'lmasa — standart hisob; `in_hierarchy`dan
