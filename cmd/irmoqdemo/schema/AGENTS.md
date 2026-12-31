@@ -235,7 +235,10 @@ yozing (5-qoidaga qarang).
      optional: true
      choice_filter:
        - in_hierarchy: [acc_9400, acc_9100]
+         except: [acc_9433]                # 0.67: guruh ichidan chiqarib tashlanadi (hisob yoki guruh)
    ```
+   Maydon bosilganda hisoblar rejasi oynasi ochiladi: guruhlar daraxtda, faqat shu
+   shart ruxsat bergan hisoblar.
    Skriptda shunday maydonni `query.account("Catalog.ExpenseItems", id,
    "account", "acc_9431")` o'qiydi: elementda bo'lmasa — guruhlarida
    (yuqoriga), hech qaerda bo'lmasa — standart hisob; `in_hierarchy`dan
@@ -669,6 +672,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     keyingi takrorlarni töxtatadi. Faqat ötkazilmagan hujjat formasida işlaydi; foydalanuvçi yozayotgan maydonga tegmaydi.
     Fon işi emas: forma yopilsa töxtaydi, jadval böyiça iş - `kind: scheduled_job`.
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
+    qisqa matn ustuni (`length: 4` gaça, masalan tabel kunlari) tor çiqadi (0.67), şundaylar 8 tadan köp bölsa birinçi ustun surilmaydi;
     şartli rang - `list_format:`, "Перейти" tugmasi (kontragentning sotuvlari) -
     `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}` (valyuta bilan: `{words:total:USD}`; kod havoladan: `{words:amount:cash_account.currency.code}`).
     Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.

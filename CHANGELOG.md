@@ -26,6 +26,15 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Forma taymeri (`form_commands: every`).** Hujjat formasi oçiq turganda buyruq özi takrorlanadi: masalan `every: 1m` bilan
   kurs yoki qoldiq yangilanib turadi. `button: false` - tugmasiz, skriptdagi `stop_timer()` töxtatadi. Foydalanuvçi yozayotgan
   yoki dialog oçiq payt kutadi, yaşirin yorliqda sörov yubormaydi. Faqat ötkazilmagan hujjatda, bazaga yozmaydi.
+- **Hujjatlar röyxati va jurnalda qator tanlaş.** Bitta bosiş qatorni tanlaydi (fon özgaradi), ikki marta bosiş, Enter yoki F2 hujjatni
+  oçadi. Tugmalar tanlangan qatorga işlaydi: oçiş, nusxa, ötkaziş, bekor qiliş, harakatlar, öçirişga belgilaş. ↑↓ Home End tanlovni
+  suradi, Delete belgilaşdan oldin söraydi. Barmoq bilan bosiş avvalgidek darhol oçadi. Maʼlumotnomalar röyxati özgarmadi.
+- **Hisob tanlaş oynasi.** Hisob maydoni bosilganda brauzer röyxati örniga hisoblar rejasi oçiladi: guruhlar daraxtda, kod yoki nom
+  böyiça qidiruv, faqat şu maydonga ruxsat etilgan hisoblar.
+- **`choice_filter` da `except`.** `{in_hierarchy: ["9400"], except: ["9433"]}` - guruh içidan ayrim hisoblar çiqarib taşlanadi,
+  `query.account` ham tekşiradi.
+- **Tor ustunlar.** Tabel qismida qisqa matn (`length: 4` gaça, masalan tabel kunlari) tor ustunda çiqadi. Şundaylar 8 ta va undan köp
+  bölsa jadval eniga surilganda raqam va birinçi ustun joyida qoladi.
 
 - **Sörovga röyxat beriş (O100).** Skript va API'da parametr massiv bölişi mumkin: `WHERE i.id IN (&Ids)`, `{Ids: [a, b, c]}`.
   Virtual jadval şartida ham işlaydi: `Register.Stock.Balance(&D, item IN (&Items))`. Endi har qatorga alohida sörov yuboriş örniga
@@ -92,6 +101,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   mumkin edi.
 - **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
   Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
+- **Bosma şakl nomi tugmada joriy tilda.** Tarjima (`translations`) bölsa ham tugma va menyuda asosiy nom çiqardi.
+- **Belgilaş boşqa odam ötkazgan hujjatni bildirmay bekor qilmaydi.** Ekranda qoralama deb turgan hujjatni boşqa foydalanuvçi ötkazib
+  qöygan bölsa, "Öçirişga belgilaş" rad etiladi va röyxat yangilanadi (API'da ixtiyoriy `posted`, 409 `stale_state`).
+- **Jurnal va hisobot otborida hamma hisob tanlanadi.** Kiritiş formasidagi hisob çeklovi otborga ham ötib, oldin yozilgan hisoblarni yaşirardi.
 
 ## 0.66.0 (2026-12-31)
 

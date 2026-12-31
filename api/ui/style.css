@@ -191,6 +191,14 @@ table.grid { width: 100%; border-collapse: collapse; }
 .grid tr.clickable:hover td { background: var(--hover); }
 .grid.edit td { padding: 4px 6px; }
 .grid.edit td input, .grid.edit td select { min-width: 140px; }
+/* Tor ustunlar (0.67): qisqa matn; köp bölsa raqam va birinçi ustun surilmaydi. */
+.grid.edit td.slim, .grid.edit th.slim { padding-left: 1px; padding-right: 1px; text-align: center; }
+.grid.edit td.slim input { min-width: 0; width: 38px; padding-left: 2px; padding-right: 2px; text-align: center; }
+.grid.edit.pinned :is(th, td):is(:first-child, .pin) { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.grid.edit.pinned :is(th, td):first-child { min-width: 36px; max-width: 36px; }
+.grid.edit.pinned :is(th, td).pin { left: 36px; }
+.grid.edit.pinned td.pin:not(.slim) input { min-width: 210px; }
+.grid.edit.pinned tfoot td:first-child { z-index: 2; overflow: visible; background: none; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
 .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
@@ -783,7 +791,15 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .panel-fields dt { color: var(--muted); }
 .panel-fields dd { margin: 0; overflow-wrap: anywhere; }
 .img-panel { max-width: 100%; max-height: 220px; border-radius: 8px; object-fit: contain; }
-.grid tr.selected td { background: var(--accent-soft); }
+.grid tr.selected td { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); }
+.grid tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.grid tr.selected.post-failed td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+.table-wrap[data-grid]:focus:not(:focus-visible) { outline: none; }
+.table-wrap[data-grid]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Tanlangan qator tugmalari (0.67): jurnal jadvali ustida. */
+.row-cmds { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.choose-account th:first-child { width: 160px; }
+.choose-account tr.acc-group td { color: var(--muted); font-weight: 600; }
 .tree-layout { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 12px; align-items: start; }
 .group-tree { padding: 8px; font-size: 14px; position: sticky; top: 70px; max-height: calc(100vh - 90px); overflow-y: auto; }
 .tree-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 6px; }
@@ -1032,10 +1048,13 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger, #dc2626); }
 /* Şartli rang (2026-12-07, list_format) */
 .grid tr.lf-danger > td, .grid td.lf-danger { color: var(--danger, #dc2626); }
 .grid tr.lf-warn > td, .grid td.lf-warn { background: color-mix(in srgb, #f59e0b 14%, transparent); }
+.grid.edit.pinned tr.lf-warn > td:is(:first-child, .pin), .grid.edit.pinned td.pin.lf-warn { background: color-mix(in srgb, #f59e0b 14%, var(--panel)); }
 .grid tr.lf-ok > td, .grid td.lf-ok { color: var(--ok, #15803d); }
 .grid tr.lf-muted > td, .grid td.lf-muted { color: var(--muted, #6b7280); }
 .grid tr.lf-bold > td, .grid td.lf-bold { font-weight: 600; }
 .grid td.lf-danger input, .grid tr.lf-danger input { color: var(--danger, #dc2626); }
+.grid td.lf-ok input, .grid tr.lf-ok input { color: var(--ok, #15803d); }
+.grid td.lf-muted input, .grid tr.lf-muted input { color: var(--muted, #6b7280); }
 /* Muddat maydoni (2026-12-17, deadline_warn): sariq - muddat yaqin, qizil - ötgan */
 span.deadline-soon { background: var(--warn-bg); color: var(--warn-text); border-radius: 4px; padding: 1px 5px; }
 span.deadline-over { background: color-mix(in srgb, var(--danger, #dc2626) 16%, transparent); color: var(--danger, #dc2626); border-radius: 4px; padding: 1px 5px; font-weight: 600; }
@@ -1393,6 +1412,8 @@ body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline
 .effect-chip:hover { background: var(--hover); }
 .effect-chip.open { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.dtkt { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; font-size: 11px; font-weight: 700; line-height: 1; }
+.mark-icon { display: block; }
+.mark-icon .x { stroke: var(--danger); }
 .btn.dtkt:disabled { cursor: default; }
 .btn.dtkt .dt { color: var(--ok-text, var(--accent)); }
 .btn.dtkt .kt { color: var(--danger); margin-left: 8px; }

@@ -24,19 +24,30 @@ import (
 
 // deletionMarkRequest — POST .../deletion-mark tanasi. `deleted` MAJBURIY
 // (tana bo'sh yoki maydon yo'q bo'lsa — jimgina "true" deb taxmin qilinmaydi).
+// Posted (hujjatda, ixtiyoriy) - ekrandagi holat: false berilgan, hujjat esa bu orada ötkazilgan bölsa, belgilaş uni
+// bildirmay bekor qilmaydi (409 stale_state).
 type deletionMarkRequest struct {
 	Deleted *bool `json:"deleted"`
+	Posted  *bool `json:"posted"`
 }
 
 func decodeDeletionMark(r *http.Request) (bool, error) {
-	var req deletionMarkRequest
-	if err := decodeJSON(r, &req); err != nil {
+	req, err := decodeMark(r)
+	if err != nil {
 		return false, err
 	}
-	if req.Deleted == nil {
-		return false, fmt.Errorf("tana maydoni \"deleted\" (true yoki false) berilmagan")
-	}
 	return *req.Deleted, nil
+}
+
+func decodeMark(r *http.Request) (deletionMarkRequest, error) {
+	var req deletionMarkRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return req, err
+	}
+	if req.Deleted == nil {
+		return req, fmt.Errorf("tana maydoni \"deleted\" (true yoki false) berilmagan")
+	}
+	return req, nil
 }
 
 // POST /api/v1/catalogs/{name}/{id}/deletion-mark {"deleted": true|false} —
@@ -113,7 +124,7 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	id := r.PathValue("id")
-	mark, err := decodeDeletionMark(r)
+	req, err := decodeMark(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -137,6 +148,9 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 	defer free()
 	// Ötkazilgan hujjatni belgilaş uni bekor qiladi: bekor qiliş huquqi kerak (postrights.go).
 	ctx = document.WithUnpostCheck(document.WithSchema(r.Context(), s.reg()), func(fields map[string]any) error {
+		if req.Posted != nil && !*req.Posted {
+			return fmt.Errorf("hujjat bu orada ötkazilgan: %w", storage.ErrStaleState)
+		}
 		return principalOf(r).requireAction(doc, metadata.ActionUnpost, fields)
 	})
 	ctx = document.WithRowCheck(ctx, s.rowCheck(r, metadata.PermDocuments, doc.Name))
@@ -146,7 +160,7 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 	})
 	ctx, past := withUnpostPast(ctx)
 	ctx, done := s.withBefore(ctx, r, doc, id)
-	if err := document.SetDeletionMark(ctx, s.Store, doc, id, mark); err != nil {
+	if err := document.SetDeletionMark(ctx, s.Store, doc, id, *req.Deleted); err != nil {
 		writeError(w, err)
 		return
 	}

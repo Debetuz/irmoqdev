@@ -41,6 +41,17 @@ func TestChoiceFilter_InHierarchy(t *testing.T) {
 	}
 }
 
+// 0.67: except - guruh içidan çiqarib taşlanadigan hisob, kod ham nomga keltiriladi.
+func TestChoiceFilter_Except(t *testing.T) {
+	reg, err := hierSchema(t, "  - name: account\n    type: ref\n    ref: ChartOfAccounts.Mgmt\n    optional: true\n    choice_filter:\n      - {in_hierarchy: [acc_9400, acc_5000], except: [\"9420\"]}\n")
+	if err != nil {
+		t.Fatalf("yuklanmadi: %v", err)
+	}
+	if c := reg.Catalogs["ExpenseItems"].Attributes[1].ChoiceFilter[0]; len(c.InHierarchy) != 2 || strings.Join(c.Except, ",") != "acc_9420" {
+		t.Fatalf("except kutilgandi: %+v", c)
+	}
+}
+
 func TestChoiceFilter_InHierarchyErrors(t *testing.T) {
 	cases := map[string]struct{ field, want string }{
 		"noma'lum hisob": {"  - name: account\n    type: ref\n    ref: ChartOfAccounts.Mgmt\n    choice_filter:\n      - in_hierarchy: acc_1\n", "hisobi yo'q"},
@@ -48,6 +59,8 @@ func TestChoiceFilter_InHierarchyErrors(t *testing.T) {
 		"aralash":        {"  - name: account\n    type: ref\n    ref: ChartOfAccounts.Mgmt\n    choice_filter:\n      - {in_hierarchy: acc_9400, field: title, value: x}\n", "birga berilmaydi"},
 		"catalog'da":     {"  - name: parent_item\n    type: ref\n    ref: Catalog.ExpenseItems\n    choice_filter:\n      - in_hierarchy: acc_9400\n", "faqat hisoblar rejasiga"},
 	}
+	cases["except yolğiz"] = struct{ field, want string }{"  - name: account\n    type: ref\n    ref: ChartOfAccounts.Mgmt\n    choice_filter:\n      - {except: acc_9400}\n", "faqat in_hierarchy bilan"}
+	cases["except nomaʼlum"] = struct{ field, want string }{"  - name: account\n    type: ref\n    ref: ChartOfAccounts.Mgmt\n    choice_filter:\n      - {in_hierarchy: acc_9400, except: acc_1}\n", "hisobi yo'q"}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			_, err := hierSchema(t, c.field)

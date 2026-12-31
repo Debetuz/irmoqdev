@@ -7179,3 +7179,46 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - **Skriptdagi `print.pdf` qator doirasini tekşirmaydi** (0.30 qarori): O107 da umumiy `printSource` ga qöşilgan tekşiruv uni ham çeklab qöygan edi,
   O110 da qaytarildi (`readPrintSource`). Yaşirin maydonlar avvalgidek çiqmaydi.
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.
+
+## Qator tanlaş va hisoblar rejasi oynasi (2026-12-31)
+
+- **Hodisa.** Ibrohim GishtZavod'da "Bank va kassa" jurnalini oçdi: qatorga bitta bosiş hujjatni oçib yubordi, öçirişga belgilaş yoki
+  bekor qiliş uçun "⋯" ni bilişi kerak edi. Hisob siyosatida esa hisob brauzerning oddiy röyxatidan tanlanardi, 1C da - "План счетов" dan.
+- **Qaror: hujjatlar röyxati va jurnalda bitta bosiş tanlaydi, ikki marta bosiş oçadi** (1C kabi). Tanlov `state.panelSel` da (yon panel
+  bilan bitta joy), amaldan va hujjatdan qaytgandan keyin ham qoladi. Klaviatura: ↑↓ Home End, Enter/F2, Delete.
+- **Tugmalar qator menyusidagi amallardan olinadi** (`docRowItems`, `key`): huquq va holat şartlari ikki joyda yozilmaydi.
+- **Belgi qöyilgan qatorlar tanlovdan ustun**: belgi bor bölsa guruh tugmalari faqat ularga işlaydi, avvalgidek.
+- **Delete söraydi, tugma va menyu söramaydi**: klaviş tasodifan bosiladi, ötkazilgan hujjatni belgilaş esa uni bekor qiladi. Tugmadagi
+  savolsizlik 0.60.1 qarori, özgarmadi.
+- **Barmoq bilan bosiş avvalgidek darhol oçadi** (`pointerType: touch`): sensorli ekranda ikki marta bosiş noqulay, "⋯" bor.
+- **Hisob maydoni `<select>` bölib qoldi**, faqat bosiş, F4, Probel va Alt+↓ brauzer röyxati örniga `chooseAccount` oynasini oçadi.
+  Şunda formadagi qiymat öqiş, `on_change`, qator klaviaturasi va kod yozib tanlaş özgarmadi.
+- **Oynada faqat ruxsat etilgan hisoblar, ota guruhlari bilan**; çeklov bölsa pastida aytiladi. Hammasini körsatib, tanlaganda rad etiş
+  rad etildi: 9433 röyxatda turardi, ötkazişda esa xato çiqardi.
+- **`except`** (`in_hierarchy` yonida): guruh örniga hisoblarni bittalab sanaş rad etildi, buxgalter guruhga qöşgan yangi hisob röyxatga
+  tuşmay qolardi. `query.account` ham tekşiradi.
+- **Maʼlumotnomalar röyxatiga tegilmadi**: u yerda bitta bosiş hali ham oçadi.
+
+**Codex tekşiruvidan keyin (şu kun).** Asosiy xato sinfi: ekranda yonib turgan qator bilan tugma işlaydigan hujjat boşqa-boşqa bölişi mumkin edi.
+
+- **Tanlov kutişlardan keyin öqiladi**: jurnal yangilanayotganda eski jadvalda bosilgan qator yöqolib, eskisi yonardi, tugma esa yangisiga
+  işlardi. Jurnalda tanlov kaliti - (hujjat turi, ID): ID turlar orasida takrorlanişi mumkin.
+- **Belgi qöyilgan qator tanlanadi ham**: Delete, "Öçirişga belgilaş", oçiş va Дт/Кт bitta qatorga işlaydi. Ikki va undan köp belgida bitta
+  hujjatlik amallar yöq.
+- **`rowBusy`**: amali ketayotgan hujjatga ikkinçi amal (tugma, menyu, Delete) boşlanmaydi. Tugmani öçirib qöyiş yetmasdi: qator qayta
+  tanlansa u yana yonardi.
+- **Belgilaş sörovida `posted`**: mijoz qoralama deb körib turgan hujjatni boşqa odam ötkazib qöygan bölsa, 409 `stale_state`. Avval ötkaziş
+  bildirmay bekor bölardi. Maydon ixtiyoriy, eski mijozlar uçun özgariş yöq.
+- **Bitta tanlangan qatorni ötkaziş `group` siz ketadi**: aks holda töxtagan navbatdagi hujjat rad etilardi (60-qoida).
+- **Otbor maydonida hisob çeklovi yöq** (`anyAccount`): jurnal va hisobotda oldin yozilgan hisoblar ham tanlanadi.
+- **Rad etilgani**: tugmani qator darajasidagi huquq va `_blanks` böyiça oldindan öçiriş (server sababini aytadi, öçiq tugma aytmaydi); Дт/Кт
+  yozuvini qatorga qarab almaştiriş (tugma sakrardi); qatordagi yagona maydon tozalansa qator yozilmasligi (hamma turdagi maydonda avvaldan şunday).
+
+## Tabel qismida tor ustunlar (2026-12-31)
+
+Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval 4000 px dan keng çiqardi.
+
+- Yangi YAML kaliti yöq: `type: string`, `length` 1..4 bölgan ustun özi tor (38 px) va örtaga tekislangan. Valyuta kodi kabi
+  ustunlar ham şunday çiqadi.
+- Şunday ustun 8 ta va undan köp bölsa qator raqami va birinçi ustun (xodim) gorizontal suriganda joyida qoladi.
+- `list_format` ning `ok` va `muted` uslubi endi kiritiş katagidagi matnga ham taʼsir qiladi (avval faqat `danger`).

@@ -66,9 +66,14 @@ func qaRunner(t *testing.T) QueryRunner {
 
 func runAccount(t *testing.T, expr string) (string, error) {
 	t.Helper()
+	return runAccountIn(t, qaCatalog, expr)
+}
+
+func runAccountIn(t *testing.T, catalog, expr string) (string, error) {
+	t.Helper()
 	reg, err := metadata.LoadFS(fstest.MapFS{
 		"charts/mgmt.yaml":            &fstest.MapFile{Data: []byte(qaChart)},
-		"catalogs/expense_items.yaml": &fstest.MapFile{Data: []byte(qaCatalog)},
+		"catalogs/expense_items.yaml": &fstest.MapFile{Data: []byte(catalog)},
 	}, ".")
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +101,17 @@ func TestQueryAccount(t *testing.T) {
 		if err != nil || strings.Trim(got, `"`) != want {
 			t.Errorf("%s = %q, %v; kutilgan %q", expr, got, err, want)
 		}
+	}
+}
+
+// 0.67: except - guruhdan çiqarib taşlangan hisob elementda turgan bölsa ham rad etiladi, qolganlari ötadi.
+func TestQueryAccount_Except(t *testing.T) {
+	cat := strings.Replace(qaCatalog, "in_hierarchy: acc_9400", "{in_hierarchy: acc_9400, except: acc_9420}", 1)
+	if _, err := runAccountIn(t, cat, `query.account("Catalog.ExpenseItems", "fuel", "account", "acc_9431")`); err == nil || !strings.Contains(err.Error(), "except: acc_9420") {
+		t.Errorf("9420 rad etilişi kerak edi: %v", err)
+	}
+	if got, err := runAccountIn(t, cat, `query.account("Catalog.ExpenseItems", "rent", "account", "acc_9431")`); err != nil || strings.Trim(got, `"`) != "id9435" {
+		t.Errorf("9435 ötişi kerak edi: %q, %v", got, err)
 	}
 }
 

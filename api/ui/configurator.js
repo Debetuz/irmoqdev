@@ -4944,7 +4944,7 @@ function cpKnown(kind, name) {
   const syn = (o) => (o && o.synonyms && (o.synonyms[i18n.lang] || o.synonyms.ru)) || (o && (o.title || o.name)) || "";
   const std = kind === "document" ? ["save", "post", "post_close", "unpost", "mark", "copy", "attachments", "history", "structure", "moves", "list"] : ["save", "list", "mark", "attachments", "history"];
   const out = std.map((k) => ({ key: k, label: t("cfg.cp.k_" + k) }));
-  const prints = (o) => (o.print_forms || []).map((pf) => ({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (pf.title || pf.name) }));
+  const prints = (o) => (o.print_forms || []).map((pf) => ({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (((pf.translations || {})[i18n.lang] || {}).title || pf.title || pf.name) }));
   if (kind === "document") {
     const docs = (state.meta && state.meta.documents) || [];
     const d = docs.find((x) => x.name === name) || {};

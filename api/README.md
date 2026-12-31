@@ -416,6 +416,8 @@ POST /api/v1/documents/Receipt/01a.../deletion-mark  {"deleted": true}
 ```
 
 - `deleted` maydoni MAJBURIY (bo'sh tana — 400); takroriy chaqiruv xato emas.
+- `posted` (hujjatda, ixtiyoriy) - mijoz körib turgan holat. `false` berilgan, hujjat esa bu orada ötkazilgan bölsa - 409
+  `stale_state`: belgilaş boşqa odam ötkazgan hujjatni bildirmay bekor qilmaydi.
 - O'tkazilgan hujjat belgilanganda 1C'dagidek AVVAL o'tkazishdan chiqariladi
   (bitta tranzaksiyada). Keyingi hujjat bloklasa — 409, hech narsa
   o'zgarmaydi.
