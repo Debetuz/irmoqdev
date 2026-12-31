@@ -41,7 +41,16 @@ func (s *Server) printOwner(kind, name string) (*metadata.PrintOwner, error) {
 	return nil, fmt.Errorf("%w: %s turida bosma şakl yöq", storage.ErrNotFound, kind)
 }
 
-// printSource - yozuvni öqiydi. Qator doirasi (row_access) va öqiş huquqini çaqiruvçi tekşiradi (withAuth, köriş).
+// rowReadable - qator doirasi (row_access) aynan çiqariladigan maydonlarda: withAuth yozuvni undan oldin öqigan, orada u boşqa
+// doiraga ötgan bölişi mumkin.
+func rowReadable(r *http.Request, group, name string, fields map[string]any) error {
+	if !principalOf(r).scope(group, name, metadata.ActionRead).matches(fields) {
+		return errRowClosed
+	}
+	return nil
+}
+
+// printSource - yozuvni öqiydi. Öqiş huquqini çaqiruvçi tekşiradi (withAuth, köriş), qator doirasi - şu yerda ham.
 func (s *Server) printSource(r *http.Request, o *metadata.PrintOwner, id string) (*printSource, error) {
 	p := &printSource{owner: o, id: id, hidden: s.hiddenFor(r, o.Group, o.Name)}
 	doc, err := s.lookupDocument(o.Name)
@@ -50,6 +59,9 @@ func (s *Server) printSource(r *http.Request, o *metadata.PrintOwner, id string)
 	}
 	header, sections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := rowReadable(r, o.Group, o.Name, header.Fields); err != nil {
 		return nil, err
 	}
 	p.id, p.fields, p.sections = header.ID, header.Fields, sections

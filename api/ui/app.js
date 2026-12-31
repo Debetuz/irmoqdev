@@ -2526,7 +2526,7 @@ async function formPreviewView(kind, objName) {
       }
     };
     window.addEventListener("message", async (e) => {
-      if (e.origin !== location.origin || !e.data) return;
+      if (e.origin !== location.origin || e.source !== parent || !e.data) return;
       if (e.data.type === "irmoq-form") {
         state.formOverride = { group: e.data.group, name: e.data.name, patch: e.data.patch || { form: e.data.form } };
         design.reset();
@@ -2580,9 +2580,12 @@ async function formPreviewView(kind, objName) {
 async function printPreviewBody(group, objName) {
   const d = state.printPreview;
   if (!d) return h("div", { class: "print-preview" });
-  if (d.html != null) return h("div", { class: "print-preview" }, htmlFrame(d.html, "print-html"));
-  if (d.sheet) return h("div", { class: "print-preview" }, sheetView(d.sheet));
-  return h("div", { class: "print-preview" }, await simplePrintPage(metaOf(group, objName), d.form, d.record, d.values || {}));
+  const warn = d.blanks ? h("div", { class: "alert warn print-hide" }, t("doc.print_incomplete", { fields: blanksText(d.blanks) })) : null;
+  if (d.html != null) return h("div", { class: "print-preview" }, warn, htmlFrame(d.html, "print-html"));
+  if (d.sheet) return h("div", { class: "print-preview" }, warn, sheetView(d.sheet));
+  if (!d.record) return h("div", { class: "print-preview" }); // tozalangan
+  const refs = new Map(Object.entries(d.refs || {}).map(([k, v]) => [k, new Map(Object.entries(v))]));
+  return h("div", { class: "print-preview" }, warn, await simplePrintPage(metaOf(group, objName), d.form, d.record, d.values || {}, refs));
 }
 
 // ---------------------------------------------------------------------------
@@ -9568,13 +9571,13 @@ async function printView(docName, id, formName) {
 }
 
 // simplePrintPage - maketsiz bosma şakl: sarlavha, maydonlar, jadval qismlari, quyi matn. extra - serverdan kelgan
-// kengaytirilgan örinbosarlar. Konfiguratordagi «Köriş» ham şu yerdan çizadi.
-async function simplePrintPage(doc, pf, data, extra) {
+// kengaytirilgan örinbosarlar. Konfiguratordagi «Köriş» ham şu yerdan çizadi: u havola nomlarini (refs) özi beradi.
+async function simplePrintPage(doc, pf, data, extra, given) {
   const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header;
   const order = pf.fields.length ? pf.fields : headerFields.map((f) => f.name);
   const ordered = order.map((n) => headerFields.find((f) => f.name === n)).filter(Boolean);
   const sections = pf.sections.length ? doc.sections.filter((s) => pf.sections.includes(s.name)) : doc.sections;
-  const refs = await preloadRefs([...doc.header, ...sections.flatMap((s) => s.fields)]);
+  const refs = given || await preloadRefs([...doc.header, ...sections.flatMap((s) => s.fields)]);
   const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
   const fill = (text) => text.replace(/\{([^{}]*)\}/g, (_, n) => {
     if (n in extra) return extra[n];

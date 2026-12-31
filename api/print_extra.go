@@ -163,6 +163,18 @@ func (s *Server) printRefPath(r *http.Request, o *metadata.PrintOwner, id any, p
 	return "", false
 }
 
+// refTarget - havola nişoni: "catalog", "document" yoki "chart" va obyekt nomi; boşqa maydonda böş.
+func refTarget(f metadata.FieldDef) (kind, name string) {
+	if c, ok := f.RefCatalog(); ok {
+		return "catalog", c.Name
+	} else if d, ok := f.RefDocument(); ok {
+		return "document", d.Name
+	} else if c, ok := f.RefChartOfAccounts(); ok {
+		return "chart", c.Name
+	}
+	return "", ""
+}
+
 // printText — qiymatning bosma matni (decimal - xom aniq matn, havola - nomi, sana - kun.oy.yil).
 func (s *Server) printText(ctx context.Context, f metadata.FieldDef, v any, lang string, labels map[string]map[string]string) string {
 	if v == nil {
@@ -179,15 +191,7 @@ func (s *Server) printText(ctx context.Context, f metadata.FieldDef, v any, lang
 			return pickSyn(syn, lang, fmt.Sprint(v))
 		}
 	case metadata.TypeRef:
-		kind, name := "", ""
-		if c, ok := f.RefCatalog(); ok {
-			kind, name = "catalog", c.Name
-		} else if d, ok := f.RefDocument(); ok {
-			kind, name = "document", d.Name
-		} else if c, ok := f.RefChartOfAccounts(); ok {
-			kind, name = "chart", c.Name
-		}
-		if kind != "" {
+		if kind, name := refTarget(f); kind != "" {
 			key := kind + "/" + name
 			if labels[key] == nil {
 				labels[key] = s.refLabelMap(ctx, kind, name)

@@ -49,15 +49,7 @@ func (s *Server) writePrintXLSX(w http.ResponseWriter, r *http.Request, src *pri
 				return xlsx.Value{Text: pickSyn(syn, lang, fmt.Sprint(v))}
 			}
 		case metadata.TypeRef:
-			kind, name := "", ""
-			if c, ok := f.RefCatalog(); ok {
-				kind, name = "catalog", c.Name
-			} else if d, ok := f.RefDocument(); ok {
-				kind, name = "document", d.Name
-			} else if c, ok := f.RefChartOfAccounts(); ok {
-				kind, name = "chart", c.Name
-			}
-			if kind != "" {
+			if kind, name := refTarget(f); kind != "" {
 				key := kind + "/" + name
 				if labels[key] == nil {
 					labels[key] = s.refLabelMap(r.Context(), kind, name)

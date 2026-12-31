@@ -3341,7 +3341,7 @@ function printPreview(current) {
   const key = kind + "/" + name;
   const st = ow.preview && ow.preview.key === key ? ow.preview : (ow.preview = { key, open: false, id: "", user: "" });
   const root = el("div", { class: "pf-preview" });
-  let frame = null, ready = false, last = null, timer = 0, seq = 0;
+  let frame = null, ready = false, last = null, timer = 0, seq = 0, opened = 0, shown = null;
   const err = el("p", { class: "err" }), body = el("div");
   const url = (format) => `/api/v1/configurator/print-preview/${enc(kind)}/${enc(name)}/${enc(st.id)}?lang=${enc(i18n.lang)}&format=${format}`;
   const payload = () => ({ form: current(), user: st.user });
@@ -3350,6 +3350,8 @@ function printPreview(current) {
     if (!root.isConnected) { window.removeEventListener("message", onMsg); return; }
     if (e.origin === location.origin && frame && e.source === frame.contentWindow && e.data && e.data.type === "irmoq-form-ready") { ready = true; send(); }
   };
+  // Boşqa şakl, yozuv yoki foydalanuvçi tanlandi: eski natija ekranda qolmaydi (keç kelgan javobi ham taşlanadi).
+  const clear = () => { seq++; shown = current(); last = {}; err.textContent = ""; send(); };
   const run = async () => {
     const my = ++seq;
     if (!st.open || !st.id || !current()) return;
@@ -3382,18 +3384,22 @@ function printPreview(current) {
   const xlsx = el("button", { type: "button", "data-pv": "xlsx", onclick: () => file("xlsx") }, t("cfg.pv_xlsx"));
   const buttons = () => { const k = current() ? pfKindOf(current()) : ""; pdf.hidden = k !== "layout"; xlsx.hidden = k !== "excel"; };
   const open = async () => {
+    const my = ++opened;
     body.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
     let rows = [], users = [];
-    try { rows = await api("GET", `/api/v1/${group}/${enc(name)}?limit=50&order=desc`) || []; } catch (e) { body.replaceChildren(el("p", { class: "err" }, e.message)); return; }
+    try { rows = await api("GET", `/api/v1/${group}/${enc(name)}?limit=50&order=desc`) || []; } catch (e) { if (my === opened) body.replaceChildren(el("p", { class: "err" }, e.message)); return; }
     try { users = (await api("GET", "/api/v1/users") || []).filter((u) => !u.disabled); } catch (_) { /* huquqlar yoqilmagan */ }
+    if (my !== opened) return; // panel yopilgan
     if (!rows.length) { body.replaceChildren(el("p", { class: "muted" }, t("cfg.pv_empty"))); return; }
     if (!rows.some((r) => r.id === st.id)) st.id = rows[0].id;
     if (!users.some((u) => u.name === st.user)) st.user = "";
     const label = (r) => [r.number, r.date ? String(r.date).slice(0, 10) : "", r.title].filter(Boolean).join(" · ") || r.id;
-    const rec = el("select", { "data-pv": "id", onchange: (ev) => { st.id = ev.target.value; run(); } }, rows.map((r) => el("option", { value: r.id, selected: r.id === st.id }, label(r))));
-    const who = users.length ? el("label", { title: t("cfg.pv_user_hint") }, t("cfg.pv_user") + " ", el("select", { "data-pv": "user", onchange: (ev) => { st.user = ev.target.value; run(); } },
+    const rec = el("select", { "data-pv": "id", onchange: (ev) => { st.id = ev.target.value; clear(); run(); } }, rows.map((r) => el("option", { value: r.id, selected: r.id === st.id }, label(r))));
+    const who = users.length ? el("label", { title: t("cfg.pv_user_hint") }, t("cfg.pv_user") + " ", el("select", { "data-pv": "user", onchange: (ev) => { st.user = ev.target.value; clear(); run(); } },
       el("option", { value: "" }, ""), users.map((u) => el("option", { value: u.name, selected: u.name === st.user }, u.name)))) : null;
     ready = false;
+    last = null;
+    shown = current();
     frame = el("iframe", { class: "pf-frame", src: `/#/formpreview/print-${enc(kind)}/${enc(name)}`, title: t("cfg.pv_title") });
     window.addEventListener("message", onMsg);
     body.replaceChildren(...[el("div", { class: "lay-bar" }, el("label", null, t("cfg.pv_record") + " ", rec), who, pdf, xlsx), err, note, frame].filter(Boolean));
@@ -3403,11 +3409,11 @@ function printPreview(current) {
   const toggle = el("button", { type: "button", "data-pv": "toggle", onclick: () => { st.open = !st.open; draw(); } });
   const draw = () => {
     toggle.textContent = (st.open ? "▾ " : "▸ ") + t("cfg.pv_title");
-    if (st.open) open(); else { seq++; frame = null; body.replaceChildren(); }
+    if (st.open) open(); else { seq++; opened++; frame = null; body.replaceChildren(); }
   };
   root.append(el("div", { class: "ow-actions" }, toggle), body);
   draw();
-  return { root, changed: () => { buttons(); root.hidden = !current(); clearTimeout(timer); if (st.open) timer = setTimeout(run, 400); } };
+  return { root, changed: () => { buttons(); root.hidden = !current(); clearTimeout(timer); if (frame && shown !== current()) clear(); if (st.open) timer = setTimeout(run, 400); } };
 }
 
 // --- Maket muharriri (2026-12-07, B76) --------------------------------------

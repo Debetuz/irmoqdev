@@ -2,12 +2,15 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 func printPreviewFS() fstest.MapFS {
@@ -15,7 +18,7 @@ func printPreviewFS() fstest.MapFS {
 	return fstest.MapFS{
 		"catalogs/clients.yaml": f("kind: catalog\nname: Clients\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: tin, type: string, length: 20}\n"),
 		"documents/bill.yaml": f("kind: document\nname: Bill\nnumbering: {prefix: \"B-\", length: 4}\nheader:\n  - {name: region, type: string, length: 10}\n  - {name: agent, type: string, length: 20}\n" +
-			"  - {name: client, type: ref, ref: Catalog.Clients}\n  - {name: total, type: decimal, precision: 18, scale: 2}\n" +
+			"  - {name: client, type: ref, ref: Catalog.Clients}\n  - {name: base, type: ref, ref: Document.Bill, optional: true}\n  - {name: total, type: decimal, precision: 18, scale: 2}\n" +
 			"tabular_sections:\n  rows:\n    - {name: title, type: string, length: 50}\n    - {name: qty, type: decimal, precision: 15, scale: 2}\n" +
 			"print_forms:\n  - {name: Saved, heading: \"Bill {number}\"}\n"),
 		"roles/north.yaml": f("kind: role\nname: North\npermissions:\n  documents: {Bill: [read]}\n  catalogs: {Clients: [read]}\nrow_access:\n  documents:\n    Bill:\n      - {field: region, user_attr: region}\n" +
@@ -54,6 +57,12 @@ func TestPrintPreview(t *testing.T) {
 				"sections": map[string]any{"rows": []map[string]any{{"title": "Non", "qty": "2.00"}, {"title": "Suv", "qty": "3.00"}}}})["id"].(string)
 		}
 		n, south := bill("N"), bill("S")
+
+		// Konfigurator öçiq (sxema fayllari yöq) - köriş ham yöq.
+		if code, m := rbacCall(t, "POST", base+"configurator/print-preview/document/Bill/"+n, admin, map[string]any{"form": map[string]any{"name": "New"}}); code != http.StatusNotImplemented {
+			t.Errorf("sxema papkasisiz: %d %v", code, m)
+		}
+		srv.SchemaDir = t.TempDir()
 
 		cell := func(s string) map[string]any { return map[string]any{"text": s} }
 		area := func(script string) map[string]any {
@@ -101,6 +110,29 @@ func TestPrintPreview(t *testing.T) {
 				t.Errorf("%s, huquqsiz: %d %v", what, code, m)
 			}
 		}
+		// Oddiy şakldagi havola nomlari öşa foydalanuvçiniki: boşqa hududdagi hujjat nomi yuborilmaydi.
+		link := must(admin, "POST", "documents/Bill", map[string]any{"header": map[string]any{"region": "N", "agent": "x", "client": client, "total": "1.00", "base": south}})["id"].(string)
+		number := must(admin, "GET", "documents/Bill/"+south, nil)["header"].(map[string]any)["number"].(string)
+		for user, want := range map[string]bool{"": true, "pvnorth": false} {
+			_, m := run(admin, user, link, "", forms["oddiy"])
+			refs, _ := json.Marshal(m["refs"])
+			if strings.Contains(string(refs), number) != want || !strings.Contains(string(refs), "Acme") {
+				t.Errorf("havola nomlari (%q): %s", user, refs)
+			}
+		}
+		// Tekşiruvdan keyin boşqa doiraga ötgan yozuv: çop etiş qatlamining özi ham rad etadi.
+		req := httptest.NewRequest("GET", "/", nil)
+		if req, err := srv.previewAs(req, "pvnorth"); err != nil {
+			t.Fatal(err)
+		} else {
+			doc, _ := srv.reg().Document("Bill")
+			if _, err := srv.printSource(req, doc.PrintOwner(), south); !errors.Is(err, storage.ErrNotFound) {
+				t.Errorf("printSource begona hududni berdi: %v", err)
+			}
+			if _, err := srv.documentView(req, doc, south); !errors.Is(err, storage.ErrNotFound) {
+				t.Errorf("documentView begona hududni berdi: %v", err)
+			}
+		}
 		// Köriş - faqat administrator uçun; yöq foydalanuvçi va notöğri şakl rad etiladi.
 		if code, m := run(north, "", n, "", forms["maket"]); code != http.StatusForbidden {
 			t.Errorf("administrator emas: %d %v", code, m)
@@ -125,7 +157,7 @@ func TestPrintPreview(t *testing.T) {
 		}
 		// PDF ham saqlanmagan maketdan.
 		b, _ := json.Marshal(map[string]any{"form": forms["maket"]})
-		req, _ := http.NewRequest("POST", base+"configurator/print-preview/document/Bill/"+n+"?format=pdf", strings.NewReader(string(b)))
+		req, _ = http.NewRequest("POST", base+"configurator/print-preview/document/Bill/"+n+"?format=pdf", strings.NewReader(string(b)))
 		req.Header.Set("Authorization", "Bearer "+admin)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

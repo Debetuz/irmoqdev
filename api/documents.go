@@ -628,6 +628,9 @@ func (s *Server) documentView(r *http.Request, doc *metadata.DocumentDef, id str
 	if err != nil {
 		return nil, err
 	}
+	if err := rowReadable(r, metadata.PermDocuments, doc.Name, header.Fields); err != nil {
+		return nil, err
+	}
 	out := map[string]any{
 		"header":   maskMap(expandChars(recordJSON(header), charFieldNames(doc.HeaderFields)), s.hiddenFor(r, metadata.PermDocuments, doc.Name)),
 		"sections": sections,

@@ -7143,4 +7143,7 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - **Huquqlar bitta joyda**: yaşirin maydonlar `printSource` da olib taşlanadi, şundan keyin hamma şakl turi tozalangan yozuv bilan işlaydi.
   Yol faqat administratorga oçiq; «Kim nomidan» tanlansa, `withAuth` haqiqiy marşrutda qiladigan tekşiruv (`printAllowed`: öqiş huquqi va
   `row_access`) va yaşirin maydonlar öşa foydalanuvçiniki.
+- **Codex tekşiruvi (O107).** `row_access` çiqariladigan yozuvning özida yana tekşiriladi (`rowReadable`, haqiqiy çop etişda ham): huquq tekşiruvi
+  bilan öqiş orasida yozuv boşqa doiraga ötişi mumkin edi. Havola nomlari «Kim nomidan» tanlangan foydalanuvçi huquqida serverda olinadi. Ataylab
+  qoldirildi: maket skriptidagi sörov `hidden_fields` ga böysunmaydi (saqlangan şaklda ham şunday, skriptni konfiguratsiya muallifi yozadi).
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.

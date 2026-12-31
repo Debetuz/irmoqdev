@@ -65,6 +65,26 @@ func (o *OverlayFS) ReadDir(name string) ([]fs.DirEntry, error) {
 	return out, nil
 }
 
+func layersFS(dirs []string) fs.FS {
+	if len(dirs) == 1 {
+		return os.DirFS(dirs[0])
+	}
+	layers := make([]fs.FS, len(dirs))
+	for i, d := range dirs {
+		layers[i] = os.DirFS(d)
+	}
+	return NewOverlayFS(layers...)
+}
+
+// DirsFS - LoadDirs öqiydigan fayllar körinişi (`packages:` papkalari bilan).
+func DirsFS(dirs ...string) (fs.FS, error) {
+	all, _, err := ExpandLayers(dirs)
+	if err != nil {
+		return nil, err
+	}
+	return layersFS(all), nil
+}
+
 // LoadDirs — bir nechta papkani qatlam sifatida yuklaydi (birinchisi asos). Bitta papka - LoadDir bilan bir xil.
 func LoadDirs(dirs ...string) (*SchemaRegistry, error) {
 	// Paketlar (2026-12-12, packages.go): app.yaml `packages:` - paket papkalari eng pastki qatlamlar.
@@ -72,16 +92,7 @@ func LoadDirs(dirs ...string) (*SchemaRegistry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var fsys fs.FS
-	if len(all) == 1 {
-		fsys = os.DirFS(all[0])
-	} else {
-		layers := make([]fs.FS, len(all))
-		for i, d := range all {
-			layers[i] = os.DirFS(d)
-		}
-		fsys = NewOverlayFS(layers...)
-	}
+	fsys := layersFS(all)
 	reg, err := LoadFS(fsys, ".")
 	if reg != nil {
 		reg.Packages = pkgs

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"path"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -22,6 +23,11 @@ func (s *Server) handlePrintPreview(w http.ResponseWriter, r *http.Request) {
 		Form map[string]any `json:"form"`
 		User string         `json:"user"`
 	}
+	if _, err := s.schemaFiles(); err != nil {
+		writeError(w, err)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
@@ -79,7 +85,15 @@ func (s *Server) handlePrintPreview(w http.ResponseWriter, r *http.Request) {
 		out["html"] = string(page)
 	default:
 		out["values"] = s.textExtras(r, src, pf, lang)
-		out["record"], err = s.printRecord(r, o, id)
+		var record map[string]any
+		if record, err = s.printRecord(r, o, id); err == nil {
+			out["record"], out["refs"] = record, s.printRefs(r, o, record)
+		}
+	}
+	if err == nil && src.incomplete {
+		if info := s.draftInfo(principalOf(r), src.blanks, incompleteInfoMax); info != nil {
+			out["blanks"] = info
+		}
 	}
 	if err != nil {
 		writeError(w, err)
@@ -88,7 +102,7 @@ func (s *Server) handlePrintPreview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// readSchemaFile - sxema papkasidagi fayl hozirgi holatida: hali qöllanmagan blank ham körinadi.
+// readSchemaFile - sxema papkasidagi (yoki ulangan paketdagi) fayl hozirgi holatida: hali qöllanmagan blank ham körinadi.
 func (s *Server) readSchemaFile(p string) ([]byte, error) {
 	sf, err := s.schemaFiles()
 	if err != nil {
@@ -98,7 +112,54 @@ func (s *Server) readSchemaFile(p string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fs.ReadFile(fsys, p)
+	if d, ok := sf.(dirFiles); ok {
+		if fsys, err = metadata.DirsFS(d.root); err != nil {
+			return nil, err
+		}
+	}
+	return fs.ReadFile(fsys, path.Clean(p))
+}
+
+// printRefs - oddiy şakldagi havolalar nomi sörovdagi foydalanuvçi huquqi bilan: brauzer ularni administrator nomidan
+// yuklab olmasin. Kalitlar app.js preloadRefs'dagidek; yopiq nom yuborilmaydi (qisqa ID çiqadi).
+func (s *Server) printRefs(r *http.Request, o *metadata.PrintOwner, record map[string]any) map[string]map[string]string {
+	ids := map[[2]string]map[string]bool{}
+	collect := func(fields []metadata.FieldDef, values map[string]any) {
+		for _, f := range fields {
+			kind, name := refTarget(f)
+			if v := values[f.Name]; kind != "" && v != nil {
+				k := [2]string{kind, name}
+				if ids[k] == nil {
+					ids[k] = map[string]bool{}
+				}
+				ids[k][fmt.Sprint(v)] = true
+			}
+		}
+	}
+	header, _ := record["header"].(map[string]any)
+	collect(o.Fields, header)
+	sections, _ := record["sections"].(map[string][]map[string]any)
+	for name, rows := range sections {
+		for _, row := range rows {
+			collect(o.Sections[name], row)
+		}
+	}
+	prefix := map[string]string{"catalog": "", "document": "doc:", "chart": "chart:"}
+	out := map[string]map[string]string{}
+	for k, set := range ids {
+		list := make([]string, 0, len(set))
+		for id := range set {
+			list = append(list, id)
+		}
+		labels := map[string]string{}
+		for id, label := range s.refLabelMap(r.Context(), k[0], k[1], list...) {
+			if label != "" {
+				labels[id] = label
+			}
+		}
+		out[prefix[k[0]]+k[1]] = labels
+	}
+	return out
 }
 
 // printRecord - oddiy bosma şaklni brauzer çizadi: yozuv odatdagi GET javobi körinişida.
@@ -127,7 +188,9 @@ func (s *Server) previewAs(r *http.Request, user string) (*http.Request, error) 
 	if p := principalOf(r); p != nil {
 		audit = p.Name // haqiqatda kim söragani
 	}
-	return r.WithContext(s.withPrincipal(r.Context(), s.newPrincipal(user, u), audit)), nil
+	r = r.WithContext(s.withPrincipal(r.Context(), s.newPrincipal(user, u), audit))
+	s.setViewer(r) // xato javobidagi maydonlar ham şu foydalanuvçiga moslanadi
+	return r, nil
 }
 
 // printAllowed - çop etiş oldidagi tekşiruv, withAuth haqiqiy marşrutda qiladigani: öqiş huquqi va qator doirasi.
