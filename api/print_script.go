@@ -39,7 +39,7 @@ func (p *printRenderer) PDF(object, id, form, lang string) (string, []byte, erro
 	}
 	r.SetPathValue("name", object)
 	r.SetPathValue("id", id)
-	_, sheet, name, err := p.s.printSheet(r)
+	sheet, name, err := p.s.printSheet(r)
 	if err != nil {
 		return "", nil, err
 	}

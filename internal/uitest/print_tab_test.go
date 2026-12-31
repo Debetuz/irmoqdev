@@ -59,3 +59,42 @@ func TestUI_PrintFormsTab(t *testing.T) {
 		t.Errorf("şaklsiz hujjat tuguni: %s", got)
 	}
 }
+
+// «Köriş» (O107): saqlanmagan şakl haqiqiy hujjat bilan darrov körinadi, faylga yozilmaydi.
+func TestUI_PrintPreview(t *testing.T) {
+	a := errAppWith(t, nil)
+	file := filepath.Join(a.schema, "documents", "opened.yaml")
+	src := openedDoc + "print_forms:\n  - {name: First, title: Birinçi, heading: \"A {note}\"}\n"
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+	a.call("POST", "/documents/Opened", map[string]any{"header": map[string]any{"note": "Izoh bir", "amount": "1234.50"},
+		"sections": map[string]any{"goods": []map[string]any{{"quantity": "2.000"}, {"quantity": "3.500"}}}}, nil)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && !!state.meta`)
+	p.do(`openObject("document", "Opened", "templates", "First")`)
+	p.click("köriş", `document.querySelector('[data-pv="toggle"]')`)
+	const view = `(document.querySelector(".pf-frame")?.contentDocument?.querySelector(".print-preview")?.innerText || "")`
+	p.until("oddiy şakl", view+`.includes("A Izoh bir") && `+view+`.includes("3,500")`)
+	const heading = `[...document.querySelectorAll(".ow-pane .ow-row")].find((r) => r.firstChild.textContent === t("cfg.tpl_heading"))?.querySelector("input")`
+	p.fill("sarlavha", heading, "Yangi {note}")
+	p.until("yozgan zahoti", view+`.includes("Yangi Izoh bir")`)
+	p.fill("xato örinbosar", heading, "Yangi {zzz}")
+	p.until("xato matni", `document.querySelector(".pf-preview .err")?.textContent.includes("{zzz}")`)
+	p.expectError("400")
+	p.fill("sarlavha", heading, "Yangi {note}")
+
+	// Maketga ötkazildi: varaq va PDF tugmasi.
+	p.do(`((s) => { s.value = "layout"; s.dispatchEvent(new Event("change")); })([...document.querySelectorAll(".ow-pane .rd-block select")][0])`)
+	p.do(`(ow.edit.print_forms[0].layout.areas[0].rows[0].cells[0].text = "{note}: {amount}", ow.edit.print_forms[0].layout.areas.push({ name: "row", each: "goods", rows: [{ cells: [{ text: "{n}", border: "all" }, { text: "{quantity}", border: "all" }] }] }), ow.pickForm("First"))`)
+	p.until("maket", view+`.includes("Izoh bir: 1 234,50") && `+view+`.includes("3,500") && !document.querySelector('[data-pv="pdf"]').hidden`)
+	p.screenshot("preview")
+	p.do(`(window.pdfName = "", HTMLAnchorElement.prototype.click = function () { window.pdfName = this.download; })`)
+	p.click("PDF", `document.querySelector('[data-pv="pdf"]')`)
+	p.until("PDF fayli", `window.pdfName === "First.pdf"`)
+	if b, _ := os.ReadFile(file); string(b) != src {
+		t.Errorf("köriş faylni özgartirdi:\n%s", b)
+	}
+}

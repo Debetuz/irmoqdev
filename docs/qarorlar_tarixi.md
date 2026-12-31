@@ -7133,3 +7133,14 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - Langar (`&`, `*`, `<<`) orqali kelgan skript faqat öqiladi: bitta matn bir neça joyniki.
 - **Obyekt moduli (O105) - nomlaş odati, mexanizm emas**: `modules/<obyekt>.tengo` oddiy modul, `Документы.X.Метод()` uslubidagi avtomatik ulaş
   yöq - skriptda nima işlatilgani `import` qatorida körinib turadi. Import joylari Tengo skaneri bilan topiladi (izoh va satr içidagisi kirmaydi).
+
+## Bosma şakllar muharriri (2027-01-01)
+
+- **Köriş (O107) - alohida çizuvçi emas.** `POST /configurator/print-preview/{tur}/{nom}/{id}` tanadagi saqlanmagan şaklni sxema yuklagandagi
+  tekşiruvlardan ötkazadi (`metadata.ParsePrintForm`), qiymatlarni haqiqiy çop etiş kodi tayyorlaydi (`printSource`, `buildSheet`,
+  `buildPrintHTML`, `writePrintXLSX`), brauzerda dasturning öz çizuvçisi körsatadi (iframe `#/formpreview/print-document/...`). Registr ham,
+  fayl ham özgarmaydi.
+- **Huquqlar bitta joyda**: yaşirin maydonlar `printSource` da olib taşlanadi, şundan keyin hamma şakl turi tozalangan yozuv bilan işlaydi.
+  Yol faqat administratorga oçiq; «Kim nomidan» tanlansa, `withAuth` haqiqiy marşrutda qiladigan tekşiruv (`printAllowed`: öqiş huquqi va
+  `row_access`) va yaşirin maydonlar öşa foydalanuvçiniki.
+- **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.

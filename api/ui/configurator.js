@@ -3262,10 +3262,13 @@ function owTemplates(pane) {
     const sections = owSections().map((s) => s.name);
     const strip = el("div", { class: "ow-strip" });
     let sel = Math.max(0, list.findIndex((p) => p.name === ow.formSel));
+    const touch = () => { dirty(); preview.changed(); };
+    const preview = printPreview(() => list[sel]);
     const drawStrip = () => {
       ow.formSel = list[sel] ? list[sel].name : null;
       strip.replaceChildren(...list.map((p, i) => el("button", { type: "button", class: "ow-chip" + (i === sel ? " active" : ""), "data-pf": p.name, onclick: () => { sel = i; redraw(); } }, p.name || "?")),
         el("button", { type: "button", class: "ow-chip", "data-pf-add": "1", onclick: addForm }, "+ " + t("cfg.tpl_add")));
+      preview.changed();
     };
     const addForm = () => {
       const n = (prompt(t("cfg.tpl_prompt")) || "").trim();
@@ -3274,7 +3277,7 @@ function owTemplates(pane) {
       if (at >= 0) { sel = at; redraw(); setStatus(t("cfg.tpl_exists", { name: n }), "err"); return; }
       list.push({ name: n, title: n, fields: fields.slice(0, 3) });
       sel = list.length - 1;
-      dirty(); redraw();
+      touch(); redraw();
     };
     const pick = (name) => {
       if (name === PF_NEW) { addForm(); return; }
@@ -3286,7 +3289,7 @@ function owTemplates(pane) {
       disposeOwEditors(); // oldingi şaklning Monaco muharrirlari
       drawStrip();
       box.replaceChildren(...list.slice(sel, sel + 1).map((pf) => {
-        const txt = (k, ph) => el("input", { type: "text", value: pf[k] || "", placeholder: ph || "", oninput: (ev) => { pf[k] = ev.target.value; if (!pf[k]) delete pf[k]; dirty(); if (k === "name") drawStrip(); } });
+        const txt = (k, ph) => el("input", { type: "text", value: pf[k] || "", placeholder: ph || "", oninput: (ev) => { pf[k] = ev.target.value; if (!pf[k]) delete pf[k]; touch(); if (k === "name") drawStrip(); } });
         const checks = (key, all) => el("div", { class: "ow-checks" }, all.map((n) => {
           const cb = el("input", { type: "checkbox", checked: (pf[key] || []).includes(n) });
           cb.addEventListener("change", () => {
@@ -3294,31 +3297,31 @@ function owTemplates(pane) {
             if (cb.checked) cur.add(n); else cur.delete(n);
             pf[key] = all.filter((x) => cur.has(x));
             if (!pf[key].length) delete pf[key];
-            dirty();
+            touch();
           });
           return el("label", { class: "rd-check" }, cb, " " + n);
         }));
         const kind = pfKindOf(pf);
-        const kindSel = el("select", { disabled: kind === "excel", onchange: (ev) => { setPfKind(pf, ev.target.value, fields); dirty(); redraw(); } },
+        const kindSel = el("select", { disabled: kind === "excel", onchange: (ev) => { setPfKind(pf, ev.target.value, fields); touch(); redraw(); } },
           ["simple", "layout", "html"].concat(kind === "excel" ? ["excel"] : []).map((k) => el("option", { value: k, selected: k === kind }, t("cfg.pf_kind_" + k))));
         const head = [
           el("h3", null, (pf.name || "?") + (pf.template ? " · Excel" : ""),
-            el("button", { type: "button", class: "ow-del", title: t("cfg.tpl_delete"), onclick: () => { if (confirm(t("cfg.tpl_delete") + ": " + (pf.name || "?") + "?")) { list.splice(sel, 1); sel = Math.max(0, sel - 1); dirty(); redraw(); } } }, "✕")),
+            el("button", { type: "button", class: "ow-del", title: t("cfg.tpl_delete"), onclick: () => { if (confirm(t("cfg.tpl_delete") + ": " + (pf.name || "?") + "?")) { list.splice(sel, 1); sel = Math.max(0, sel - 1); touch(); redraw(); } } }, "✕")),
           owRowEl(t("cfg.ow_name"), txt("name")),
           owRowEl(t("cfg.tpl_title"), txt("title")),
           owRowEl(t("cfg.pf_kind"), kindSel)];
         if (kind === "layout") {
-          return el("div", { class: "rd-block" }, head, layoutEditor(pf.layout, dirty, layoutCtx()));
+          return el("div", { class: "rd-block" }, head, layoutEditor(pf.layout, touch, layoutCtx()));
         }
         if (kind === "html") {
           return el("div", { class: "rd-block" }, head, el("p", { class: "muted" }, t("cfg.pf_html_hint")),
-            scriptBox(pf.html, (v) => { pf.html = v; dirty(); }, 320, "plaintext")); // HTML tili tarqatmada yöq (monaco/README.md)
+            scriptBox(pf.html, (v) => { pf.html = v; touch(); }, 320, "plaintext")); // HTML tili tarqatmada yöq (monaco/README.md)
         }
         return el("div", { class: "rd-block" }, ...head,
           owRowEl(t("cfg.tpl_heading"), txt("heading", "{number}")),
           owRowEl(t("cfg.tpl_fields"), checks("fields", fields)),
           sections.length ? owRowEl(t("cfg.n_tabular"), checks("sections", sections)) : null,
-          owRowEl(t("cfg.tpl_footer"), el("textarea", { rows: "2", oninput: (ev) => { pf.footer = ev.target.value; if (!pf.footer) delete pf.footer; dirty(); } }, pf.footer || "")),
+          owRowEl(t("cfg.tpl_footer"), el("textarea", { rows: "2", oninput: (ev) => { pf.footer = ev.target.value; if (!pf.footer) delete pf.footer; touch(); } }, pf.footer || "")),
           pf.template ? el("p", { class: "muted" }, t("cfg.tpl_excel", { path: pf.template })) : null,
           pf.translations ? el("p", { class: "muted" }, t("cfg.tpl_kept")) : null);
       }));
@@ -3327,8 +3330,84 @@ function owTemplates(pane) {
     redraw();
     ow.pickForm = pick;
     if (want === PF_NEW || (want && !list.some((p) => p.name === want))) setTimeout(() => pick(want)); // oyna çizilgandan keyin
-    return [el("p", { class: "muted" }, t("cfg.tpl_hint")), strip, box];
+    return [el("p", { class: "muted" }, t("cfg.tpl_hint")), strip, box, preview.root];
   });
+}
+
+// printPreview - «Köriş» (O107): tanlangan yozuv bilan, saqlamasdan. Server saqlanmagan şaklni haqiqiy çop etiş kodi bilan
+// hisoblaydi, dasturning özi (iframe #/formpreview/print-...) çizadi. "Kim nomidan" - öşa foydalanuvçining huquqlari bilan.
+function printPreview(current) {
+  const kind = ow.kind, name = ow.name, group = META_GROUP[kind];
+  const key = kind + "/" + name;
+  const st = ow.preview && ow.preview.key === key ? ow.preview : (ow.preview = { key, open: false, id: "", user: "" });
+  const root = el("div", { class: "pf-preview" });
+  let frame = null, ready = false, last = null, timer = 0, seq = 0;
+  const err = el("p", { class: "err" }), body = el("div");
+  const url = (format) => `/api/v1/configurator/print-preview/${enc(kind)}/${enc(name)}/${enc(st.id)}?lang=${enc(i18n.lang)}&format=${format}`;
+  const payload = () => ({ form: current(), user: st.user });
+  const send = () => { if (ready && last && frame) frame.contentWindow.postMessage(Object.assign({ type: "irmoq-print" }, last), location.origin); };
+  const onMsg = (e) => {
+    if (!root.isConnected) { window.removeEventListener("message", onMsg); return; }
+    if (e.origin === location.origin && frame && e.source === frame.contentWindow && e.data && e.data.type === "irmoq-form-ready") { ready = true; send(); }
+  };
+  const run = async () => {
+    const my = ++seq;
+    if (!st.open || !st.id || !current()) return;
+    let d;
+    try { d = await api("POST", url("view"), payload()); } catch (e) { if (my === seq) err.textContent = e.message; return; }
+    if (my !== seq) return; // yozib turganda eski javob yangisini bosmasin
+    err.textContent = "";
+    last = d;
+    note.hidden = !d.form.excel;
+    frame.hidden = d.form.excel;
+    send();
+  };
+  const file = async (format) => {
+    const headers = { "Content-Type": "application/json" };
+    const token = localStorage.getItem("irmoq_token");
+    if (token) headers["Authorization"] = "Bearer " + token;
+    try {
+      const r = await fetch(url(format), { method: "POST", headers, body: JSON.stringify(payload()) });
+      if (!r.ok) throw apiError(await r.json().catch(() => null), r.status);
+      const m = (r.headers.get("Content-Disposition") || "").match(/filename\*=UTF-8''([^;]+)/);
+      const a = el("a", { href: URL.createObjectURL(await r.blob()), download: m ? decodeURIComponent(m[1]) : name + "." + format });
+      document.body.append(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      err.textContent = "";
+    } catch (e) { err.textContent = e.message; }
+  };
+  const note = el("p", { class: "muted", hidden: true }, t("cfg.pv_excel"));
+  const pdf = el("button", { type: "button", "data-pv": "pdf", onclick: () => file("pdf") }, t("print.pdf"));
+  const xlsx = el("button", { type: "button", "data-pv": "xlsx", onclick: () => file("xlsx") }, t("cfg.pv_xlsx"));
+  const buttons = () => { const k = current() ? pfKindOf(current()) : ""; pdf.hidden = k !== "layout"; xlsx.hidden = k !== "excel"; };
+  const open = async () => {
+    body.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
+    let rows = [], users = [];
+    try { rows = await api("GET", `/api/v1/${group}/${enc(name)}?limit=50&order=desc`) || []; } catch (e) { body.replaceChildren(el("p", { class: "err" }, e.message)); return; }
+    try { users = (await api("GET", "/api/v1/users") || []).filter((u) => !u.disabled); } catch (_) { /* huquqlar yoqilmagan */ }
+    if (!rows.length) { body.replaceChildren(el("p", { class: "muted" }, t("cfg.pv_empty"))); return; }
+    if (!rows.some((r) => r.id === st.id)) st.id = rows[0].id;
+    if (!users.some((u) => u.name === st.user)) st.user = "";
+    const label = (r) => [r.number, r.date ? String(r.date).slice(0, 10) : "", r.title].filter(Boolean).join(" · ") || r.id;
+    const rec = el("select", { "data-pv": "id", onchange: (ev) => { st.id = ev.target.value; run(); } }, rows.map((r) => el("option", { value: r.id, selected: r.id === st.id }, label(r))));
+    const who = users.length ? el("label", { title: t("cfg.pv_user_hint") }, t("cfg.pv_user") + " ", el("select", { "data-pv": "user", onchange: (ev) => { st.user = ev.target.value; run(); } },
+      el("option", { value: "" }, ""), users.map((u) => el("option", { value: u.name, selected: u.name === st.user }, u.name)))) : null;
+    ready = false;
+    frame = el("iframe", { class: "pf-frame", src: `/#/formpreview/print-${enc(kind)}/${enc(name)}`, title: t("cfg.pv_title") });
+    window.addEventListener("message", onMsg);
+    body.replaceChildren(...[el("div", { class: "lay-bar" }, el("label", null, t("cfg.pv_record") + " ", rec), who, pdf, xlsx), err, note, frame].filter(Boolean));
+    buttons();
+    run();
+  };
+  const toggle = el("button", { type: "button", "data-pv": "toggle", onclick: () => { st.open = !st.open; draw(); } });
+  const draw = () => {
+    toggle.textContent = (st.open ? "▾ " : "▸ ") + t("cfg.pv_title");
+    if (st.open) open(); else { seq++; frame = null; body.replaceChildren(); }
+  };
+  root.append(el("div", { class: "ow-actions" }, toggle), body);
+  draw();
+  return { root, changed: () => { buttons(); root.hidden = !current(); clearTimeout(timer); if (st.open) timer = setTimeout(run, 400); } };
 }
 
 // --- Maket muharriri (2026-12-07, B76) --------------------------------------

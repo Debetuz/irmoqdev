@@ -25,47 +25,35 @@ import (
 // rekvizitlar tekshiriladi: ruxsat bo'lmasa qiymat bo'sh (xato emas - hujjatning o'zi o'qilgan).
 
 func (s *Server) handlePrintValues(w http.ResponseWriter, r *http.Request) {
-	doc, err := s.lookupDocument(r.PathValue("name"))
+	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), "bosma shakl", func(*metadata.PrintFormDef) bool { return true })
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	formName := r.URL.Query().Get("form")
-	var pf *metadata.PrintFormDef
-	for i := range doc.PrintForms {
-		if doc.PrintForms[i].Name == formName {
-			pf = &doc.PrintForms[i]
-		}
-	}
-	if pf == nil {
-		writeError(w, fmt.Errorf("%w: Document.%s: bosma shakl %q yo'q", storage.ErrNotFound, doc.Name, formName))
-		return
-	}
-	header, sections, err := s.fetchDocument(r.Context(), doc, r.PathValue("id"))
+	src, err := s.printSource(r, o, r.PathValue("id"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]any{"values": s.textExtras(r, src, pf, s.printLang(r))})
+}
+
+// textExtras - sarlavha va quyi matndagi (hamma tilda) kengaytirilgan örinbosarlar qiymati.
+func (s *Server) textExtras(r *http.Request, src *printSource, pf *metadata.PrintFormDef, lang string) map[string]string {
 	texts := []string{pf.Heading, pf.Footer}
 	for _, tr := range pf.Translations {
 		texts = append(texts, tr.Heading, tr.Footer)
 	}
-	lang := r.URL.Query().Get("lang")
-	if lang == "" {
-		lang = s.DefaultLang
-	}
-	vals := s.printExtras(r, doc, header.Fields, sections, lang, metadata.PrintPlaceholders(texts...))
-	writeJSON(w, http.StatusOK, map[string]any{"values": vals})
+	return s.printExtras(r, src, lang, metadata.PrintPlaceholders(texts...))
 }
 
 // printExtras — kengaytirilgan o'rinbosarlar qiymatlari (oddiylari kirmaydi).
-func (s *Server) printExtras(r *http.Request, doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any, lang string, phs []string) map[string]string {
+func (s *Server) printExtras(r *http.Request, src *printSource, lang string, phs []string) map[string]string {
 	out := map[string]string{}
-	hiddenDoc := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
 	var consts map[string]any
 	labels := map[string]map[string]string{}
 	for _, ph := range phs {
-		px, ok := metadata.ParsePrintExtra(doc, ph)
+		px, ok := metadata.ParsePrintExtra(src.owner, ph)
 		if !ok {
 			continue
 		}
@@ -82,33 +70,33 @@ func (s *Server) printExtras(r *http.Request, doc *metadata.DocumentDef, header 
 				out[ph] = s.printText(r.Context(), cd.Field, consts[px.Path[0]], lang, labels)
 			}
 		case "words":
-			if (px.Section == "" && hiddenDoc[px.Field]) || (px.Section != "" && hiddenDoc[px.Section+"."+px.Field]) {
+			if (px.Section == "" && src.hidden[px.Field]) || (px.Section != "" && src.hidden[px.Section+"."+px.Field]) {
 				continue
 			}
 			amount, blank := decimal.Zero, false
 			if px.Section != "" {
-				blank = len(sections[px.Section]) > 0
-				for _, row := range sections[px.Section] {
+				blank = len(src.sections[px.Section]) > 0
+				for _, row := range src.sections[px.Section] {
 					if d, err := decimal.NewFromString(fmt.Sprint(row[px.Field])); err == nil && row[px.Field] != nil {
 						amount, blank = amount.Add(d), false
 					}
 				}
-			} else if v := header[px.Field]; v != nil {
+			} else if v := src.fields[px.Field]; v != nil {
 				amount, _ = decimal.NewFromString(fmt.Sprint(v))
 			} else {
 				blank = true
 			}
-			if blank && doc.IncompleteDrafts { // yarimta qoralama: kiritilmagan summa "nol söm" emas
+			if blank && src.incomplete { // yarimta qoralama: kiritilmagan summa "nol söm" emas
 				out[ph] = ""
 				continue
 			}
 			currency := px.Currency
 			if strings.Contains(currency, ".") {
 				path := strings.Split(currency, ".")
-				if hiddenDoc[path[0]] {
+				if src.hidden[path[0]] {
 					continue
 				}
-				code, readable := s.printRefPath(r, doc, header[path[0]], path, lang, labels)
+				code, readable := s.printRefPath(r, src.owner, src.fields[path[0]], path, lang, labels)
 				if !readable {
 					continue // ruxsat yöq: valyutani taxmin qilib bölmaydi
 				}
@@ -122,10 +110,10 @@ func (s *Server) printExtras(r *http.Request, doc *metadata.DocumentDef, header 
 				out[ph] = amount.String() + " " + currency // söz bilan yozilmaydigan valyuta (EUR): son va kod
 			}
 		case "ref":
-			if hiddenDoc[px.Path[0]] {
+			if src.hidden[px.Path[0]] {
 				continue
 			}
-			out[ph], _ = s.printRefPath(r, doc, header[px.Path[0]], px.Path, lang, labels)
+			out[ph], _ = s.printRefPath(r, src.owner, src.fields[px.Path[0]], px.Path, lang, labels)
 		}
 	}
 	return out
@@ -140,8 +128,8 @@ func wordsLang(lang string) string {
 	return "ru"
 }
 
-func (s *Server) printRefPath(r *http.Request, doc *metadata.DocumentDef, id any, path []string, lang string, labels map[string]map[string]string) (value string, readable bool) {
-	fields, cats, msg := metadata.RefPathFields(doc, path)
+func (s *Server) printRefPath(r *http.Request, o *metadata.PrintOwner, id any, path []string, lang string, labels map[string]map[string]string) (value string, readable bool) {
+	fields, cats, msg := metadata.RefPathFields(o, path)
 	if msg != "" {
 		return "", false
 	}

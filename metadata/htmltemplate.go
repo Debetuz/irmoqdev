@@ -221,23 +221,26 @@ func (w *htmlWalker) headerKey(k string, viaIndex bool) {
 	w.errf("%q - bunday maydon yo'q", k)
 }
 
-// documentHTMLScope - hujjat uchun nomlar: sarlavha maydonlari, number (raqamlash bo'lsa), date, tabel qismlari.
-func documentHTMLScope(reg *SchemaRegistry, d *DocumentDef) htmlScope {
-	sc := htmlScope{header: map[string]bool{"date": true}, sections: map[string]map[string]bool{}}
-	if d.Numbering != nil {
+// printHTMLScope - bosma şakl egasining maydonlari va kengaytirilgan örinbosarlari.
+func printHTMLScope(reg *SchemaRegistry, o *PrintOwner) htmlScope {
+	sc := htmlScope{header: map[string]bool{}, sections: map[string]map[string]bool{}}
+	if o.Dated {
+		sc.header["date"] = true
+	}
+	if o.Numbered {
 		sc.header["number"] = true
 	}
-	for _, f := range d.HeaderFields {
+	for _, f := range o.Fields {
 		sc.header[f.Name] = true
 	}
-	for name, fs := range d.TabularSections {
+	for name, fs := range o.Sections {
 		cols := map[string]bool{}
 		for _, f := range fs {
 			cols[f.Name] = true
 		}
 		sc.sections[name] = cols
 	}
-	sc.extra = func(ph string) (bool, string) { return checkPrintExtra(reg, d, ph) }
+	sc.extra = func(ph string) (bool, string) { return checkPrintExtra(reg, o, ph) }
 	return sc
 }
 
@@ -264,22 +267,13 @@ type rawFormHTML struct {
 	Template string `yaml:"template"`
 }
 
-// linkHTMLTemplates - Link'dan keyin (checkPrintExtra hisoblar rejasi va havolalarni biladi) barcha shablonlarni
-// tahlil qiladi.
+// linkHTMLTemplates - formalardagi HTML bloklar (bosma şakl şabloni linkPrintForm'da).
 func linkHTMLTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	for _, name := range sortedKeys(reg.Documents) {
 		d := reg.Documents[name]
 		el := el.withFile(fileOf["Document."+name])
-		sc := documentHTMLScope(reg, d)
-		for i := range d.PrintForms {
-			pf := &d.PrintForms[i]
-			if pf.htmlSrc == "" {
-				continue
-			}
-			pf.HTML = parseHTMLTemplate(el, "print_forms."+pf.Name+".html", "Document."+d.Name+" bosma şakl "+pf.Name, pf.htmlSrc, sc)
-		}
 		if d.Form != nil {
-			linkFormHTML(el, "Document."+d.Name, d.Form, sc)
+			linkFormHTML(el, "Document."+d.Name, d.Form, printHTMLScope(reg, d.PrintOwner()))
 		}
 	}
 	for _, name := range sortedKeys(reg.Catalogs) {

@@ -44,25 +44,6 @@ func (s *Server) printLang(r *http.Request) string {
 	return s.DefaultLang
 }
 
-// maskDocumentHidden - yashirin maydonlarni (hidden_fields) olib tashlaydi.
-func (s *Server) maskDocumentHidden(r *http.Request, doc *metadata.DocumentDef, header storage.Record, sections map[string][]map[string]any) {
-	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
-	for k := range header.Fields {
-		if hidden[k] {
-			delete(header.Fields, k)
-		}
-	}
-	for sec, rows := range sections {
-		for _, row := range rows {
-			for k := range row {
-				if hidden[sec+"."+k] {
-					delete(row, k)
-				}
-			}
-		}
-	}
-}
-
 // fieldText - qiymat bosma ko'rinişida: son til namunasida, havola nomi bilan, sana kun.oy.yil.
 func (s *Server) fieldTextFunc(r *http.Request, lang string) func(f metadata.FieldDef, v any) string {
 	labels := map[string]map[string]string{}
@@ -77,20 +58,19 @@ func (s *Server) fieldTextFunc(r *http.Request, lang string) func(f metadata.Fie
 	}
 }
 
-// docPrintValues - hujjatning barcha sarlavha maydonlari va tabel qismlari matn ko'rinişida (+ number, date,
-// so'ralgan qo'şimcha qiymatlar; qatorlarda n). Yashirin maydon - bo'sh matn (kalit bor).
-func (s *Server) docPrintValues(r *http.Request, doc *metadata.DocumentDef, header storage.Record, sections map[string][]map[string]any, lang string, extras []string) (map[string]string, map[string][]map[string]string) {
+// printValues - yozuvning barcha maydonlari va jadval qismlari matn körinişida (+ number, date, söralgan qöşimça
+// qiymatlar; qatorlarda n). Yaşirin maydon - böş matn (kalit bor).
+func (s *Server) printValues(r *http.Request, src *printSource, lang string, extras []string) (map[string]string, map[string][]map[string]string) {
 	text := s.fieldTextFunc(r, lang)
-	number, _ := header.Fields["number"].(string)
-	hp := map[string]string{"number": number, "date": ""}
-	if t, ok := header.Fields[metadata.DocumentDateColumn].(time.Time); ok {
+	hp := map[string]string{"number": src.number(), "date": ""}
+	if t, ok := src.fields[metadata.DocumentDateColumn].(time.Time); ok {
 		hp["date"] = t.UTC().Format("02.01.2006")
 	}
-	for _, f := range doc.HeaderFields {
-		hp[f.Name] = text(f, header.Fields[f.Name])
+	for _, f := range src.owner.Fields {
+		hp[f.Name] = text(f, src.fields[f.Name])
 	}
 	if len(extras) > 0 {
-		for k, v := range s.printExtras(r, doc, header.Fields, sections, lang, extras) {
+		for k, v := range s.printExtras(r, src, lang, extras) {
 			hp[k] = v
 		}
 		for _, k := range extras {
@@ -99,10 +79,10 @@ func (s *Server) docPrintValues(r *http.Request, doc *metadata.DocumentDef, head
 			}
 		}
 	}
-	sp := make(map[string][]map[string]string, len(doc.TabularSections))
-	for name, cols := range doc.TabularSections {
-		rows := make([]map[string]string, 0, len(sections[name]))
-		for i, row := range sections[name] {
+	sp := make(map[string][]map[string]string, len(src.owner.Sections))
+	for name, cols := range src.owner.Sections {
+		rows := make([]map[string]string, 0, len(src.sections[name]))
+		for i, row := range src.sections[name] {
 			m := make(map[string]string, len(cols)+1)
 			for _, f := range cols {
 				m[f.Name] = text(f, row[f.Name])
@@ -130,16 +110,12 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 
-func renderHTMLTemplate(w http.ResponseWriter, t *metadata.HTMLTemplate, title, lang string, data htmlData) {
+// htmlTemplatePage - şablon natijasi: töliq HTML sahifa.
+func htmlTemplatePage(t *metadata.HTMLTemplate, title, lang string, data htmlData) ([]byte, error) {
 	buf := &limitedBuffer{max: maxHTMLOutput}
 	if err := t.T.Execute(buf, data); err != nil {
-		writeError(w, fmt.Errorf("HTML shablon: %w", err))
-		return
+		return nil, fmt.Errorf("HTML shablon: %w", err)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", htmlCSP)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
 	var out bytes.Buffer
 	out.WriteString("<!DOCTYPE html>\n<html lang=\"" + html.EscapeString(lang) + "\"><head><meta charset=\"utf-8\">")
 	out.WriteString("<meta http-equiv=\"Content-Security-Policy\" content=\"" + html.EscapeString(htmlMetaCSP) + "\">")
@@ -148,34 +124,29 @@ func renderHTMLTemplate(w http.ResponseWriter, t *metadata.HTMLTemplate, title, 
 	out.WriteString("</head><body>")
 	out.Write(buf.Bytes())
 	out.WriteString("</body></html>\n")
-	_, _ = w.Write(out.Bytes())
+	return out.Bytes(), nil
 }
 
-func (s *Server) handlePrintHTML(w http.ResponseWriter, r *http.Request) {
-	doc, err := s.lookupDocument(r.PathValue("name"))
+func writeHTMLPage(w http.ResponseWriter, page []byte, err error) {
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	form := r.URL.Query().Get("form")
-	var pf *metadata.PrintFormDef
-	for i := range doc.PrintForms {
-		if doc.PrintForms[i].Name == form && doc.PrintForms[i].HTML != nil {
-			pf = &doc.PrintForms[i]
-		}
-	}
-	if pf == nil {
-		writeError(w, fmt.Errorf("%w: Document.%s: HTML bosma şakl %q yo'q", storage.ErrNotFound, doc.Name, form))
-		return
-	}
-	header, sections, err := s.fetchDocument(r.Context(), doc, r.PathValue("id"))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	s.maskDocumentHidden(r, doc, header, sections)
-	lang := s.printLang(r)
-	hp, sp := s.docPrintValues(r, doc, header, sections, lang, pf.HTML.Extras)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", htmlCSP)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(page)
+}
+
+func renderHTMLTemplate(w http.ResponseWriter, t *metadata.HTMLTemplate, title, lang string, data htmlData) {
+	page, err := htmlTemplatePage(t, title, lang, data)
+	writeHTMLPage(w, page, err)
+}
+
+// buildPrintHTML - yozuvni şaklning HTML şabloniga qöyadi.
+func (s *Server) buildPrintHTML(r *http.Request, src *printSource, pf *metadata.PrintFormDef, lang string) ([]byte, error) {
+	hp, sp := s.printValues(r, src, lang, pf.HTML.Extras)
 	title := pf.Title
 	if tr, ok := pf.Translations[lang]; ok && tr.Title != "" {
 		title = tr.Title
@@ -183,7 +154,22 @@ func (s *Server) handlePrintHTML(w http.ResponseWriter, r *http.Request) {
 	if title == "" {
 		title = pf.Name
 	}
-	renderHTMLTemplate(w, pf.HTML, title, lang, htmlData{Title: title, Header: hp, Sections: sp})
+	return htmlTemplatePage(pf.HTML, title, lang, htmlData{Title: title, Header: hp, Sections: sp})
+}
+
+func (s *Server) handlePrintHTML(w http.ResponseWriter, r *http.Request) {
+	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), "HTML bosma şakl", func(p *metadata.PrintFormDef) bool { return p.HTML != nil })
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	src, err := s.printSource(r, o, r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	page, err := s.buildPrintHTML(r, src, pf, s.printLang(r))
+	writeHTMLPage(w, page, err)
 }
 
 func (s *Server) handleDocumentFormHTML(w http.ResponseWriter, r *http.Request) {
@@ -197,14 +183,13 @@ func (s *Server) handleDocumentFormHTML(w http.ResponseWriter, r *http.Request) 
 		writeError(w, fmt.Errorf("%w: Document.%s: forma bloki %q yo'q", storage.ErrNotFound, doc.Name, r.PathValue("block")))
 		return
 	}
-	header, sections, err := s.fetchDocument(r.Context(), doc, r.PathValue("id"))
+	src, err := s.printSource(r, doc.PrintOwner(), r.PathValue("id"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.maskDocumentHidden(r, doc, header, sections)
 	lang := s.printLang(r)
-	hp, sp := s.docPrintValues(r, doc, header, sections, lang, b.HTML.Extras)
+	hp, sp := s.printValues(r, src, lang, b.HTML.Extras)
 	renderHTMLTemplate(w, b.HTML, b.Title, lang, htmlData{Title: b.Title, Header: hp, Sections: sp})
 }
 

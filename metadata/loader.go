@@ -1739,7 +1739,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.ListForm = parseListForm(el, "Document."+rd.Name, rd.ListForm, d.HeaderFields)
 
 	// ---- print_forms (bosma shakllar, 2026-09-18) ----
-	d.PrintForms = parsePrintForms(el, rd.Name, rd.PrintForms, d.HeaderFields, d.TabularSections, d.Numbering != nil)
+	d.PrintForms = parsePrintForms(el, d.PrintOwner(), rd.PrintForms)
 
 	d.ClosesPeriod = rd.ClosesPeriod
 	d.Sequence = rd.Sequence
@@ -2890,7 +2890,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 
 	linkAccounting(el, reg, fileOf, resolveGroup)
 	linkPicks(el, reg, fileOf) // tabel ustunlari va registr o'lchovlari hal qilingandan keyin
-	linkPrintExtras(el, reg, fileOf)
+	linkPrintForms(el, reg, fileOf)
 	linkHTMLTemplates(el, reg, fileOf)
 }
 

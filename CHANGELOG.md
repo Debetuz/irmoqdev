@@ -45,6 +45,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **«Bosma şakllar» vkladkasi (O106).** Konfiguratorda «Maketlar» endi şunday ataladi, daraxtda hamma hujjatlarning bosma şakllari bitta
   guruhda. Şakl bosilsa muharriri oçiladi (avval YAML matni oçilardi), «+ Bosma şakl» şakli yöq hujjatda ham bor. Vkladkada bitta şakl
   körinadi, qolganlari tepadagi qatorda; şakl almaşganda saqlanmagan özgariş yöqolmaydi.
+- **Bosma şaklni saqlamasdan köriş (O107).** Muharrirdagi «Köriş» tugmasi şaklni tanlangan haqiqiy hujjat bilan darrov çizadi va har
+  özgarişdan keyin yangilaydi; maketni PDF, blankni Excel qilib yuklab olsa ham böladi. «Kim nomidan» tanlansa, şakl öşa
+  foydalanuvçining huquqlari bilan çiqadi: yaşirin maydon böş, unga yopiq hujjat oçilmaydi.
 - **Savdo tezlaşdi (O102).** «Narxlarni belgilaş» hujjatidagi «Barça tovarlar bilan töldiriş» 1000 ta tovarda 1,2 soniya örniga 0,02 soniya
   oladi. Kassa sotuvidagi qoldiq tekşiruvi va internet-dökon buyurtmasi ham har qatorga alohida sörov yubormaydi.
 - **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.

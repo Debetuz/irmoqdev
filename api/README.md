@@ -86,6 +86,8 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
 - "Skriptlar" vkladkasi (2027-01-01, `ui/configurator_scripts.js`, `configurator_scripts.go`): `GET /configurator/scripts/{kind}/{name}` - obyektdagi
   hamma skript joyi (`path`, `context`, `code`; böş hodisalar `schemacheck.Hooks` dan), `PUT` `{changes: [{path, old, code}]}` - faqat
   skript qatorlari almaşadi (`internal/yamlscript`), `old` fayldagidan farq qilsa 409. `module` - obyekt moduli (`modules/<obyekt>.tengo`) va import joylari (`schemacheck.ModuleUses`).
+- Bosma şaklni köriş (2027-01-01, `print_preview.go`): `POST /configurator/print-preview/{kind}/{name}/{id}?lang=&format=view|pdf|xlsx` `{form, user?}` - saqlanmagan
+  şakl haqiqiy yozuv bilan; `user` - öşa foydalanuvçining öqiş huquqi, `row_access` va yaşirin maydonlari bilan. Yozuvni hamma şakl turi `printSource` dan oladi.
 - Obyekt amallari va qidiruv (2026-12-26, `ui/configurator_tools.js`, `configurator_refs.go`, `internal/schemarefs`):
   `GET .../objects/{kind}/{name}/usages`, `POST .../copy`, `POST .../rename`, `DELETE .../objects/{kind}/{name}`,
   `GET /configurator/files` (Ctrl+P), `GET /configurator/search` (Ctrl+Shift+F). Yozuvi bor obyekt nomi - 409 `has_data`.

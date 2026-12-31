@@ -71,52 +71,52 @@ var printPlaceholderRe = regexp.MustCompile(`\{([^{}]*)\}`)
 
 // parsePrintForms — `print_forms:` bo'limi. Barcha nomlar shu hujjatning
 // o'z maydonlari/tabel qismlariga tekshiriladi (cross-kind Link kerak emas).
-func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []FieldDef, sections map[string][]FieldDef, numbered bool) []PrintFormDef {
+func parsePrintForms(el errorList, o *PrintOwner, raw []rawPrintForm) []PrintFormDef {
 	if len(raw) == 0 {
 		return nil
 	}
 	headerSet := map[string]bool{}
-	for _, f := range header {
+	for _, f := range o.Fields {
 		headerSet[f.Name] = true
 	}
 	seenName := map[string]bool{}
 	var out []PrintFormDef
 	for i, rp := range raw {
 		p := fmt.Sprintf("print_forms[%d]", i)
-		if !checkObjectName(el, p+".name", "Document."+docName+" print_forms", rp.Name) {
+		if !checkObjectName(el, p+".name", o.Label+" print_forms", rp.Name) {
 			continue
 		}
 		if seenName[rp.Name] {
-			el.addf(p+".name", "Document.%s: bosma shakl %q takrorlangan", docName, rp.Name)
+			el.addf(p+".name", "%s: bosma shakl %q takrorlangan", o.Label, rp.Name)
 			continue
 		}
 		seenName[rp.Name] = true
 		pf := PrintFormDef{Name: rp.Name, Title: rp.Title, Heading: rp.Heading, Fields: rp.Fields, Sections: rp.Sections, Footer: rp.Footer,
 			Translations: rp.Translations, Totals: rp.Totals, Template: rp.Template}
-		pf.Layout = parseLayout(el, p+".layout", "Document."+docName+" bosma shakl "+rp.Name, rp.Layout)
+		pf.Layout = parseLayout(el, p+".layout", o.Label+" bosma shakl "+rp.Name, rp.Layout)
 		pf.htmlSrc = rp.HTML
 		if rp.HTML != "" && (rp.Layout != nil || rp.Template != "") {
-			el.addf(p+".html", "Document.%s bosma şakl %s: html layout va template bilan birga ishlatilmaydi", docName, rp.Name)
+			el.addf(p+".html", "%s bosma şakl %s: html layout va template bilan birga ishlatilmaydi", o.Label, rp.Name)
 			pf.htmlSrc = ""
 		}
 		if t := rp.Template; t != "" && (strings.HasPrefix(t, "/") || strings.Contains(t, "\\") || strings.Contains(t, "..") || strings.Contains(t, ":") || !strings.HasSuffix(strings.ToLower(t), ".xlsx")) {
-			el.addf(p+".template", "Document.%s: bosma shakl %s: template %q - sxema ichidagi nisbiy .xlsx yo'l bo'lishi kerak", docName, rp.Name, t)
+			el.addf(p+".template", "%s: bosma shakl %s: template %q - sxema ichidagi nisbiy .xlsx yo'l bo'lishi kerak", o.Label, rp.Name, t)
 			pf.Template = ""
 		}
 		for j, n := range rp.Totals {
 			ok := false
-			for _, fs := range sections {
+			for _, fs := range o.Sections {
 				for _, f := range fs {
 					ok = ok || (f.Name == n && f.Type.IsNumeric())
 				}
 			}
 			if !ok {
-				el.addf(fmt.Sprintf("%s.totals[%d]", p, j), "Document.%s: bosma shakl %s: %q tabel qismining son ustuni emas", docName, rp.Name, n)
+				el.addf(fmt.Sprintf("%s.totals[%d]", p, j), "%s: bosma shakl %s: %q tabel qismining son ustuni emas", o.Label, rp.Name, n)
 			}
 		}
 		for lang := range rp.Translations {
 			if !synonymLangRe.MatchString(lang) {
-				el.addf(p+".translations."+lang, "Document.%s: bosma shakl %s: noto'g'ri til belgisi %q", docName, rp.Name, lang)
+				el.addf(p+".translations."+lang, "%s: bosma shakl %s: noto'g'ri til belgisi %q", o.Label, rp.Name, lang)
 			}
 		}
 		if pf.Title == "" {
@@ -127,19 +127,19 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 		for j, n := range rp.Fields {
 			switch {
 			case !headerSet[n]:
-				el.addf(fmt.Sprintf("%s.fields[%d]", p, j), "Document.%s: bosma shakl %s: %q sarlavha maydoni emas", docName, rp.Name, n)
+				el.addf(fmt.Sprintf("%s.fields[%d]", p, j), "%s: bosma shakl %s: %q sarlavha maydoni emas", o.Label, rp.Name, n)
 			case seen[n]:
-				el.addf(fmt.Sprintf("%s.fields[%d]", p, j), "Document.%s: bosma shakl %s: %q takrorlangan", docName, rp.Name, n)
+				el.addf(fmt.Sprintf("%s.fields[%d]", p, j), "%s: bosma shakl %s: %q takrorlangan", o.Label, rp.Name, n)
 			}
 			seen[n] = true
 		}
 		seen = map[string]bool{}
 		for j, n := range rp.Sections {
 			switch {
-			case sections[n] == nil:
-				el.addf(fmt.Sprintf("%s.sections[%d]", p, j), "Document.%s: bosma shakl %s: %q tabel qismi yo'q", docName, rp.Name, n)
+			case o.Sections[n] == nil:
+				el.addf(fmt.Sprintf("%s.sections[%d]", p, j), "%s: bosma shakl %s: %q tabel qismi yo'q", o.Label, rp.Name, n)
 			case seen[n]:
-				el.addf(fmt.Sprintf("%s.sections[%d]", p, j), "Document.%s: bosma shakl %s: %q takrorlangan", docName, rp.Name, n)
+				el.addf(fmt.Sprintf("%s.sections[%d]", p, j), "%s: bosma shakl %s: %q takrorlangan", o.Label, rp.Name, n)
 			}
 			seen[n] = true
 		}
@@ -153,8 +153,8 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 				if strings.HasPrefix(n, "const.") || strings.HasPrefix(n, "words:") || strings.Contains(n, ".") {
 					continue // kengaytirilgan o'rinbosar - link bosqichida (printextra.go)
 				}
-				if !headerSet[n] && !(numbered && n == "number") && n != DocumentDateColumn {
-					el.addf(tpl.path, "Document.%s: bosma shakl %s: o'rinbosar {%s} — bunday sarlavha maydoni yo'q", docName, rp.Name, n)
+				if !headerSet[n] && !(o.Numbered && n == "number") && !(o.Dated && n == DocumentDateColumn) {
+					el.addf(tpl.path, "%s: bosma shakl %s: o'rinbosar {%s} — bunday sarlavha maydoni yo'q", o.Label, rp.Name, n)
 				}
 			}
 		}
@@ -163,58 +163,61 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 	return out
 }
 
-// loadPrintTemplates - Excel blanklarni (B30) o'qiydi va o'rinbosarlarini hujjat maydonlariga tekshiradi:
+// loadPrintTemplate - Excel blanklarni (B30) o'qiydi va o'rinbosarlarini hujjat maydonlariga tekshiradi:
 // {maydon} - sarlavha maydoni; {number} - raqamlash bo'lsa; {today}; {bo'lim.maydon} va {bo'lim.#} - tabel
 // qismi; {sum:bo'lim.maydon} - tabel qismining son ustuni yig'indisi; {const:nom} - konstanta (matn yoki son).
+func loadPrintTemplate(el errorList, reg *SchemaRegistry, o *PrintOwner, pf *PrintFormDef, read func(string) ([]byte, error), placeholders func([]byte) ([]string, error)) {
+	if pf.Template == "" {
+		return
+	}
+	data, err := read(pf.Template)
+	if err != nil {
+		el.addf("print_forms", "%s: bosma shakl %s: template fayli topilmadi: %s", o.Label, pf.Name, pf.Template)
+		return
+	}
+	phs, err := placeholders(data)
+	if err != nil {
+		el.addf("print_forms", "%s: bosma shakl %s: template %s o'qilmadi: %v", o.Label, pf.Name, pf.Template, err)
+		return
+	}
+	for _, ph := range phs {
+		msg := checkTemplatePlaceholder(o, ph)
+		if handled, xmsg := checkPrintExtra(reg, o, ph); handled {
+			msg = xmsg
+		}
+		// {const:<nom>} - konstanta qiymati (api/print_xlsx.go): sotuvçi nomi şablonda qotirilmasin.
+		if name, isConst := strings.CutPrefix(ph, "const:"); isConst {
+			msg = "bunday konstanta yo'q"
+			for _, c := range reg.Constants {
+				if c.Field.Name == name {
+					msg = ""
+				}
+			}
+		}
+		if msg != "" {
+			el.addf("print_forms", "%s: bosma shakl %s (%s): {%s} - %s", o.Label, pf.Name, pf.Template, ph, msg)
+		}
+	}
+	pf.TemplateData = data
+}
+
+// loadPrintTemplates - barça obyektlarning blanklari.
 func loadPrintTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]string, read func(string) ([]byte, error), placeholders func([]byte) ([]string, error)) {
 	for _, dn := range sortedKeys(reg.Documents) {
-		d := reg.Documents[dn]
-		for i := range d.PrintForms {
-			pf := &d.PrintForms[i]
-			if pf.Template == "" {
-				continue
-			}
-			fel := el.withFile(fileOf["Document."+dn])
-			data, err := read(pf.Template)
-			if err != nil {
-				fel.addf("print_forms", "Document.%s: bosma shakl %s: template fayli topilmadi: %s", dn, pf.Name, pf.Template)
-				continue
-			}
-			phs, err := placeholders(data)
-			if err != nil {
-				fel.addf("print_forms", "Document.%s: bosma shakl %s: template %s o'qilmadi: %v", dn, pf.Name, pf.Template, err)
-				continue
-			}
-			for _, ph := range phs {
-				msg := checkTemplatePlaceholder(d, ph)
-				if handled, xmsg := checkPrintExtra(reg, d, ph); handled {
-					msg = xmsg
-				}
-				// {const:<nom>} - konstanta qiymati (api/print_xlsx.go): sotuvçi nomi şablonda qotirilmasin.
-				if name, isConst := strings.CutPrefix(ph, "const:"); isConst {
-					msg = "bunday konstanta yo'q"
-					for _, c := range reg.Constants {
-						if c.Field.Name == name {
-							msg = ""
-						}
-					}
-				}
-				if msg != "" {
-					fel.addf("print_forms", "Document.%s: bosma shakl %s (%s): {%s} - %s", dn, pf.Name, pf.Template, ph, msg)
-				}
-			}
-			pf.TemplateData = data
+		o := reg.Documents[dn].PrintOwner()
+		for i := range o.Forms { // Forms - hujjatdagi röyxatning özi (nusxa emas)
+			loadPrintTemplate(el.withFile(fileOf[o.Label]), reg, o, &o.Forms[i], read, placeholders)
 		}
 	}
 }
 
-func checkTemplatePlaceholder(d *DocumentDef, ph string) string {
+func checkTemplatePlaceholder(o *PrintOwner, ph string) string {
 	switch {
-	case ph == "today", ph == DocumentDateColumn: // {date} - hujjat sanasi (2026-12-06)
+	case ph == "today", o.Dated && ph == DocumentDateColumn: // {date} - hujjat sanasi (2026-12-06)
 		return ""
 	case ph == "number":
-		if d.Numbering == nil {
-			return "hujjatda raqamlash yo'q"
+		if !o.Numbered {
+			return "raqamlash yo'q"
 		}
 		return ""
 	case strings.HasPrefix(ph, "sum:"):
@@ -222,7 +225,7 @@ func checkTemplatePlaceholder(d *DocumentDef, ph string) string {
 		if !ok {
 			return "{sum:bo'lim.maydon} ko'rinishida bo'lishi kerak"
 		}
-		fd, found := sectionField(d, sec, f)
+		fd, found := o.sectionField(sec, f)
 		if !found {
 			return fmt.Sprintf("%q tabel qismida %q maydoni yo'q", sec, f)
 		}
@@ -233,27 +236,18 @@ func checkTemplatePlaceholder(d *DocumentDef, ph string) string {
 	case strings.Contains(ph, "."):
 		sec, f, _ := strings.Cut(ph, ".")
 		if f == "#" {
-			if _, ok := d.TabularSections[sec]; !ok {
+			if _, ok := o.Sections[sec]; !ok {
 				return fmt.Sprintf("%q tabel qismi yo'q", sec)
 			}
 			return ""
 		}
-		if _, found := sectionField(d, sec, f); !found {
+		if _, found := o.sectionField(sec, f); !found {
 			return fmt.Sprintf("%q tabel qismida %q maydoni yo'q", sec, f)
 		}
 		return ""
 	}
-	if _, ok := d.Header(ph); !ok {
+	if _, ok := findField(o.Fields, ph); !ok {
 		return "bunday sarlavha maydoni yo'q"
 	}
 	return ""
-}
-
-func sectionField(d *DocumentDef, sec, f string) (FieldDef, bool) {
-	for _, fd := range d.TabularSections[sec] {
-		if fd.Name == f {
-			return fd, true
-		}
-	}
-	return FieldDef{}, false
 }

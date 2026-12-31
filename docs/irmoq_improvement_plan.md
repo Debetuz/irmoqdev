@@ -385,7 +385,7 @@ Bosma şakllar: OneBase bilan solişturiş (2026-12-31, manba `90ba2c0`). Vizual
 yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel yöli (O109) köpçilikka yetadi.
 - [x] O106. (2027-01-01) Örtaça. Vkladka nomi «Макеты» örniga «Bosma şakllar» (4 tilda), konfiguratsiya daraxtida hamma hujjatlarning bosma şakllari bitta guruhda. Şakl
   bosilganda muharrirning öşa şakli oçiladi: hozir `objChildren` dagi `tab: "text"` sababli YAML matni oçiladi. Şakli yöq hujjatda ham «Qöşiş» körinadi.
-- [ ] O107. Örtaça. `[Opus 5.6, high; Codex tekşiruvi]` Muharrirda «Köriş» tugmasi: tanlangan hujjat bilan HTML va PDF, saqlamasdan. Maydon huquqlari va `row_access` haqiqiy çop etişdagidek.
+- [x] O107. (2027-01-01) Örtaça. Muharrirda «Köriş» tugmasi: tanlangan hujjat bilan HTML va PDF, saqlamasdan. Maydon huquqlari va `row_access` haqiqiy çop etişdagidek.
 - [ ] O108. Örtaça. `[Opus 5.6, high; Codex tekşiruvi]` Maketda (`metadata/printlayout.go`, `internal/printdoc`): rasm (logotip), kataklarni pastga birlaştiriş, har sahifada takrorlanadigan
   jadval şapkasi, `{sum:rows.amount}` (hozir faqat Excel blankda bor). Brauzer va PDF körinişi bir xil qolsin.
 - [ ] O109. Past, O108 dan keyin. `[Opus 5.6, high]` Excel blankni Konfiguratordan yuklaş (hozir faqat faylni qölda qöyib, YAML'da `template:` yozib ulanadi) va tayyor

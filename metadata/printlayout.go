@@ -280,22 +280,22 @@ func (l *LayoutDef) Area(name string) *LayoutArea {
 }
 
 // checkLayoutDoc — skriptsiz maketda `each` va o'rinbosarlar hujjat maydonlariga tekshiriladi (Link'dan keyin).
-func checkLayoutDoc(reg *SchemaRegistry, d *DocumentDef, pf *PrintFormDef) []string {
+func checkLayoutDoc(reg *SchemaRegistry, o *PrintOwner, pf *PrintFormDef) []string {
 	l := pf.Layout
 	if l == nil {
 		return nil
 	}
 	var msgs []string
-	headerSet := map[string]bool{"number": d.Numbering != nil, "date": true}
-	for _, f := range d.HeaderFields {
+	headerSet := map[string]bool{"number": o.Numbered, "date": o.Dated}
+	for _, f := range o.Fields {
 		headerSet[f.Name] = true
 	}
 	for _, a := range l.Areas {
 		var cols map[string]bool
 		if a.Each != "" {
-			fs, ok := d.TabularSections[a.Each]
+			fs, ok := o.Sections[a.Each]
 			if !ok {
-				msgs = append(msgs, fmt.Sprintf("soha %s: each %q - hujjatda bunday tabel qismi yo'q", a.Name, a.Each))
+				msgs = append(msgs, fmt.Sprintf("soha %s: each %q - bunday tabel qismi yo'q", a.Name, a.Each))
 				continue
 			}
 			cols = map[string]bool{"n": true}
@@ -313,7 +313,7 @@ func checkLayoutDoc(reg *SchemaRegistry, d *DocumentDef, pf *PrintFormDef) []str
 					if cols[ph] || headerSet[ph] {
 						continue
 					}
-					if handled, msg := checkPrintExtra(reg, d, ph); handled {
+					if handled, msg := checkPrintExtra(reg, o, ph); handled {
 						if msg != "" {
 							msgs = append(msgs, fmt.Sprintf("soha %s: {%s} - %s", a.Name, ph, msg))
 						}

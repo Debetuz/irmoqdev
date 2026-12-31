@@ -515,6 +515,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectPut))
 	mux.HandleFunc("GET /api/v1/configurator/scripts/{kind}/{name}", s.withAuth(s.handleConfiguratorScriptsGet))
 	mux.HandleFunc("PUT /api/v1/configurator/scripts/{kind}/{name}", s.withAuth(s.handleConfiguratorScriptsPut))
+	mux.HandleFunc("POST /api/v1/configurator/print-preview/{kind}/{name}/{id}", s.withAuth(s.handlePrintPreview))
 	mux.HandleFunc("POST /api/v1/configurator/journals/{name}/preview", s.withAuth(s.handleConfiguratorJournalPreview))
 	mux.HandleFunc("GET /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIGet)) // 2026-12-07: menyu uslubi va boshqalar
 	mux.HandleFunc("PUT /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIPut))

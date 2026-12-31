@@ -11,38 +11,26 @@ import (
 
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
-	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // GET /api/v1/documents/{name}/{id}/print/{form}.xlsx?lang=ru - Excel blank (B30) asosida to'ldirilgan
 // bosma shakl. Ruxsat va qator cheklovi - hujjatni o'qish kabi; yashirin maydonlar bo'sh chiqadi.
 func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
-	doc, err := s.lookupDocument(r.PathValue("name"))
+	o, pf, err := s.printForm(r, strings.TrimSuffix(r.PathValue("form"), ".xlsx"), "Excel blankli bosma shakl", func(p *metadata.PrintFormDef) bool { return p.TemplateData != nil })
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	formName := strings.TrimSuffix(r.PathValue("form"), ".xlsx")
-	var pf *metadata.PrintFormDef
-	for i := range doc.PrintForms {
-		if doc.PrintForms[i].Name == formName {
-			pf = &doc.PrintForms[i]
-		}
-	}
-	if pf == nil || pf.TemplateData == nil {
-		writeError(w, fmt.Errorf("%w: Document.%s: Excel blankli bosma shakl %q yo'q", storage.ErrNotFound, doc.Name, formName))
-		return
-	}
-	header, sections, err := s.fetchDocument(r.Context(), doc, r.PathValue("id"))
+	src, err := s.printSource(r, o, r.PathValue("id"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	lang := r.URL.Query().Get("lang")
-	if lang == "" {
-		lang = s.DefaultLang
-	}
-	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
+	s.writePrintXLSX(w, r, src, pf, s.printLang(r))
+}
+
+// writePrintXLSX - yozuv bilan töldirilgan blankni yuboradi.
+func (s *Server) writePrintXLSX(w http.ResponseWriter, r *http.Request, src *printSource, pf *metadata.PrintFormDef, lang string) {
 	labels := map[string]map[string]string{}
 	value := func(f metadata.FieldDef, v any) xlsx.Value {
 		if v == nil {
@@ -100,13 +88,11 @@ func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := xlsx.TemplateData{Scalars: map[string]xlsx.Value{}, Sections: map[string][]map[string]xlsx.Value{}}
-	for _, f := range doc.HeaderFields {
-		if !hidden[f.Name] {
-			data.Scalars[f.Name] = value(f, header.Fields[f.Name])
-		}
+	for _, f := range src.owner.Fields {
+		data.Scalars[f.Name] = value(f, src.fields[f.Name]) // yaşirin maydon - böş
 	}
-	if n, ok := header.Fields["number"]; ok && n != nil {
-		data.Scalars["number"] = xlsx.Value{Text: fmt.Sprint(n)}
+	if n := src.number(); n != "" {
+		data.Scalars["number"] = xlsx.Value{Text: n}
 	}
 	data.Scalars["today"] = xlsx.Value{Text: s.now().Format("02.01.2006")}
 	// {const:<nom>} - konstanta qiymati (2026-12-27 sinovi): namunaviy hisob-faktura şablonida sotuvçi nomi
@@ -124,11 +110,11 @@ func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
 			data.Scalars["const:"+c.Field.Name] = xlsx.Value{Text: text}
 		}
 	}
-	if d, ok := header.Fields[metadata.DocumentDateColumn].(time.Time); ok { // hujjat sanasi (2026-12-06)
+	if d, ok := src.fields[metadata.DocumentDateColumn].(time.Time); ok { // hujjat sanasi (2026-12-06)
 		data.Scalars[metadata.DocumentDateColumn] = xlsx.Value{Text: d.Format("02.01.2006")}
 	}
-	for sec, fields := range doc.TabularSections {
-		rows := sections[sec]
+	for sec, fields := range src.owner.Sections {
+		rows := src.sections[sec]
 		out := make([]map[string]xlsx.Value, 0, len(rows))
 		sums := map[string]decimal.Decimal{}
 		for _, row := range rows {
@@ -152,7 +138,7 @@ func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
 	}
 	// Kengaytirilgan o'rinbosarlar (2026-12-07): {customer.tin}, {const.x}, {words:total}.
 	if phs, err := xlsx.Placeholders(pf.TemplateData); err == nil {
-		for k, v := range s.printExtras(r, doc, header.Fields, sections, lang, phs) {
+		for k, v := range s.printExtras(r, src, lang, phs) {
 			data.Scalars[k] = xlsx.Value{Text: v}
 		}
 	}
@@ -161,9 +147,9 @@ func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	fileName := doc.Name + ".xlsx"
+	fileName := src.owner.Name + ".xlsx"
 	if n := data.Scalars["number"].Text; n != "" {
-		fileName = doc.Name + "-" + n + ".xlsx"
+		fileName = src.owner.Name + "-" + n + ".xlsx"
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(fileName))

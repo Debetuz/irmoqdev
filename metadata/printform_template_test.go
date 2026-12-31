@@ -38,7 +38,7 @@ print_forms:
 		"customer": true, "today": true, "rows.title": true, "rows.#": true, "sum:rows.amount": true,
 		"number": false, "nope": false, "rows.nope": false, "other.#": false, "sum:rows.title": false, "sum:rows": false,
 	} {
-		if msg := checkTemplatePlaceholder(d, ph); (msg == "") != ok {
+		if msg := checkTemplatePlaceholder(d.PrintOwner(), ph); (msg == "") != ok {
 			t.Errorf("{%s}: %q", ph, msg)
 		}
 	}

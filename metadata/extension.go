@@ -104,7 +104,7 @@ func applyDocumentExtensions(el errorList, reg *SchemaRegistry, exts map[string]
 		}
 		if len(x.rawPrintForms) > 0 {
 			xel := el.withFile(fileOf[n])
-			pfs := parsePrintForms(xel, d.Name, x.rawPrintForms, d.HeaderFields, d.TabularSections, d.Numbering != nil)
+			pfs := parsePrintForms(xel, d.PrintOwner(), x.rawPrintForms)
 			for _, pf := range pfs {
 				dup := false
 				for _, old := range d.PrintForms {

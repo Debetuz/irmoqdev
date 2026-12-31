@@ -609,15 +609,24 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	out, err := s.documentView(r, doc, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// documentView - hujjat foydalanuvçi köradigan holda (yaşirin maydonlarsiz).
+func (s *Server) documentView(r *http.Request, doc *metadata.DocumentDef, id string) (map[string]any, error) {
 	var header storage.Record
 	var sections map[string][]map[string]any
-	err = s.docs.read(r.Context(), id, func() (err error) { // tahrirning oraliq holati körinmasin
+	err := s.docs.read(r.Context(), id, func() (err error) { // tahrirning oraliq holati körinmasin
 		header, sections, err = s.fetchOneState(r.Context(), doc, id)
 		return err
 	})
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 	out := map[string]any{
 		"header":   maskMap(expandChars(recordJSON(header), charFieldNames(doc.HeaderFields)), s.hiddenFor(r, metadata.PermDocuments, doc.Name)),
@@ -626,7 +635,7 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 	if info := s.draftInfo(principalOf(r), draftBlanks(doc, header.Fields, sections), incompleteInfoMax); info != nil {
 		out["blanks"] = info // yarimta qoralama: nimalar töldirilmagan
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // PUT /api/v1/documents/{name}/{id} — document.Update ustidan yupqa qobiq.

@@ -12,7 +12,6 @@ import (
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/internal/printdoc"
 	"github.com/Debetuz/irmoqdev/metadata"
-	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Bosma shakl maketi (2026-12-07, B76; metadata/printlayout.go, internal/printdoc):
@@ -22,20 +21,6 @@ import (
 //
 // Skriptsiz maketda qiymatlar shu yerda matnga aylanadi: havola - nomi, sana - kun.oy.yil, son - til namunasida
 // (1 234,50). Yashirin maydonlar - bo'sh. Skript bo'lsa - parametrlarni skript beradi (fmt_num bilan).
-
-func (s *Server) printLayoutForm(r *http.Request) (*metadata.DocumentDef, *metadata.PrintFormDef, error) {
-	doc, err := s.lookupDocument(r.PathValue("name"))
-	if err != nil {
-		return nil, nil, err
-	}
-	form := r.URL.Query().Get("form")
-	for i := range doc.PrintForms {
-		if doc.PrintForms[i].Name == form && doc.PrintForms[i].Layout != nil {
-			return doc, &doc.PrintForms[i], nil
-		}
-	}
-	return nil, nil, fmt.Errorf("%w: Document.%s: maketli bosma shakl %q yo'q", storage.ErrNotFound, doc.Name, form)
-}
 
 // printNumber — son til namunasida: minglar bo'sh joy, kasr vergul (en - nuqta), maydon shkalasi bilan.
 func printNumber(f metadata.FieldDef, v any, lang string) string {
@@ -71,36 +56,24 @@ func printNumber(f metadata.FieldDef, v any, lang string) string {
 	return out
 }
 
-func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.Sheet, string, error) {
-	doc, pf, err := s.printLayoutForm(r)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	id := r.PathValue("id")
-	header, sections, err := s.fetchDocument(r.Context(), doc, id)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	blanks := draftBlanks(doc, header.Fields, sections)
-	s.maskDocumentHidden(r, doc, header, sections)
-	lang := s.printLang(r)
-	number, _ := header.Fields["number"].(string)
+// buildSheet - yozuvni maketga joylaydi (varaq va fayl nomi).
+func (s *Server) buildSheet(r *http.Request, src *printSource, pf *metadata.PrintFormDef, lang string) (*printdoc.Sheet, string, error) {
 	l := pf.Layout
 	var puts []printdoc.Put
 	if l.Script != "" {
 		consts, err := s.scriptConstants(r)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, "", err
 		}
-		h := make(map[string]any, len(header.Fields)+1)
-		for k, v := range header.Fields {
+		h := make(map[string]any, len(src.fields)+1)
+		for k, v := range src.fields {
 			h[k] = v
 		}
-		h["id"] = header.ID
-		res, err := businesslogic.RunPrint(s.reg(), businesslogic.PrintContext{Layout: l, DocumentID: header.ID, Header: h, Sections: sections,
+		h["id"] = src.id
+		res, err := businesslogic.RunPrint(s.reg(), businesslogic.PrintContext{Layout: l, DocumentID: src.id, Header: h, Sections: src.sections,
 			Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts})
 		if err != nil {
-			return nil, nil, "", draftScriptError(blanks, err)
+			return nil, "", draftScriptError(src.blanks, err)
 		}
 		for _, p := range res {
 			puts = append(puts, printdoc.Put{Area: p.Area, Params: p.Params, NewPage: p.NewPage})
@@ -114,22 +87,34 @@ func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.S
 				}
 			}
 		}
-		hp, sp := s.docPrintValues(r, doc, header, sections, lang, metadata.PrintPlaceholders(texts...))
+		hp, sp := s.printValues(r, src, lang, metadata.PrintPlaceholders(texts...))
 		puts = printdoc.Declarative(l, hp, sp)
 	}
 	sheet, err := printdoc.Build(l, puts)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, "", err
 	}
 	name := pf.Name
-	if number != "" {
-		name += "-" + number
+	if n := src.number(); n != "" {
+		name += "-" + n
 	}
-	return doc, sheet, name, nil
+	return sheet, name, nil
+}
+
+func (s *Server) printSheet(r *http.Request) (*printdoc.Sheet, string, error) {
+	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), "maketli bosma shakl", func(p *metadata.PrintFormDef) bool { return p.Layout != nil })
+	if err != nil {
+		return nil, "", err
+	}
+	src, err := s.printSource(r, o, r.PathValue("id"))
+	if err != nil {
+		return nil, "", err
+	}
+	return s.buildSheet(r, src, pf, s.printLang(r))
 }
 
 func (s *Server) handlePrintSheet(w http.ResponseWriter, r *http.Request) {
-	_, sheet, _, err := s.printSheet(r)
+	sheet, _, err := s.printSheet(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -138,11 +123,15 @@ func (s *Server) handlePrintSheet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePrintPDF(w http.ResponseWriter, r *http.Request) {
-	_, sheet, name, err := s.printSheet(r)
+	sheet, name, err := s.printSheet(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	writePDF(w, sheet, name)
+}
+
+func writePDF(w http.ResponseWriter, sheet *printdoc.Sheet, name string) {
 	var buf bytes.Buffer
 	if err := printdoc.PDF(sheet, &buf); err != nil {
 		writeError(w, fmt.Errorf("PDF yaratilmadi: %w", err))

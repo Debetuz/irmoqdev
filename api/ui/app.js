@@ -2534,6 +2534,7 @@ async function formPreviewView(kind, objName) {
         select();
       }
       if (e.data.type === "irmoq-form-select") { sel = e.data; select(); }
+      if (e.data.type === "irmoq-print") { const y = scrollY; state.printPreview = e.data; await render(); scrollTo(0, y); }
     });
     document.addEventListener("click", (e) => {
       if (!document.body.classList.contains("form-preview")) return;
@@ -2560,6 +2561,7 @@ async function formPreviewView(kind, objName) {
     }
     parent.postMessage({ type: "irmoq-form-ready" }, location.origin);
   }
+  if (kind === "print-document") return printPreviewBody("documents", objName);
   if (kind === "cmd-document" || kind === "cmd-catalog") { // buyruqlar paneli: oxirgi yozuv (barça tugmalar körinsin)
     const g = kind === "cmd-document" ? "documents" : "catalogs";
     let last = null;
@@ -2571,6 +2573,16 @@ async function formPreviewView(kind, objName) {
   if (kind === "list-document") return documentList(objName);
   if (kind === "journal") return journalView(objName);
   return documentForm(objName, null);
+}
+
+// printPreviewBody - Konfigurator «Köriş» (O107): tayyor javob (print-preview) xabar bilan keladi, çizadigan kod haqiqiy
+// çop etişniki.
+async function printPreviewBody(group, objName) {
+  const d = state.printPreview;
+  if (!d) return h("div", { class: "print-preview" });
+  if (d.html != null) return h("div", { class: "print-preview" }, htmlFrame(d.html, "print-html"));
+  if (d.sheet) return h("div", { class: "print-preview" }, sheetView(d.sheet));
+  return h("div", { class: "print-preview" }, await simplePrintPage(metaOf(group, objName), d.form, d.record, d.values || {}));
 }
 
 // ---------------------------------------------------------------------------
@@ -9543,18 +9555,27 @@ async function printView(docName, id, formName) {
         h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
       slot, warn, sheetView(sheet));
   }
-  const data = loaded;
+  // Kengaytirilgan o'rinbosarlar (2026-12-07): {customer.tin}, {const.x}, {words:total} - qiymatini server beradi.
+  const tplTexts = [pf.heading, pf.footer, ...Object.values(pf.translations || {}).flatMap((x) => [x.heading, x.footer])].filter(Boolean).join(" ");
+  const values = /\{[^{}]*[.:][^{}]*\}/.test(tplTexts)
+    ? (await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}/print-values?form=${enc(formName)}&lang=${enc(i18n.lang)}`)).values || {}
+    : {};
+  return h("div", null,
+    h("div", { class: "print-toolbar actions-bar" },
+      h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")),
+      h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+    warn, await simplePrintPage(doc, pf, loaded, values));
+}
+
+// simplePrintPage - maketsiz bosma şakl: sarlavha, maydonlar, jadval qismlari, quyi matn. extra - serverdan kelgan
+// kengaytirilgan örinbosarlar. Konfiguratordagi «Köriş» ham şu yerdan çizadi.
+async function simplePrintPage(doc, pf, data, extra) {
   const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header;
   const order = pf.fields.length ? pf.fields : headerFields.map((f) => f.name);
   const ordered = order.map((n) => headerFields.find((f) => f.name === n)).filter(Boolean);
   const sections = pf.sections.length ? doc.sections.filter((s) => pf.sections.includes(s.name)) : doc.sections;
   const refs = await preloadRefs([...doc.header, ...sections.flatMap((s) => s.fields)]);
   const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
-  // Kengaytirilgan o'rinbosarlar (2026-12-07): {customer.tin}, {const.x}, {words:total} - qiymatini server beradi.
-  const tplTexts = [pf.heading, pf.footer, ...Object.values(pf.translations || {}).flatMap((x) => [x.heading, x.footer])].filter(Boolean).join(" ");
-  const extra = /\{[^{}]*[.:][^{}]*\}/.test(tplTexts)
-    ? (await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}/print-values?form=${enc(formName)}&lang=${enc(i18n.lang)}`)).values || {}
-    : {};
   const fill = (text) => text.replace(/\{([^{}]*)\}/g, (_, n) => {
     if (n in extra) return extra[n];
     if (n === "number") return String(data.header.number ?? "");
@@ -9580,17 +9601,12 @@ async function printView(docName, id, formName) {
             k === 0 ? t("common.total") : pf.totals.includes(f.name) && rows.some((r) => r[f.name] != null && r[f.name] !== "") ? fmtDec(decSum(rows.map((r) => r[f.name]), f.type === "decimal" ? f.scale || 0 : 0)) : ""))))
           : null));
   });
-  return h("div", null,
-    h("div", { class: "print-toolbar actions-bar" },
-      h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")),
-      h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
-    warn,
-    h("div", { class: "print-page" },
+  return h("div", { class: "print-page" },
       h("h1", { class: "print-heading" }, heading),
       ordered.length ? h("table", { class: "print-fields" }, h("tbody", null, ordered.map((f) =>
         h("tr", null, h("th", null, lbl(f)), h("td", null, fmt(f, data.header[f.name], refs)))))) : null,
       secEls,
-      footer ? h("p", { class: "print-footer" }, fill(footer)) : null));
+      footer ? h("p", { class: "print-footer" }, fill(footer)) : null);
 }
 
 // ---------------------------------------------------------------------------

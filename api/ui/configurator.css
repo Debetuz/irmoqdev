@@ -261,6 +261,10 @@ body {
 .ow-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .ow-strip .ow-chip { background: var(--input); border: 1px solid var(--border); color: var(--text); }
 .ow-strip .ow-chip.active { background: var(--active); border-color: var(--accent); }
+.pf-preview { margin-top: 10px; }
+.pf-preview select { background: var(--input); border: 1px solid var(--border); color: var(--text); border-radius: 3px; padding: 4px 6px; max-width: 320px; }
+.pf-frame { width: 100%; height: 75vh; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.pf-frame[hidden] { display: none; }
 .ow-grid { border-collapse: collapse; min-width: 360px; }
 .ow-grid th, .ow-grid td { border-bottom: 1px solid var(--border); padding: 5px 10px; text-align: left; }
 .ow-grid td.k { color: var(--text); }
