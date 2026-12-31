@@ -36,6 +36,7 @@ const state = {
   refs: new Map(), // spravochnik nomi -> Promise<Map<id, nom>>
   renderSeq: 0,
   groupResult: null, // guruhlab ötkaziş xulosasi: {key: "document/<nom>", action, res, sel, node} (groupResult())
+  openedForm: "", // on_open bajarilgan oçiq hujjat formasi ("<nom>/<id>"): saqlaşdan keyingi qayta çiziş oçiş emas
   flash: null, // keyingi chizishda ko'rsatiladigan xato (sahifa almashganda yo'qolmasin)
   calc: new Map(), // hisob-kitob registri davr filtri: nom -> {from, to}
   turnover: new Map(), // aylanma-saldo sozlamalari: registr nomi -> {from,to,account,by,hideZero}
@@ -679,11 +680,16 @@ async function pastShortLines(res, heads) {
   return out;
 }
 
+// dropUserMessages - key bilan körsatilgan (showUserMessages) xabarlarni yopadi.
+function dropUserMessages(key) {
+  document.querySelectorAll("#user-msgs .user-msg").forEach((x) => { if (x.dataset.key === key) x.remove(); });
+}
+
 // warnPastShort - bitta hujjat ötkazilgan yoki bekor qilingandan keyingi ogohlantiriş: yopilguniça turadi, hujjat bilan
 // keyingi amalda yangilanadi.
 async function warnPastShort(name, id, res) {
   const key = `past/${name}/${id}`;
-  document.querySelectorAll("#user-msgs .user-msg").forEach((x) => { if (x.dataset.key === key) x.remove(); });
+  dropUserMessages(key);
   const lines = await pastShortLines(res, true);
   if (lines) showUserMessages([{ text: lines.join("\n"), href: `#/document/${enc(name)}/${enc(id)}`, warn: true, key }]);
 }
@@ -6995,19 +7001,27 @@ async function documentForm(name, id) {
   const ocQueue = [];
   let ocNow = null, ocRun = null;
   const ocBody = (job) => ({
-    field: job.key,
+    ...(job.open ? { id: id || "" } : { field: job.key }),
     header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
     row: job.rowMap ? Object.fromEntries(job.rowFields.map((f) => [f.name, rawValueOf(f, job.rowMap.get(f.name))])) : undefined,
     sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
   });
-  const runOnChange = (key, rowFields, rowMap, keep) => {
-    const job = { key, rowFields, rowMap, keep };
+  const runOnChange = (key, rowFields, rowMap, keep, open) => {
+    const job = { key, rowFields, rowMap, keep, open };
     const same = (j) => j.key === key && j.rowMap === rowMap;
     if (ocQueue.some(same)) return; // hali yuborilmagan: yangi qiymatlarni özi öqiydi
     if (ocNow && same(ocNow) && ocNow.text === JSON.stringify(ocBody(job))) return; // Enter "change"ni ikki marta beradi
     ocQueue.push(job);
     if (!ocRun) ocRun = drainOnChange().finally(() => { ocRun = null; });
   };
+  // on_open (1C ПриОткрытии): forma sahifaga qöyilgaç bir marta, on_change navbatida. Yangi hujjatni töldiradi, saqlanganida
+  // faqat xabar beradi. Konfigurator körinişida işlamaydi.
+  if (doc.on_open && !document.body.classList.contains("form-preview")) whenShown(slot, () => {
+    const key = id ? `${name}/${id}` : "";
+    if (key && state.openedForm === key) return;
+    state.openedForm = key;
+    runOnChange("", null, null, null, true);
+  });
   const drainOnChange = async () => {
     while (ocQueue.length) {
       const job = ocNow = ocQueue.shift();
@@ -7023,7 +7037,12 @@ async function documentForm(name, id) {
     const sent = ocBody(job);
     job.text = JSON.stringify(sent);
     const rowsWas = new Map(editors.map((e) => [e.name, e.entriesNow()]));
-    const res = await api("POST", `/api/v1/documents/${enc(name)}/on-change`, sent);
+    const res = await api("POST", `/api/v1/documents/${enc(name)}/${job.open ? "on-open" : "on-change"}`, sent);
+    if (job.open) {
+      if (!slot.isConnected) return; // boşqa sahifaga ötildi
+      showUserMessages((res.messages || []).map((text) => ({ text, key: "form-open" })));
+    }
+    const untouched = job.open && dirtyGuard && dirtyGuard.snap !== null && !isDirty(); // skript qöygan qiymat - foydalanuvçi özgarişi emas
     if (ocQueue.some((j) => j.key === job.key && j.rowMap === job.rowMap)) return;
     const was = (e) => ({ rows: sent.sections[e.name], entries: rowsWas.get(e.name) });
     const secs = res.sections || {};
@@ -7038,6 +7057,7 @@ async function documentForm(name, id) {
     put(doc.header, inputByName, res.header, sent.header);
     if (job.rowMap) put(job.rowFields.filter((f) => !(job.keep && job.keep.has(f.name))), job.rowMap, res.row, sent.row);
     applySections(secs, was);
+    if (untouched) watchDirty($main);
     await new Promise((done) => setTimeout(done)); // havola maydonlari qiymatni keyingi qadamda oladi - navbatdagi sörov uni köradi
   };
   // onChangeDone - saqlaş va ötkazişdan oldin: qöyilayotgan qatorlar va navbatdagi hisoblar tugasin, aks holda hujjat
@@ -7140,6 +7160,7 @@ async function documentForm(name, id) {
       return id;
     }
     const newId = (await api("POST", `/api/v1/documents/${enc(name)}`, body)).id;
+    state.openedForm = `${name}/${newId}`; // şu formaning özi: on_open qayta bajarilmaydi
     if (onecInfo) { // yaratilgan elementlar endi bazada - "+ nom" belgisi va eski ro'yxat keshi tozalanadi
       for (const p of onecInfo.pending || []) { state.refLbl.delete(`${p.catalog}/${p.id}`); state.refs.delete(p.catalog); }
     }
@@ -12130,6 +12151,10 @@ async function render() {
   buildNav();
   for (const a of document.querySelectorAll("#nav a, #tabs a, #sys-menu a")) a.classList.toggle("active", a.dataset.key === key || (a.dataset.sub !== undefined && a.dataset.sub === state.sub));
   document.body.classList.remove("nav-open");
+  if (kind !== "document" || state.openedForm !== `${name}/${id}`) { // boşqa forma: on_open xabarlari unga tegişli emas
+    state.openedForm = "";
+    dropUserMessages("form-open");
+  }
 
   let view;
   let failed = false;

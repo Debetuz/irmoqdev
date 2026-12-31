@@ -289,6 +289,8 @@ Platforma (IRMOQ):
   bajarilganda körinardi. Endi `irmoq check` va Konfigurator ogohlantiradi (`businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`).
 - [ ] O65. Örtaça. O64 davomi: hali tekşirilmaydi - sörov natijasi qatorlari (`for r in query.run(...)`), modul funksiyasi parametrlari,
   `request`, `response`, `message`, `entry`, `input` maydonlari, `tests/*.tengo`. Birinçisi eng foydali: ustunlar sörov matnidan maʼlum.
+- [x] O66. Skript hodisalari kam edi: öçirişga belgilaş va ötkazişni bekor qilişni tekşirib rad etib bölmasdi, yangi forma faqat maydon
+  özgarganda tölardi. Qöşildi: `before_delete`, `before_unpost`, `on_open` (`api/hooks.go`, `document.WithBefore`, `api/events_test.go`).
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

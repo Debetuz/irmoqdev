@@ -103,6 +103,12 @@ func TestScriptPlaceMatchesRunners(t *testing.T) {
 		}},
 		{ScriptPlace{Context: CtxWrite, Sections: goods}, func(src string) error { _, err := RunBeforeWrite(reg, src, hook); return err }},
 		{ScriptPlace{Context: CtxQuestion, Sections: goods}, func(src string) error { _, err := RunPostQuestion(reg, src, hook); return err }},
+		{ScriptPlace{Context: CtxDelete, Sections: goods}, func(src string) error { _, err := RunBefore(reg, src, hook); return err }},
+		{ScriptPlace{Context: CtxUnpost, Sections: goods}, func(src string) error { _, err := RunBefore(reg, src, hook); return err }},
+		{ScriptPlace{Context: CtxOpen}, func(src string) error {
+			_, err := RunOnChange(reg, src, OnChangeContext{Target: doc, Sections: rows, Open: true})
+			return err
+		}},
 		{ScriptPlace{Context: CtxPrint, Sections: goods}, func(src string) error {
 			_, err := RunPrint(reg, PrintContext{Layout: &metadata.LayoutDef{Script: src}, Sections: rows})
 			return err
@@ -141,7 +147,7 @@ func TestScriptPlaceMatchesRunners(t *testing.T) {
 		return
 	}
 	// Har kontekst sinalgan: yangisi qöşilsa şu jadvalga ham yoziladi.
-	if len(everyCtx) != 12 {
+	if len(everyCtx) != 15 {
 		t.Errorf("kontekstlar soni özgardi (%d): bajaruvçilar jadvalini töldiring", len(everyCtx))
 	}
 }

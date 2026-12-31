@@ -6787,3 +6787,21 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Sinov.** Repo va GishtZavod konfiguratsiyalarida yolğon ogohlantiriş yöq. Nusxada maydon nomlari ataylab buzilganda topilmagani -
   modul parametrlari, sörov natijasi va `request` qatorlari (O65).
 - **Rad etilgan**: bajarilişda yöq kalitga xato beriş. `is_undefined(header.x)` bilan yozilgan işlaydigan skriptlar buzilardi.
+
+## Öçiriş, bekor qiliş va forma oçilişi hodisalari (2026-12-31)
+
+- **Kerak bölgani.** 1C'dagi ПередУдалением, ОбработкаУдаленияПроведения va ПриОткрытии örnida heç narsa yöq edi (O66).
+- **Uçta yangi kalit, yangi `kind:` emas**: `before_delete`, `before_unpost`, `on_open`. Yozilmasa jadval ham, sörov ham qöşilmaydi.
+- **Birinçi ikkitasi rad eta oladi, savol bermaydi va qiymat özgartirmaydi.** `ask` faqat formada işlardi, REST'da esa jim ötib ketardi.
+  `set` bölsa, bekor qiliş hujjat mazmunini özgartirgan bölardi.
+- **Faqat foydalanuvçi amali.** Tahrir, ketma-ketlikni tiklaş va almaşuv hujjatni vaqtinça bekor qiladi yoki boşqa bazada qabul qilingan
+  qarorni bajaradi: u yerdagi rad hujjatni harakatsiz qoldirardi. Şuning uçun skript kontekst orqali beriladi (`document.WithBefore`),
+  bermagan yöl uni işlatmaydi. 1C'da bu hodisalar almaşuvda ham işlaydi va muallif `ОбменДанными.Загрузка` ni özi tekşiradi; bizda şart emas.
+- **Poyga.** Skript amalning özi öqigan qatorni köradi, yoziş şu versiyaga bog'langan. Tekşiruv bilan yoziş orasida hujjat özgarsa 409.
+- **Ötkazilgan hujjatni belgilaş**: avval `before_unpost`, keyin `before_delete`, ikkalasi tranzaksiyadan oldin. Ikkalasida ham `posted` - `true`.
+- **`before_unpost` hujjatni ötkaziladigan qiladi** (`postingEffect`), `posting: false` bilan birga - sxema xatosi: aks holda skript heç qaçon işlamasdi.
+- **`on_open` maʼlumotni himoya qilmaydi.** REST, import va POS uni çaqirmaydi, u oçilişni töxtata olmaydi. Saqlangan hujjatda `set_...`
+  xato beradi: aks holda har köriş hujjatni "özgartirilgan" qilib qöyardi. Skript qöygan qiymat saqlanmagan özgariş hisoblanmaydi.
+- **Huquq**: yangi formaga yoziş, saqlanganiga öqiş huquqi va qator doirasi (`POST /documents/{name}/on-open`).
+- **Rad etilgan**: hodisani tranzaksiya içida bajariş. Skript sörovi hujjat qulfi oçiq turganda bazani öqirdi, SQLite'da bitta yozuvçi ulaniş
+  band bölardi. **Rad etilgan**: `on_open` ni maʼlumotnomaga ham qöşiş: element formasida `on_change` ham yöq, kerak bölsa ikkalasi birga qöşiladi.

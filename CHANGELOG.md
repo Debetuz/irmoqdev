@@ -11,6 +11,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   skript böş qiymat bilan işlab ketardi. Endi `irmoq check` va Konfigurator faylni, qatorni va eng yaqin nomni körsatadi: `header`,
   `object`, `row`, `source`, `params` va jadval qatorlari (`for r in goods`). Şu bilan birga `query.run("SELECT ...")` matni va `query.get`,
   `query.find` kabi çaqiruvlardagi manba va ustun nomlari ham tekşiriladi. Bular ogohlantiriş: konfiguratsiya avvalgidek oçiladi.
+- **Yangi hodisalar: öçirişdan oldin, bekor qilişdan oldin, forma oçilganda (O66).** `before_delete` (maʼlumotnoma, hujjat) va
+  `before_unpost` (hujjat) skriptida `reject("sabab")` amalni töxtatadi: masalan, sotuvi bor mijozni öçirişga belgilaş yoki bankka
+  yuborilgan tölovni bekor qiliş. Ötkazilgan hujjat öçirişga belgilanganda ikkalasi ham işlaydi; biri rad etsa heç narsa özgarmaydi.
+  Hodisalar faqat foydalanuvçi amalida işlaydi: ötkazilgan hujjat tahriri, ketma-ketlikni tiklaş, bazalar almaşuvi va 1C
+  sinxronlaşida yöq. `on_open` hujjat formasi oçilganda bir marta işlaydi: yangi hujjatni töldiradi, saqlanganida xabar çiqaradi.
+  Uçalasi Konfiguratorda «Boşqa» vkladkasida; kalitlar 0.65.0 platformani talab qiladi, ularni işlatmagan konfiguratsiyaga taʼsiri yöq.
 - **Konfigurator, xossalar oynasi.** Skriptdagi yöq konstanta, rol va dataset haqidagi ogohlantiriş endi u yerda ham çiqadi (avval
   faqat fayl oçilganda çiqardi).
 

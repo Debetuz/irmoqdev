@@ -220,6 +220,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}/onec-choices", s.withAuth(s.handleDocumentOneCChoices))
 	mux.HandleFunc("POST /api/v1/documents/{name}/onec-sync", s.withAuth(s.handleDocumentOneCSync)) // 2026-12-07, 5-bosqich
 	mux.HandleFunc("POST /api/v1/documents/{name}/on-change", s.withAuth(s.handleDocumentOnChange))
+	mux.HandleFunc("POST /api/v1/documents/{name}/on-open", s.withAuth(s.handleDocumentOnOpen))
 	mux.HandleFunc("POST /api/v1/documents/{name}/compute", s.withAuth(s.handleDocumentCompute))
 	mux.HandleFunc("POST /api/v1/documents/{name}/command", s.withAuth(s.handleDocumentCommand))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/approval", s.withAuth(s.handleApprovalGet))

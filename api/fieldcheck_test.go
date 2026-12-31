@@ -35,8 +35,9 @@ numbering: {prefix: "%s-", length: 6}
 states: [draft, done]
 `
 	fsys := fstest.MapFS{"catalogs/items.yaml": {Data: []byte("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n")},
-		"catalogs/bad.yaml": {Data: []byte("kind: catalog\nname: Bad\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: rate, type: int}\nbefore_write: |" + in(2, dump("object")))},
-		"processors/p.yaml": {Data: []byte("kind: processor\nname: P\nparams:\n  - {name: a, type: string, length: 5}\n  - {name: b, type: int, optional: true}\nscript_inline: |" + in(2, dump("params")))},
+		"catalogs/bad.yaml":  {Data: []byte("kind: catalog\nname: Bad\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: rate, type: int}\nbefore_write: |" + in(2, dump("object")))},
+		"catalogs/keep.yaml": {Data: []byte("kind: catalog\nname: Keep\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: rate, type: int, optional: true}\nbefore_delete: |" + in(2, dump("object")))},
+		"processors/p.yaml":  {Data: []byte("kind: processor\nname: P\nparams:\n  - {name: a, type: string, length: 5}\n  - {name: b, type: int, optional: true}\nscript_inline: |" + in(2, dump("params")))},
 	}
 	doc := func(name, tail string) {
 		fsys["documents/"+strings.ToLower(name)+".yaml"] = &fstest.MapFile{Data: []byte(fmt.Sprintf(head, name, name) + tail)}
@@ -51,6 +52,12 @@ states: [draft, done]
 	doc("WriteR", "before_write: |"+in(2, dump("goods[0]")))
 	doc("AskH", "post_question: |"+in(2, dump("object")))
 	doc("AskR", "post_question: |"+in(2, dump("goods[0]")))
+	doc("DelH", "before_delete: |"+in(2, dump("object")))
+	doc("DelR", "before_delete: |"+in(2, dump("goods[0]")))
+	doc("UnpH", "before_unpost: |"+in(2, dump("object")))
+	doc("UnpR", "before_unpost: |"+in(2, dump("goods[0]")))
+	doc("OpenH", "on_open: |"+in(2, dump("header")))
+	doc("OpenR", "on_open: |"+in(2, dump("section_rows(\"goods\")[0]")))
 	doc("ExtH", ext(dump("object")))
 	doc("ExtR", ext(dump("goods[0]")))
 	doc("FillH", "based_on:\n  - source: Plain\n    script_inline: |"+in(6, dump("source")))
@@ -105,21 +112,46 @@ states: [draft, done]
 		_, d := doJSON(t, http.MethodPost, base+"documents/"+name+"/based-on", map[string]any{"source": "Plain", "source_id": create("Plain")["id"]})
 		return d
 	}
+	mark := func(name string) map[string]any {
+		_, d := doJSON(t, http.MethodPost, fmt.Sprintf("%sdocuments/%s/%v/deletion-mark", base, name, create(name)["id"]), map[string]any{"deleted": true})
+		return d
+	}
+	unpost := func(name string) map[string]any {
+		at := fmt.Sprintf("%sdocuments/%s/%v/", base, name, create(name)["id"])
+		if resp, d := doJSON(t, http.MethodPost, at+"post", map[string]any{}); resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %v", name, resp.StatusCode, d)
+		}
+		_, d := doJSON(t, http.MethodPost, at+"unpost", nil)
+		return d
+	}
+	open := func(name string) map[string]any {
+		_, d := doJSON(t, http.MethodPost, base+"documents/"+name+"/on-open", map[string]any{"header": map[string]any{"note": "", "item": item["id"], "sign": "", "date": "2026-03-01T10:00:00Z"},
+			"sections": body["sections"]})
+		return d
+	}
 	for _, c := range []struct {
 		name, key, parent string
 		run               func(string) map[string]any
 	}{
 		{"Post", "script_inline", "", post}, {"Write", "before_write", "", create}, {"Ask", "post_question", "", post},
+		{"Del", "before_delete", "", mark}, {"Unp", "before_unpost", "", unpost}, {"Open", "on_open", "", open},
 		{"Ext", "prepare", "post_external", post}, {"Fill", "script_inline", "based_on", fill}, {"Print", "script", "layout", sheetOf},
 	} {
 		pl := schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "document", Name: c.name + "H", Parent: c.parent, Key: c.key, Source: "Plain"})
 		for _, s := range pl.Vars {
 			same(c.name+" sarlavha", keys(c.name+"H", c.run(c.name+"H")), s.Names)
 		}
-		same(c.name+" qator", keys(c.name+"R", c.run(c.name+"R")), pl.Rows["goods"].Names)
+		rows := pl.Rows["goods"]
+		if rows == nil {
+			rows = pl.Sections["goods"] // section_rows("goods")
+		}
+		same(c.name+" qator", keys(c.name+"R", c.run(c.name+"R")), rows.Names)
 	}
 	_, d := doJSON(t, http.MethodPost, base+"catalogs/Bad", map[string]any{"title": "A", "rate": 1})
 	same("maʼlumotnoma", keys("Bad", d), schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "catalog", Name: "Bad", Key: "before_write"}).Vars["object"].Names)
+	_, kept := doJSON(t, http.MethodPost, base+"catalogs/Keep", map[string]any{"title": "A"})
+	_, d = doJSON(t, http.MethodPost, fmt.Sprintf("%scatalogs/Keep/%v/deletion-mark", base, kept["id"]), map[string]any{"deleted": true})
+	same("maʼlumotnomani öçiriş", keys("Keep", d), schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "catalog", Name: "Keep", Key: "before_delete"}).Vars["object"].Names)
 	_, d = doJSON(t, http.MethodPost, base+"processors/P/run", map[string]any{"params": map[string]any{"a": "x"}})
 	same("işlov", keys("P", d), schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "processor", Name: "P", Key: "script_inline"}).Vars["params"].Names)
 }

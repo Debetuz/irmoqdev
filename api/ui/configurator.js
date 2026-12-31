@@ -1320,7 +1320,8 @@ function loadLangRef() {
 function tengoContexts(text) {
   const m = /^kind:\s*(\w+)/m.exec(text);
   switch (m && m[1]) {
-    case "document": return ["posting", "fill", "on_change"];
+    case "document": return ["posting", "fill", "on_change", "on_open", "before_write", "post_question", "before_delete", "before_unpost"];
+    case "catalog": return ["before_write", "before_delete"];
     case "document_extension": return ["posting"];
     case "processor": case "scheduled_job": case "update_handler": return ["processor"];
     case "http_service": return ["http"];
@@ -2897,7 +2898,7 @@ const PROP_TABS = {
   movements: ["post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline"],
   templates: ["print_forms"],
   based_on: ["based_on"],
-  other: ["order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "incomplete_drafts", "interactive_create", "hierarchical", "background", "timeout"],
+  other: ["order_by", "indexes", "before_write", "post_question", "before_delete", "before_unpost", "on_open", "on_change", "closes_period", "incomplete_drafts", "interactive_create", "hierarchical", "background", "timeout"],
 };
 ow.editors = [];
 
@@ -3428,8 +3429,10 @@ function owOther(pane) {
     parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.ot_indexes")), idxBox));
     // Hodisa skriptlari.
     parts.push(owSub("cfg.ot_before_write"), scriptBox(ow.edit.before_write, (v) => { ow.edit.before_write = v; dirty(); }, 160, null, () => ({ key: "before_write" })));
+    const hook = (key) => parts.push(owSub("cfg.ot_" + key), scriptBox(ow.edit[key], (v) => { ow.edit[key] = v; dirty(); }, 140, null, () => ({ key })));
+    hook("before_delete");
     if (isDoc) {
-      parts.push(owSub("cfg.ot_post_question"), scriptBox(ow.edit.post_question, (v) => { ow.edit.post_question = v; dirty(); }, 140, null, () => ({ key: "post_question" })));
+      for (const key of ["before_unpost", "post_question", "on_open"]) hook(key);
       // on_change: {"maydon" | "qism.maydon": skript}
       const oc = ow.edit.on_change = ow.edit.on_change && typeof ow.edit.on_change === "object" ? ow.edit.on_change : {};
       const keysAll = owHeaderFields().map((f) => f.name).concat(...owSections().map((s) => (s.fields || []).map((f) => s.name + "." + f.name)));

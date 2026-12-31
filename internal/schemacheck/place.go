@@ -30,7 +30,7 @@ type Script struct {
 }
 
 // scriptKeys - qiymati Tengo matni bölgan YAML kalitlari (`script:` fayl yöli ham bölişi mumkin).
-var scriptKeys = map[string]bool{"script_inline": true, "before_write": true, "post_question": true, "script": true}
+var scriptKeys = map[string]bool{"script_inline": true, "before_write": true, "post_question": true, "before_delete": true, "before_unpost": true, "on_open": true, "script": true}
 
 // kindOf - fayl turi; yozilmagan bölsa papka nomidan (yuklovçi kabi).
 func kindOf(root *yaml.Node, rel string) string {
@@ -199,6 +199,12 @@ func (ix *placeIndex) place(w Where) (businesslogic.ScriptPlace, bool) {
 				return docPlace(businesslogic.CtxWrite, name)
 			case "post_question":
 				return docPlace(businesslogic.CtxQuestion, name)
+			case "before_delete":
+				return docPlace(businesslogic.CtxDelete, name)
+			case "before_unpost":
+				return docPlace(businesslogic.CtxUnpost, name)
+			case "on_open":
+				return plain(businesslogic.CtxOpen)
 			}
 		case "on_change", "form_commands":
 			return plain(businesslogic.CtxOnChange)
@@ -218,8 +224,11 @@ func (ix *placeIndex) place(w Where) (businesslogic.ScriptPlace, bool) {
 			return docPlace(businesslogic.CtxPosting, name, businesslogic.WhenExtension)
 		}
 	case "catalog":
-		if w.Parent == "" && w.Key == "before_write" {
+		switch {
+		case w.Parent == "" && w.Key == "before_write":
 			return plain(businesslogic.CtxWrite)
+		case w.Parent == "" && w.Key == "before_delete":
+			return plain(businesslogic.CtxDelete)
 		}
 	case "processor":
 		pl := businesslogic.ScriptPlace{Context: businesslogic.CtxProcessor}

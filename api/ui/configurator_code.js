@@ -464,7 +464,7 @@ function wireCodeButtons() {
 // tili bor: blok kaliti skript bölsa (SCRIPT_KEY yoki on_change içida) - Tengo tokenlari.
 
 const YAML_LANG = "irmoq-yaml";
-const SCRIPT_KEY = /^(\w*script\w*|before_write|post_question|prepare|finish)$/;
+const SCRIPT_KEY = /^(\w*script\w*|before_write|post_question|before_delete|before_unpost|on_open|prepare|finish)$/;
 const TENGO_KW = new Set(["func", "if", "else", "for", "in", "return", "break", "continue", "import", "export", "true", "false", "undefined", "error", "immutable"]);
 const TENGO_GLOBALS = new Set(["movements", "entries", "records", "balances", "header", "source", "fill", "params", "row", "object", "catalogs", "documents", "query",
   "constants", "decimal", "reject", "log", "set", "set_row", "set_header", "len", "append", "string", "int", "bool", "is_undefined", "format", "copy", "delete"]);

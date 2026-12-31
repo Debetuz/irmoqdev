@@ -98,6 +98,8 @@ type rawCatalog struct {
 	ListFormat []rawListFormat `yaml:"list_format"`
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67), qarang businesslogic/hooks.go.
 	BeforeWrite string `yaml:"before_write"`
+	// BeforeDelete - öçirişga belgilaşdan oldin.
+	BeforeDelete string `yaml:"before_delete"`
 	// Owner — bo'ysunuvchi ma'lumotnoma egasi (B70): "Counterparties" yoki "Catalog.Counterparties".
 	Owner string `yaml:"owner"`
 	// OneC — 1C bilan sinxronlash (2026-12-07), qarang onec_sync.go.
@@ -174,6 +176,9 @@ type rawDocument struct {
 	OrderBy           stringList                   `yaml:"order_by"`           // standart ro'yxat tartibi (B65)
 	BeforeWrite       string                       `yaml:"before_write"`       // yozishdan oldingi tekshiruv (B67)
 	PostQuestion      string                       `yaml:"post_question"`      // o'tkazishdan oldin foydalanuvchiga savol (B67)
+	BeforeDelete      string                       `yaml:"before_delete"`      // öçirişga belgilaşdan oldin
+	BeforeUnpost      string                       `yaml:"before_unpost"`      // ötkazişni bekor qilişdan oldin
+	OnOpen            string                       `yaml:"on_open"`            // hujjat formasi oçilganda
 	Indexes           []rawIndex                   `yaml:"indexes"`            // sarlavha indekslari (B66)
 	OnChange          map[string]string            `yaml:"on_change"`          // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
 	FormCommands      []rawFormCommand             `yaml:"form_commands"`      // forma buyruqlari (2026-12-07, formcommand.go)
@@ -1347,6 +1352,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
 	c.SearchFields, c.SearchSet = parseSearchFields(el, "search_fields", rc.SearchFields, c.Attributes, nil, nil)
 	c.BeforeWrite = checkHookScript(el, "before_write", rc.BeforeWrite)
+	c.BeforeDelete = checkHookScript(el, "before_delete", rc.BeforeDelete)
 	c.OneC = parseOneCSync(el, "Catalog."+rc.Name, rc.OneC)
 	return c
 }
@@ -1721,6 +1727,9 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.SearchFields, d.SearchSet = parseSearchFields(el, "search_fields", rd.SearchFields, d.HeaderFields, searchExtra, d.TabularSections)
 	d.BeforeWrite = checkHookScript(el, "before_write", rd.BeforeWrite)
 	d.PostQuestion = checkHookScript(el, "post_question", rd.PostQuestion)
+	d.BeforeDelete = checkHookScript(el, "before_delete", rd.BeforeDelete)
+	d.BeforeUnpost = checkHookScript(el, "before_unpost", rd.BeforeUnpost)
+	d.OnOpen = checkHookScript(el, "on_open", rd.OnOpen)
 	d.PostExternal = parsePostExternal(el, rd.Name, rd.PostExternal, d.HeaderFields)
 	d.Pos = parsePos(el, rd.Name, rd.Pos, d.HeaderFields, d.TabularSections)
 

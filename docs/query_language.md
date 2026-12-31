@@ -422,7 +422,7 @@ DELETE FROM Document.Sale AS s WHERE s.posted = FALSE AND s.date < &D
 | Nişon - faqat `Catalog.X` va `Document.X` (INSERT - faqat maʼlumotnoma) | registr, buxgalteriya va hisob-kitob yozuvlari faqat hujjat ötkazişidan |
 | Har yozuv oddiy yöldan: turlar, `required_when`, ierarxiya, `before_write`, hujjatda formula | qölda saqlaş bilan bir xil natija |
 | Hammasi BITTA tranzaksiyada, versiya tekşiruvi bilan | bitta xato - hiç narsa özgarmaydi; boşqa foydalanuvçi özgartirgan yozuv - xato |
-| DELETE - öçiriş belgisi (`deleted = true`) | havolalar buzilmaydi, belgi qaytariladi |
+| DELETE - öçiriş belgisi (`deleted = true`); `before_delete` skripti har yozuvda işlaydi | havolalar buzilmaydi, belgi qaytariladi; bitta yozuv rad etilsa hiç narsa özgarmaydi |
 | Ötkazilgan hujjat - rad (409) | avval ötkazişdan çiqariş, yoki `WHERE ... posted = FALSE` |
 | Hujjatga: qayta ötkaziş ketayotganda 409 `repost_running`, ötkazilgani tahrirlanayotganda 409 `document_busy` (0.62) | hujjat şu lahzada faqat vaqtinça qoralama |
 | Tizim ustunlari (`id`, `version`, `posted`, `number`, `date`, ...) - SET qilinmaydi | ular platforma tomonidan yuritiladi |

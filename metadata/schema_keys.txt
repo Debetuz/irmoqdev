@@ -104,6 +104,7 @@ rawCalculationType.script 0.6.2
 rawCalculationType.script_inline 0.6.2
 rawCalculationType.synonyms 0.6.2
 rawCatalog.attributes 0.6.2
+rawCatalog.before_delete 0.65.0
 rawCatalog.before_write 0.13.0
 rawCatalog.command_panel 0.31.0
 rawCatalog.form 0.6.2
@@ -239,6 +240,8 @@ rawDatasetOneC.order_by 0.30.0
 rawDatasetOneC.source 0.30.0
 rawDocument.approval 0.23.0
 rawDocument.based_on 0.6.2
+rawDocument.before_delete 0.65.0
+rawDocument.before_unpost 0.65.0
 rawDocument.before_write 0.13.0
 rawDocument.closes_period 0.9.0
 rawDocument.command_panel 0.31.0
@@ -256,6 +259,7 @@ rawDocument.list_totals 0.6.2
 rawDocument.name 0.6.2
 rawDocument.numbering 0.6.2
 rawDocument.on_change 0.6.2
+rawDocument.on_open 0.65.0
 rawDocument.order_by 0.13.0
 rawDocument.pick 0.24.0
 rawDocument.pos 0.39.0

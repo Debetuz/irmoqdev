@@ -44,6 +44,12 @@ func TestCheck_FieldUnknown(t *testing.T) {
 		{"funksiya içida", block("script_inline", "f := func() { return header.notee }\nf()"), "header.notee"},
 		{"object", block("before_write", `if object.notee == "" { reject("x") }`), "object.notee"},
 		{"object.header", block("before_write", `x := object.header`), "object.header"},
+		{"öçirişdan oldin", block("before_delete", `if object.notee == "" { reject("x") }`), "object.notee"},
+		{"öçirişdan oldin qator", block("before_delete", "for r in goods {\n  x := r.qtyy\n}"), "r.qtyy"},
+		{"bekor qilişdan oldin", block("before_unpost", `x := object.notee`), "object.notee"},
+		{"raqamlanmagan hujjatda number", block("before_unpost", `x := object.number`), "object.number"},
+		{"forma oçilganda", block("on_open", `x := header.notee`), "header.notee"},
+		{"forma oçilganda qator", block("on_open", "for r in section_rows(\"goods\") { x := r.qtyy }"), "r.qtyy"},
 		{"savol", block("post_question", `x := object.notee`), "object.notee"},
 		{"on_change sarlavha", onChange("item", "x := header.notee"), "header.notee"},
 		{"on_change qator", onChange("goods.item", "x := row.qtyy"), "row.qtyy"},
@@ -68,7 +74,18 @@ func TestCheck_FieldSystem(t *testing.T) {
 	if ps := fieldsCheck(t, block("script_inline", `x := [header.date, header.posted, header.version, header.created_at]`)); len(ps) != 0 {
 		t.Fatalf("bular ötkaziş skriptida bor: %+v", ps)
 	}
+	for _, tail := range []string{
+		block("before_delete", `x := [object.date, object.posted, object.note]`) + block("before_unpost", `x := [object.date, object.posted, goods[0].qty]`),
+		"numbering: {prefix: \"S-\", length: 6}\nstates: [draft, done]\n" + block("before_unpost", `x := [object.number, object.state]`),
+		block("on_open", `if is_new { set_header({note: user}) } else { x := [id, header.date] }`),
+	} {
+		if ps := fieldsCheck(t, tail); len(ps) != 0 {
+			t.Errorf("bular hodisa skriptida bor: %s\n%+v", tail, ps)
+		}
+	}
 	for _, c := range []struct{ tail, want string }{
+		{block("before_unpost", `x := object.id`), "`id`"},
+		{block("before_delete", `x := object.version`), "berilmaydi"},
 		{block("script_inline", `x := header.id`), "document_id"},
 		{block("before_write", `x := object.date`), "berilmaydi"},
 		{block("before_write", `x := object.id`), "`id`"},
@@ -117,10 +134,12 @@ func TestCheck_FieldOtherKinds(t *testing.T) {
 	if len(ps) != 2 || !strings.Contains(ps[0].Message, "r.qtyy") || !strings.Contains(ps[1].Message, "source.notee") {
 		t.Fatalf("manba hujjat maydonlari: %+v", ps)
 	}
-	cat := strings.TrimRight(itemsYAML, "\n") + "\nbefore_write: |\n  x := object.titlee\n"
-	ps = Check(fsOf(map[string]string{"catalogs/items.yaml": cat}))
-	if len(ps) != 1 || !strings.Contains(ps[0].Message, "object.titlee") {
-		t.Fatalf("maʼlumotnoma: %+v", ps)
+	for _, key := range []string{"before_write", "before_delete"} {
+		cat := strings.TrimRight(itemsYAML, "\n") + "\n" + key + ": |\n  x := object.titlee\n"
+		ps = Check(fsOf(map[string]string{"catalogs/items.yaml": cat}))
+		if len(ps) != 1 || !strings.Contains(ps[0].Message, "object.titlee") {
+			t.Fatalf("maʼlumotnoma %s: %+v", key, ps)
+		}
 	}
 }
 

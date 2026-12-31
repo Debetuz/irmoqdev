@@ -162,7 +162,52 @@ func (s *Server) handleDocumentOnChange(w http.ResponseWriter, r *http.Request) 
 	if sec, _, inSec := cutDot(req.Field); inSec {
 		section = sec
 	}
-	s.runFormScript(w, r, doc, script, section, req.Header, req.Row, req.Sections)
+	s.runFormScript(w, r, doc, script, req.Header, req.Sections, businesslogic.OnChangeContext{Section: section, Row: jsonPlain(req.Row)})
+}
+
+// handleDocumentOnOpen - forma oçildi (`on_open`): tana {id, header, sections}, id böş - yangi hujjat. Javob on_change
+// bilan bir xil şaklda. Yangi hujjat uçun yoziş huquqi, saqlangani uçun öqiş huquqi va qator doirasi tekşiriladi.
+func (s *Server) handleDocumentOnOpen(w http.ResponseWriter, r *http.Request) {
+	doc, err := s.lookupDocument(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req struct {
+		ID       string                      `json:"id"`
+		Header   map[string]any              `json:"header"`
+		Sections map[string][]map[string]any `json:"sections"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+		return
+	}
+	if doc.OnOpen == "" {
+		writeError(w, fmt.Errorf("%w: Document.%s da on_open yöq", storage.ErrNotFound, doc.Name))
+		return
+	}
+	p, action := principalOf(r), metadata.ActionRead
+	if req.ID == "" {
+		action = metadata.ActionWrite
+	}
+	if !p.can(metadata.PermDocuments, doc.Name, action) {
+		writeError(w, &deniedError{doc: doc.Name, action: action})
+		return
+	}
+	if req.ID != "" {
+		rec, err := s.fetchHeader(r.Context(), doc, req.ID)
+		if err == nil && !p.scope(metadata.PermDocuments, doc.Name, action).matches(rec.Fields) {
+			err = errRowClosed
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		req.ID = rec.ID
+	}
+	s.runFormScript(w, r, doc, doc.OnOpen, req.Header, req.Sections, businesslogic.OnChangeContext{Open: true, ID: req.ID, User: principalName(r)})
 }
 
 // handleDocumentCommand — forma buyrug'i (2026-12-07, form_commands:): skript on_change muhitida
@@ -191,12 +236,12 @@ func (s *Server) handleDocumentCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: Document.%s'da %q buyrug'i yo'q", storage.ErrNotFound, doc.Name, req.Command))
 		return
 	}
-	s.runFormScript(w, r, doc, cmd.Script, "", req.Header, nil, req.Sections)
+	s.runFormScript(w, r, doc, cmd.Script, req.Header, req.Sections, businesslogic.OnChangeContext{})
 }
 
-// runFormScript — on_change va forma buyruqlari uchun umumiy bajaruvchi.
-func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *metadata.DocumentDef, script, section string,
-	header, row map[string]any, sections map[string][]map[string]any) {
+// runFormScript — on_change, on_open va forma buyruqlari uchun umumiy bajaruvchi; fc da faqat hodisaning özi (Section, Row, Open, ...).
+func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *metadata.DocumentDef, script string,
+	header map[string]any, sections map[string][]map[string]any, fc businesslogic.OnChangeContext) {
 	consts, err := s.scriptConstants(r)
 	if err != nil {
 		writeError(w, err)
@@ -214,15 +259,16 @@ func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *meta
 		}
 		secs[name] = plain
 	}
-	res, err := businesslogic.RunOnChange(s.reg(), script, businesslogic.OnChangeContext{
-		Target: doc, Section: section, Header: jsonPlain(header), Row: jsonPlain(row), Sections: secs,
-		Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
-	})
+	fc.Target, fc.Header, fc.Sections, fc.Constants = doc, jsonPlain(header), secs, consts
+	fc.Query, fc.QueryPrivileged = s.scriptQuery(r.Context()), s.scriptQueryPrivileged(r.Context())
+	res, err := businesslogic.RunOnChange(s.reg(), script, fc)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	addUserMessages(r.Context(), res.Messages)
+	if !fc.Open { // on_open xabarlarini forma javob tanasidan oladi: boşqa hujjatga ötilganda yopiladi
+		addUserMessages(r.Context(), res.Messages)
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 

@@ -87,6 +87,8 @@ func needFor(r *http.Request) routeNeed {
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionUnpost}
 		case endsWith("/repost"):
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionEditPosted} // yoziş va orqa sana - handler'da
+		case endsWith("/on-open"):
+			return routeNeed{open: true} // yangi hujjat - yoziş, saqlangani - öqiş huquqi (handler'da: id tanada keladi)
 		case get:
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionRead}
 		default: // create, update, deletion-mark, state, based-on

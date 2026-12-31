@@ -81,11 +81,19 @@ func (s *Server) handleCatalogDeletionMark(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if deleted, _ := cur.Fields["deleted"].(bool); deleted != mark {
+		var msgs []string
+		if mark {
+			if msgs, err = s.catalogBeforeDelete(r, cat, id, cur.Fields); err != nil {
+				writeError(w, err)
+				return
+			}
+		}
 		version, _ := cur.Fields["version"].(int64)
 		if err := s.Store.Update(r.Context(), table, id, map[string]any{"deleted": mark}, version); err != nil {
 			writeError(w, fmt.Errorf("catalog %q (%s): o'chirish belgisi: %w", cat.Name, id, err))
 			return
 		}
+		addUserMessages(r.Context(), msgs)
 		if cur, err = find(); err != nil {
 			writeError(w, err)
 			return
@@ -137,10 +145,12 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		return settleQueued(ctx, tx, docRef{Doc: doc.Name, ID: id})
 	})
 	ctx, past := withUnpostPast(ctx)
+	ctx, done := s.withBefore(ctx, r, doc, id)
 	if err := document.SetDeletionMark(ctx, s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return
 	}
+	done()
 	s.writeUnposted(w, r, *past)
 }
 

@@ -107,7 +107,10 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 		case w.Parent == "" && (w.Key == "before_write" || w.Key == "post_question"), w.Parent == "post_external":
 			vars("object", formFields("Document."+doc.Name, doc.HeaderFields, "", documentColumns))
 			pl.Rows = sectionRows(doc)
-		case w.Parent == "on_change", w.Parent == "form_commands":
+		case w.Parent == "" && (w.Key == "before_delete" || w.Key == "before_unpost"):
+			vars("object", deletedObject(doc))
+			pl.Rows = sectionRows(doc)
+		case w.Parent == "on_change", w.Parent == "form_commands", w.Parent == "" && w.Key == "on_open":
 			vars("header", formFields("Document."+doc.Name, doc.HeaderFields, metadata.DocumentDateColumn, documentColumns))
 			pl.Sections = sectionRows(doc)
 			if sec, _, ok := strings.Cut(w.Key, "."); ok && w.Parent == "on_change" && pl.Sections[sec] != nil {
@@ -115,7 +118,7 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 			}
 		}
 	case "catalog":
-		if cat, ok := fc.reg.Catalog(w.Name); ok && w.Parent == "" && w.Key == "before_write" {
+		if cat, ok := fc.reg.Catalog(w.Name); ok && w.Parent == "" && (w.Key == "before_write" || w.Key == "before_delete") {
 			vars("object", formFields("Catalog."+cat.Name, cat.Attributes, "", []string{"id", "version", "deleted", "created_at", "updated_at"}))
 		}
 	case "processor":
@@ -140,6 +143,19 @@ func storedHeader(doc *metadata.DocumentDef, withID bool) *businesslogic.FieldSe
 		default:
 			s.Names = append(s.Names, c)
 		}
+	}
+	return s
+}
+
+// deletedObject - before_delete va before_unpost dagi `object`: sarlavha va api.storedDocFields qöşadigan ustunlar.
+func deletedObject(doc *metadata.DocumentDef) *businesslogic.FieldSet {
+	s := formFields("Document."+doc.Name, doc.HeaderFields, "", []string{"id", "deleted", "version", "created_at", "updated_at"})
+	s.Names = append(s.Names, metadata.DocumentDateColumn, "posted")
+	if doc.Numbering != nil {
+		s.Names = append(s.Names, "number")
+	}
+	if len(doc.States) > 0 {
+		s.Names = append(s.Names, "state")
 	}
 	return s
 }
