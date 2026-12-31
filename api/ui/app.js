@@ -1246,7 +1246,8 @@ function refCombo(f, value, opts, disabled, required) {
     if (fire) holder.dispatchEvent(new Event("change", { bubbles: true }));
   };
   holder.addEventListener("change", () => { showLabel(); });
-  const close = () => { list.hidden = true; active = -1; clearTimeout(timer); };
+  // seq++ - yöldagi qidiruv javobi endi eskirgan: aks holda yopilgan röyxatni qayta oçib, pastdagi maydonni tösib qolardi.
+  const close = () => { list.hidden = true; active = -1; clearTimeout(timer); seq++; };
   const place = () => {
     // position: fixed — jadval (overflow) ichida ham kesilmaydi; joy maydonga qarab.
     // Masshtabda (B35) fixed element koordinatalari zoom'ga ko'paytiriladi — shuning uchun bo'linadi.

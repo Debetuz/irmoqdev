@@ -26,6 +26,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - YAML fayldagi `before_write`, `before_delete`, `before_unpost`, `post_question`, `on_open` va `on_change` bloklarida
   avtotöldiriş va izoh oynasi endi işlaydi: avval faqat nomida `script` bor kalitlar taniqli edi.
 - Sörov konstruktori nomi til sözi bilan bir xil jadval yoki maydonni (`Order`) endi qöştirnoqda yozadi: avval buzuq matn çiqardi.
+- Sekin tarmoqda kassa, tovar yoki boşqa qiymat tanlangandan (yoki Tab bilan keyingi maydonga ötilgandan) keyin tanlov röyxati
+  özi qayta oçilib, pastdagi maydonni tösib qolardi. Endi yopilgan röyxat keçikkan qidiruv javobidan oçilmaydi.
 
 ## 0.65.0 (2026-12-31)
 
