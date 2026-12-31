@@ -83,6 +83,9 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
   `ui/configurator_query.js` - sörov konstruktori, manba röyxati `GET /query/schema`, sinov `POST /query`.
 - Forma dizayneri qulayliklari (2026-12-26, `ui/configurator_forms.js`; jonli köriniş tomoni - `ui/app.js`, `wireFormDesign`):
   suriş, kenglik, nusxa/qöyiş, şablonlar, ekran ölçami, `on_change` kodi. Xabarlar: `irmoq-form-move`, `-drop`, `-width`.
+- "Skriptlar" vkladkasi (2027-01-01, `ui/configurator_scripts.js`, `configurator_scripts.go`): `GET /configurator/scripts/{kind}/{name}` - obyektdagi
+  hamma skript joyi (`path`, `context`, `code`; böş hodisalar `schemacheck.Hooks` dan), `PUT` `{changes: [{path, old, code}]}` - faqat
+  skript qatorlari almaşadi (`internal/yamlscript`), `old` fayldagidan farq qilsa 409.
 - Obyekt amallari va qidiruv (2026-12-26, `ui/configurator_tools.js`, `configurator_refs.go`, `internal/schemarefs`):
   `GET .../objects/{kind}/{name}/usages`, `POST .../copy`, `POST .../rename`, `DELETE .../objects/{kind}/{name}`,
   `GET /configurator/files` (Ctrl+P), `GET /configurator/search` (Ctrl+Shift+F). Yozuvi bor obyekt nomi - 409 `has_data`.

@@ -36,6 +36,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   1C'dagi jadval parametrini `ПОМЕСТИТЬ` qiliş örnini bosadi. Çegara 100 000 qator.
 - **Sörovda adaştiradigan joylar aytiladi (O103).** Sörov konsoli va konstruktor `Balance` va `SliceLast` ga WHERE'da qöyilgan şart yonida
   eslatma beradi: ölçov şarti qavs içida tezroq bölişi mumkin, `SliceLast` dagi narx yoki sana şarti esa boşqa maʼno beradi.
+- **Konfiguratorda «Skriptlar» vkladkasi (O104).** Obyektning hamma kodi bir joyda: çapda hodisalar röyxati (kodi borlari belgilangan),
+  öngda katta muharrir. Maydon özgarganda, forma buyruği va asosida kiritiş skripti ham şu yerdan qöşiladi - ilgari forma buyruqlari
+  faqat YAML matnida yozilardi. Joy yoki vkladka almaşganda yozilgan kod yöqolmaydi, sahifa yopilsa brauzer ogohlantiradi. Saqlaş
+  YAML'dagi izoh, böş qator va tartibga tegmaydi; skript boşqa joyda özgargan bölsa ustidan yozmaydi va buni aytadi.
 - **Savdo tezlaşdi (O102).** «Narxlarni belgilaş» hujjatidagi «Barça tovarlar bilan töldiriş» 1000 ta tovarda 1,2 soniya örniga 0,02 soniya
   oladi. Kassa sotuvidagi qoldiq tekşiruvi va internet-dökon buyurtmasi ham har qatorga alohida sörov yubormaydi.
 - **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.

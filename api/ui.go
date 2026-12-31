@@ -67,6 +67,7 @@ var uiAssetTypes = map[string]string{
 	"configurator_tools.js":     "text/javascript; charset=utf-8",
 	"configurator_forms.js":     "text/javascript; charset=utf-8",
 	"configurator_view.js":      "text/javascript; charset=utf-8",
+	"configurator_scripts.js":   "text/javascript; charset=utf-8",
 	"configurator_relations.js": "text/javascript; charset=utf-8",
 	"configurator_query.js":     "text/javascript; charset=utf-8",
 	"configurator.css":          "text/css; charset=utf-8",

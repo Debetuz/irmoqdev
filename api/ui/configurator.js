@@ -2405,7 +2405,7 @@ function icon(kind) {
   return span;
 }
 
-const ow = { open: false, kind: null, name: null, tab: "main", section: null, rights: null };
+const ow = { open: false, kind: null, name: null, tab: "main", section: null, rights: null, scripts: null };
 const treeUI = { expanded: new Set(JSON.parse(localStorage.getItem("irmoq_cfg_tree") || '["root"]')), filter: "", sel: null };
 function saveExpanded() { try { localStorage.setItem("irmoq_cfg_tree", JSON.stringify([...treeUI.expanded])); } catch (_) { /* saqlanmaydi */ } }
 
@@ -2574,7 +2574,11 @@ function setupTreeToolbar() {
 
 // --- Rejimlar ---------------------------------------------------------------
 
-function anyDesignerDirty() {
+// anyDesignerDirty - saqlanmagan narsa bormi. Obyekt oynasi içida vkladka almaşişi "Skriptlar" matnini yöqotmaydi (ow.scripts),
+// şuning uçun u yerda designerDirty söraladi.
+function anyDesignerDirty() { return designerDirty() || scriptsDirty(); }
+
+function designerDirty() {
   return (fd && fd.dirty) || (ft && ft.dirty) || (lf && lf.dirty) || (jd && jd.dirty) || (cp && cp.dirty) || (fe && fe.dirty) || (roled && roled.dirty) || (rd && rd.dirty) || (ow.rights && ow.rights.dirty) || ow.mainDirty;
 }
 
@@ -2602,6 +2606,7 @@ function designerClosed() {
 function openText(path) {
   if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return Promise.resolve(false);
   resetDesigners();
+  dropScripts();
   ow.open = false;
   ow.mainDirty = false;
   $objwin.hidden = true;
@@ -2614,7 +2619,7 @@ function openText(path) {
 function openObject(kind, name, tab, section) {
   const same = ow.open && ow.kind === kind && ow.name === name;
   if (!same && anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
-  if (!same) { ow.rights = null; ow.mainDirty = false; }
+  if (!same) { ow.rights = null; ow.mainDirty = false; resetDesigners(); dropScripts(); }
   ow.open = true; ow.kind = kind; ow.name = name;
   $tabs.hidden = true;
   $editorHost.hidden = true;
@@ -2642,6 +2647,7 @@ async function showMissingNames() {
   });
   if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
   resetDesigners();
+  dropScripts();
   ow.open = false;
   ow.mainDirty = false;
   $objwin.hidden = true;
@@ -2665,6 +2671,7 @@ function owTabs(kind) {
   if (doc) tabs.push(["numbering", "cfg.ow_numbering"], ["movements", "cfg.ow_movements"]);
   if (FORMS_KINDS.includes(kind) || kind === "journal") tabs.push(["forms", "cfg.ow_forms"]); // 0.31: jurnal formasi
   if (doc) tabs.push(["templates", "cfg.ow_templates"], ["based_on", "cfg.ow_based_on"]);
+  if (SCRIPT_KINDS.includes(kind)) tabs.push(["scripts", "cfg.ow_scripts"]);
   if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
   if (doc || kind === "catalog" || kind === "processor") tabs.push(["other", "cfg.ow_other"]);
   if (kind === "subsystem") tabs.push(["cmdui", "cfg.ow_cmdui"]);
@@ -2675,23 +2682,24 @@ function owTabs(kind) {
 
 function owShowTab(tab, section) {
   if (ow.tab !== tab || (tab === "data" && section !== undefined && section !== ow.section)) {
-    if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
+    if (designerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
     ow.mainDirty = false;
     if (ow.rights) ow.rights.dirty = false;
   }
   resetDesigners();
   ow.tab = tab;
   if (tab === "data") ow.section = section || null;
+  if (tab === "scripts") ow.scriptSel = section || null;
   const o = metaObj(ow.kind, ow.name);
   const head = el("div", { class: "ow-head" }, icon(ow.kind), el("b", null, kindLabel(ow.kind) + " " + ow.name), synText(o) ? el("span", { class: "muted" }, " · " + synText(o)) : null);
   const list = el("div", { class: "ow-tabs" }, owTabs(ow.kind).map(([k, label]) => el("div", { class: "ow-tab" + (k === tab ? " active" : ""), onclick: () => {
     if (k === "text") { const it = treeItem(ow.kind, ow.name); if (it) openText(it.path); return; }
     owShowTab(k);
   } }, t(label))));
-  const pane = el("div", { class: "ow-pane" });
+  const pane = el("div", { class: "ow-pane" + (tab === "scripts" ? " ow-scripts" : "") });
   $objwin.replaceChildren(head, el("div", { class: "ow-body" }, list, pane));
   ({ main: owMain, data: owData, forms: owForms, rights: owRights, numbering: owNumbering, movements: owMovements,
-    templates: owTemplates, based_on: owBasedOn, other: owOther, cmdui: owCmdUI, help: owHelp })[tab](pane);
+    templates: owTemplates, based_on: owBasedOn, scripts: owScripts, other: owOther, cmdui: owCmdUI, help: owHelp })[tab](pane);
 }
 
 // --- Справка (B80, 2026-12-07) ----------------------------------------------
@@ -2857,6 +2865,7 @@ const APP_UI_LABELS = {
 async function openCommonSettings() {
   if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
   resetDesigners();
+  dropScripts();
   ow.open = false;
   ow.mainDirty = false;
   $objwin.hidden = true;
@@ -3053,15 +3062,15 @@ async function saveRights() {
 // ---------------------------------------------------------------------------
 // Xossalar oynasi, 2-bosqich (2026-12-03): Нумерация, Движения, Макеты, Ввод на основании, Прочее.
 // Hammasi bitta endpoint: GET /configurator/object -> props; PUT {set: {kalit: qiymat}} - faqat shu vkladka kalitlari.
-// Skriptlar (o'tkazish moduli, to'ldirish, before_write ...) - Monaco (yuklanmasa textarea).
+// Skriptlar (o'tkazish moduli, to'ldirish, before_write ...) - "Skriptlar" vkladkasida (configurator_scripts.js).
 // ---------------------------------------------------------------------------
 
 const PROP_TABS = {
   numbering: ["numbering"],
-  movements: ["post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline"],
+  movements: ["post_registers", "post_ledgers", "post_info_registers", "post_calc_registers"],
   templates: ["print_forms"],
   based_on: ["based_on"],
-  other: ["order_by", "indexes", "before_write", "post_question", "before_delete", "before_unpost", "on_open", "on_change", "closes_period", "incomplete_drafts", "interactive_create", "hierarchical", "background", "timeout"],
+  other: ["order_by", "indexes", "closes_period", "incomplete_drafts", "interactive_create", "hierarchical", "background", "timeout"],
 };
 ow.editors = [];
 
@@ -3106,7 +3115,6 @@ function owSaveBar(tab) {
   btn.addEventListener("click", async () => {
     const set = {};
     for (const k of PROP_TABS[tab]) if ((ow.obj.prop_keys || []).includes(k)) set[k] = ow.edit[k] === undefined ? null : ow.edit[k];
-    if (tab === "movements" && ow.obj.script_file) delete set.script_inline;
     try {
       const r = await api("PUT", `/api/v1/configurator/object/${enc(ow.kind)}/${enc(ow.name)}`, { set });
       ow.mainDirty = false;
@@ -3168,6 +3176,11 @@ function owNumbering(pane) {
   });
 }
 
+// owScriptLink - skriptni "Skriptlar" vkladkasida oçadigan tugma.
+function owScriptLink(slot) {
+  return el("div", { class: "ow-actions" }, el("button", { type: "button", "data-script-link": slot, onclick: () => owShowTab("scripts", slot) }, t("cfg.sc_open")));
+}
+
 // --- Движения ---------------------------------------------------------------
 
 function owMovements(pane) {
@@ -3193,14 +3206,8 @@ function owMovements(pane) {
       group("post_info_registers", "cfg.mv_info_recorder", (m.info_registers || []).filter((x) => x.recorder).map((x) => x.name)),
       group("post_calc_registers", "nav.calc_registers", (m.calc_registers || []).map((x) => x.name)),
       owSub("cfg.mv_module"),
+      el("p", { class: "muted" }, t("cfg.mv_hint")), owScriptLink(ow.obj.script_file ? "script" : "script_inline"),
     ].filter(Boolean);
-    if (ow.obj.script_file) {
-      parts.push(el("p", { class: "muted" }, t("cfg.mv_script_file", { path: ow.obj.script_file })),
-        el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => openText(ow.obj.script_file) }, t("cfg.tb_text"))));
-    } else {
-      parts.push(scriptBox(ow.edit.script_inline, (v) => { ow.edit.script_inline = v; dirty(); }, 340, null, () => ({ key: "script_inline" })),
-        el("p", { class: "muted" }, t("cfg.mv_hint")));
-    }
     return parts;
   });
 }
@@ -3517,14 +3524,13 @@ function owBasedOn(pane) {
     const list = ow.edit.based_on = ow.edit.based_on || [];
     const docs = ((state.meta && state.meta.documents) || []).map((d) => d.name);
     const box = el("div");
+    const saved = new Map(list.map((b, i) => [b, i])); // yangi asos avval saqlanadi, keyin skripti oçiladi
     const redraw = () => {
-      disposeOwEditors();
       box.replaceChildren(...list.map((b, i) => el("div", { class: "rd-block" },
         el("h3", null, t("cfg.bo_from") + ": ",
-          el("select", { onchange: (ev) => { b.source = ev.target.value; dirty(); ow.editors.forEach((e) => e.recheck && e.recheck()); } }, [...new Set(docs.concat(b.source ? [b.source] : []))].map((d) => el("option", { value: d, selected: d === b.source }, d))),
+          el("select", { onchange: (ev) => { b.source = ev.target.value; dirty(); } }, [...new Set(docs.concat(b.source ? [b.source] : []))].map((d) => el("option", { value: d, selected: d === b.source }, d))),
           el("button", { type: "button", class: "ow-del", title: t("cfg.bo_delete"), onclick: () => { list.splice(i, 1); dirty(); redraw(); } }, "✕")),
-        b.script ? el("p", { class: "muted" }, t("cfg.mv_script_file", { path: b.script }))
-          : scriptBox(b.script_inline, (v) => { b.script_inline = v; dirty(); }, 180, null, () => ({ parent: "based_on", key: "script_inline", source: b.source })))),
+        saved.has(b) ? owScriptLink(`based_on/${saved.get(b)}/${b.script ? "script" : "script_inline"}`) : null)),
       el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => {
         list.push({ source: docs.find((d) => d !== ow.name) || docs[0] || "", script_inline: "// fill.header.set({...})\n" });
         dirty(); redraw();
@@ -3595,28 +3601,6 @@ function owOther(pane) {
     el("button", { type: "button", onclick: () => { idx.push({ fields: [] }); dirty(); drawIdx(); } }, "+ " + t("cfg.ot_add")));
     drawIdx();
     parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.ot_indexes")), idxBox));
-    // Hodisa skriptlari.
-    parts.push(owSub("cfg.ot_before_write"), scriptBox(ow.edit.before_write, (v) => { ow.edit.before_write = v; dirty(); }, 160, null, () => ({ key: "before_write" })));
-    const hook = (key) => parts.push(owSub("cfg.ot_" + key), scriptBox(ow.edit[key], (v) => { ow.edit[key] = v; dirty(); }, 140, null, () => ({ key })));
-    hook("before_delete");
-    if (isDoc) {
-      for (const key of ["before_unpost", "post_question", "on_open"]) hook(key);
-      // on_change: {"maydon" | "qism.maydon": skript}
-      const oc = ow.edit.on_change = ow.edit.on_change && typeof ow.edit.on_change === "object" ? ow.edit.on_change : {};
-      const keysAll = owHeaderFields().map((f) => f.name).concat(...owSections().map((s) => (s.fields || []).map((f) => s.name + "." + f.name)));
-      const ocBox = el("div");
-      const drawOc = () => {
-        ocBox.replaceChildren(...Object.keys(oc).map((k) => el("div", { class: "rd-block" },
-          el("h3", null, k, el("button", { type: "button", class: "ow-del", onclick: () => { delete oc[k]; dirty(); drawOc(); } }, "✕")),
-          scriptBox(oc[k], (v) => { oc[k] = v; dirty(); }, 120, null, () => ({ parent: "on_change", key: k })))),
-        el("div", { class: "rd-row" }, (() => {
-          const s = el("select", null, keysAll.filter((k) => !(k in oc)).map((k) => el("option", { value: k }, k)));
-          return [s, el("button", { type: "button", onclick: () => { if (s.value) { oc[s.value] = "// set({...})\n"; dirty(); drawOc(); } } }, "+ " + t("cfg.ot_add"))];
-        })()));
-      };
-      drawOc();
-      parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.ot_on_change")), ocBox));
-    }
     return parts;
   });
 }
@@ -4313,7 +4297,7 @@ let jd = null; // jurnal formasi: {name, props, frame, dirty, err}
 
 function owFormsSwitch(pane, mode) {
   const kind = ow.kind, name = ow.name;
-  const btn = (m, label) => el("button", { type: "button", class: "ow-chip" + (m === mode ? " active" : ""), onclick: () => { if (m !== mode) { if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return; resetDesigners(); owFormsSwitch(pane, m); } } }, label);
+  const btn = (m, label) => el("button", { type: "button", class: "ow-chip" + (m === mode ? " active" : ""), onclick: () => { if (m !== mode) { if (designerDirty() && !confirm(t("cfg.confirm_unsaved"))) return; resetDesigners(); owFormsSwitch(pane, m); } } }, label);
   const strip = el("div", { class: "ow-strip" }, btn("item", t(kind === "document" ? "cfg.lf.doc_form" : "cfg.lf.item_form")), btn("list", t("cfg.lf.list_form")), btn("cmd", t("cfg.cp.title")));
   pane.replaceChildren(strip, $formDesigner);
   if (mode === "list") openListFormDesigner(kind, name);

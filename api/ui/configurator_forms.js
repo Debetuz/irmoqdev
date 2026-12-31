@@ -205,12 +205,9 @@ function ftHandler(key) {
   const save = async () => {
     errBox.textContent = "";
     try {
-      // Boşqa maydonlarning skripti şu orada özgargan bölişi mumkin - yangisi ustiga yoziladi.
-      const obj = await api("GET", `/api/v1/configurator/object/document/${enc(cur.name)}`);
-      const next = { ...((obj.props && obj.props.on_change) || {}) };
-      if (text.trim()) next[key] = text; else delete next[key];
-      await api("PUT", `/api/v1/configurator/object/document/${enc(cur.name)}`, { set: { on_change: Object.keys(next).length ? next : null } });
-      cur.onChange = next;
+      // Faqat şu maydon skripti almaşadi, faylning qolgani (izohlar ham) joyida; boşqa joyda özgargan bölsa server rad etadi.
+      const res = await api("PUT", `/api/v1/configurator/scripts/document/${enc(cur.name)}`, { changes: [{ path: ["on_change", key], old: cur.onChange[key] || "", code: text }] });
+      cur.onChange = Object.fromEntries(res.slots.filter((s) => s.where.parent === "on_change").map((s) => [s.title, s.code]));
       dlg.close();
       if (ft === cur) ftPropsHost.replaceChildren(ftProps());
       setStatus(t("cfg.ft.handler_saved") + " " + t("cfg.apply_hint"), "ok");

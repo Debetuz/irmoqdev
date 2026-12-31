@@ -7115,3 +7115,19 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **Savdo.** Kassada partiya va rezerv bitta sörovda (`UNION ALL`): orada boşqa sotuv ötsa ham bir lahzadan olinadi. Bir kirimda bir tovar ikki narxda
   bölsa, oxirgi qator olinadi. Takror SKU'da dökon qoldiği ham, buyurtmasi ham avval kiritilgan tovarni oladi.
 - **Qabul qilingan farq.** Notöğri qiymatli sörovda (masalan son bölib kelgan SKU) xatolar tartibi özgardi; bir sörovda 10 000 dan ortiq tovar - aniq xato.
+
+## Konfiguratorda «Skriptlar» vkladkasi: O104 (2027-01-01)
+
+Muammo: skriptlar törtta vkladkaga tarqalgan edi, `form_commands` va `post_external` esa faqat YAML matnida. Ustiga ular `PUT /configurator/object`
+orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohlar yöqolardi.
+
+- **YAML matn sifatida kesib almaştiriladi, daraxt sifatida emas** (`internal/yamlscript`): yaml.v3 qayta yozganda izohlarni saqlaydi, lekin böş
+  qatorlarni va çekinişni yöqotadi. Kesilgan natija qayta öqilib, kutilgan daraxt bilan solişturiladi; mos kelmasa (`{a: b}` içida, `- script:`
+  bilan boşlangan element) butun daraxt yoziladi. Tekşiruv: repozitoriydagi hamma konfiguratsiyaning har skripti öz matni bilan almaştirilganda fayl
+  bayt-bayt özgarmaydi.
+- **Ustidan yozişga qarşi `old`**: fayl versiyasi emas, şu skriptning özi solişturiladi - boşqa vkladkada numeratsiya özgargani skriptni
+  saqlaşga xalaqit bermaydi, lekin röyxat raqami siljigan bölsa (`based_on` elementi öçirilgan) notöğri joyga yozilmaydi.
+- **Bitta joy**: «Harakatlar», «Asosida kiritiş» va «Boşqa» dagi muharrirlar olib taşlandi, örnida skriptni oçadigan tugma. Bosma şakl
+  maketining skripti maket muharririda ham qoldi: u hududlar bilan birga yoziladi.
+- **Tengo xatosi saqlaşni töxtatmaydi** (fayl muharriridagidek, xato panelda), sxema xatosi esa hammasini bekor qiladi.
+- Langar (`&`, `*`, `<<`) orqali kelgan skript faqat öqiladi: bitta matn bir neça joyniki.

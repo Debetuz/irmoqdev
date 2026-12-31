@@ -278,6 +278,29 @@ body {
 .ow-row input[type=checkbox] { flex: none; }
 .ow-row .ow-checks { flex: 1; }
 
+/* "Skriptlar" vkladkasi (O104) */
+.ow-pane.ow-scripts { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.sc-body { flex: 1; display: flex; min-height: 0; }
+.sc-list { width: 270px; flex: none; overflow: auto; border-right: 1px solid var(--border); padding: 6px 0 12px; }
+.sc-group { padding: 10px 12px 4px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.sc-item { display: flex; align-items: center; gap: 8px; padding: 5px 12px; cursor: pointer; color: var(--muted); }
+.sc-item.has { color: var(--text); }
+.sc-item:hover { background: var(--hover); }
+.sc-item.active { background: var(--active); }
+.sc-dot { width: 8px; height: 8px; flex: none; border: 1px solid var(--muted); border-radius: 50%; }
+.sc-item.has .sc-dot { background: var(--accent); border-color: var(--accent); }
+.sc-item.dirty .sc-name::after { content: " *"; color: var(--err); font-weight: 700; }
+.sc-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ow-pane .sc-add { margin: 2px 12px 4px; background: transparent; border: 1px dashed var(--border); color: var(--muted); border-radius: 3px; padding: 3px 8px; cursor: pointer; max-width: 240px; font: inherit; }
+.sc-add option { background: var(--panel); color: var(--text); }
+.sc-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.sc-head { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.sc-head .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-head button { background: var(--btn); color: #fff; border: none; border-radius: 3px; padding: 6px 12px; cursor: pointer; }
+.sc-head button:disabled { opacity: .45; cursor: default; }
+.sc-editor { flex: 1; min-height: 0; }
+.sc-editor textarea { width: 100%; height: 100%; }
+
 /* Nomlar tekshiruvi (2026-12-06) */
 .fd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .names-list { line-height: 1.9; padding-left: 20px; }

@@ -253,7 +253,7 @@ func TestUI_OnOpen(t *testing.T) {
 	// Konfigurator: hodisa muharrirlari bor va matnni körsatadi.
 	p.open("/configurator")
 	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && (state.files || []).length > 5`)
-	p.until("boşqa xossalar", `(ow.open || openObject("document", "Opened", "other"), ow.editors.length > 3)`)
-	p.until("on_open va before_delete matni", `(() => { const v = ow.editors.map((e) => e.getValue()); return v.some((s) => s.includes('add_row("goods"')) && v.some((s) => s.includes("Öçirib bölmaydi")); })()`)
+	p.until("boşqa xossalar", `(ow.open || openObject("document", "Opened", "scripts"), !!ow.scripts)`)
+	p.until("on_open va before_delete matni", `(() => { const v = ow.scripts.slots.map((s) => s.text); return v.some((s) => s.includes('add_row("goods"')) && v.some((s) => s.includes("Öçirib bölmaydi")); })()`)
 	p.screenshot("configurator")
 }

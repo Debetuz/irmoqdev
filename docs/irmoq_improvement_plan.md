@@ -374,7 +374,7 @@ Sörovlar tezligi: 1C vaqtinçalik jadvallari örniga (2026-12-31, infostart.ru/
   şovqin bölardi. `docs/query_language.md` ga `Balance(&AsOf)` ning `Остатки(&Период)` dan farqi yozildi.
 
 Obyekt oynasida skriptlar (2026-12-31, OneBase'ning "Modules" vkladkasi bilan solişturildi, kodi `90ba2c0`):
-- [ ] O104. Örtaça. `[Opus 5.6, high]` Obyekt oynasida bitta «Skriptlar» vkladkasi: çapda hamma hodisa va skript joylari röyxati (kodi borlari belgilangan), öngda katta
+- [x] O104. (2027-01-01) Örtaça. `[Opus 5.6, high]` Obyekt oynasida bitta «Skriptlar» vkladkasi: çapda hamma hodisa va skript joylari röyxati (kodi borlari belgilangan), öngda katta
   muharrir. Hozir ular «Harakatlar», «Asosida kiritiş», «Maketlar» va «Boşqa» vkladkalariga tarqalgan, `form_commands` va `post_external` esa faqat
   YAML matnida tahrirlanadi. YAML tuzilmasi özgarmaydi; saqlanmagan kod vkladka almaşganda yöqolmaydi, hodisalar röyxati serverdagi kontekstlardan olinadi.
 - [ ] O105. Past, O104 dan keyin. `[Opus 5.6, medium]` Obyektning öz moduli (OneBase va 1C'dagi "Модуль менеджера" örni): şu vkladkadan `modules/<obyekt>.tengo`

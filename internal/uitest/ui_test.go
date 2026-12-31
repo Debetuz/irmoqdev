@@ -935,7 +935,7 @@ func TestUI_ConfiguratorScriptPlace(t *testing.T) {
 	p := newPage(t, a.url)
 	p.open("/configurator")
 	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && (state.files || []).length > 5`)
-	p.until("harakatlar", `(ow.open || openObject("document", "Sale", "movements"), ow.editors.length > 0)`)
+	p.until("harakatlar", `(ow.open || openObject("document", "Sale", "scripts", "script_inline"), ow.editors.length > 0)`)
 	marks := `monaco.editor.getModelMarkers({ resource: ow.editors[0].getModel().uri })`
 	p.until("matn yozildi", `(ow.editors[0].setValue("x := movements\ny := catalogs\n"), true)`)
 	p.until("xato belgisi", `((m) => m.length === 1 && m[0].startLineNumber === 2 && m[0].severity === monaco.MarkerSeverity.Error &&

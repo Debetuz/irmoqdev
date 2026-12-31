@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -27,13 +28,34 @@ type Script struct {
 	Node  *yaml.Node
 	Where Where
 	File  string
+	Path  []string // YAML'dagi yöl: kalitlar va röyxat raqamlari ("on_change", "customer"), langarlar oçilgan holda
+}
+
+// Hooks - shu turdagi obyektda yuqori darajada yoziladigan skript kalitlari, bajariliş tartibida ("Skriptlar" vkladkasi hali
+// kodi yöqlarini ham körsatadi). Qolgan joylar (on_change, based_on, form_commands, ...) nomlangan, ular faylda bori böyiça.
+func Hooks(kind string) []string {
+	switch kind {
+	case "document":
+		return []string{"on_open", "before_write", "post_question", "script_inline", "before_unpost", "before_delete"}
+	case "catalog":
+		return []string{"before_write", "before_delete"}
+	case "processor", "document_extension":
+		return []string{"script_inline"}
+	}
+	return nil
+}
+
+// ScriptContext - joyning til maʼlumotnomasidagi konteksti (businesslogic.LangRef), nomaʼlum bölsa "".
+func ScriptContext(w Where) string {
+	pl, _ := (&placeIndex{}).place(w)
+	return pl.Context
 }
 
 // scriptKeys - qiymati Tengo matni bölgan YAML kalitlari (`script:` fayl yöli ham bölişi mumkin).
 var scriptKeys = map[string]bool{"script_inline": true, "before_write": true, "post_question": true, "before_delete": true, "before_unpost": true, "on_open": true, "script": true}
 
-// kindOf - fayl turi; yozilmagan bölsa papka nomidan (yuklovçi kabi).
-func kindOf(root *yaml.Node, rel string) string {
+// KindOf - fayl turi; yozilmagan bölsa papka nomidan (yuklovçi kabi).
+func KindOf(root *yaml.Node, rel string) string {
 	if k := scalar(root, "kind"); k != "" {
 		return k
 	}
@@ -43,15 +65,15 @@ func kindOf(root *yaml.Node, rel string) string {
 // Scripts - YAML daraxtidagi barça skriptlar (fayldagi tartibda). rel - fayl yöli.
 func Scripts(root *yaml.Node, rel string) []Script {
 	var out []Script
-	base := Where{Kind: kindOf(root, rel), Name: scalar(root, "name")}
+	base := Where{Kind: KindOf(root, rel), Name: scalar(root, "name")}
 	if base.Kind == "document_extension" {
 		base.Name = scalar(root, "extends")
 	}
-	add := func(n *yaml.Node, w Where) {
+	add := func(n *yaml.Node, w Where, at []string) {
 		if n.Kind != yaml.ScalarNode || strings.TrimSpace(n.Value) == "" {
 			return
 		}
-		sc := Script{Node: n, Where: w}
+		sc := Script{Node: n, Where: w, Path: at}
 		// Fayl yöli faqat `script:` da; forma buyruği va çop maketida u ham matn (metadata/formcommand.go, printlayout.go).
 		if w.Key == "script" && w.Parent != "form_commands" && w.Parent != "layout" {
 			sc.File = path.Clean(strings.ReplaceAll(strings.TrimSpace(n.Value), "\\", "/"))
@@ -63,8 +85,9 @@ func Scripts(root *yaml.Node, rel string) []Script {
 		parent string
 	}
 	seen := map[visit]bool{} // langar özini özi körsatişi yoki köp takrorlanişi mumkin
-	var walk func(n *yaml.Node, parent string)
-	walk = func(n *yaml.Node, parent string) {
+	var walk func(n *yaml.Node, parent string, at []string)
+	walk = func(n *yaml.Node, parent string, at []string) {
+		step := func(s string) []string { return append(at[:len(at):len(at)], s) }
 		if n = deref(n); n == nil || seen[visit{n, parent}] {
 			return
 		}
@@ -80,19 +103,19 @@ func Scripts(root *yaml.Node, rel string) []Script {
 				k, v := e.key, e.value
 				if scriptKeys[k] || parent == "on_change" || parent == "post_external" && (k == "prepare" || k == "finish") {
 					w.Key = k
-					add(v, w)
+					add(v, w, step(k))
 					continue
 				}
-				walk(v, k)
+				walk(v, k, step(k))
 			}
 		case yaml.SequenceNode:
-			for _, c := range n.Content {
-				walk(c, parent)
+			for i, c := range n.Content {
+				walk(c, parent, step(strconv.Itoa(i)))
 			}
 		}
 	}
 	if root != nil {
-		walk(root, "")
+		walk(root, "", nil)
 	}
 	return out
 }
@@ -116,7 +139,7 @@ func newPlaceIndex(fsys fs.FS, tree func(string) *yaml.Node) *placeIndex {
 			continue
 		}
 		name := strings.ToLower(scalar(root, "name"))
-		switch kindOf(root, f) {
+		switch KindOf(root, f) {
 		case "document":
 			secs := []string{}
 			for _, e := range entries(mapValue(root, "tabular_sections")) {
