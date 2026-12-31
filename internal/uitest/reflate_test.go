@@ -12,19 +12,20 @@ func TestUI_RefListLateAnswer(t *testing.T) {
 	unit := field("catalogs", "Items", "unit")
 	item := byText(".ref-item", js("dona"))
 	p.until("forma", `!!`+unit)
-	// Birinçi sörov (fokusdagi töliq röyxat) darhol, keyingisi (yozilgan matn) keçikib javob beradi.
+	// Birinçi sörov (fokusdagi töliq röyxat) darhol javob beradi, keyingisining (yozilgan matn) javobi check gaça uşlanadi.
 	slow := func() {
-		p.do(`(() => { const real = window.realFetch || (window.realFetch = window.fetch); window.asked = 0; window.came = 0;
+		p.do(`(() => { const real = window.realFetch || (window.realFetch = window.fetch); window.asked = 0; window.came = 0; const gate = new Promise((go) => { window.answer = go; });
 		  window.fetch = async (u, o) => {
 		    if (!String(u).includes("/catalogs/Units") || ++asked === 1) return real(u, o);
-		    await new Promise((r) => setTimeout(r, 1000));
 		    const resp = await real(u, o);
+		    await gate;
 		    setTimeout(() => { came++; }, 200); // javob sahifada qayta işlangaç
 		    return resp;
 		  }; })()`)
 	}
 	check := func(what string) {
 		t.Helper()
+		p.do(`answer()`)
 		p.until(what+": keç javob keldi", `came > 0`)
 		if p.str(`[...document.querySelectorAll(".ref-list")].some((e) => !e.hidden)`) != "false" {
 			t.Errorf("%s: röyxat qayta oçildi", what)
@@ -50,5 +51,16 @@ func TestUI_RefListLateAnswer(t *testing.T) {
 	check("çiqilgaç")
 	if got := p.str(`(` + unit + `).value`); got != "dona" {
 		t.Errorf("oldingi tanlov qaytişi kerak: %q", got)
+	}
+
+	// Esc röyxat hali oçilmasdan: birinçi javob ham uşlanadi.
+	p.hold("/catalogs/Units")
+	p.do(`(() => { const e = ` + unit + `; e.blur(); e.focus(); })()`)
+	p.until("birinçi javob", `gates.length === 1`)
+	p.key("Escape", 27)
+	p.do(`gates[0]()`)
+	p.settle()
+	if p.str(`[...document.querySelectorAll(".ref-list")].some((e) => !e.hidden)`) != "false" {
+		t.Error("Esc dan keyin röyxat oçildi")
 	}
 }

@@ -6900,7 +6900,10 @@ OneBase v0.10.1 relizi (#1079, #1081) bilan solişturişda topildi. `<input type
 - **Çala sana saqlanmagan özgariş hisoblanadi**: formadan çiqişda ogohlantiriladi, jonli yangilaş uni öçirib yubormaydi.
 - **Xatodan keyingi «Qayta uriniş» va «Davom etiş» ham tekşiradi**: avval faqat birinçi tugma tekşirilardi (Codex tekşiruvi).
 - **Rad etilgani:** sana özgarganda sanalgan qoralamalar röyxatini bekor qiliş - röyxat sanalgan davri bilan ötkaziladi, bu ataylab şunday;
-  tanlangan qatorni töldirişda (`canApply`) çala katakni hisobga oliş - sörov takrorlanib qolardi.
+  `on_change` javobini çala sana tugaguniça darhol qayta-qayta söraş - sörovlar uzluksiz ketardi.
+- **Javob kutilayotganda yozila boşlagan sana (ikkinçi Codex tekşiruvi).** Qatorlarni almaştiradigan `on_change` natijasi qöyilmaydi va
+  şu iş sana tugallangunça (maydondan çiqqunça yoki saqlaşgaça) `held` da kutadi. Forma buyrug'ining natijasi butunlay qöyilmaydi,
+  foydalanuvçi sanani tuzatib tugmani qayta bosadi. Jonli yangilaş bandlikni maʼlumot kelgaç yana tekşiradi.
 - Maʼlumotnoma formasi `<form>` bölgani uçun uni brauzerning özi ham töxtatardi.
 
 ## Dastur yopilganda reglament işi (2026-12-31)

@@ -195,7 +195,8 @@ func TestUI_HalfTypedDateActions(t *testing.T) {
 	a := startAppWith(t, func(dir string) {
 		text := "kind: document\nname: Visit\nincomplete_drafts: true\nheader:\n  - {name: due, type: timestamp, optional: true}\n  - {name: note, type: string, length: 50, optional: true}\n" +
 			"tabular_sections:\n  steps:\n    - {name: at, type: timestamp, optional: true}\n    - {name: title, type: string, length: 50, optional: true}\n" +
-			"form_commands:\n  - name: stamp\n    script: |\n      set_header({note: \"buyruq\"})\npost_registers: [Stock]\nscript_inline: |\n  x := 1\n"
+			"on_change:\n  note: |\n    if header.note == \"qator\" {\n      clear_rows(\"steps\")\n      add_row(\"steps\", {title: \"x\"})\n      add_row(\"steps\", {title: \"y\"})\n    }\n" +
+			"form_commands:\n  - name: stamp\n    script: |\n      set_header({note: \"buyruq\"})\n      clear_rows(\"steps\")\npost_registers: [Stock]\nscript_inline: |\n  x := 1\n"
 		if err := os.WriteFile(filepath.Join(dir, "documents", "visit.yaml"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -239,11 +240,71 @@ func TestUI_HalfTypedDateActions(t *testing.T) {
 	p.until("sabab", `document.querySelector("main .alert.err")?.textContent.includes(t("errmsg.datetime_partial", { label: t("doc.col_date") }))`)
 	p.sent("ötkaziş", "0")
 
+	// Buyruq javobi kelguniça yozila boşlagan sana: natija qöyilmaydi, yozilgani joyida.
+	addRow := func() {
+		t.Helper()
+		if p.str(`!!`+cell(0, 0)) != "true" {
+			p.click("qator qöşiş", byText("main button", `t("common.add_row")`))
+		}
+	}
+	half := func(what, el string) {
+		t.Helper()
+		p.settle()
+		if p.str(`(() => { const e = `+el+`; return !!e && e.validity.badInput; })()`) != "true" {
+			t.Fatalf("%s: yozilayotgan sana yöqoldi", what)
+		}
+	}
+	note := field("documents", "Visit", "note")
+	open()
+	addRow()
+	p.hold("/command")
+	p.click("buyruq", cmd("cmd:stamp"))
+	p.until("buyruq javobi", `gates.length === 1`)
+	p.halfDate("qatordagi sana", cell(0, 0))
+	p.do(`gates[0]()`)
+	marked("buyruqdan keyin", cell(0, 0))
+	half("buyruq", cell(0, 0))
+	if got := p.str(note + `.value`); got != "a" {
+		t.Errorf("çala sana bilan buyruq natijasi qöyildi: %q", got)
+	}
+
+	// on_change qatorlarni almaştiradi: sana çala ekan kutiladi (sörovlar takrorlanmaydi), tugallangaç qayta söraladi.
+	open()
+	addRow()
+	p.hold("/on-change")
+	p.fill("izoh", note, "qator")
+	p.do(note + `.blur()`)
+	p.until("on_change javobi", `gates.length === 1`)
+	p.halfDate("qatordagi sana", cell(0, 0))
+	p.do(`gates[0]()`)
+	half("on_change", cell(0, 0))
+	if got := p.str(`gates.length`); got != "1" {
+		t.Errorf("sana çala ekan %s ta sörov ketdi", got)
+	}
+	p.do(`(() => { const e = ` + cell(0, 0) + `; e.value = ""; e.blur(); })()`)
+	p.until("qayta söraldi", `gates.length === 2`)
+	p.do(`gates[1]()`)
+	p.until("natija qöyildi", `(`+cell(1, 1)+`)?.value === "y"`)
+
+	// Röyxatning jonli yangilanişi: maʼlumot kelguniça yozila boşlagan filtr sanasi öçmaydi.
+	p.do(`dirtyGuard = null`)
+	p.open("/#/document/Visit")
+	from := `document.querySelector("main .doc-filter input[type=date]")`
+	p.until("filtr", `!!`+from)
+	p.do(`document.activeElement.blur(); ` + from + `.dataset.old = "1"`)
+	p.hold("/documents/Visit")
+	p.do(`liveScheduleRefresh()`)
+	p.until("yangilaş sörovi", `gates.length > 0`)
+	p.halfDate("filtr sanasi", from)
+	p.do(`document.activeElement.blur()`)
+	p.do(`(() => { const all = gates; window.gates = { push: (go) => go() }; all.forEach((go) => go()); })()`)
+	half("jonli yangilaş", from)
+	p.do(from + `.value = ""`)
+	p.until("keyin yangilandi", `!!`+from+` && !`+from+`.dataset.old`)
+
 	// Qatorda faqat çala sana bor: qoralama ham uni böş qator deb taşlab yubormaydi.
 	open()
-	if p.str(`!!`+cell(0, 0)) != "true" {
-		p.click("qator qöşiş", byText("main button", `t("common.add_row")`))
-	}
+	addRow()
 	p.halfDate("qatordagi sana", cell(0, 0))
 	p.countSent("/documents/Visit")
 	p.click("saqlaş", cmd("save"))
@@ -304,6 +365,10 @@ func TestUI_PosHalfTypedDate(t *testing.T) {
 	p.click("qayta uriniş", retry)
 	asked("qayta uriniş")
 	p.sent("qayta uriniş", "0")
+	clear() // sana tuzatildi: tugma joyida va işlaydi
+	p.do(`window.confirm = () => true`)
+	p.click("yana qayta uriniş", retry)
+	p.until("sörov ketdi", `sentN > 0`)
 }
 
 // Konfigurator sörov konstruktori: böş yoki çala parametr sanasi jim yiqilmaydi, sababi aytiladi.

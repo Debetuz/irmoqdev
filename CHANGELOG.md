@@ -11,9 +11,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   dastur maydonni böş deb olardi: ixtiyoriy sana saqlanmay qolar, taqiqlaş sanasi olib taşlanar, qoralamalarni ötkaziş va qayta
   ötkazişda davr çegarasi tuşib qolar, Telegram xabarnomasi darhol ketardi. Endi amal bajarilmaydi, maydon belgilanadi va nima
   yetişmasligi aytiladi. Röyxat filtrida avvalgi filtr joyida qoladi. Kassadagi «Qayta uriniş» ham tepadagi maydonlarni qayta tekşiradi.
+  Forma buyrug'i, `on_change` yoki röyxatning jonli yangilanişi javobi kelguniça yozila boşlagan sana ham öçib ketmaydi.
 - Qayta ötkaziş, qoralamalarni ötkaziş va hisobot boşlangan paytdagi davr bilan işlaydi: javob kelguniça özgartirilgan sana aralaşmaydi.
 - Konfigurator sörov konstruktorida parametr sanasi böş bölsa, «Sinaş» jim qolmaydi, sababi aytiladi.
-- Maʼlumotnoma maydonida element tanlangaç, sekin tarmoqda röyxat özidan-özi qayta oçilib, keyingi maydonni yopib qöymaydi (O83).
+- Maʼlumotnoma maydonida element tanlangaç, sekin tarmoqda röyxat özidan-özi qayta oçilib, keyingi maydonni yopib qöymaydi (O83). Esc
+  bosilsa ham şunday.
 - **Dastur yopilganda ketayotgan reglament işi yöqolmaydi (O80).** Avval iş uzilar, tarixda izi qolmas va keyingi jadval vaqtigaça
   qayta bajarilmasdi; jadval böyiça boşlangan qayta ötkaziş paytida baza yopilib qolişi mumkin edi. Endi iş tugaşi 10 soniyagaça
   kutiladi, ulgurmasa töxtatiladi: natijasi yozilmaydi, sababi iş tarixida körinadi. Yozayotgan iş va qayta ötkaziş
