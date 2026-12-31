@@ -375,16 +375,36 @@ var newObjectTemplates = map[string]struct{ folder, tmpl string }{
 	"task":                     {"tasks", "kind: task\nname: %s\nheader:\n  - name: title\n    type: string\n    length: 200\n"},
 	"processor":                {"processors", "kind: processor\nname: %s\nparams:\n  - name: note\n    type: string\n    length: 100\nscript_inline: |\n  log(\"salom: \" + params.note)\n"},
 	"chart_of_characteristics": {"charts_of_characteristics", "kind: chart_of_characteristics\nname: %s\ncharacteristics:\n  - name: color\n    type: string\n    length: 30\n"},
+	"register":                 {"registers", newRegisterTmpl},
 	"role":                     {"roles", "kind: role\nname: %s\npermissions:\n  catalogs: {}\n"},
 	"http_service":             {"http_services", "kind: http_service\nname: %s\nhandlers:\n  - method: GET\n    path: ping\n    script_inline: |\n      respond(200, {ok: true, user: request.user})\n"},
 }
+
+// newRegisterTmpl - jamğariş registri: bitta ölçov, bitta resurs. Ölçov matn turida, çünki sxemada hali maʼlumotnoma bölmasligi mumkin.
+const newRegisterTmpl = `kind: register
+name: %s
+type: balance
+# Ölçov: qoldiq nima böyiça yuritiladi. Maʼlumotnomaga bog'laş: type: ref, ref: Catalog.<Nomi> (length olinadi)
+dimensions:
+  - name: item
+    type: string
+    length: 100
+lock_order: [item]
+# Resurs: nima sanaladi. Qoldiq manfiy bölişi mumkin bölsa (masalan qarz) - non_negative: false
+resources:
+  - name: quantity
+    type: decimal
+    precision: 18
+    scale: 3
+    non_negative: true
+`
 
 type newKindRequest struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 }
 
-// POST /api/v1/configurator/objects {"kind": "task|processor|chart_of_characteristics|role", "name": "..."} —
+// POST /api/v1/configurator/objects {"kind": "register|task|processor|chart_of_characteristics|role|http_service", "name": "..."} —
 // yangi obyekt uchun minimal YAML yozadi va butun sxemani tekshiradi (xato bo'lsa fayl o'chiriladi).
 func (s *Server) handleConfiguratorNewObject(w http.ResponseWriter, r *http.Request) {
 	sf, err := s.schemaFiles()
@@ -399,7 +419,7 @@ func (s *Server) handleConfiguratorNewObject(w http.ResponseWriter, r *http.Requ
 	}
 	tpl, ok := newObjectTemplates[req.Kind]
 	if !ok {
-		writeError(w, fmt.Errorf("noma'lum kind %q (task, processor, chart_of_characteristics, role)", req.Kind))
+		writeError(w, fmt.Errorf("noma'lum kind %q (register, task, processor, chart_of_characteristics, role, http_service)", req.Kind))
 		return
 	}
 	if err := validateNewName(req.Name); err != nil {

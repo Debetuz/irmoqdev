@@ -69,6 +69,7 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
   Catalog/Document" (`POST /api/v1/configurator/catalogs|documents`,
   minimal ishlaydigan YAML yozadi, `metadata.LoadDir` bilan darhol
   tekshiradi — xato bo'lsa fayl bekor qilinadi).
+  "Jamğariş registrlari" da - "+ Yangi registr" (`POST /api/v1/configurator/objects`, `kind: register`).
 - Markaziy ish maydoni — tab'lar, har biri **Monaco Editor** (dastur içida: `ui/monaco/monaco.zip`,
   `GET /ui/monaco/{versiya}/...`, internet va Node/npm kerak emas; yangilaş tartibi - `ui/monaco/README.md`).
   YAML va içidagi Tengo skripti alohida böyaladi. `Ctrl+S`/"Saqlash" — `PUT /api/v1/configurator/file`.

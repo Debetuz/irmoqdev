@@ -14,6 +14,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **`irmoq run` eski bazani yangi reliz deb belgilamaydi.** Bu rejim mavjud baza tuzilmasini moslaştirmaydi, lekin yangi
   jadval va ustunlarsiz ham `app.yaml` versiyasini bazaga yozib, yangilaş işlovçilarini bajarardi. Endi tuzilma mos bölmasa
   reliz özgarmaydi, logda nima yetişmasligi va nima qiliş kerakligi aytiladi. Dasturning .exe siga taʼsiri yöq.
+- **Konfiguratorda «+ Yangi registr».** Jamğariş registri uçun menyu yöq edi: faylni konfiguratordan taşqarida yoziş kerak bölardi.
+  Endi «Jamğariş registrlari» ustida öng tugma nom söraydi, bitta ölçov va bitta resursli faylni yozadi va muharrirda oçadi.
 
 ## 0.64.1 (2026-12-30)
 

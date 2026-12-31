@@ -706,7 +706,7 @@ const NAV_KEYS = {
   task: "nav.tasks", processor: "nav.processors", calculation_register: "nav.calc_registers", chart_of_accounts_mapping: "nav.mappings",
   journal: "nav.journals", http_service: "nav.http_services",
 };
-// Yangi obyekt shabloni bor turlar (POST /configurator/objects): task, processor, chart_of_characteristics, role.
+// Yangi obyekt shabloni bor turlar (POST /configurator/objects; register - showTreeMenu'da, öz matni bilan): task, processor, chart_of_characteristics, role.
 const GENERIC_NEW = ["task", "processor", "chart_of_characteristics", "role", "http_service"];
 
 // Faqat guruh sarlavhasida o'ng tugma bilan: "+ Yangi Catalog/Document"
@@ -717,6 +717,7 @@ function showTreeMenu(ev, kind) {
   const actions = [];
   if (kind === "catalog") actions.push([t("cfg.new_catalog"), () => createObject("catalog")]);
   if (kind === "document") actions.push([t("cfg.new_document"), () => createObject("document")]);
+  if (kind === "register") actions.push([t("cfg.new_register"), () => createGeneric("register", t("cfg.prompt_register_name"))]);
   if (kind === "report") actions.push([t("cfg.new_report"), () => {
     const name = prompt(t("cfg.prompt_report_name"));
     if (name) openReportDesigner(name.trim());
@@ -727,8 +728,8 @@ function showTreeMenu(ev, kind) {
 function hideCtx() { $ctx.hidden = true; }
 document.addEventListener("click", hideCtx);
 
-async function createGeneric(kind) {
-  const name = prompt(t("cfg.prompt_object_name", { kind }));
+async function createGeneric(kind, ask) {
+  const name = prompt(ask || t("cfg.prompt_object_name", { kind }));
   if (!name) return;
   try {
     const res = await api("POST", "/api/v1/configurator/objects", { kind, name: name.trim() });
