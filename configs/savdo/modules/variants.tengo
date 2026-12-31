@@ -20,24 +20,11 @@ name := func(query, item, variant) {
 	return title + " (" + v[0].t + ")"
 }
 
-// params - ids böyiça "&P0, &P1" matni va parametrlar.
-params := func(ids) {
-	list := ""
-	args := {}
-	for i, id in ids {
-		if i > 0 { list += ", " }
-		list += "&P" + string(i)
-		args["P" + string(i)] = id
-	}
-	return {list: list, args: args}
-}
-
 // with_variants - ids orasidan xarakteristikasi bor tovarlar: {tovar: true}. Opsiya öçiq bölsa bös.
 with_variants := func(query, constants, ids) {
 	out := {}
 	if constants.use_variants != true || len(ids) == 0 { return out }
-	p := params(ids)
-	for r in query.run("SELECT DISTINCT v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.deleted = FALSE AND v.owner IN (" + p.list + ")", p.args) { out[r.item] = true }
+	for r in query.run("SELECT DISTINCT v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.deleted = FALSE AND v.owner IN (&Ids)", {Ids: ids}) { out[r.item] = true }
 	return out
 }
 
@@ -59,8 +46,7 @@ lines := func(query, constants, reject, rows, blank_ok) {
 	for item, _ in with_variants(query, constants, need) { reject("Xarakteristika tanlanmagan: " + name(query, item, "")) }
 	owner := {}
 	if len(vars) > 0 {
-		p := params(vars)
-		for r in query.run("SELECT v.id AS id, v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.id IN (" + p.list + ")", p.args) { owner[r.id] = r.item }
+		for r in query.run("SELECT v.id AS id, v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.id IN (&Ids)", {Ids: vars}) { owner[r.id] = r.item }
 	}
 	out := []
 	for row in rows {

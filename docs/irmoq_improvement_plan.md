@@ -365,9 +365,10 @@ Sörovlar tezligi: 1C vaqtinçalik jadvallari örniga (2026-12-31, infostart.ru/
   `query/param_list_test.go`. Savdo `modules/variants.tengo` dagi qölda yoyilgan `params` O102 da almaştiriladi.
 - [x] O101. Jadval parametri: `FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r` (`query/rows.go`, `storage.PlanRows`, `sqlgen.Rows`) va virtual jadval
   şartida içki sörov (`vtCond`, `query/virtual.go`). Testlar: `query/rows_param_test.go`, `api/query_rows_test.go`. Qaror: `docs/qarorlar_tarixi.md`.
-- [ ] O102. Örtaça (öqişda, vaqti ölçanmagan), O100 dan keyin. Savdo konfiguratsiyasida tsikl içidagi sörovlar bitta sörovga yiğiladi: "Barça tovarlar bilan
-  töldiriş" har tovarga kamida ikkita sörov yuboradi (`price_setup.yaml` -> `pricing.setup_row`: kirim narxi va amaldagi narx), kassa sotuvi har tovarga
-  ikkita qoldiq sörovi (`modules/kassa_app.tengo`), `/hs/Shop/orders` har qatorga bitta (`http_services/shop.yaml`). Oldin va keyin tezlik ölçovi bilan.
+- [x] O102. Savdo konfiguratsiyasida tsikl içidagi sörovlar bitta sörovga yiğildi: "Barça tovarlar bilan töldiriş" (`pricing.setup_rows`, `purchase_prices`,
+  `register_prices`), kassa sotuvidagi qoldiq (`modules/kassa_app.tengo`), `/hs/Shop/orders`, `variants.tengo` dagi qölda yoyilgan parametrlar. 1000 tovarda:
+  PostgreSQL'da 1220 ms edi, 20 ms böldi; SQLite'da 470 ms edi, 19 ms böldi. Test: `api/savdo_batch_test.go`. Qolgani: fiskal çek yiğişda
+  (`packages/kassa/modules/kassa.tengo`) har qatorga 5 ta kiçik sörov, formada narx turi almaşganda (`pricing.reprice`, `vat_rows`) har qatorga 3-5 ta.
 - [ ] O103. Past. 1C'dan ötgan dasturçi adaşadigan ikki joy: (a) `SliceLast` va `Balance` da ölçov şarti `WHERE` da yozilsa ogohlantiriş: sekinroq
   bölişi mumkin, `SliceLast` da resurs yoki boşqa ustun şarti esa maʼnosini özgartiradi (avval oxirgi yozuv olinadi, keyin filtrlanadi);
   (b) `docs/query_language.md` da aytilsin: `Balance(&AsOf)` şu lahzadagi harakatlarni ham oladi (`period <= AsOf`), 1C'dagi `Остатки(&Период)` olmaydi.

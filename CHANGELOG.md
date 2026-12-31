@@ -34,6 +34,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r LEFT JOIN Register.Stock.Balance(&D) AS b ON b.item = r.item`, qiymati - `{Rows: rows}`.
   Ustun turlari sörov matnida yoziladi, şuning uçun `irmoq check` uni qiymatlarsiz ham tekşiradi va `r.item.title` işlaydi.
   1C'dagi jadval parametrini `ПОМЕСТИТЬ` qiliş örnini bosadi. Çegara 100 000 qator.
+- **Savdo tezlaşdi (O102).** «Narxlarni belgilaş» hujjatidagi «Barça tovarlar bilan töldiriş» 1000 ta tovarda 1,2 soniya örniga 0,02 soniya
+  oladi. Kassa sotuvidagi qoldiq tekşiruvi va internet-dökon buyurtmasi ham har qatorga alohida sörov yubormaydi.
 - **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.
 
 **Tuzatildi**

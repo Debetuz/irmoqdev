@@ -5,6 +5,25 @@
 // Kurs: hujjatda kiritilgan bo'lsa - şu (1 birlik necha so'm), aks holda hujjat sanasidagi ExchangeRates kursi.
 // So'mdagi summa = valyuta summasi x kurs (2 xonaga yaxlitlanadi).
 
+// info_of - info, lekin valyuta kodi oldindan maʼlum (köp qatorli sörovdan kelgan): hujjatda kurs bölsa sörov yuborilmaydi.
+info_of := func(query, decimal, currency, code, rate_text, at) {
+	if code == "UZS" {
+		return {foreign: false}
+	}
+	if !is_undefined(rate_text) && rate_text != "" {
+		r := decimal(rate_text)
+		if r <= decimal("0") {
+			return {err: "Kurs musbat bo'lişi kerak"}
+		}
+		return {foreign: true, currency: currency, code: code, rate: r}
+	}
+	rows := query.run("SELECT r.rate AS rate FROM InfoRegister.ExchangeRates.SliceLast(&D, currency = &C) AS r", {D: at, C: currency})
+	if len(rows) == 0 {
+		return {err: code + " kursi " + string(at) + " sanasiga kiritilmagan (Valyuta kurslari)"}
+	}
+	return {foreign: true, currency: currency, code: code, rate: rows[0].rate}
+}
+
 // info - valyuta (Catalog.Currencies id) va hujjat kursi bo'yicha: {foreign, currency, rate} yoki {err}.
 info := func(query, decimal, currency, rate_text, at) {
 	if is_undefined(currency) || currency == "" {
@@ -14,21 +33,7 @@ info := func(query, decimal, currency, rate_text, at) {
 	if len(c) == 0 {
 		return {err: "Valyuta topilmadi"}
 	}
-	if c[0].code == "UZS" {
-		return {foreign: false}
-	}
-	if !is_undefined(rate_text) && rate_text != "" {
-		r := decimal(rate_text)
-		if r <= decimal("0") {
-			return {err: "Kurs musbat bo'lişi kerak"}
-		}
-		return {foreign: true, currency: currency, code: c[0].code, rate: r}
-	}
-	rows := query.run("SELECT r.rate AS rate FROM InfoRegister.ExchangeRates.SliceLast(&D, currency = &C) AS r", {D: at, C: currency})
-	if len(rows) == 0 {
-		return {err: c[0].code + " kursi " + string(at) + " sanasiga kiritilmagan (Valyuta kurslari)"}
-	}
-	return {foreign: true, currency: currency, code: c[0].code, rate: rows[0].rate}
+	return info_of(query, decimal, currency, c[0].code, rate_text, at)
 }
 
 // account - kassa/bank hisobining valyutasi bo'yicha info.
@@ -91,4 +96,4 @@ settle := func(movements, balances, decimal, org, cp, currency, sign, flow, amou
 	}
 }
 
-export {info: info, account: account, uzs: uzs, settle: settle}
+export {info: info, info_of: info_of, account: account, uzs: uzs, settle: settle}

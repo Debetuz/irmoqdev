@@ -1,22 +1,43 @@
 // Narx yordamchilari (sotuv, xaridor buyurtmasi, ta'minotchiga buyurtma uchun on_change).
 // Modul global'larni ko'rmaydi — query, constants va decimal argument sifatida beriladi.
 
-// purchase_price — oxirgi (sana böyiça) o'tkazilgan kirimdagi narx: tovarning asosiy birligi uçun, sömda (topilmasa undefined). Valyutadagi kirim -
+is_blank := func(v) { return is_undefined(v) || v == "" }
+
+// purchase_prices - hamma tovar uçun purchase_price bitta sörovda: {tovar: narx}, kirimi yöq yoki kursi topilmagan tovar natijada yöq.
+purchase_prices := func(query, decimal, items) {
+	out := {}
+	if len(items) == 0 { return out }
+	cur := import("currency")
+	for l in query.run(`SELECT t.item, t.price, t.ratio, t.currency, t.code, t.rate, t.date
+FROM (
+  SELECT r.item AS item, r.price AS price, r.pack.ratio AS ratio,
+    r.doc_id.currency AS currency, r.doc_id.currency.code AS code, r.doc_id.rate AS rate, r.doc_id.date AS date,
+    ROW_NUMBER() OVER (PARTITION BY r.item ORDER BY r.doc_id.date DESC, r.doc_id.created_at DESC, r.line_no) AS n
+  FROM Document.Purchase.rows AS r
+  WHERE r.item IN (&Items) AND r.doc_id.posted = TRUE
+) AS t
+WHERE t.n = 1`, {Items: items}) {
+		ci := {foreign: false}
+		if !is_undefined(l.currency) {
+			if is_undefined(l.code) { continue } // valyuta topilmadi
+			ci = cur.info_of(query, decimal, l.currency, l.code, l.rate, l.date)
+		}
+		if !is_undefined(ci.err) { continue }
+		p := cur.uzs(ci, l.price)
+		if !is_undefined(l.ratio) { p = (p / l.ratio).round(2) }
+		out[l.item] = p
+	}
+	return out
+}
+
+// purchase_price - oxirgi (sana böyiça) o'tkazilgan kirimdagi narx: tovarning asosiy birligi uçun, sömda (topilmasa undefined). Valyutadagi kirim -
 // hujjat kursida.
 purchase_price := func(query, decimal, item) {
-	last := query.run("SELECT r.price AS price, r.pack AS pack, r.doc_id.currency AS currency, r.doc_id.rate AS rate, r.doc_id.date AS date FROM Document.Purchase.rows AS r WHERE r.item = &Item AND r.doc_id.posted = TRUE ORDER BY r.doc_id.date DESC, r.doc_id.created_at DESC LIMIT 1", {Item: item})
-	if len(last) == 0 { return undefined }
-	cur := import("currency")
-	ci := cur.info(query, decimal, last[0].currency, last[0].rate, last[0].date)
-	if !is_undefined(ci.err) { return undefined }
-	p := cur.uzs(ci, last[0].price)
-	if is_undefined(last[0].pack) || last[0].pack == "" { return p }
-	return (p / import("units").ratio(query, decimal, last[0].pack)).round(2)
+	if is_blank(item) { return undefined }
+	return purchase_prices(query, decimal, [item])[item]
 }
 
 // Narx turlari (Savdo 2.0). Narx turi böş yoki "Narx turlari" opsiyasi öçiq bölsa - "Asosiy narx turi" konstantasi.
-is_blank := func(v) { return is_undefined(v) || v == "" }
-
 // price_type — hujjat narx turi: berilgan qiymat, bölmasa asosiysi (undefined - hali sozlanmagan).
 price_type := func(constants, value) {
 	if is_blank(value) || constants.use_price_types != true { return constants.main_price_type }
@@ -38,17 +59,24 @@ customer_price_type := func(query, constants, customer, contract) {
 	return constants.main_price_type
 }
 
-// register_price — "Tovar narxlari"dagi narx: at (hujjat sanasi) holatiga, böş bölsa hozirgi. 0 - narx bekor qilingan.
-register_price := func(query, decimal, item, type, at) {
-	if is_blank(type) { return undefined }
+// register_prices - "Tovar narxlari"dagi narxlar bitta sörovda, {tovar: narx}: at (hujjat sanasi) holatiga, böş bölsa hozirgi.
+// 0 - narx bekor qilingan, u ham, narxi yöq tovar ham natijada yöq.
+register_prices := func(query, decimal, items, type, at) {
+	out := {}
+	if is_blank(type) || len(items) == 0 { return out }
 	p := []
 	if is_blank(at) {
-		p = query.run("SELECT p.price AS price FROM InfoRegister.Prices.SliceLast(&Now, price_type = &Type AND item = &Item) AS p", {Type: type, Item: item})
+		p = query.run("SELECT p.item AS item, p.price AS price FROM InfoRegister.Prices.SliceLast(&Now, price_type = &Type AND item IN (&Items)) AS p", {Type: type, Items: items})
 	} else {
-		p = query.run("SELECT p.price AS price FROM InfoRegister.Prices.SliceLast(&At, price_type = &Type AND item = &Item) AS p", {At: at, Type: type, Item: item})
+		p = query.run("SELECT p.item AS item, p.price AS price FROM InfoRegister.Prices.SliceLast(&At, price_type = &Type AND item IN (&Items)) AS p", {At: at, Type: type, Items: items})
 	}
-	if len(p) > 0 && p[0].price > decimal("0") { return p[0].price }
-	return undefined
+	for r in p { if r.price > decimal("0") { out[r.item] = r.price } }
+	return out
+}
+
+register_price := func(query, decimal, item, type, at) {
+	if is_blank(item) { return undefined }
+	return register_prices(query, decimal, [item], type, at)[item]
 }
 
 // with_percent — narx + foiz, round_to birligigaça yaxlitlangan (böş - tiyingaça).
@@ -130,18 +158,28 @@ on_customer := func(query, constants, decimal, rows, header, extra) {
 	return reprice(query, constants, decimal, rows, {price_type: t, date: header.date, rate: header.rate}, extra)
 }
 
-// setup_row — "Narxlarni belgilaş" qatori: oxirgi kirim narxi, amaldagi narx; yangi narx böş bölsa - amaldagisi.
-setup_row := func(query, constants, decimal, type, at, item, price) {
-	line := {item: item, cost: "", old_price: "", price: price}
-	if is_blank(item) { return line }
-	c := purchase_price(query, decimal, item)
-	if !is_undefined(c) { line.cost = c }
-	o := register_price(query, decimal, item, price_type(constants, type), at)
-	if !is_undefined(o) { line.old_price = o }
-	if is_blank(price) {
-		if is_undefined(o) { line.price = "0" } else { line.price = o }
+// setup_rows - "Narxlarni belgilaş" qatorlari: oxirgi kirim narxi, amaldagi narx; yangi narx böş bölsa - amaldagisi.
+// rows - [{item, price}]; hamma tovar uçun bittadan sörov.
+setup_rows := func(query, constants, decimal, type, at, rows) {
+	items := []
+	for r in rows { if !is_blank(r.item) { items = append(items, r.item) } }
+	costs := purchase_prices(query, decimal, items)
+	olds := register_prices(query, decimal, items, price_type(constants, type), at)
+	out := []
+	for r in rows {
+		line := {item: r.item, cost: "", old_price: "", price: r.price}
+		if !is_blank(r.item) {
+			c := costs[r.item]
+			if !is_undefined(c) { line.cost = c }
+			o := olds[r.item]
+			if !is_undefined(o) { line.old_price = o }
+			if is_blank(r.price) {
+				if is_undefined(o) { line.price = "0" } else { line.price = o }
+			}
+		}
+		out = append(out, line)
 	}
-	return line
+	return out
 }
 
 // setup_percent — yangi narx = source ustuni (old_price yoki cost) + foiz, tur yaxlitlaşi bilan. Manbasi böş qator özgarmaydi.
@@ -220,5 +258,5 @@ vat_rows := func(query, constants, decimal, rows, purchase, header) {
 
 export {sale_price: sale_price, purchase_price: purchase_price, amount: amount,
 	price_type: price_type, customer_price_type: customer_price_type, doc_price: doc_price, reprice: reprice, on_customer: on_customer,
-	setup_row: setup_row, setup_percent: setup_percent,
+	setup_rows: setup_rows, setup_percent: setup_percent,
 	vat_rate_for: vat_rate_for, vat_amount: vat_amount, vat_fields: vat_fields, vat_rows: vat_rows}

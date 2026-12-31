@@ -34,15 +34,20 @@ handlers:
       if len(cus) == 0 {
         reject("xaridor topilmadi (customer_tin): " + body.customer_tin)
       }
+      skus := []
+      for r in body.rows { skus = append(skus, r.sku) }
+      found := {}
+      for i in query.run("SELECT i.id AS id, i.sku AS sku FROM Catalog.Items AS i WHERE i.sku IN (&Skus) AND i.deleted = FALSE ORDER BY i.created_at DESC, i.id DESC", {Skus: skus}) {
+        found[i.sku] = i.id
+      }
       rows := []
       for r in body.rows {
-        it := query.run("SELECT i.id AS id FROM Catalog.Items AS i WHERE i.sku = &Sku AND i.deleted = FALSE", {Sku: r.sku})
-        if len(it) == 0 {
+        if is_undefined(r.sku) || is_undefined(found[r.sku]) {
           reject("tovar topilmadi: " + r.sku)
         }
         qty := decimal(r.quantity)
         price := decimal(r.price)
-        rows = append(rows, {item: it[0].id, quantity: qty, price: price, amount: (qty * price).round(2), reserve: decimal("0")})
+        rows = append(rows, {item: found[r.sku], quantity: qty, price: price, amount: (qty * price).round(2), reserve: decimal("0")})
       }
       comment := body.comment
       if comment == undefined {

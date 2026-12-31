@@ -66,24 +66,15 @@ numbering:
 post_info_registers: [Prices]
 on_change:
   price_type: |
-    pricing := import("pricing")
-    rows := []
-    for r in section_rows("rows") { rows = append(rows, pricing.setup_row(query, constants, decimal, header.price_type, header.date, r.item, r.price)) }
-    set_rows("rows", rows)
+    set_rows("rows", import("pricing").setup_rows(query, constants, decimal, header.price_type, header.date, section_rows("rows")))
   rows.item: |
-    if row.item != "" { set_row(import("pricing").setup_row(query, constants, decimal, header.price_type, header.date, row.item, row.price)) }
+    if row.item != "" { set_row(import("pricing").setup_rows(query, constants, decimal, header.price_type, header.date, [row])[0]) }
 form_commands:
   - name: fill_items
     synonyms: {ru: "Заполнить всеми товарами", uz-Cyrl: "Барча товарлар билан тўлдириш", uz-Latn: "Barça tovarlar bilan töldiriş", en: "Fill with all items"}
     script: |
-      pricing := import("pricing")
-      rows := []
-      for i in query.run("SELECT i.id AS id FROM Catalog.Items AS i WHERE i.deleted = FALSE AND i.is_group = FALSE ORDER BY i.title", {}) {
-          r := pricing.setup_row(query, constants, decimal, header.price_type, header.date, i.id, "")
-          if is_undefined(r.price) { r.price = "0" }
-          rows = append(rows, r)
-      }
-      set_rows("rows", rows)
+      items := query.run("SELECT i.id AS item FROM Catalog.Items AS i WHERE i.deleted = FALSE AND i.is_group = FALSE ORDER BY i.title", {})
+      set_rows("rows", import("pricing").setup_rows(query, constants, decimal, header.price_type, header.date, items))
   - name: change_percent
     synonyms: {ru: "Изменить на процент", uz-Cyrl: "Фоизга ўзгартириш", uz-Latn: "Foizga özgartiriş", en: "Change by percent"}
     script: |
@@ -106,10 +97,11 @@ based_on:
       for r in rows {
           if !is_undefined(seen[r.item]) { continue }
           seen[r.item] = true
-          list = append(list, pricing.setup_row(query, constants, decimal, "", "", r.item, ""))
+          list = append(list, {item: r.item})
       }
       markup := constants.retail_markup
       if is_undefined(markup) { markup = decimal("0") }
+      list = pricing.setup_rows(query, constants, decimal, "", "", list)
       for l in pricing.setup_percent(query, constants, decimal, "", list, "cost", markup) { fill.rows.add(l) }
 script_inline: |
   type := header.price_type
