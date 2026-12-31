@@ -114,8 +114,10 @@ func (s *Server) handleOpenQuery(w http.ResponseWriter, r *http.Request) {
 		was, err := query.Parse(req.Same)
 		out["same"] = err == nil && query.Same(q, was)
 	}
-	params := map[string]string{} // sinov maydonlari turi; sxemada yöq nom oçişga xalal bermaydi
-	if plan, err := query.Resolve(q, s.reg()); err == nil {
+	params := map[string]string{} // sinov maydonlari turi
+	if plan, err := query.Resolve(q, s.reg()); err != nil {
+		out["error"] = err.Error() // sxemada yöq nom oçişga xalal bermaydi, konstruktor buni qöyişdan oldin aytadi
+	} else {
 		for _, p := range plan.Params {
 			params[p.Name] = p.Type.String()
 		}

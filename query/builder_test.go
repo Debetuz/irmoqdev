@@ -62,6 +62,9 @@ func TestSame(t *testing.T) {
 	if !Same(parse(base), parse(strings.ReplaceAll(strings.ReplaceAll(base, " ", "\n "), "SUM", "sum"))) {
 		t.Error("böşliq va funksiya nomi harfi farq deb olindi")
 	}
+	if Same(parse("SELECT RANK() OVER (ORDER BY a.k) AS n FROM Catalog.A AS a"), parse("SELECT RAN\u212a() OVER (ORDER BY a.k) AS n FROM Catalog.A AS a")) {
+		t.Error("Kelvin belgisi K harfi deb olindi: Resolve bunday funksiyani tanimaydi")
+	}
 	for _, cut := range [][2]string{{"DISTINCT ", ""}, {" AS s", " AS z"}, {"LEFT", "RIGHT"}, {"&D", "&E"}, {"&D", "NULL"}, {"Balance(&D)", "Balance"}, {" AND NOT a.c", ""}, {"NOT ", ""},
 		{"b = 1", "b = 1.0"}, {"b = 1", "b = '1'"}, {" HAVING SUM(a.x) > 1", ""}, {" DESC", ""}, {" OFFSET 2", ""}, {" LIMIT 5 OFFSET 2", ""}, {"OVERALL, ", ""}, {" HIERARCHY", ""},
 		{" TOTALS SUM(s) BY OVERALL, k HIERARCHY", ""}, {", a.k FROM", " FROM"}} {

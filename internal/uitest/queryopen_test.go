@@ -196,3 +196,147 @@ func TestUI_QueryConstructorEdit(t *testing.T) {
 	p.click("qöyiş", insert)
 	p.until("blok almaşdi", `editor.getValue().startsWith("kind: report\nname: QueryTest\nquery: |\n  -- qoldiq\n  SELECT") && editor.getValue().includes("\n  LIMIT 7\n  TOTALS SUM(qty) BY OVERALL")`)
 }
+
+// Oçilgan sörovdagi bitta tahrir qolgan qismlarni jim buzmaydi: yöqoladigan şart aytiladi, tartib va nomlar birga özgaradi.
+func TestUI_QueryConstructorEditKeepsRest(t *testing.T) {
+	a := startApp(t)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("sahifa", `document.querySelectorAll("#tree .tl").length > 5`)
+	p.do(`(window.said = [], window.yes = true, window.alert = (m) => { said.push(m); }, window.confirm = (m) => { said.push(m); return yes; }, loadQuerySchema())`)
+	// edit - sörov oçiladi, act bajariladi; natija - oynadagi matn (probellar bittadan).
+	p.do(`(window.edit = async (text, act) => {
+		document.querySelectorAll(".cfg-overlay").forEach((e) => e.remove());
+		said.length = 0; yes = true;
+		const { q, error } = await qcLoad(text);
+		if (error) return "oçilmadi: " + error;
+		await openQueryConstructor((x) => { window.inserted = x; }, text, q);
+		const R = document.querySelector(".qc-right"), set = (e, v, type) => { e.value = v; e.dispatchEvent(new Event(type || "input")); };
+		await act({ R, set, field: (i) => R.querySelectorAll(".qc-field")[i], drop: (i) => document.querySelectorAll(".qc-tbhead")[i].querySelector("button").click() });
+		return document.querySelector("[data-qc-sql]").textContent.replace(/\s+/g, " "); }, true)`)
+	alias := `const e = [...field(0).querySelectorAll("input")].pop(); `
+	const items = "FROM Catalog.Items AS i"
+	for _, c := range []struct{ name, query, act, want, said string }{
+		{"oraliq jadval, qoşimça şart qoladi", "SELECT i.title, r.quantity " + items + " LEFT JOIN Catalog.Items AS j ON j.id = i.id LEFT JOIN Document.Sale.rows AS r ON r.item = j.id AND r.quantity > 5",
+			`drop(1)`, "SELECT i.title, r.quantity " + items + " LEFT JOIN Document.Sale.rows AS r ON r.item = i.id AND r.quantity > 5", ""},
+		{"birinçi jadval, şart WHERE ga", "SELECT r.quantity " + items + " LEFT JOIN Document.Sale.rows AS r ON r.item = i.id AND (r.quantity > 5 OR r.quantity < 1)",
+			`drop(0)`, "SELECT r.quantity FROM Document.Sale.rows AS r WHERE (r.quantity > 5 OR r.quantity < 1)", ""},
+		{"ong tomondagi jadval", "SELECT i.title " + items + " INNER JOIN Catalog.Items AS j ON i.id = j.id WHERE i.unit = j.unit AND i.price BETWEEN 1 AND 2",
+			`drop(1)`, "SELECT i.title " + items + " WHERE i.price BETWEEN 1 AND 2", "i.unit = j.unit"},
+		{"HAVING dagi jadval", "SELECT i.title, COUNT(*) AS n " + items + " INNER JOIN Catalog.Items AS j ON i.id = j.id GROUP BY i.title HAVING MAX(j.price) > 1 AND COUNT(*) > 2",
+			`drop(1)`, "SELECT i.title, COUNT(*) AS n " + items + " GROUP BY i.title HAVING COUNT(*) > 2", "MAX(j.price) > 1"},
+		{"rad etilsa joyida", "SELECT i.title " + items + " INNER JOIN Catalog.Items AS j ON i.id = j.id WHERE i.unit = j.unit",
+			`window.yes = false; drop(1)`, "SELECT i.title " + items + " INNER JOIN Catalog.Items AS j ON i.id = j.id WHERE i.unit = j.unit", "i.unit = j.unit"},
+		{"tartib raqami songa", "SELECT 1, i.title " + items + " ORDER BY 1", `field(1).querySelector("button").click()`, "SELECT i.title, 1 " + items + " ORDER BY 2", ""},
+		{"tartib raqami öçirilganda", "SELECT 2, i.title, 'a' " + items + " ORDER BY 1, 3", `[...field(0).querySelectorAll("button")].pop().click()`, "SELECT i.title, 'a' " + items + " ORDER BY 2", ""},
+		{"yulduzça va tartib raqami", "SELECT *, 'a' AS z " + items + " ORDER BY 1", `field(1).querySelector("button").click()`, "SELECT *, 'a' AS z " + items + " ORDER BY 1", "ORDER BY"},
+		{"qiymatdagi OR", "SELECT i.title " + items + " WHERE i.price = &N AND i.title = 'a'", `set(R.querySelectorAll(".rd-block")[1].querySelector("input"), "&N OR i.title = 'b'")`,
+			"SELECT i.title " + items + " WHERE (i.price = &N OR i.title = 'b') AND i.title = 'a'", ""},
+		{"TOTALS dagi nom", "SELECT i.kind, i.price AS total " + items + " TOTALS SUM(Total), COUNT(total) AS n BY OVERALL, kind",
+			`const e = [...field(1).querySelectorAll("input")].pop(); set(e, "amount", "change"); set([...field(0).querySelectorAll("input")].pop(), "tur", "change")`,
+			"SELECT i.kind AS tur, i.price AS amount " + items + " TOTALS SUM(amount), COUNT(amount) AS n BY OVERALL, tur", ""},
+		{"tartibdagi nom, boşqa harf", "SELECT i.price AS p " + items + " ORDER BY P DESC", alias + `set(e, "pp", "change")`, "SELECT i.price AS pp " + items + " ORDER BY pp DESC", ""},
+		{"band nom, boşqa harf", "SELECT i.price AS p, i.title AS q " + items, alias + `set(e, "Q", "change")`, "SELECT i.price AS p, i.title AS q " + items, ""},
+		{"içma-iç agregat", "SELECT i.price + 1 AS p, COUNT(*) AS n " + items + " GROUP BY i.price + 1", `set(R.querySelector("[data-qc-raw]"), "SUM(ABS(i.price))")`,
+			"SELECT SUM(ABS(i.price)) AS p, COUNT(*) AS n " + items, ""},
+		{"agregat yozilib, qaytarildi", "SELECT i.price + 1 AS p, COUNT(*) AS n " + items + " GROUP BY i.price + 1", `const e = R.querySelector("[data-qc-raw]"); set(e, "SUM(i.price)"); set(e, "i.price + 2")`,
+			"SELECT i.price + 2 AS p, COUNT(*) AS n " + items + " GROUP BY i.price + 2", ""},
+		{"HAVING dagi guruh", "SELECT i.price AS p " + items + " GROUP BY i.price HAVING i.price > 0", `set(R.querySelector("[data-qc-agg]"), "MIN", "change")`,
+			"SELECT MIN(i.price) AS p " + items + " GROUP BY i.price HAVING i.price > 0", ""},
+		{"nomida nuqta bor taxallus", `SELECT "a..b".* FROM Catalog.Items AS "a..b"`, ``, `SELECT "a..b".* FROM Catalog.Items AS "a..b"`, ""},
+	} {
+		p.do(`edit(` + js(c.query) + `, async ({ R, set, field, drop }) => { ` + c.act + ` }).then((x) => { window.res = x; }, (e) => { window.res = "xato: " + e; })`)
+		if got := p.str(`window.res`); got != c.want {
+			t.Errorf("%s:\n%s\nkutilgan:\n%s", c.name, got, c.want)
+		}
+		if got := p.str(`said.join("|")`); (c.said == "") != (got == "") || !strings.Contains(got, c.said) {
+			t.Errorf("%s: aytilgani %q, kutilgan %q", c.name, got, c.said)
+		}
+	}
+
+	// Sinaşdagi katta butun son va __proto__ nomli parametr özgarmay ketadi.
+	p.do(`(window.real = window.fetch, window.fetch = (u, o) => { if (String(u).endsWith("/api/v1/query")) window.sent = o.body; return real(u, o); }, true)`)
+	p.do(`edit("SELECT i.title FROM Catalog.Items AS i WHERE 1 = &Big AND i.title = &__proto__", async ({ set }) => {
+		for (const e of document.querySelectorAll("[data-qc-param]")) set(e, e.dataset.qcParam === "Big" ? "9007199254740993" : "z", "change");
+		document.querySelector("[data-qc-run]").click(); })`)
+	p.until("sinov tugadi", `!!document.querySelector("[data-qc-ok]")`)
+	if got := p.str(`JSON.parse(sent).params.Big + " " + sent.includes('"__proto__":"z"')`); got != "9007199254740993 true" {
+		t.Errorf("yuborilgan parametrlar: %s", p.str(`sent`))
+	}
+
+	// Qöyişdan oldin server tekşiradi: buzilgan sörov faqat rozilik bilan qöyiladi.
+	p.do(`edit("SELECT i.price AS p FROM Catalog.Items AS i TOTALS SUM(p) BY OVERALL", async ({ R, set }) => { window.inserted = ""; yes = false; set(R.querySelector('[data-qc-part="totals"]'), "SUM(gone) BY OVERALL"); })`)
+	p.click("qöyiş", `document.querySelector("[data-qc-insert]")`)
+	p.until("xato aytildi", `said.length === 1 && said[0].includes("gone") && !!document.querySelector(".qc-box") && inserted === ""`)
+	p.do(`(yes = true)`)
+	p.click("qöyiş", `document.querySelector("[data-qc-insert]")`)
+	p.until("rozilik bilan qöyildi", `!document.querySelector(".qc-box") && inserted.includes("SUM(gone)")`)
+}
+
+// Kursordagi sörovni topiş va joyiga qaytariş: qoşni satr, izoh ortidagi `+`, öqib bölmaydigan matn va boşqa fayl.
+func TestUI_QueryConstructorPlace(t *testing.T) {
+	const text = "SELECT i.title AS t FROM Catalog.Items AS i"
+	a := startAppWith(t, func(dir string) {
+		for name, s := range map[string]string{
+			"processors/z_a.yaml": "kind: processor\nname: ZA\nscript_inline: |\n  x := \"prefix\" + /* c */ (\"" + text + "\")\n  a := \"" + text + "\"; b := \"unrelated\"\n  c := \"\\x53ELECT i.title FROM Catalog.Items AS i\"\n  n := len(query.run(\"" + text + "\")) + 1\n",
+			"processors/z_b.yaml": "kind: processor\nname: ZB\nscript_inline: |\n  keep := 1\n",
+			"reports/z_e.yaml":    "kind: report\nname: ZE\nquery: >\n  " + text + "\n",
+			"reports/z_f.yaml":    "kind: report\nname: ZF\nquery: |  # izoh\n  " + text + "\n",
+		} {
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("sahifa", `document.querySelectorAll("#tree .tl").length > 5`)
+	p.do(`(window.said = [], window.alert = (m) => { said.push(m); }, window.confirm = (m) => { said.push(m); return true; }, true)`)
+	open := func(name string) {
+		t.Helper()
+		p.until(name, `openText(`+js(name)+`).then(() => (window.srcWas = editor.getValue(), editor.getValue().includes("name: Z")))`)
+	}
+	refused := func(what string, line, column int, key string) {
+		t.Helper()
+		p.do(fmt.Sprintf(`(said.length = 0, editor.setPosition({ lineNumber: %d, column: %d }), openCodeQuery(editor))`, line, column))
+		if got := p.str(`said.length + " " + (said[0] || "").includes(t(` + js(key) + `)) + " " + !!document.querySelector(".qc-box")`); got != "1 true false" {
+			t.Errorf("%s: %s %s", what, got, p.str(`JSON.stringify(said)`))
+		}
+	}
+	at := func(line, column int) string {
+		return p.str(fmt.Sprintf(`(editor.setPosition({ lineNumber: %d, column: %d }), (queryAt(editor) || {}).text || "yöq")`, line, column))
+	}
+	open("processors/z_a.yaml")
+	refused("izoh ortidagi +", 4, 50, "cfg.qc_no_concat")
+	refused("maxsus belgi", 6, 15, "cfg.qc_no_string")
+	if got := at(5, 65); got != "yöq" {
+		t.Errorf("boşqa satrda turib qoşni sörov topildi: %s", got)
+	}
+	if got := at(5, 4); got != text {
+		t.Errorf("qatordagi yagona sörov: %s", got)
+	}
+	if got := at(7, 30); got != text || p.str(`String(queryAt(editor).concat)`) != "false" {
+		t.Errorf("çaqiruv ortidagi + ulaş emas: %s", got)
+	}
+	open("reports/z_e.yaml")
+	refused("query: >", 4, 5, "cfg.qc_no_folded")
+	open("reports/z_f.yaml")
+	if got := at(4, 5); got != text {
+		t.Errorf("izohli sarlavha: %s", got)
+	}
+
+	// Oyna oçiq turganda boşqa fayl oçildi: sörov unga yozilmaydi, oyna va undagi iş qoladi.
+	open("processors/z_a.yaml")
+	p.do(`(said.length = 0, editor.setPosition({ lineNumber: 5, column: 20 }), openCodeQuery(editor))`)
+	p.until("oçildi", `!!document.querySelector("[data-qc-limit]")`)
+	p.do(`(document.querySelector("[data-qc-limit]").value = "7", document.querySelector("[data-qc-limit]").dispatchEvent(new Event("input")), true)`)
+	open("processors/z_b.yaml")
+	p.do(`(document.querySelector("[data-qc-insert]").click(), true)`)
+	p.until("aytildi", `said.length === 1 && said[0] === t("cfg.format_changed") && !!document.querySelector(".qc-box")`)
+	if p.str(`String(editor.getValue() === srcWas)`) != "true" {
+		t.Errorf("boşqa fayl özgardi: %s", p.str(`editor.getValue()`))
+	}
+	open("processors/z_a.yaml")
+	p.do(`(document.querySelector("[data-qc-insert]").click(), true)`)
+	p.until("öz joyiga tuşdi", `!document.querySelector(".qc-box") && editor.getValue().includes("LIMIT 7") && editor.getValue().includes("b := \"unrelated\"")`)
+}

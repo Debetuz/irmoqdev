@@ -6956,3 +6956,17 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **Özgartirilmagan sörov harfma-harf qaytadi**; özgartirilgani konstruktor uslubida yoziladi, izohlar boşiga köçadi.
 - **`ORDER BY 2`** ustunlar olinganda yoki siljiganda nomga almaştiriladi, aks holda tartib jimgina boşqa ustunga ötardi.
 - **Rad etilgan**: UNION'ning birinçi qismini oçiş va `+` bilan qöşilgan matnning bitta bölagini oçiş - ikkalasida qolgan qism körinmay qolardi.
+
+## Codex tekşiruvidan keyingi tuzatişlar: ölçov, tekislaş, konstruktor (2026-12-31)
+
+- **Hodisa.** O89-O91 relizdan oldin Codex'ga öqitildi. `query.Same` faqat oçişni qoplardi: oçilgandan KEYINGI tahrir qolgan qismni
+  jim buzişi mumkin edi (JOIN dagi qöşimça şart, `ORDER BY 1`, qiymatdagi `OR`).
+- **Jadval olinganda şart AND bölagi böyiça ketadi** (`qcTop`), butun ON emas. Yöqoladigani oldin aytiladi; oddiy `a.x = b.y` ulaniş
+  örniga yangisi topilsa, söralmaydi: u baribir almaştiriladi.
+- **Qöyişdan oldin server sörovni töliq tekşiradi** (`Resolve`), xato bölsa sababi bilan söraladi. Konstruktor har bir nomuvofiqlikni
+  özi topişga urinmaydi: til qoidasi serverda, JS'da ikkinçi tekşiruv yöq. Taqiqlanmaydi: sxemada hali yöq nom bilan ham yoziş mumkin.
+- **Nomsiz ustunga tartib raqami ustunning özi bilan saqlanadi** (`o.at`), matnga almaştirilmaydi: `SELECT 1, ... ORDER BY 1` da
+  matn `1` boşqa ustunning raqami bölib qolardi. `*` bilan raqam kimniki ekani nomaʼlum: örin özgartiriş rad etiladi.
+- **Oyna qiladigan joyini eslaydi**: fayl yoki hisobot almaşgan bölsa yozmaydi va yopilmaydi, foydalanuvçining işi qoladi.
+- **YAML blokining çekinişi kalitdan sanaladi** (`|2`), faqat birinçi qatordan emas: aks holda köp qatorli satrning içi özgarardi.
+- **Qatorga kelingani bajariş paytida aniqlanadi** (`DebugFrame.First`), matndagi örni böyiça emas: `a } else { b` da b ham sanaladi.

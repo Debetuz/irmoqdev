@@ -19,7 +19,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `query:` bloki va skriptda kursor turgan sörov oçiladi, tahrirlanadi va öz joyiga qaytadi. Murakkab ifoda, HAVING, TOTALS va içki
   sörov öz matni bilan turadi. Oçilgan sörov asli bilan solişturiladi: biror qismi yöqoladigan bölsa, oçilmaydi va matnga
   tegilmaydi. UNION va bölaklardan (`+`) qöşilgan matn oçilmaydi. Özgartirilgan sörovda qatorlar böliniş boşqaça böladi, izohlar
-  boşiga köçadi.
+  boşiga köçadi. Tahrir qolgan qismlarni jim buzmaydi: jadval olinsa u qatnaşgan şartlar oldin körsatiladi, ustun köçsa yoki nomi
+  özgarsa tartib va TOTALS ham mos özgaradi, qöyişdan oldin sörov tekşirilib, xatosi aytiladi.
 
 **Tuzatildi**
 

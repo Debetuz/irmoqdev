@@ -118,7 +118,7 @@ func formatSelect(s *Select) string {
 func formatItem(it SelectItem) string {
 	if it.Star {
 		if it.Qualifier != "" {
-			return quotePath(strings.Split(it.Qualifier, ".")) + ".*"
+			return quoteIdent(it.Qualifier) + ".*"
 		}
 		return "*"
 	}
