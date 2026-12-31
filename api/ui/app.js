@@ -7024,6 +7024,14 @@ async function documentForm(name, id) {
       ocNow = null;
     }
   };
+  // put - skript qiymatlari; sörov yuborilgandan beri foydalanuvçi özgartirgan maydonga tegilmaydi.
+  const put = (fields, inputs, vals, old) => {
+    for (const [k, v] of Object.entries(vals || {})) {
+      const f = fields.find((x) => x.name === k), inp = inputs.get(k);
+      if (!f || !inp || !sameRaw(f, rawValueOf(f, inp), old[k]) || sameRaw(f, v, old[k])) continue;
+      setInputValue(f, inp, v);
+    }
+  };
   const sendOnChange = async (job) => {
     const sent = ocBody(job);
     job.text = JSON.stringify(sent);
@@ -7033,18 +7041,63 @@ async function documentForm(name, id) {
     const was = (e) => ({ rows: sent.sections[e.name], entries: rowsWas.get(e.name) });
     const secs = res.sections || {};
     if (editors.some((e) => secs[e.name] && !e.canApply(secs[e.name], was(e)))) { ocQueue.push(job); return; } // qator qöşilgan yoki öçirilgan
-    const put = (fields, inputs, vals, old) => {
-      for (const [k, v] of Object.entries(vals || {})) {
-        const f = fields.find((x) => x.name === k), inp = inputs.get(k);
-        if (!f || !inp || !sameRaw(f, rawValueOf(f, inp), old[k]) || sameRaw(f, v, old[k])) continue;
-        setInputValue(f, inp, v);
-      }
-    };
     put(doc.header, inputByName, res.header, sent.header);
     if (job.rowMap) put(job.rowFields.filter((f) => !(job.keep && job.keep.has(f.name))), job.rowMap, res.row, sent.row);
     applySections(secs, was);
     await new Promise((done) => setTimeout(done)); // havola maydonlari qiymatni keyingi qadamda oladi - navbatdagi sörov uni köradi
   };
+  // Forma taymeri (2026-12-31, form_commands: every; 1C "ПодключитьОбработчикОжидания"): forma oçiq turganda buyruq har N
+  // soniyada özi yuboriladi. Keyingisi oldingisining javobidan keyin boşlanadi. Tugma bosilgan, dialog oçiq yoki maydonga
+  // yozilayotgan payt kutiladi; şu orada kelgan javob taşlanadi - keyingisi yangi qiymatlar bilan ketadi. Yaşirin
+  // yorliqda sörov yöq, qaytilganda muddati ötgani darhol ketadi. Forma yopilsa (slot sahifada yöq) taymer ham yöq.
+  const formTimers = new Map();
+  const formTimer = (c) => {
+    let handle = 0, due = 0, errShown = "", fails = 0, run = 0;
+    const busy = () => buttons.some((b) => b.disabled) || !!ocRun || !!document.querySelector(".overlay") || typing();
+    const arm = (ms) => { clearTimeout(handle); due = Date.now() + ms; handle = setTimeout(tick, ms); };
+    const stop = () => { run++; clearTimeout(handle); document.removeEventListener("visibilitychange", woke); };
+    const start = () => { stop(); errShown = ""; fails = 0; document.addEventListener("visibilitychange", woke); arm(c.every); };
+    const woke = () => { if (!document.hidden) arm(Math.max(0, due - Date.now())); };
+    const tick = async () => {
+      if (!slot.isConnected) { stop(); return; }
+      if (document.hidden) return; // woke davom ettiradi
+      if (busy()) { arm(Math.min(500, c.every)); return; }
+      const mine = run;
+      try {
+        const sent = cmdBody(c);
+        const rowsWas = new Map(editors.map((e) => [e.name, e.entriesNow()]));
+        const res = await api("POST", `/api/v1/documents/${enc(name)}/command?timer=1`, sent); // timer - sessiya muddatini uzaytirmaydi
+        if (mine !== run) return; // orada tugmasi bosildi: taymer qaytadan boşlangan
+        if (!slot.isConnected) { stop(); return; }
+        errShown = ""; fails = 0;
+        const was = (e) => ({ rows: sent.sections[e.name], entries: rowsWas.get(e.name) });
+        const secs = res.sections || {};
+        if (busy() || editors.some((e) => secs[e.name] && !e.canApply(secs[e.name], was(e)))) { arm(Math.min(500, c.every)); return; }
+        put(doc.header, inputByName, res.header, sent.header);
+        applySections(secs, was);
+        if (res.stop_timer) { stop(); return; }
+      } catch (err) {
+        if (mine !== run) return;
+        if (!slot.isConnected) { stop(); return; }
+        fails++;
+        if (errText(err) !== errShown) { errShown = errText(err); toast(err, "err"); } // bir xil xato har safar çiqmaydi
+      }
+      arm(Math.max(c.every, Math.min(60000, c.every * 2 ** Math.min(fails, 16)))); // xatoda siyraklaşadi, 1 daqiqagaça
+    };
+    return { start, stop };
+  };
+  // typing - maydonga yozilmoqda, hali tasdiqlanmagan (change yöq); 10 soniya jim tursa - tugagan.
+  let typedAt = 0;
+  const typing = () => Date.now() - typedAt < 10000;
+  const watchTyping = (root) => {
+    root.addEventListener("input", (e) => { if (e.isTrusted && !/^(checkbox|radio)$/.test(e.target.type)) typedAt = Date.now(); });
+    for (const type of ["change", "focusout"]) root.addEventListener(type, (e) => { if (e.isTrusted) typedAt = 0; });
+  };
+  const cmdBody = (c) => ({
+    command: c.name,
+    header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
+    sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
+  });
   // onChangeDone - saqlaş va ötkazişdan oldin: qöyilayotgan qatorlar va navbatdagi hisoblar tugasin, aks holda hujjat
   // ularsiz yoki eski summa bilan ketadi.
   const onChangeDone = async () => {
@@ -7281,16 +7334,17 @@ async function documentForm(name, id) {
     ].filter(Boolean);
     // Forma buyruqlari (2026-12-07, form_commands:): server skripti joriy qiymatlar bilan bajariladi, natija
     // formaga qo'llanadi (saqlanmaydi - foydalanuvchi tekshirib saqlaydi).
-    const cmdButtons = (doc.form_commands || []).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
+    const commands = doc.form_commands || [];
+    const cmdButtons = commands.filter((c) => c.button !== false).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
+      const timer = formTimers.get(c.name);
+      if (timer) timer.start(); // vaqt qayta sanaladi; stop_timer() bilan töxtagani ham davom etadi
       await onChangeDone();
-      const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, {
-        command: c.name,
-        header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
-        sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
-      });
+      const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, cmdBody(c));
       for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
       applySections(res.sections);
+      if (timer && res.stop_timer) timer.stop();
     })));
+    for (const c of commands) if (c.every) formTimers.set(c.name, formTimer(c));
     if (cmdButtons.length) actions.splice(actions.indexOf(end), 0, ...cmdButtons);
   }
 
@@ -7397,6 +7451,7 @@ async function documentForm(name, id) {
     const gap = doc.form && doc.form.gap != null ? doc.form.gap : (state.meta.ui || {}).form_gap;
     if (gap != null && gap !== "") el.style.setProperty("--form-gap", `${Number(gap)}px`);
     el.editable = !!id && !locked && doc.can_write !== false;
+    if (formTimers.size && doc.can_write !== false) whenShown(el, () => { watchTyping(el); for (const x of formTimers.values()) x.start(); });
     // Qayta oçilgan yarimta qoralama: töldirilmagan maydonlar darhol belgilanadi (D-L2).
     if (el.editable && data.blanks && slot.locate) whenShown(el, () => {
       for (const field of data.blanks.fields) { const x = slot.locate({ field, message: "" }); if (x) flagField(x); }

@@ -719,7 +719,14 @@ func (s *Server) navProblems(p *principal) []string {
 func formCommandsJSON(d *metadata.DocumentDef) []map[string]any {
 	out := make([]map[string]any, 0, len(d.FormCommands))
 	for _, c := range d.FormCommands {
-		out = append(out, map[string]any{"name": c.Name, "synonyms": c.Synonyms})
+		m := map[string]any{"name": c.Name, "synonyms": c.Synonyms}
+		if c.Every > 0 {
+			m["every"] = c.Every.Milliseconds()
+		}
+		if c.NoButton {
+			m["button"] = false
+		}
+		out = append(out, m)
 	}
 	return out
 }

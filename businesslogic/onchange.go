@@ -36,6 +36,8 @@ type OnChangeContext struct {
 	Row       map[string]interface{}
 	Query     QueryRunner
 	Constants map[string]interface{}
+	// Timer - `every` li forma buyruği: stop_timer() faqat şunda işlaydi.
+	Timer bool
 	// Sections — formadagi joriy tabel qism qatorlari (xom; section_rows(...) shularni beradi).
 	Sections map[string][]map[string]interface{}
 
@@ -58,6 +60,8 @@ type OnChangeResult struct {
 	Sections map[string]*SectionChange `json:"sections,omitempty"`
 	// Messages — user_message(...) (2026-12-07).
 	Messages []string `json:"messages,omitempty"`
+	// StopTimer - stop_timer(): forma taymeri qayta oçilgunça töxtaydi.
+	StopTimer bool `json:"stop_timer,omitempty"`
 }
 
 // RunOnChange — on_change skriptini bajaradi.
@@ -216,6 +220,16 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		c.Rows = append(c.Rows, r)
 		return tengo.UndefinedValue, nil
 	}}
+	stopTimer := &tengo.UserFunction{Name: "stop_timer", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 0 {
+			return nil, fmt.Errorf("stop_timer() argumentsiz çaqiriladi")
+		}
+		if !ctx.Timer {
+			return nil, fmt.Errorf("stop_timer: faqat `every` li forma buyruğida (form_commands)")
+		}
+		res.StopTimer = true
+		return tengo.UndefinedValue, nil
+	}}
 	clearRows := &tengo.UserFunction{Name: "clear_rows", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) != 1 {
 			return nil, fmt.Errorf("clear_rows(section) 1 ta argument talab qiladi")
@@ -239,6 +253,7 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		{"set_rows", setRows},
 		{"add_row", addRow},
 		{"clear_rows", clearRows},
+		{"stop_timer", stopTimer},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},

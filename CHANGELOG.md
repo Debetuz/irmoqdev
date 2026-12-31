@@ -30,6 +30,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   aylanma-saldoda «Balansdan taşqari» deb körinadi. Balans hisobi avvalgidek ikkala tomonni talab qiladi, balansdan
   taşqari hisob bilan yozişmaydi: xato qaysi hisob notöğri tanlanganini aytadi (API'da 422 `entry_sides`). Belgisi yöq rejada
   heç narsa özgarmadi. Işlab turgan bazada birinçi marta yoqilsa dastur yangilanişi jadvalni özi moslaydi.
+- **Forma taymeri (`form_commands: every`).** Hujjat formasi oçiq turganda buyruq özi takrorlanadi: masalan `every: 1m` bilan
+  kurs yoki qoldiq yangilanib turadi. `button: false` - tugmasiz, skriptdagi `stop_timer()` töxtatadi. Foydalanuvçi yozayotgan
+  yoki dialog oçiq payt kutadi, yaşirin yorliqda sörov yubormaydi. Faqat ötkazilmagan hujjatda, bazaga yozmaydi.
 
 ## 0.64.1 (2026-12-30)
 

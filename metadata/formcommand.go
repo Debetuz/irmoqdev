@@ -11,20 +11,36 @@ package metadata
 //
 // Skript on_change bilan bir xil muhitda bajariladi (header, section_rows, set_header, set_rows, add_row,
 // clear_rows, query, constants); natija formaga qo'llanadi, bazaga hech narsa yozilmaydi.
+//
+// Forma taymeri (2026-12-31; 1C "ПодключитьОбработчикОжидания"): `every: 10s` bölsa şu buyruq forma oçiq turganda özi ham
+// takrorlanadi, skriptdagi stop_timer() uni töxtatadi. `button: false` - tugmasiz, faqat vaqt böyiça.
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
+
+// Taymer oralig'i çegaralari: 1 soniyadan tez sörov serverni bekorga band qiladi, bir kundan uzoği formada maʼnosiz.
+const (
+	minCommandEvery = time.Second
+	maxCommandEvery = 24 * time.Hour
+)
 
 // FormCommandDef — bitta forma buyrug'i.
 type FormCommandDef struct {
 	Name     string
 	Synonyms LocalizedString
 	Script   string
+	Every    time.Duration // 0 - faqat tugma bilan
+	NoButton bool          // `button: false`
 }
 
 type rawFormCommand struct {
 	Name     string            `yaml:"name"`
 	Synonyms map[string]string `yaml:"synonyms"`
 	Script   string            `yaml:"script"`
+	Every    string            `yaml:"every"`
+	Button   *bool             `yaml:"button"` // nil = true
 }
 
 func parseFormCommands(el errorList, docName string, raw []rawFormCommand) []FormCommandDef {
@@ -45,10 +61,25 @@ func parseFormCommands(el errorList, docName string, raw []rawFormCommand) []For
 			el.addf(p, "Document.%s: buyruq %s: script bo'sh", docName, rc.Name)
 			continue
 		}
+		var every time.Duration
+		if rc.Every != "" {
+			d, err := time.ParseDuration(rc.Every)
+			if err != nil || d < minCommandEvery || d > maxCommandEvery {
+				el.addf(p, "Document.%s: buyruq %s: every: %q - 1s dan 24h gaça davomiylik bölişi kerak (masalan 10s, 5m)", docName, rc.Name, rc.Every)
+				continue
+			}
+			every = d
+		}
+		if rc.Button != nil && !*rc.Button && every == 0 {
+			el.addf(p, "Document.%s: buyruq %s: button: false faqat every bilan - aks holda buyruq heç qaçon bajarilmaydi", docName, rc.Name)
+			continue
+		}
 		out = append(out, FormCommandDef{
 			Name:     rc.Name,
 			Synonyms: parseSynonyms(el, p+"."+rc.Name+".synonyms", "Document."+docName+"."+rc.Name, rc.Synonyms),
 			Script:   rc.Script,
+			Every:    every,
+			NoButton: rc.Button != nil && !*rc.Button,
 		})
 	}
 	return out

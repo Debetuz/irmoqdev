@@ -6800,3 +6800,18 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   yöq foydalanuvçiga hisob kodlari aytilmaydi.
 - **Mapping (boşqa rejaga tarjima)** bir tomonli provodkani tarjima qilmaydi va uni sababi bilan röyxatda körsatadi.
 - **Play (Konfigurator)** bu özgarişni ham migratsiyasiz qöllamaydi (AGENTS 15).
+
+## Forma taymeri (2026-12-31)
+
+- **Kerak bölgani.** Forma oçiq turganda kurs, qoldiq yoki taşqi tizim holati eskirib qoladi. OneBase va 1C da «обработчик ожидания» bor.
+- **Qaror.** Alohida bölim emas, mavjud `form_commands` ga `every` va `button` kalitlari: muhit, huquq va natija şakli bir xil,
+  server tomonda yangi yöl yöq. Taymerni brauzer yuritadi, server holat saqlamaydi. Skript avvalgidek bazaga yozmaydi (AGENTS 38).
+- **Foydalanuvçi birinçi.** Yozilayotgan payt, oçiq dialog yoki işlayotgan tugma payti sörov kutadi. Sörov davomida özgargan
+  maydonga tegilmaydi (`put`). Qiymat özgarmasa forma «özgartirilgan» bölmaydi.
+- **Server yuki.** Keyingi sörov oldingisining javobidan keyin sanaladi; yaşirin yorliq sörov yubormaydi; xatoda oraliq ikki
+  baravardan osib, 1 daqiqagaça boradi (`every` undan uzun bölsa - özi). Bir xil xato bir marta körsatiladi.
+- **Sessiya.** Taymer sörovi (`?timer=1`) sessiya muddatini uzaytirmaydi, jonli oqim kabi: aks holda oçiq qoldirilgan forma egasini
+  çeksiz kirgan holda uşlab turardi.
+- **Faqat ötkazilmagan hujjat**: ötkazilganida buyruq tugmalari ham yöq. Maʼlumotnoma va işlov formasida taymer hozirça yöq.
+- **Rad etilgan**: skriptdan oçiladigan taymer (`start_timer(...)`, 1C kabi) - forma oçilganda işlaydigan skript hodisasi bizda yöq,
+  YAML'da esa oraliq yuklaşda tekşiriladi.

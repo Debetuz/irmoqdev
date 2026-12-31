@@ -414,7 +414,11 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 			username = u
 		} else {
 			var ok bool
-			if session, ok = sessionManager.GetSession(token); !ok {
+			get := sessionManager.GetSession
+			if r.URL.Query().Get("timer") == "1" { // forma taymeri özi yubordi: foydalanuvçi faolligi emas, muddat uzaymaydi
+				get = sessionManager.Peek
+			}
+			if session, ok = get(token); !ok {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sessiya muddati tugagan yoki yaroqsiz", "code": "auth_required"})
 				return
 			}

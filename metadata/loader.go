@@ -1581,7 +1581,7 @@ var scriptGlobalNames = map[string]bool{
 	// 0.60.4 (C-F42): keyin qöşilgan global'lar röyxatga kirmay qolgan edi - `notify` nomli bölim skriptdagi
 	// notify(...) ni jim bekitardi. Röyxat tölaligini businesslogic.TestScriptGlobalNamesReserved tekşiradi.
 	"allocate": true, "notify": true, "link": true, "outbox": true, "user_message": true, "doc_movements": true,
-	"onec": true, "onec_ref": true, "section_rows": true, "set_rows": true, "add_row": true, "clear_rows": true,
+	"onec": true, "onec_ref": true, "section_rows": true, "set_rows": true, "add_row": true, "clear_rows": true, "stop_timer": true,
 	// tayyor funksiyalar
 	"is_filled": true, "to_num": true, "min_of": true, "max_of": true, "percent_of": true, "group_sum": true,
 	"value_table": true, "sort_by": true, "find_rows": true, "index_by": true, "fmt_num": true, "fmt_date": true,

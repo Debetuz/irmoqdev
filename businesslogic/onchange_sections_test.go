@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -110,13 +111,56 @@ func TestFormCommands_Parse(t *testing.T) {
 		t.Fatal(err)
 	}
 	for cmds, want := range map[string]string{
-		"form_commands:\n  - name: \"bad name\"\n    script: x\n":                  "nomi",
-		"form_commands:\n  - name: a\n    script: x\n  - name: A\n    script: y\n": "takrorlangan",
-		"form_commands:\n  - name: a\n    script: \"  \"\n":                        "script bo'sh",
+		"form_commands:\n  - name: \"bad name\"\n    script: x\n":                                                "nomi",
+		"form_commands:\n  - name: a\n    script: x\n  - name: A\n    script: y\n":                               "takrorlangan",
+		"form_commands:\n  - name: a\n    script: \"  \"\n":                                                      "script bo'sh",
+		"form_commands:\n  - {name: a, script: x, every: tez}\n":                                                 "1s dan 24h",
+		"form_commands:\n  - {name: a, script: x, every: 900ms}\n":                                               "1s dan 24h",
+		"form_commands:\n  - {name: a, script: x, every: 25h}\n":                                                 "1s dan 24h",
+		"form_commands:\n  - {name: a, script: x, every: -10s}\n":                                                "1s dan 24h",
+		"form_commands:\n  - {name: a, script: x, button: false}\n":                                              "faqat every bilan",
+		"form_commands:\n  - {name: a, script: x, every: 5s, button: false}\ncommand_panel:\n  order: [cmd:a]\n": "form_commands",
 	} {
 		if err := load(cmds); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %q kutilgandi, %v", cmds, want, err)
 		}
+	}
+}
+
+// stop_timer - faqat `every` li buyruqda: on_change va oddiy tugmada u heç narsani töxtatmasdi, muallif buni bilsin.
+func TestFormCommands_Timer(t *testing.T) {
+	reg, err := metadata.LoadFS(fstest.MapFS{"documents/sale.yaml": &fstest.MapFile{Data: []byte(`kind: document
+name: Sale
+header:
+  - {name: note, type: string, length: 50}
+form_commands:
+  - {name: tick, every: 1m30s, button: false, script: 'stop_timer()'}
+  - {name: both, every: 1s, script: 'x := 1'}
+`)}}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := reg.Documents["Sale"]
+	if c, _ := doc.FormCommand("tick"); c.Every != 90*time.Second || !c.NoButton {
+		t.Errorf("tick: %+v", c)
+	}
+	if c, _ := doc.FormCommand("both"); c.Every != time.Second || c.NoButton {
+		t.Errorf("both: %+v", c)
+	}
+	run := func(src string, timer bool) (*OnChangeResult, error) {
+		return RunOnChange(reg, src, OnChangeContext{Target: doc, Timer: timer})
+	}
+	if res, err := run("set_header({note: \"x\"})\nstop_timer()", true); err != nil || !res.StopTimer || res.Header["note"] != "x" {
+		t.Errorf("stop_timer: %v %+v", err, res)
+	}
+	if res, err := run(`set_header({note: "x"})`, true); err != nil || res.StopTimer {
+		t.Errorf("stop_timer çaqirilmagan: %v %+v", err, res)
+	}
+	if _, err := run(`stop_timer()`, false); err == nil || !strings.Contains(err.Error(), "every") {
+		t.Errorf("taymersiz buyruqda: %v", err)
+	}
+	if _, err := run(`stop_timer("tick")`, true); err == nil || !strings.Contains(err.Error(), "argumentsiz") {
+		t.Errorf("argument bilan: %v", err)
 	}
 }
 

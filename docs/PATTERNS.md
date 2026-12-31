@@ -82,6 +82,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Retryable error (вақтинча хато алоҳида код билан) | Release It | банд база: `storage.ErrBusy` -> 503 `busy` (`storage/sqlite/errors.go`, `api/response.go`) | `storage/sqlite/busy_test.go` | 2026-12-27 |
 | Response filtering (ҳосила маълумот ҳуқуқ бўйича) | OWASP | ўтказиш жавоби: `api/postresult.go` `postResultFor`; сессияларни бекор қилиш `auth.Manager.DeleteUserSessions` | `api/postresult_rights_test.go` (2 база), `api/session_revoke_test.go` | 2026-12-27 |
 | Query rewriting (қатор чеклови сўров режасида), Complete mediation | PostgreSQL RLS, OWASP | скриптдаги `query.*` фойдаланувчи доирасида: `query/scope.go` (`applyScope` - режанинг ҳар манбасига шарт), `api/rls_script.go` (`rowScopes`), чекловсиз йўл очиқ ёзилади - `query.privileged` | `query/scope_test.go`, `api/rls_script_test.go`, `api/rls_script_kinds_test.go`, `api/rls_script_more_test.go` (2 база: ҳар тур скрипт, ҳар намуна роль) | 2026-12-27 |
+| Polling Consumer (форма таймери) | EIP | `form_commands: every` (`metadata/formcommand.go`), `formTimer` (`api/ui/app.js`): кейингиси олдингисининг жавобидан кейин, хатода сийраклашади; `?timer=1` сессияни узайтирмайди (`api/auth_handler.go`) | `internal/uitest/formtimer_test.go`, `api/form_timer_test.go` | 2026-12-31 |
 
 ## Янги қатор қўшишда
 

@@ -162,7 +162,7 @@ func (s *Server) handleDocumentOnChange(w http.ResponseWriter, r *http.Request) 
 	if sec, _, inSec := cutDot(req.Field); inSec {
 		section = sec
 	}
-	s.runFormScript(w, r, doc, script, section, req.Header, req.Row, req.Sections)
+	s.runFormScript(w, r, doc, script, section, false, req.Header, req.Row, req.Sections)
 }
 
 // handleDocumentCommand — forma buyrug'i (2026-12-07, form_commands:): skript on_change muhitida
@@ -191,11 +191,11 @@ func (s *Server) handleDocumentCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: Document.%s'da %q buyrug'i yo'q", storage.ErrNotFound, doc.Name, req.Command))
 		return
 	}
-	s.runFormScript(w, r, doc, cmd.Script, "", req.Header, nil, req.Sections)
+	s.runFormScript(w, r, doc, cmd.Script, "", cmd.Every > 0, req.Header, nil, req.Sections)
 }
 
 // runFormScript — on_change va forma buyruqlari uchun umumiy bajaruvchi.
-func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *metadata.DocumentDef, script, section string,
+func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *metadata.DocumentDef, script, section string, timer bool,
 	header, row map[string]any, sections map[string][]map[string]any) {
 	consts, err := s.scriptConstants(r)
 	if err != nil {
@@ -215,7 +215,7 @@ func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *meta
 		secs[name] = plain
 	}
 	res, err := businesslogic.RunOnChange(s.reg(), script, businesslogic.OnChangeContext{
-		Target: doc, Section: section, Header: jsonPlain(header), Row: jsonPlain(row), Sections: secs,
+		Target: doc, Section: section, Timer: timer, Header: jsonPlain(header), Row: jsonPlain(row), Sections: secs,
 		Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
 	})
 	if err != nil {

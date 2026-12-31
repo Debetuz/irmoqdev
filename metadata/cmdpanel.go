@@ -48,7 +48,7 @@ func parseCommandPanel(el errorList, who string, raw *rawCommandPanel, formComma
 	}
 	cmds, prints := map[string]bool{}, map[string]bool{}
 	for _, c := range formCommands {
-		cmds[c.Name] = true
+		cmds[c.Name] = !c.NoButton
 	}
 	for _, p := range printForms {
 		prints[p.Name] = true
