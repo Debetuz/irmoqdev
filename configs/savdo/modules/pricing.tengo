@@ -1,18 +1,24 @@
 // Narx yordamchilari (sotuv, xaridor buyurtmasi, ta'minotchiga buyurtma uchun on_change).
 // Modul global'larni ko'rmaydi — query, constants va decimal argument sifatida beriladi.
 
+text := import("text")
+
 is_blank := func(v) { return is_undefined(v) || v == "" }
+
+// by_item - {tovar: narx} dan: baza id'ni kiçik harfda qaytaradi, API esa katta harfda ham yuborişi mumkin.
+by_item := func(prices, item) { return prices[text.to_lower(item)] }
 
 // purchase_prices - hamma tovar uçun purchase_price bitta sörovda: {tovar: narx}, kirimi yöq yoki kursi topilmagan tovar natijada yöq.
 purchase_prices := func(query, decimal, items) {
 	out := {}
 	if len(items) == 0 { return out }
 	cur := import("currency")
+	rates := {} // hujjatda kurs böş bölsa registrdan: bir valyuta va sana uçun bir marta
 	for l in query.run(`SELECT t.item, t.price, t.ratio, t.currency, t.code, t.rate, t.date
 FROM (
   SELECT r.item AS item, r.price AS price, r.pack.ratio AS ratio,
     r.doc_id.currency AS currency, r.doc_id.currency.code AS code, r.doc_id.rate AS rate, r.doc_id.date AS date,
-    ROW_NUMBER() OVER (PARTITION BY r.item ORDER BY r.doc_id.date DESC, r.doc_id.created_at DESC, r.line_no) AS n
+    ROW_NUMBER() OVER (PARTITION BY r.item ORDER BY r.doc_id.date DESC, r.doc_id.created_at DESC, r.doc_id.id DESC, r.line_no DESC) AS n
   FROM Document.Purchase.rows AS r
   WHERE r.item IN (&Items) AND r.doc_id.posted = TRUE
 ) AS t
@@ -20,7 +26,9 @@ WHERE t.n = 1`, {Items: items}) {
 		ci := {foreign: false}
 		if !is_undefined(l.currency) {
 			if is_undefined(l.code) { continue } // valyuta topilmadi
-			ci = cur.info_of(query, decimal, l.currency, l.code, l.rate, l.date)
+			k := l.currency + "|" + string(l.date) + "|" + string(l.rate)
+			if is_undefined(rates[k]) { rates[k] = cur.info_of(query, decimal, l.currency, l.code, l.rate, l.date) }
+			ci = rates[k]
 		}
 		if !is_undefined(ci.err) { continue }
 		p := cur.uzs(ci, l.price)
@@ -34,7 +42,7 @@ WHERE t.n = 1`, {Items: items}) {
 // hujjat kursida.
 purchase_price := func(query, decimal, item) {
 	if is_blank(item) { return undefined }
-	return purchase_prices(query, decimal, [item])[item]
+	return by_item(purchase_prices(query, decimal, [item]), item)
 }
 
 // Narx turlari (Savdo 2.0). Narx turi böş yoki "Narx turlari" opsiyasi öçiq bölsa - "Asosiy narx turi" konstantasi.
@@ -76,7 +84,7 @@ register_prices := func(query, decimal, items, type, at) {
 
 register_price := func(query, decimal, item, type, at) {
 	if is_blank(item) { return undefined }
-	return register_prices(query, decimal, [item], type, at)[item]
+	return by_item(register_prices(query, decimal, [item], type, at), item)
 }
 
 // with_percent — narx + foiz, round_to birligigaça yaxlitlangan (böş - tiyingaça).
@@ -169,9 +177,9 @@ setup_rows := func(query, constants, decimal, type, at, rows) {
 	for r in rows {
 		line := {item: r.item, cost: "", old_price: "", price: r.price}
 		if !is_blank(r.item) {
-			c := costs[r.item]
+			c := by_item(costs, r.item)
 			if !is_undefined(c) { line.cost = c }
-			o := olds[r.item]
+			o := by_item(olds, r.item)
 			if !is_undefined(o) { line.old_price = o }
 			if is_blank(r.price) {
 				if is_undefined(o) { line.price = "0" } else { line.price = o }

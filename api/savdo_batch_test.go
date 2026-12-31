@@ -77,10 +77,11 @@ func runSavdoBatch(t *testing.T, ts *httptest.Server, count *atomic.Int64) {
 	}
 	boxed := row(2, "1", "24000", "24000")
 	boxed["pack"] = box
-	// T00 - kirimi yöq; T01 - keyingi kirim yutadi; T02 - qutida; T03 - dollarda; T04 - narxi bekor qilingan (0).
+	call(http.MethodPost, "/info-registers/ExchangeRates", m{"period": "2026-02-01T00:00:00Z", "currency": usd, "rate": "12500"}, http.StatusCreated)
+	// T00 - kirimi yöq; T01 - keyingi kirim yutadi; T02 - qutida; T03 - dollarda (registr kursi), bir hujjatda ikki narx: oxirgi qator; T04 - narxi bekor qilingan (0).
 	post("Purchase", "2026-02-10T09:00:00Z", m{"supplier": cp, "warehouse": wh}, row(1, "10", "1100", "11000"), boxed, row(4, "10", "500", "5000"))
 	post("Purchase", "2026-02-01T09:00:00Z", m{"supplier": cp, "warehouse": wh}, row(1, "10", "900", "9000")) // keyin kiritilgan, lekin sanasi eski
-	post("Purchase", "2026-02-11T09:00:00Z", m{"supplier": cp, "warehouse": wh, "currency": usd, "rate": "12500"}, row(3, "10", "1.37", "13.70"))
+	post("Purchase", "2026-02-11T09:00:00Z", m{"supplier": cp, "warehouse": wh, "currency": usd}, row(3, "5", "1.30", "6.50"), row(3, "5", "1.37", "6.85"))
 	post("PriceSetup", "2026-02-12T09:00:00Z", m{}, m{"item": item[0], "price": "70"}, m{"item": item[1], "price": "1500"}, m{"item": item[4], "price": "0"})
 	post("PriceSetup", "2026-02-20T09:00:00Z", m{}, m{"item": item[1], "price": "1600"})
 
@@ -110,6 +111,10 @@ func runSavdoBatch(t *testing.T, ts *httptest.Server, count *atomic.Int64) {
 	if got, want := form("on-change", m{"field": "price_type", "header": m{"date": ""}, "sections": m{"rows": []any{m{"item": item[1], "price": ""}, m{"item": "", "price": ""}, m{"item": item[1], "price": "5"}}}}),
 		"T01 1100 1600 1600\n- <nil> <nil> <nil>\nT01 1100 1600 5"; got != want {
 		t.Errorf("narx turi almaşdi:\n%s\nkutilgan:\n%s", got, want)
+	}
+	// Taşqi dastur id'ni katta harfda yuborsa ham narx topiladi.
+	if got := form("on-change", m{"field": "price_type", "header": m{"date": ""}, "sections": m{"rows": []any{m{"item": strings.ToUpper(item[1]), "price": ""}}}}); got != "- 1100 1600 1600" {
+		t.Errorf("katta harfli id: %s", got)
 	}
 
 	// Kassa: T01 da 20 ta, 19 tasi buyurtmaga band; T04 da 10 ta. Xato çekdagi BIRINÇI yetmagan tovarni aytadi.

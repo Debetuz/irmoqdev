@@ -52,17 +52,25 @@ check := func(ctx) {
 		if is_undefined(need[r.item]) { need[r.item] = zero; order = append(order, r.item) }
 		need[r.item] = need[r.item] + r.quantity
 	}
-	for item, _ in import("variants").with_variants(query, ctx.constants, order) {
+	varied := import("variants").with_variants(query, ctx.constants, order)
+	for item in order {
+		if is_undefined(varied[item]) { continue }
 		return import("variants").name(query, item, "") + ": kassada xarakteristikali tovar hozirça sotilmaydi, \"Sotuv\" hujjatidan foydalaning"
 	}
 	free := {}
 	for item in order { free[item] = zero }
 	args := {Org: org, Items: order, W: wh}
-	for b in query.run("SELECT b.item AS item, SUM(b.quantity_balance) AS q FROM Register.Batches.Balance(NULL, org = &Org AND item IN (&Items) AND warehouse = &W) AS b WHERE b.variant IS NULL GROUP BY b.item", args) {
-		free[b.item] = free[b.item] + b.q
-	}
-	for r in query.run("SELECT r.item AS item, SUM(r.quantity_balance) AS q FROM Register.Reserves.Balance(NULL, org = &Org AND item IN (&Items) AND warehouse = &W) AS r WHERE r.variant IS NULL GROUP BY r.item", args) {
-		free[r.item] = free[r.item] - r.q
+	// Partiya va rezerv bitta sörovda: orada boşqa sotuv ötsa, ikkalasi bir lahzadan olinişi kerak.
+	for f in query.run(`SELECT x.item AS item, SUM(x.q) AS q
+FROM (
+  SELECT b.item AS item, b.quantity_balance AS q
+  FROM Register.Batches.Balance(NULL, org = &Org AND item IN (&Items) AND warehouse = &W) AS b WHERE b.variant IS NULL
+  UNION ALL
+  SELECT r.item, -r.quantity_balance
+  FROM Register.Reserves.Balance(NULL, org = &Org AND item IN (&Items) AND warehouse = &W) AS r WHERE r.variant IS NULL
+) AS x
+GROUP BY x.item`, args) {
+		free[f.item] = f.q
 	}
 	for item in order {
 		have := free[item]

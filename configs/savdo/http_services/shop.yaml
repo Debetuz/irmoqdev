@@ -8,7 +8,7 @@ handlers:
   - method: GET
     path: stock/{sku}
     script_inline: |
-      items := query.run("SELECT i.id AS id, i.title AS title FROM Catalog.Items AS i WHERE i.sku = &Sku AND i.deleted = FALSE", {Sku: request.params.sku})
+      items := query.run("SELECT i.id AS id, i.title AS title FROM Catalog.Items AS i WHERE i.sku = &Sku AND i.deleted = FALSE ORDER BY i.created_at, i.id", {Sku: request.params.sku})
       if len(items) == 0 {
         respond(404, {"error": "tovar topilmadi", sku: request.params.sku})
       } else {
