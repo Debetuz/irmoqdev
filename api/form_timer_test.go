@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -50,29 +52,47 @@ form_commands:
 		t.Errorf("plain: %v", c)
 	}
 
-	run := func(query, name string) (int, map[string]any) {
+	send := func(bg bool, token, name string) (int, map[string]any) {
 		t.Helper()
-		return rbacCall(t, "POST", ts.URL+"/api/v1/documents/Watch/command"+query, token, map[string]any{"command": name, "header": map[string]any{}})
+		body, _ := json.Marshal(map[string]any{"command": name, "header": map[string]any{}})
+		req, _ := http.NewRequest("POST", ts.URL+"/api/v1/documents/Watch/command", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+token)
+		if bg {
+			req.Header.Set("X-Irmoq-Background", "1")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
 	}
-	if code, b := run("", "last"); code != http.StatusOK || b["stop_timer"] != true {
+	run := func(bg bool, name string) (int, map[string]any) {
+		t.Helper()
+		return send(bg, token, name)
+	}
+	if code, b := run(false, "last"); code != http.StatusOK || b["stop_timer"] != true {
 		t.Errorf("last: %d %v", code, b)
 	}
-	if code, b := run("", "plain"); code == http.StatusOK {
+	if code, b := run(false, "plain"); code == http.StatusOK {
 		t.Errorf("taymersiz buyruqda stop_timer rad etilişi kerak: %v", b)
 	}
 
 	before, _ := sessionManager.Peek(token)
-	if code, b := run("?timer=1", "tick"); code != http.StatusOK || b["stop_timer"] != nil || b["header"].(map[string]any)["note"] != "t" {
+	if code, b := run(true, "tick"); code != http.StatusOK || b["stop_timer"] != nil || b["header"].(map[string]any)["note"] != "t" {
 		t.Errorf("tick: %d %v", code, b)
 	}
 	if s, ok := sessionManager.Peek(token); !ok || !s.ExpiresAt.Equal(before.ExpiresAt) {
 		t.Errorf("taymer sessiya muddatini uzaytirdi: %v -> %v", before.ExpiresAt, s.ExpiresAt)
 	}
-	run("", "tick") // tugma - foydalanuvçi özi
+	run(false, "tick") // tugma - foydalanuvçi özi
 	if s, _ := sessionManager.Peek(token); !s.ExpiresAt.After(before.ExpiresAt) {
 		t.Error("tugma sörovi sessiyani uzaytirişi kerak")
 	}
-	if code, _ := rbacCall(t, "POST", ts.URL+"/api/v1/documents/Watch/command?timer=1", "yolgon", map[string]any{"command": "tick"}); code != http.StatusUnauthorized {
+	if code, _ := send(true, "yolgon", "tick"); code != http.StatusUnauthorized {
 		t.Errorf("notögri token taymer sörovida ham rad etiladi: %d", code)
 	}
 }

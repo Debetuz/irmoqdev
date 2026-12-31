@@ -41,7 +41,7 @@ form_commands:
 // countTimers - taymer sörovlari: window.tm[buyruq] - yuborilgani; javob window.tmDelay ms keçikadi.
 const countTimers = `(() => { const real = window.fetch; window.tm = { live: 0, once: 0 }; window.tmBodies = []; window.tmDelay = 0;
   window.fetch = async (u, o) => { if (!String(u).includes("/command")) return real(u, o);
-    const b = JSON.parse(o.body); tm[b.command]++; tmBodies.push(String(u)); if (tmDelay) await new Promise((r) => setTimeout(r, tmDelay)); return real(u, o); }; })()`
+    const b = JSON.parse(o.body); tm[b.command]++; tmBodies.push((o.headers || {})["X-Irmoq-Background"] || ""); if (tmDelay) await new Promise((r) => setTimeout(r, tmDelay)); return real(u, o); }; })()`
 
 func timerApp(t *testing.T) *app {
 	return startAppWith(t, func(dir string) {
@@ -70,7 +70,7 @@ func TestUI_FormTimer(t *testing.T) {
 	if p.str(`isDirty() + " " + (document.querySelector("main tbody tr") === firstRow)`) != "false true" {
 		t.Error("özgarişsiz taymer formani özgartirdi")
 	}
-	if p.str(`String(tmBodies.every((u) => u.endsWith("?timer=1")))`) != "true" {
+	if p.str(`String(tmBodies.every((x) => x === "1"))`) != "true" {
 		t.Error("taymer sörovi belgisiz ketdi: sessiya muddati uzayadi")
 	}
 	if p.str(`String(!!`+cmd("cmd:live")+`) + " " + String(!!`+cmd("cmd:once")+`)`) != "false true" {
@@ -176,4 +176,112 @@ func TestUI_FormTimerError(t *testing.T) {
 	p.fill("izoh", note, "tuzaldi")
 	p.tab()
 	p.until("taymer davom etdi", "("+field("documents", "Watch", "n")+").value === '1'")
+}
+
+// Taymer natijasi u hisoblangan qiymatlarga tegişli: orada nimadir özgarsa eskisi qöyilmaydi. Ortidan ketadigan formula
+// sörovi ham sessiyani uzaytirmaydi, sessiya tugagan bölsa kiriş oynasi özi oçilmaydi.
+func TestUI_FormTimerStale(t *testing.T) {
+	names := func(s string) string {
+		return `synonyms: {ru: "` + s + `", uz-Cyrl: "` + s + `", uz-Latn: "` + s + `", en: "` + s + `"}`
+	}
+	a := startAppWith(t, func(dir string) {
+		doc := `kind: document
+name: Watch
+header:
+  - {name: item, type: string, length: 50, optional: true, ` + names("Item") + `}
+  - {name: price, type: string, length: 50, optional: true, ` + names("Price") + `}
+  - {name: n, type: int, optional: true, ` + names("N") + `}
+  - {name: twice, type: decimal, precision: 15, scale: 0, formula: "n * 2", optional: true, ` + names("Twice") + `}
+  - {name: flag, type: bool, ` + names("Flag") + `}
+  - {name: extra, type: string, length: 50, optional: true, visible_when: [{field: flag, equals: true}], ` + names("Extra") + `}
+form_commands:
+  - name: price
+    every: 1s
+    button: false
+    script: |
+      if header.item { set_header({price: "p-" + header.item, flag: header.item == "B"}) }
+  - name: one
+    every: 1s
+    button: false
+    script: |
+      if header.item == "add" { set_header({n: int(header.n) + 1}) }
+  - name: two
+    every: 1s
+    button: false
+    script: |
+      if header.item == "add" { set_header({n: int(header.n) + 1}) }
+`
+		if err := os.WriteFile(filepath.Join(dir, "documents", "watch.yaml"), []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	p := newPage(t, a.url)
+	p.expectError("401")
+	f := func(n string) string { return "(" + field("documents", "Watch", n) + ")" }
+	p.open("/")
+	p.do(`(() => { const real = window.fetch; window.sent = []; window.fly = 0; window.most = 0; window.hold = null; window.held = 0; window.mode = "";
+		window.fetch = async (u, o) => { const cmd = String(u).includes("/command"), calc = String(u).includes("/compute");
+			if (!cmd && !calc) return real(u, o);
+			sent.push({ cmd, bg: o.headers["X-Irmoq-Background"] || "" });
+			if (!cmd) return real(u, o);
+			most = Math.max(most, ++fly);
+			try {
+				if (mode === "401") return new Response(JSON.stringify({ error: "x", code: "auth_required" }), { status: 401 });
+				const r = await real(u, o);
+				if (hold && JSON.parse(o.body).command === "price") { held++; await hold; }
+				return r;
+			} finally { fly--; } }; })()`)
+	p.do(`location.hash = "#/document/Watch/new"`)
+	p.until("forma", `!!(`+f("item")+`)`)
+
+	// Javob yölda turganda boşqa tovar tanlandi: eski tovarning narxi qöyilmaydi.
+	p.do(`window.hold = new Promise((r) => { window.release = r; }), 0`)
+	p.fill("item", f("item"), "A")
+	p.do(`window.held = 0`)
+	p.tab()
+	p.until("sörov yölda", `held === 1`)
+	p.do(`window.seen = [], window.eye = setInterval(() => seen.push(` + f("price") + `.value), 5)`)
+	p.fill("item", f("item"), "B")
+	p.tab()
+	p.do(`window.hold = null, release()`)
+	p.until("B narxi", f("price")+`.value === "p-B"`)
+	p.do(`clearInterval(eye)`)
+	if p.str(`seen.includes("p-A")`) != "false" {
+		t.Error("eski tovarning narxi yangi tovarga qöyildi")
+	}
+	p.until("belgi özgargaç boğliq maydon körinadi", f("extra")+`.offsetParent !== null`)
+
+	// Ikki taymer bitta maydonni oşiradi: har biri oldingisining natijasini köradi, bir vaqtda bitta sörov.
+	p.do(`window.most = 0`)
+	p.fill("n", f("n"), "0")
+	p.fill("item", f("item"), "add")
+	p.do(`window.sent = []`)
+	p.tab()
+	p.until("sonlar oşdi", `+`+f("n")+`.value >= 4`)
+	p.until("formula", f("twice")+`.value.replace(/\D/g, "") >= 8`)
+	if got := p.str(`String(most)`); got != "1" {
+		t.Errorf("bir vaqtda %s taymer sörovi", got)
+	}
+	// tab bosilgandagi hisoblaş foydalanuvçiniki, qolganlari - fon.
+	if got := p.str(`String(sent.filter((x) => !x.bg).length <= 1 && sent.filter((x) => !x.cmd && x.bg).length >= 1)`); got != "true" {
+		t.Errorf("fon belgisi: %s", p.str(`JSON.stringify(sent)`))
+	}
+
+	// Yaşirilib qaytilgan yorliq yöldagi sörov ustiga ikkinçisini yubormaydi.
+	p.do(`window.hold = new Promise((r) => { window.release = r; }), window.held = 0`)
+	p.until("price yölda", `held === 1`)
+	p.do(`window.most = 0; for (const v of [true, false]) { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); }`)
+	p.do(`new Promise((r) => setTimeout(r, 1500))`)
+	if got := p.str(`fly + " " + most`); got != "1 0" {
+		t.Errorf("yaşirilib qaytgaç: %s", got)
+	}
+	p.do(`window.hold = null, release()`)
+
+	// Sessiya tugadi: taymer özi kiriş oynasini oçmaydi.
+	p.do(`window.mode = "401", window.k = sent.length`)
+	p.until("401 keldi", `sent.length > k + 1`)
+	p.do(`new Promise((r) => setTimeout(r, 300))`)
+	if p.str(`String(!!document.querySelector(".overlay"))`) != "false" {
+		t.Error("taymer kiriş oynasini oçdi")
+	}
 }

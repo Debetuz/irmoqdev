@@ -24,6 +24,9 @@ func TestPeekDoesNotExtend(t *testing.T) {
 	if _, ok := m.Peek(tok); ok {
 		t.Error("muddati ötgan sessiya amalda deb qaytdi")
 	}
+	if len(m.sessions) != 0 {
+		t.Error("muddati ötgan sessiya xotirada qoldi")
+	}
 }
 
 // Sessiya kiriş maʼlumotiga bog'langan: yangi parolga faqat Restamp ötkazadi.

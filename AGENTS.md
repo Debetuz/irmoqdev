@@ -569,7 +569,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     saves. Row values pass `validateFillRow` (unknown column or float is an
     error). A command that must write data is a processor, not a form command.
     A form timer (`every: 10s`) is the same command repeated by the browser
-    while the form is open; its requests carry `?timer=1` and must not extend
+    while the form is open; requests the page sends by itself carry
+    `X-Irmoq-Background: 1` (`api()` `bg` argument) and must not extend
     the session. Background work belongs to `kind: scheduled_job`.
 
 39. **Query-language DML goes through the object model (2026-12-07).**

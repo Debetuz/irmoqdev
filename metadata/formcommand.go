@@ -39,7 +39,7 @@ type rawFormCommand struct {
 	Name     string            `yaml:"name"`
 	Synonyms map[string]string `yaml:"synonyms"`
 	Script   string            `yaml:"script"`
-	Every    string            `yaml:"every"`
+	Every    *string           `yaml:"every"`
 	Button   *bool             `yaml:"button"` // nil = true
 }
 
@@ -62,10 +62,10 @@ func parseFormCommands(el errorList, docName string, raw []rawFormCommand) []For
 			continue
 		}
 		var every time.Duration
-		if rc.Every != "" {
-			d, err := time.ParseDuration(rc.Every)
+		if rc.Every != nil {
+			d, err := time.ParseDuration(*rc.Every)
 			if err != nil || d < minCommandEvery || d > maxCommandEvery {
-				el.addf(p, "Document.%s: buyruq %s: every: %q - 1s dan 24h gaça davomiylik bölişi kerak (masalan 10s, 5m)", docName, rc.Name, rc.Every)
+				el.addf(p, "Document.%s: buyruq %s: every: %q - 1s dan 24h gaça davomiylik bölişi kerak (masalan 10s, 5m)", docName, rc.Name, *rc.Every)
 				continue
 			}
 			every = d

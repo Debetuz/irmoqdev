@@ -467,11 +467,17 @@ async function act(slot, buttons, fn) {
 // B72: shu brauzer yorlig'ining belgisi (jonli hodisalarda o'z o'zgarishini ajratish uchun).
 const CLIENT_ID = "c" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 
-async function api(method, path, body) {
+// Foydalanuvçi emas, sahifaning özi yuborgan sörov (forma taymeri va uning ortidan ketadiganlari): sessiya muddatini
+// uzaytirmaydi va kiriş oynasini oçmaydi. bg.messages berilsa xabarlar darhol körsatilmaydi, çaqiruvçiga qaytadi.
+let apiQuiet = false;
+
+async function api(method, path, body, bg) {
+  if (!bg && apiQuiet) bg = {};
   const opts = { method, headers: {} };
   const token = localStorage.getItem("irmoq_token");
   if (token) opts.headers["Authorization"] = "Bearer " + token;
   opts.headers["X-Irmoq-Client"] = CLIENT_ID; // B72: o'z o'zgarishimiz jonli hodisada qaytib kelmasin
+  if (bg) opts.headers["X-Irmoq-Background"] = "1";
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -484,14 +490,17 @@ async function api(method, path, body) {
   }
   const hdrMsgs = resp.headers.get("X-Irmoq-Messages");
   if (hdrMsgs) {
-    try { showUserMessages(JSON.parse(decodeURIComponent(hdrMsgs.replace(/\+/g, " ")))); } catch { /* buzilgan sarlavha - e'tiborsiz */ }
+    try {
+      const msgs = JSON.parse(decodeURIComponent(hdrMsgs.replace(/\+/g, " ")));
+      if (bg && bg.messages) bg.messages.push(...msgs); else showUserMessages(msgs);
+    } catch { /* buzilgan sarlavha - e'tiborsiz */ }
   }
   const text = await resp.text();
   let data = null;
   if (text) {
     try { data = JSON.parse(text); } catch (err) { data = text; }
   }
-  if (resp.status === 401 && data && data.code === "auth_required") {
+  if (resp.status === 401 && data && data.code === "auth_required" && !bg) {
     if (await loginDialog()) return api(method, path, body); // kirgach so'rovni qaytadan yuboramiz
   }
   if (!resp.ok) {
@@ -1218,7 +1227,9 @@ function refCombo(f, value, opts, disabled, required) {
     if (fire) holder.dispatchEvent(new Event("change", { bubbles: true }));
   };
   holder.addEventListener("change", () => { showLabel(); });
-  const close = () => { list.hidden = true; active = -1; clearTimeout(timer); };
+  // Tinglovçi faqat röyxat oçiq payt bor: sahifa (window) öçirilgan qatorning maydonini xotirada uşlab qolmasin.
+  const onScroll = () => { if (document.activeElement !== txt) close(); };
+  const close = () => { list.hidden = true; active = -1; clearTimeout(timer); window.removeEventListener("scroll", onScroll, true); };
   const place = () => {
     // position: fixed — jadval (overflow) ichida ham kesilmaydi; joy maydonga qarab.
     // Masshtabda (B35) fixed element koordinatalari zoom'ga ko'paytiriladi — shuning uchun bo'linadi.
@@ -1241,6 +1252,7 @@ function refCombo(f, value, opts, disabled, required) {
     if (!shown.length) items.replaceChildren(h("div", { class: "ref-empty muted" }, t("ref.nothing_found")));
     place();
     list.hidden = false;
+    window.addEventListener("scroll", onScroll, true);
   };
   const search = async () => {
     const my = ++seq;
@@ -1257,7 +1269,6 @@ function refCombo(f, value, opts, disabled, required) {
     }
   };
   const searchSoon = () => { clearTimeout(timer); timer = setTimeout(search, 150); };
-  window.addEventListener("scroll", () => { if (!list.hidden && document.activeElement !== txt) close(); }, true);
   const ready = showLabel();
 
   const create = async () => {
@@ -4878,6 +4889,7 @@ function fieldViewRadio(f, inp, el) {
 function setInputValue(f, inp, v) {
   if (!inp) return;
   const el = inp.input || inp.el;
+  const flips = f.type === "bool" && el.checked !== !!v;
   if (f.type === "bool") el.checked = !!v;
   else if (f.type === "timestamp") el.value = toLocalInput(v);
   else if (inp.ready) inp.ready.then(() => { el.value = v ?? ""; el.dispatchEvent(new Event("change")); });
@@ -4886,8 +4898,8 @@ function setInputValue(f, inp, v) {
     if (document.activeElement === el) el.select();
   } else el.value = v ?? "";
   // Jami qatori kabi tinglovchilar uchun (2026-12-01); "change" EMAS — on_change qayta ishga tushmasin.
-  if (f.type !== "bool" && !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
-  if (inp.onSet) inp.onSet(); // view label/radio (2026-12-20): bool hodisasiz özgaradi
+  if (f.type === "bool" ? flips : !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
+  if (inp.onSet) inp.onSet(); // view label/radio (2026-12-20)
 }
 
 // padScale — decimal matnni shkalagacha nol bilan to'ldiradi ("120" -> "120.00"); raqamlar o'zgarmaydi.
@@ -6941,7 +6953,7 @@ async function documentForm(name, id) {
     if (data.header[fld] === undefined && w.ids.length === 1) data.header[fld] = w.ids[0];
   }
   const hasFormulas = allFields.some((f) => f.formula);
-  let computeTimer = null, computeSeq = 0;
+  let computeTimer = null, computeSeq = 0, computeByUser = false;
   // auto_single (2026-12-06): yagona tashkilot/ombor... - yangi hujjatda o'zi tanlanadi, maydon yashiriladi.
   const singleCats = await autoSingleOf(allFields);
   const hiddenHead = applyAutoSingle(singleFields(doc.header, singleCats), data.header, !id);
@@ -7050,39 +7062,68 @@ async function documentForm(name, id) {
   // soniyada özi yuboriladi. Keyingisi oldingisining javobidan keyin boşlanadi. Tugma bosilgan, dialog oçiq yoki maydonga
   // yozilayotgan payt kutiladi; şu orada kelgan javob taşlanadi - keyingisi yangi qiymatlar bilan ketadi. Yaşirin
   // yorliqda sörov yöq, qaytilganda muddati ötgani darhol ketadi. Forma yopilsa (slot sahifada yöq) taymer ham yöq.
+  // Natija faqat u hisoblangan qiymatlarga qöyiladi: orada formada nimadir özgargan bölsa taşlanib, qaytadan söraladi -
+  // aks holda eski tovarning narxi yangi tanlangan tovarga tuşardi. Bir vaqtda bitta taymer işlaydi: ikkinçisi
+  // birinçisining natijasini köradi.
   const formTimers = new Map();
+  let timerBusy = false;
   const formTimer = (c) => {
-    let handle = 0, due = 0, errShown = "", fails = 0, run = 0;
-    const busy = () => buttons.some((b) => b.disabled) || !!ocRun || !!document.querySelector(".overlay") || typing();
-    const arm = (ms) => { clearTimeout(handle); due = Date.now() + ms; handle = setTimeout(tick, ms); };
+    let handle = 0, due = 0, errShown = "", fails = 0, run = 0, flying = -1;
+    const busy = () => timerBusy || buttons.some((b) => b.disabled) || !!ocRun || !!document.querySelector(".overlay, .search-overlay") || typing();
+    // Uzoq oraliq 30 soniyalik bölaklarda kutiladi: yopilgan forma `every: 24h` tugagunça xotirada turmasin.
+    const wait = () => {
+      clearTimeout(handle);
+      handle = setTimeout(() => {
+        if (!slot.isConnected) stop();
+        else if (Date.now() < due) wait();
+        else tick();
+      }, Math.min(30000, Math.max(0, due - Date.now())));
+    };
+    const arm = (ms) => { due = Date.now() + ms; wait(); };
+    const soon = () => arm(Math.min(500, c.every));
     const stop = () => { run++; clearTimeout(handle); document.removeEventListener("visibilitychange", woke); };
     const start = () => { stop(); errShown = ""; fails = 0; document.addEventListener("visibilitychange", woke); arm(c.every); };
-    const woke = () => { if (!document.hidden) arm(Math.max(0, due - Date.now())); };
+    const woke = () => { if (!document.hidden && flying !== run) wait(); }; // yöldagi sörovning javobi özi davom ettiradi
     const tick = async () => {
-      if (!slot.isConnected) { stop(); return; }
       if (document.hidden) return; // woke davom ettiradi
-      if (busy()) { arm(Math.min(500, c.every)); return; }
-      const mine = run;
+      if (busy()) { soon(); return; }
+      const mine = run, sent = cmdBody(c), text = JSON.stringify(sent), bg = { messages: [] };
+      const rowsWas = new Map(editors.map((e) => [e.name, e.entriesNow()]));
+      let res = null, failed = null;
+      flying = mine;
+      timerBusy = true;
       try {
-        const sent = cmdBody(c);
-        const rowsWas = new Map(editors.map((e) => [e.name, e.entriesNow()]));
-        const res = await api("POST", `/api/v1/documents/${enc(name)}/command?timer=1`, sent); // timer - sessiya muddatini uzaytirmaydi
-        if (mine !== run) return; // orada tugmasi bosildi: taymer qaytadan boşlangan
-        if (!slot.isConnected) { stop(); return; }
-        errShown = ""; fails = 0;
-        const was = (e) => ({ rows: sent.sections[e.name], entries: rowsWas.get(e.name) });
-        const secs = res.sections || {};
-        if (busy() || editors.some((e) => secs[e.name] && !e.canApply(secs[e.name], was(e)))) { arm(Math.min(500, c.every)); return; }
+        res = await api("POST", `/api/v1/documents/${enc(name)}/command`, sent, bg);
+        // Nomi hali yuklanayotgan havola maydoni qiymatni keyinroq oladi (setInputValue) - tekşiruv undan keyin bölsin.
+        await Promise.allSettled([...headerInputs.map(([, i]) => i.ready), ...editors.flatMap((e) => e.entriesNow().flatMap((x) => x.inputs.map((i) => i.ready)))]);
+      } catch (err) {
+        failed = err;
+      }
+      flying = -1;
+      timerBusy = false;
+      if (mine !== run) return; // orada tugmasi bosildi: taymer qaytadan boşlangan
+      if (!slot.isConnected) { stop(); return; }
+      if (failed) {
+        fails++;
+        if (errText(failed) !== errShown) { errShown = errText(failed); toast(failed, "err"); } // bir xil xato har safar çiqmaydi
+        arm(Math.max(c.every, Math.min(60000, c.every * 2 ** Math.min(fails, 16)))); // xatoda siyraklaşadi, 1 daqiqagaça
+        return;
+      }
+      errShown = ""; fails = 0;
+      const was = (e) => ({ rows: sent.sections[e.name], entries: rowsWas.get(e.name) });
+      const secs = res.sections || {};
+      if (document.hidden || busy() || JSON.stringify(cmdBody(c)) !== text || editors.some((e) => secs[e.name] && !e.canApply(secs[e.name], was(e)))) { soon(); return; }
+      apiQuiet = true; // yangi havola nomi va formula hisobi ham foydalanuvçi faolligi emas
+      try {
         put(doc.header, inputByName, res.header, sent.header);
         applySections(secs, was);
-        if (res.stop_timer) { stop(); return; }
-      } catch (err) {
-        if (mine !== run) return;
-        if (!slot.isConnected) { stop(); return; }
-        fails++;
-        if (errText(err) !== errShown) { errShown = errText(err); toast(err, "err"); } // bir xil xato har safar çiqmaydi
+        await new Promise((done) => setTimeout(done)); // havola maydonlari qiymatni keyingi qadamda oladi
+      } finally {
+        apiQuiet = false;
       }
-      arm(Math.max(c.every, Math.min(60000, c.every * 2 ** Math.min(fails, 16)))); // xatoda siyraklaşadi, 1 daqiqagaça
+      showUserMessages(bg.messages);
+      if (mine !== run) return;
+      if (res.stop_timer) stop(); else arm(c.every);
     };
     return { start, stop };
   };
@@ -7129,14 +7170,16 @@ async function documentForm(name, id) {
   // tayanmaydi - saqlashda ham qayta hisoblanadi); 300 ms kutib, oxirgi so'rov natijasi qo'yiladi.
   function scheduleCompute() {
     if (!hasFormulas || locked) return;
+    computeByUser = computeByUser || !apiQuiet;
     clearTimeout(computeTimer);
     computeTimer = setTimeout(async () => {
-      const seq = ++computeSeq;
+      const seq = ++computeSeq, bg = computeByUser ? undefined : {};
+      computeByUser = false;
       try {
         const res = await api("POST", `/api/v1/documents/${enc(name)}/compute`, {
           header: Object.fromEntries(headerInputs.filter(([f]) => !f.formula).map(([f, i]) => [f.name, rawValueOf(f, i)])),
           sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
-        });
+        }, bg);
         if (seq !== computeSeq) return;
         for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
         for (const e of editors) e.setFormulaRows((res.sections || {})[e.name]);
