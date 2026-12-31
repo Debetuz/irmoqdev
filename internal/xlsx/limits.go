@@ -34,6 +34,9 @@ func excelNumber(s string) bool {
 	if whole == "" || dot && frac == "" {
 		return false
 	}
+	if len(whole) > 300 { // Excel sonining çegarasi ~1e308
+		return false
+	}
 	digits := whole + frac
 	for _, r := range digits {
 		if r < '0' || r > '9' {

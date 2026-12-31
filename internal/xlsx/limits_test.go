@@ -44,6 +44,7 @@ func TestLongNumberIsText(t *testing.T) {
 		{"0.000000123456789012345", true},
 		{"12345678901234.500000", true}, // oxirgi nollar aniqlikka taʼsir qilmaydi
 		{"100000000000000000000", true},
+		{"1" + strings.Repeat("0", 400), false}, // Excel çegarasi ~1e308
 		{"0", true}, {"0.00", true}, {"", false}, {"abc", false},
 		{"NaN", false}, {"Inf", false}, {"0x10", false}, {"1_000", false}, // ParseFloat qabul qiladi, Excel - yöq
 	}
