@@ -86,8 +86,26 @@ type SubquerySource struct {
 	Alias string
 }
 
+// RowsSource - `&Rows(item Catalog.Items, qty decimal(15,3)) AS r`: qatorlari parametr bilan beriladigan jadval (O101).
+type RowsSource struct {
+	node
+	Param string
+	Cols  []RowsCol
+	Alias string // yozilmagan bölsa - parametr nomi
+}
+
+// RowsCol - jadval ustuni: nomi va turi. Type - bitta söz (kiçik harfda: "int", "decimal") yoki obyekt yöli (Catalog.Items).
+type RowsCol struct {
+	node
+	Name    string
+	Type    []string
+	P, S    int
+	HasPrec bool
+}
+
 func (*TableSource) sourceNode()    {}
 func (*SubquerySource) sourceNode() {}
+func (*RowsSource) sourceNode()     {}
 
 // Totals — 1C `ИТОГИ`: tekis natija ustida ierarxik jamlanma (Go'da hisoblanadi).
 type Totals struct {

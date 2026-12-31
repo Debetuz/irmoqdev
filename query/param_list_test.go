@@ -31,7 +31,7 @@ func TestExec_ListParam(t *testing.T) {
 		{name: "böş - heç narsa", src: titles + `i.id IN (&Ids)`, args: map[string]any{"Ids": []any{}}, want: ""},
 		{name: "böş NOT IN - hammasi", src: titles + `i.id NOT IN (&Ids) ORDER BY t`, args: map[string]any{"Ids": []any{}}, want: all},
 		{name: "böş element hisobga olinmaydi", src: titles + `i.id NOT IN (&Ids) ORDER BY t`, args: map[string]any{"Ids": append(ids(1, 2, 3, 4), nil)}, want: "  pad  \nBanana"},
-		{name: "faqat böş element", src: titles + `i.id IN (&Ids)`, args: map[string]any{"Ids": []any{nil}}, want: ""},
+		{name: "faqat böş element", src: titles + `i.id IN (&Ids)`, args: map[string]any{"Ids": []any{nil, ""}}, want: ""},
 		{name: "matn", src: titles + `i.title IN (&T) ORDER BY t`, args: map[string]any{"T": []any{"apple", "Ручка", `a"b\c'd`, "{x,y}", ""}}, want: "apple\nРучка"},
 		{name: "decimal: 10.5 = 10.50", src: titles + `i.price IN (&P) ORDER BY t`, args: map[string]any{"P": []any{"10.5", "100.000", decimal.RequireFromString("2.25"), 7}},
 			want: "  pad  \nApple\nBanana\nРучка"},

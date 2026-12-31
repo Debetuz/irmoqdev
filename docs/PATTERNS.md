@@ -88,6 +88,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Decorator (ўлчов режими) | GoF | тезлик ўлчови - ўша асбобланган матн устида, ўзгарувчиларсиз (`Meter`, `businesslogic/profile.go`) | `businesslogic/profile_test.go`, `internal/uitest/measure_test.go` | 2026-12-31 |
 | Round-trip текшируви, Memento | GoF | сўров матни -> конструктор ҳолати -> матн: сервер иккала дарахтни солиштиради (`query.Same`), фарқ бўлса очилмайди; ифодалаб бўлмаган қисм ўз матни билан сақланади (`query/builder.go`, `qcLoad`) | `query/builder_test.go`, `internal/uitest/queryopen_test.go` (репозиторийдаги ҳамма сўров) | 2026-12-31 |
 | Polling Consumer (форма таймери) | EIP | `form_commands: every` (`metadata/formcommand.go`), `formTimer` (`api/ui/app.js`): кейингиси олдингисининг жавобидан кейин, хатода сийраклашади; эскирган натижа ташланади, бир вақтда битта таймер; `X-Irmoq-Background` сарлавҳаси сессияни узайтирмайди (`api/auth_handler.go`) | `internal/uitest/formtimer_test.go`, `api/form_timer_test.go` | 2026-12-31 |
+| Table-Valued Parameter (жадвал параметри) | SQL Server, 1C `ПОМЕСТИТЬ` | `FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r`: турлари сўров матнида (`query/rows.go`), қийматлари битта JSON бўлиб боради (`storage/sqlgen/values.go` `bindRows`; диалектлар `Rows`: `json_to_recordset`, `json_each`) | `query/rows_param_test.go` (2 база), `api/query_rows_test.go` (ҳужжат ва форма қаторлари) | 2026-12-31 |
 
 ## Янги қатор қўшишда
 

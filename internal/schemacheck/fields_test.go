@@ -156,6 +156,8 @@ func TestCheck_QueryText(t *testing.T) {
 		{"q := \"SELECT i.titlee FROM Catalog.Items AS i\"\nx := query.run(q)", "titlee"},
 		{`x := query.privileged.run("SELECT i.titlee FROM Catalog.Items AS i")`, "titlee"},
 		{`x := query.run("SELECT FROM")`, "query.run"},
+		{`x := query.run("SELECT r.item.titlee FROM &Rows(item Catalog.Items) AS r", {Rows: []})`, "titlee"},
+		{`x := query.run("SELECT r.item FROM &Rows AS r", {Rows: []})`, "&Rows(item"},
 		{`x := query.get("Catalog.Itemz", header.item)`, "Itemz"},
 		{`x := query.rows("Document.Sale.gods", document_id)`, "gods"},
 		{`x := query.find("Catalog.Items", {titlee: "A"})`, "titlee"},

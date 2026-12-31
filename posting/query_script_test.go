@@ -67,6 +67,16 @@ script_inline: |
   if len(same) != 1 || same[0].price != price {
       reject("röyxat parametri")
   }
+  // Qatorlar jadvali (O101): value_table va map'lar massivi, haqiqiy sörovda.
+  vt := value_table(["item", "qty"])
+  vt.add({item: header.item, qty: decimal(header.quantity)})
+  sums := query.run("SELECT r.item.title AS title, r.qty * r.item.price AS amount FROM &Rows(item Catalog.Items, qty decimal(18,3)) AS r", {Rows: vt})
+  if len(sums) != 1 || sums[0].title != "A tovar" || sums[0].amount != decimal(header.quantity) * price {
+      reject("jadval parametri")
+  }
+  if len(query.run("SELECT r.n AS n FROM &Rows(n int) AS r WHERE r.n > 1", {Rows: [{n: 1}, {n: 2}, {n: 3}]})) != 2 {
+      reject("jadval parametri: map'lar")
+  }
   movements.Sales.add({
       movement_kind: "receipt",
       item: header.item,

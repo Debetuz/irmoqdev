@@ -2,6 +2,7 @@ package query
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -92,7 +93,7 @@ func TestResolve_ParamsGetTypesFromContext(t *testing.T) {
 		t.Fatalf("parametrlar: %+v", pq.Params)
 	}
 	for i, w := range want {
-		if pq.Params[i] != w {
+		if !reflect.DeepEqual(pq.Params[i], w) {
 			t.Errorf("parametr %d: %+v, %+v kutilgan edi", i, pq.Params[i], w)
 		}
 	}

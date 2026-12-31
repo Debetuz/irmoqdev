@@ -161,6 +161,9 @@ func (a *scoper) apply(src storage.PlanSource) error {
 
 	case *storage.PlanVirtual:
 		return a.applyVirtual(x)
+
+	case *storage.PlanRows:
+		return nil // qatorlarni sörov bergan tomonning özi beradi: bazadan heç narsa öqilmaydi
 	}
 	return fmt.Errorf("query: %T manbasiga qator çeklovini qöyib bölmadi", src)
 }

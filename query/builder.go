@@ -160,6 +160,12 @@ func builderTable(src Source) BuilderTable {
 			}
 		}
 		return t
+	case *RowsSource:
+		t := BuilderTable{Path: formatRows(x), Alias: quoteIdent(x.Alias)}
+		for _, c := range x.Cols {
+			t.Columns = append(t.Columns, c.Name)
+		}
+		return t
 	case *TableSource:
 		t := BuilderTable{Path: quotePath(x.Path)}
 		if x.Alias != "" {

@@ -22,6 +22,7 @@ const (
 	ValBool
 	ValTimestamp
 	ValUUID
+	ValRows // faqat parametr: qatorlar jadvali (PlanRows), ustunlari - PlanParam.Rows
 )
 
 func (k ValueKind) String() string {
@@ -38,6 +39,8 @@ func (k ValueKind) String() string {
 		return "timestamp"
 	case ValUUID:
 		return "uuid"
+	case ValRows:
+		return "rows"
 	}
 	return "null"
 }
@@ -121,6 +124,8 @@ type PlanParam struct {
 	// Ref — parametr havola ustuni bilan solishtirilgan bo'lsa nishon obyekt ("Catalog.Counterparties"; 2026-12-15:
 	// hisobot formasida parametr ro'yxatdan tanlanadi). Turli obyektlarga havola bilan solishtirilsa — bo'sh.
 	Ref string
+	// Rows - Type.Kind == ValRows: jadval ustunlari (O101); qiymat - şu nomli kalitlari bor qatorlar röyxati.
+	Rows []PlanColumn
 }
 
 // PlanOrder — ORDER BY elementi; ifoda natija ustuniga (PResultColumn) yoki oddiy ifodaga (bitta SELECT bo'lganda) tegishli.
@@ -208,9 +213,18 @@ type PlanVirtual struct {
 	Columns  []PlanColumn
 }
 
+// PlanRows - `&Rows(item Catalog.Items, qty decimal(15,3)) AS r`: qatorlari parametr qiymatida keladigan jadval (O101). Bazadagi
+// obyekt emas: öqiş ruxsati ham, qator çeklovi ham unga tegişli emas.
+type PlanRows struct {
+	Alias   string
+	Param   string
+	Columns []PlanColumn
+}
+
 func (*PlanTable) planSource()    {}
 func (*PlanSubquery) planSource() {}
 func (*PlanVirtual) planSource()  {}
+func (*PlanRows) planSource()     {}
 
 // PlanExpr — ifoda; Type() — natija turi.
 type PlanExpr interface {
@@ -475,6 +489,12 @@ func dumpSource(src PlanSource) string {
 			args = append(args, "cond="+DumpExpr(x.Cond))
 		}
 		return "virtual:" + x.Kind + ":" + x.Register + "(" + strings.Join(args, ", ") + ") AS " + x.Alias
+	case *PlanRows:
+		cols := make([]string, len(x.Columns))
+		for i, c := range x.Columns {
+			cols[i] = c.Name + " " + c.Type.String()
+		}
+		return "rows:&" + x.Param + "(" + strings.Join(cols, ", ") + ") AS " + x.Alias
 	}
 	return "?"
 }

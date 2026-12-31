@@ -36,8 +36,13 @@ func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage
 	bind := make([]any, 0, len(q.Used)+len(q.Extra))
 	for _, i := range q.Used {
 		v := vals[i]
-		if l, ok := v.(sqlgen.List); ok {
-			v = pgList(l)
+		switch x := v.(type) {
+		case sqlgen.List:
+			v = pgList(x)
+		case sqlgen.Rows:
+			if v, err = x.JSON(true, func(c any) any { return c }); err != nil {
+				return nil, err
+			}
 		}
 		bind = append(bind, v)
 	}
@@ -358,6 +363,17 @@ func (pgDialect) InParam(x sqlgen.Operand, i int, t storage.ColType, not bool) s
 		return "(" + x.SQL + " <> ALL(" + arr + "))"
 	}
 	return "(" + x.SQL + " = ANY(" + arr + "))"
+}
+
+// Rows - bitta bind: JSON obyektlar (kaliti - ustunning örni: PostgreSQL 63 baytdan uzun nomni qisqartiradi va kalitga mos kelmay
+// qolardi). Qiymatlar Go'da tekşirilgan, numeric aniqligi yozilmaydi - baza heç narsani yaxlitlamaydi.
+func (pgDialect) Rows(i int, cols []storage.PlanColumn) string {
+	sel, def := make([]string, len(cols)), make([]string, len(cols))
+	for k, c := range cols {
+		def[k] = fmt.Sprintf("c%d %s", k, pgType(c.Type))
+		sel[k] = fmt.Sprintf("c%d AS %s", k, sqlgen.Ident(c.Name))
+	}
+	return fmt.Sprintf("(SELECT %s FROM json_to_recordset($%d::json) AS p(%s))", strings.Join(sel, ", "), i+1, strings.Join(def, ", "))
 }
 
 // pgList - röyxat parametri text[] sifatida (InParam bilan juft).

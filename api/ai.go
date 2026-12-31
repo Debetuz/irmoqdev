@@ -437,7 +437,7 @@ func (a *aiSession) baseTools() []llm.Tool {
 			Description: "Run one read-only query in the IRMOQ query language (see the system prompt) and return the rows as JSON. " +
 				"At most " + fmt.Sprint(aiQueryMaxRows) + " rows are returned: aggregate (SUM, COUNT, GROUP BY) or use LIMIT for large data. " +
 				"Pass values through parameters (&Name in the query, value in `params`): decimal as a string (\"1500.50\"), " +
-				"date/time as RFC3339 (\"2026-12-01T00:00:00Z\"), references as the id string, a list for `IN (&Ids)` as an array. An error message means the query was not run - fix it and try again.",
+				"date/time as RFC3339 (\"2026-12-01T00:00:00Z\"), references as the id string, a list for `IN (&Ids)` as an array, a table for `FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r` as an array of objects. An error message means the query was not run - fix it and try again.",
 			Schema: map[string]any{"type": "object", "properties": map[string]any{
 				"query":  map[string]any{"type": "string", "description": "Query text."},
 				"params": map[string]any{"type": "object", "description": "Parameter values by name (without &)."},

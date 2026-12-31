@@ -202,3 +202,15 @@ JOIN Catalog.Items AS i ON r.item = i.id
 ORDER BY tovar
 TOTALS SUM(kirim) AS jami_kirim, SUM(chiqim) AS jami_chiqim BY OVERALL
 ```
+
+## Қўшимча мисол: ҳужжат қаторларини қолдиқ билан солиштириш (1С'да `ПОМЕСТИТЬ` қилинган жадвал параметри, 2026-12-31)
+
+`&Rows` - скрипт ёки API берган қаторлар (`{Rows: rows, AsOf: ...}`). Устун турлари сўровнинг ўзида ёзилади:
+
+```irmoq
+SELECT r.item.title AS tovar, r.qty AS kerak, COALESCE(b.quantity_balance, 0) AS bor
+FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r
+  LEFT JOIN Register.Stock.Balance(&AsOf, item IN (SELECT x.item FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS x)) AS b ON b.item = r.item
+WHERE COALESCE(b.quantity_balance, 0) < r.qty
+ORDER BY tovar
+```

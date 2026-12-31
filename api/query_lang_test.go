@@ -52,6 +52,12 @@ func runQueryEndpoint(t *testing.T, ts *httptest.Server) {
 	if code != http.StatusOK || fmt.Sprint(out["rows"]) != "[[Альбом] [Ручка]]" {
 		t.Errorf("röyxat parametri: %d %v", code, out)
 	}
+	// Jadval parametri (O101): JSON obyektlar massivi.
+	code, out = run(map[string]any{"query": "SELECT i.title, r.n * 2 AS n, r.qty FROM &Rows(title string, n int, qty decimal(15,3)) AS r JOIN Catalog.Items AS i ON i.title = r.title ORDER BY n",
+		"params": map[string]any{"Rows": []any{map[string]any{"title": "Ручка", "n": 2, "qty": "1.5"}, map[string]any{"title": "Альбом", "n": 1, "qty": nil}, map[string]any{"title": "yöq", "n": 9, "qty": nil}}}})
+	if code != http.StatusOK || fmt.Sprint(out["rows"]) != "[[Альбом 2 <nil>] [Ручка 4 1.500]]" {
+		t.Errorf("jadval parametri: %d %v", code, out)
+	}
 
 	// TOTALS.
 	code, out = run(map[string]any{"query": "SELECT i.title AS t, i.price AS p FROM Catalog.Items AS i ORDER BY t TOTALS SUM(p) AS total, MAX(p) AS mx BY OVERALL"})
@@ -79,6 +85,7 @@ func runQueryEndpoint(t *testing.T, ts *httptest.Server) {
 		"sintaksis":         {map[string]any{"query": "SELECT FROM"}, 400, "query_error", "so'rov 1:"},
 		"sxema":             {map[string]any{"query": "SELECT x.a FROM Catalog.Nomalum AS x"}, 400, "query_error", "topilmadi"},
 		"float pul":         {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P", "params": map[string]any{"P": 10.5}}, 400, "invalid_request", "float"},
+		"jadval ustuni":     {map[string]any{"query": "SELECT r.n FROM &Rows(n int) AS r", "params": map[string]any{"Rows": []any{map[string]any{"N": 1}}}}, 400, "invalid_request", "1-qatorda"},
 		"röyxat IN'siz":     {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.title = &T", "params": map[string]any{"T": []any{"a"}}}, 400, "invalid_request", "IN (&T)"},
 		"parametr yo'q":     {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P"}, 400, "invalid_request", "&P"},
 		"bo'sh so'rov":      {map[string]any{"query": ""}, 400, "invalid_request", "bo'sh"},

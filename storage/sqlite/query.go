@@ -50,6 +50,10 @@ func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage
 			if vals[i], err = jsonList(x); err != nil {
 				return nil, err
 			}
+		case sqlgen.Rows:
+			if vals[i], err = x.JSON(false, jsonCell); err != nil {
+				return nil, err
+			}
 		}
 	}
 	max := opts.MaxRows
@@ -311,17 +315,36 @@ func (sqliteDialect) InParam(x sqlgen.Operand, i int, t storage.ColType, not boo
 func jsonList(l sqlgen.List) (string, error) {
 	out := make([]any, len(l.Items))
 	for i, v := range l.Items {
-		switch x := v.(type) {
-		case time.Time:
-			out[i] = sqlgen.SQLiteTime(x)
-		case bool:
-			out[i] = boolToInt(x)
-		default:
-			out[i] = v
-		}
+		out[i] = jsonCell(v)
 	}
 	b, err := json.Marshal(out)
 	return string(b), err
+}
+
+// jsonCell - JSON içidagi qiymat skalyar bind bilan bir xil saqlaş şaklida.
+func jsonCell(v any) any {
+	switch x := v.(type) {
+	case time.Time:
+		return sqlgen.SQLiteTime(x)
+	case bool:
+		return boolToInt(x)
+	}
+	return v
+}
+
+// Rows - bitta bind: JSON massivlar massivi, ustun - massivdagi örni. LIMIT -1 jadvalni bir marta öqib qoldiradi, CAST esa ustunga
+// tur beradi va unga avtomatik indeks quriladi: ikkalasisiz `items LEFT JOIN &Rows` da JSON har qator uçun qayta öqilardi
+// (20000 x 1000 qator - 3 s dan köp, hozir 13 ms).
+func (sqliteDialect) Rows(i int, cols []storage.PlanColumn) string {
+	sel := make([]string, len(cols))
+	for k, c := range cols {
+		t := "TEXT"
+		if c.Type.Kind == storage.ValInt || c.Type.Kind == storage.ValBool {
+			t = "INTEGER"
+		}
+		sel[k] = fmt.Sprintf("CAST(json_extract(value, '$[%d]') AS %s) AS %s", k, t, sqlgen.Ident(c.Name))
+	}
+	return fmt.Sprintf("(SELECT %s FROM json_each(?%d) LIMIT -1)", strings.Join(sel, ", "), i+1)
 }
 
 func (sqliteDialect) Item(x sqlgen.Operand) string { return x.SQL }

@@ -73,6 +73,26 @@ query.run("...", {Ids: ids, P: [decimal("10.50"), "7", 3, undefined], Empty: [],
 	}
 }
 
+// Qatorlar jadvali (`FROM &Rows(...)`): map'lar massivi yoki value_table; Decimal kataklar matnga aylanadi (O101).
+func TestRun_QueryRun_RowsParam(t *testing.T) {
+	var got map[string]interface{}
+	runner := func(_ string, args map[string]interface{}) ([]QueryRow, error) { got = args; return nil, nil }
+	script := `
+vt := value_table(["item", "qty"])
+vt.add({item: "a", qty: decimal("1.50")})
+vt.add({item: "b"})
+query.run("...", {Vt: vt, Empty: value_table(["item"]), Rows: [{item: "a", qty: decimal("2.0"), rate: 1.5}, immutable({item: undefined, qty: 3})]})`
+	if _, err := Run(balancesRegistry(t), script, ScriptContext{Query: runner}); err != nil {
+		t.Fatal(err)
+	}
+	type m = map[string]interface{}
+	want := m{"Vt": []interface{}{m{"item": "a", "qty": "1.5"}, m{"item": "b", "qty": nil}}, "Empty": []interface{}{},
+		"Rows": []interface{}{m{"item": "a", "qty": "2", "rate": 1.5}, m{"item": nil, "qty": int64(3)}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parametrlar: %#v", got)
+	}
+}
+
 func TestRun_QueryRun_Errors(t *testing.T) {
 	reg := balancesRegistry(t)
 	runner := func(string, map[string]interface{}) ([]QueryRow, error) { return nil, nil }

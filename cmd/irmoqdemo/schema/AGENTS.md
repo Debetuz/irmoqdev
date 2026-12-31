@@ -127,6 +127,13 @@ yozing (5-qoidaga qarang).
    ```
    Böş massivda `IN` heç narsa, `NOT IN` hamma qatorni beradi. Virtual
    jadval şartida ham işlaydi: `Balance(&D, item IN (&Items))`.
+   Hujjat qatorlarini jadval qilib ham bersa böladi (IRMOQ keyingi versiya):
+   sörovda ustunlar va turlari yoziladi, keyin oddiy jadvaldek ulanadi:
+   ```
+   qatorlar := query.run("SELECT r.item, r.qty * i.price AS summa FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r JOIN Catalog.Items AS i ON i.id = r.item", {Rows: rows})
+   ```
+   Eʼlon qilingan ustun har qatorda bölsin (qiymati böş bölişi mumkin),
+   ortiqça ustunlar xalaqit bermaydi. `value_table` ham bölaveradi.
    **Muhim:** so'rov natijasi qulflanmaydi — qoldiqni tekshirish uchun
    `query.run` emas, `balances.<Registr>.get(...)` ishlating (5-band).
    Xuddi shu til hisobotda ham ishlatiladi: hisobot faylida `source:`

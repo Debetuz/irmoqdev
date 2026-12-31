@@ -340,3 +340,33 @@ func TestUI_QueryConstructorPlace(t *testing.T) {
 	p.do(`(document.querySelector("[data-qc-insert]").click(), true)`)
 	p.until("öz joyiga tuşdi", `!document.querySelector(".qc-box") && editor.getValue().includes("LIMIT 7") && editor.getValue().includes("b := \"unrelated\"")`)
 }
+
+// Röyxat va jadval parametri (O100, O101): ustunlari körinadi, sinovda qiymati JSON bilan beriladi, matn özgarmaydi.
+func TestUI_QueryConstructorRowsParam(t *testing.T) {
+	const query = "SELECT r.item.title AS t, SUM(r.qty) AS qty, COUNT(*) AS n FROM &Rows(item Catalog.Items, qty decimal(15,3), n int) AS r LEFT JOIN Catalog.Items AS i ON i.id = r.item WHERE r.n IN (&Ids) GROUP BY r.item.title"
+	a := startApp(t)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("sahifa", `document.querySelectorAll("#tree .tl").length > 5`)
+	p.until("oçildi", `(window.opening ||= qcLoad(`+js(query)+`).then((r) => { window.failed = r.error || ""; openQueryConstructor((now) => { window.put = now; return true; }, `+js(query)+`, r.q); })) && !!document.querySelector('[data-qc-col="r.qty"]')`)
+	if got := p.str(`failed + ["Rows", "Ids"].map((n) => document.querySelector('[data-qc-param="' + n + '"]').placeholder).join(" ")`); got != `[{"item":"...","qty":"...","n":"..."}] ["..."]` {
+		t.Errorf("namunalar: %s", got)
+	}
+	try := func(rows, ids, want string) {
+		t.Helper()
+		for name, v := range map[string]string{"Rows": rows, "Ids": ids} {
+			p.do(`((e) => { e.value = ` + js(v) + `; e.dispatchEvent(new Event("change")); })(document.querySelector('[data-qc-param="` + name + `"]'))`)
+		}
+		p.click("sinaş", `document.querySelector("[data-qc-run]")`)
+		p.until("javob", `!!document.querySelector(".qc-result .err, .qc-result .ok")`)
+		if got := p.str(`document.querySelector(".qc-result").textContent`); !strings.Contains(got, want) {
+			t.Errorf("Rows=%s Ids=%s\n%q kutilgan: %q", rows, ids, want, got)
+		}
+	}
+	try(`[{"item": null, "qty": 1.10, "n": 9007199254740993}, {"item": null, "qty": "2", "n": 9007199254740992}]`, `["9007199254740993"]`, "1.1001") // JS sonni yaxlitlasa ikkalasi ham topilmaydi yoki ikkalasi topiladi
+	p.expectError("400")
+	try(`[{"item": null,`, `[1]`, "&Rows: ")
+	try(`[{"item": null, "qty": 1}]`, `[1]`, "1-qatorda")
+	p.click("qöyiş", `document.querySelector("[data-qc-insert]")`)
+	p.until("matn öziniki", `window.put === `+js(query))
+}

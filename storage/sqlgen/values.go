@@ -1,8 +1,12 @@
 package sqlgen
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,10 +52,16 @@ func BindArgs(params []storage.PlanParam, args map[string]any) ([]any, error) {
 // soni çegarasiga (65535 / 32766) urilmaydi.
 type List struct{ Items []any }
 
-// maxListItems - röyxat parametri uzunligining çegarasi: undan kattasi bitta sörovga emas, qoldiq yoki filtr bilan olinadi.
+// Rows - jadval parametri (`FROM &Rows(...)`, O101): kataklar reja ustunlari tartibida, turi tekşirilgan. Bu ham bitta bind (JSON).
+type Rows struct{ Data [][]any }
+
+// maxListItems - röyxat va jadval parametri uzunligining çegarasi: undan kattasi bitta sörovga emas, qoldiq yoki filtr bilan olinadi.
 const maxListItems = 100000
 
 func bindValue(p storage.PlanParam, v any) (any, error) {
+	if p.Type.Kind == storage.ValRows {
+		return bindRows(p, v)
+	}
 	var items []any
 	switch x := v.(type) {
 	case []any:
@@ -69,7 +79,7 @@ func bindValue(p storage.PlanParam, v any) (any, error) {
 	}
 	out := List{Items: make([]any, 0, len(items))}
 	for i, it := range items {
-		nv, err := normalizeParam(p, it)
+		nv, err := normalizeCell(p, it)
 		if err != nil {
 			return nil, fmt.Errorf("röyxatning %d-elementi: %w", i+1, err)
 		}
@@ -78,6 +88,129 @@ func bindValue(p storage.PlanParam, v any) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+// bindRows - qatorlar röyxati. Har qatorda hamma ustun kaliti bölişi şart (qiymati böş bölsa - nil): nomdagi xato jim NULL
+// bölib ketmasin. Ortiqça kalitlar eʼtiborsiz - hujjat qatorini butunligiça beriş mumkin.
+func bindRows(p storage.PlanParam, v any) (any, error) {
+	var rows []any
+	switch x := v.(type) {
+	case []any:
+		rows = x
+	case []map[string]any:
+		rows = make([]any, len(x))
+		for i, m := range x {
+			rows[i] = m
+		}
+	default:
+		return nil, fmt.Errorf("qatorlar jadvali kutiladi (%s), olingan %s", rowsShape(p), typeName(v))
+	}
+	if len(rows) > maxListItems {
+		return nil, fmt.Errorf("jadvalda %d qator bor, çegara %d", len(rows), maxListItems)
+	}
+	out := Rows{Data: make([][]any, len(rows))}
+	for i, r := range rows {
+		m, ok := r.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("%d-qator: %s kutiladi, olingan %s", i+1, rowsShape(p), typeName(r))
+		}
+		cells := make([]any, len(p.Rows))
+		for j, c := range p.Rows {
+			cell, ok := m[c.Name]
+			if !ok {
+				return nil, fmt.Errorf("%d-qatorda %q ustuni yöq (bori: %s); qiymati böş bölsa ham kaliti berilsin", i+1, c.Name, strings.Join(slices.Sorted(maps.Keys(m)), ", "))
+			}
+			nv, err := normalizeCell(storage.PlanParam{Name: c.Name, Type: c.Type}, cell)
+			if err == nil && c.Type.Kind == storage.ValDecimal && nv != nil {
+				nv, err = fixedDecimal(nv.(string), c.Type)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%d-qator, %q ustuni: %w", i+1, c.Name, err)
+			}
+			cells[j] = nv
+		}
+		out.Data[i] = cells
+	}
+	return out, nil
+}
+
+// normalizeCell - röyxat elementi yoki jadval katagi. Formadagi töldirilmagan maydon skriptga "" bölib keladi (section_rows):
+// matn ustunidan boşqasida u böş qiymat, aks holda bitta çala qator butun sörovni yiqitardi.
+func normalizeCell(p storage.PlanParam, v any) (any, error) {
+	if v == "" && p.Type.Kind != storage.ValString {
+		return nil, nil
+	}
+	return normalizeParam(p, v)
+}
+
+// fixedDecimal - qiymat ustun turiga aniq siğişi şart (yaxlitlaş yöq); natija jadval ustunidagi kabi töliq şkalali matn, aks holda
+// SQLite'da DISTINCT, GROUP BY va UNION "2" bilan "2.000" ni har xil deb bilardi.
+func fixedDecimal(s string, t storage.ColType) (string, error) {
+	whole, frac, _ := strings.Cut(strings.TrimPrefix(s, "-"), ".") // normalizeParam natijasi: ortiqça nollarsiz
+	if whole == "0" {
+		whole = ""
+	}
+	if len(whole) > t.Precision-t.Scale || len(frac) > t.Scale {
+		return "", fmt.Errorf("%s soni %s turiga aniq siğmaydi - yaxlitlang yoki sörovdagi turni kengaytiring", s, t)
+	}
+	d, err := decimal.NewFromString(s)
+	if err != nil {
+		return "", err
+	}
+	return d.StringFixed(int32(t.Scale)), nil
+}
+
+func rowsShape(p storage.PlanParam) string {
+	names := make([]string, len(p.Rows))
+	for i, c := range p.Rows {
+		names[i] = c.Name + ": ..."
+	}
+	return "[{" + strings.Join(names, ", ") + "}, ...]"
+}
+
+func typeName(v any) string {
+	switch v.(type) {
+	case nil:
+		return "böş qiymat"
+	case []any:
+		return "röyxat"
+	case map[string]any:
+		return "bitta map"
+	}
+	return fmt.Sprintf("%T", v)
+}
+
+// JSON - jadval bitta JSON matn sifatida: qator - massiv ([[a, b], ...]) yoki keyed bölsa obyekt ([{"c0": a, "c1": b}, ...]).
+// cell - backend'ning saqlaş şakli (vaqt, mantiqiy).
+func (r Rows) JSON(keyed bool, cell func(any) any) (string, error) {
+	var b bytes.Buffer
+	b.WriteByte('[')
+	brackets := "[]"
+	if keyed {
+		brackets = "{}"
+	}
+	for i, cells := range r.Data {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteByte(brackets[0])
+		for j, v := range cells {
+			if j > 0 {
+				b.WriteByte(',')
+			}
+			if keyed {
+				fmt.Fprintf(&b, `"c%d":`, j)
+			}
+			raw, err := json.Marshal(cell(v))
+			if err != nil {
+				return "", err
+			}
+			b.Write(raw)
+		}
+		b.WriteByte(brackets[1])
+	}
+	b.WriteByte(']')
+	return b.String(), nil
 }
 
 // maxParamExp - tayyor decimal.Decimal parametr darajasining çegarasi: hisoblangan qiymatda kasr xonalari köp bölişi mumkin,

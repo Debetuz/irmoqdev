@@ -72,6 +72,17 @@ func runQueryDML(t *testing.T, ts *httptest.Server) {
 		t.Errorf("INSERT qiymati röyxat: 400 kutilgandi, %d %v", code, res)
 	}
 
+	// Jadval parametri (O101): har tovarga öz narxi bitta sörovda, röyxatda yöq tovarga tegilmaydi.
+	const rows = `&Rows(item Catalog.Items, price decimal(18,2)) AS r`
+	list := []any{map[string]any{"item": a, "price": "100"}, map[string]any{"item": c, "price": "330"}}
+	if code, res := exec(`UPDATE Catalog.Items AS i SET price = (SELECT MAX(r.price) FROM `+rows+` WHERE r.item = i.id) WHERE i.id IN (SELECT r.item FROM `+rows+`)`,
+		map[string]any{"Rows": list}, false); code != http.StatusOK || res["affected"].(float64) != 2 {
+		t.Fatalf("jadval bilan update: %d %v", code, res)
+	}
+	if price(a) != "100" || price(b) != "220" || price(c) != "330" {
+		t.Fatalf("jadval bilan update narxlari: %s %s %s", price(a), price(b), price(c))
+	}
+
 	// INSERT VALUES va INSERT ... SELECT.
 	if code, res := exec(`INSERT INTO Catalog.Units (title) VALUES ('kg'), (&T)`, map[string]any{"T": "litr"}, false); code != http.StatusOK || res["affected"].(float64) != 2 {
 		t.Fatalf("insert values: %d %v", code, res)

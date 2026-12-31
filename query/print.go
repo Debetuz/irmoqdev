@@ -146,8 +146,22 @@ func formatSource(src Source) string {
 		return s
 	case *SubquerySource:
 		return "(" + formatQuery(x.Query) + ") AS " + quoteIdent(x.Alias)
+	case *RowsSource:
+		return formatRows(x) + " AS " + quoteIdent(x.Alias)
 	}
 	return ""
+}
+
+// formatRows - jadval parametri taxallussiz.
+func formatRows(x *RowsSource) string {
+	cols := make([]string, len(x.Cols))
+	for i, c := range x.Cols {
+		cols[i] = quoteIdent(c.Name) + " " + quotePath(c.Type)
+		if c.HasPrec {
+			cols[i] += "(" + strconv.Itoa(c.P) + "," + strconv.Itoa(c.S) + ")"
+		}
+	}
+	return "&" + x.Param + "(" + strings.Join(cols, ", ") + ")"
 }
 
 // Ustuvorlik darajalari (kattaroq — mustahkamroq bog'lanadi).

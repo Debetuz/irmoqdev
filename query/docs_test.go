@@ -38,7 +38,8 @@ func readDocsBlocks(t *testing.T) []string {
 func TestDocsExamplesRun(t *testing.T) {
 	reg := demoReg(t)
 	backends := setupBackends(t, reg)
-	all := map[string]any{"MinPrice": "10.50", "AsOf": "2026-09-30T23:59:59Z", "From": "2026-01-01T00:00:00Z", "To": "2026-12-31T00:00:00Z"}
+	all := map[string]any{"MinPrice": "10.50", "AsOf": "2026-09-30T23:59:59Z", "From": "2026-01-01T00:00:00Z", "To": "2026-12-31T00:00:00Z",
+		"Rows": []any{map[string]any{"item": itemID(1), "qty": "1000000"}, map[string]any{"item": itemID(2), "qty": "0"}}}
 	for _, src := range readDocsBlocks(t) {
 		plan, err := Prepare(src, reg)
 		if err != nil {

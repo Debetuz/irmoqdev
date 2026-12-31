@@ -627,9 +627,15 @@ func queryArgValue(v interface{}) (interface{}, error) {
 		return x.Value.String(), nil
 	case float64, float32:
 		return nil, fmt.Errorf("float qabul qilinmaydi — decimal qiymatni matn yoki decimal(...) bilan bering")
-	case []interface{}: // röyxat parametri: `IN (&Ids)` (O100)
+	case *ValueTable: // jadval parametri: `FROM &Rows(...)` (O101)
+		return queryArgValue(tengo.ToInterface(&tengo.Array{Value: x.rowObjects()}))
+	case []interface{}: // röyxat parametri `IN (&Ids)` (O100) yoki jadval qatorlari
 		out := make([]interface{}, len(x))
 		for i, it := range x {
+			if m, ok := it.(map[string]interface{}); ok {
+				out[i] = queryRowValue(m)
+				continue
+			}
 			cv, err := queryArgValue(it)
 			if err != nil {
 				return nil, fmt.Errorf("röyxatning %d-elementi: %w", i+1, err)
@@ -640,6 +646,19 @@ func queryArgValue(v interface{}) (interface{}, error) {
 	default:
 		return v, nil
 	}
+}
+
+// queryRowValue - jadval qatori. Qaysi kalit ustun ekanini sörov biladi, şuning uçun ortiqça kalitdagi qiymat (float ham) bu yerda
+// rad etilmaydi: ustunga tuşgan float'ni turi bilan sqlgen.BindArgs rad etadi.
+func queryRowValue(m map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(m))
+	for k, v := range m {
+		if d, ok := v.(*Decimal); ok {
+			v = d.Value.String()
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // queryResultValue — natija qiymatini skript ko'radigan obyektga aylantiradi.

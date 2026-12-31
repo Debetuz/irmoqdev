@@ -444,6 +444,9 @@ func (p *parser) parseSource() (Source, error) {
 		}
 		return &SubquerySource{node: node{start.pos}, Query: q, Alias: alias}, nil
 	}
+	if start.kind == tParam {
+		return p.parseRows()
+	}
 
 	first, err := p.expectIdent("jadval nomi")
 	if err != nil {
@@ -478,6 +481,61 @@ func (p *parser) parseSource() (Source, error) {
 	}
 	ts.Alias = alias
 	return ts, nil
+}
+
+const rowsExample = "(item Catalog.Items, qty decimal(15,3))"
+
+// parseRows - `&Rows(ustun tur, ...) [AS taxallus]`. Turlar matnda aytiladi: sörov qiymatlarsiz ham tekşiriladi (irmoq check).
+func (p *parser) parseRows() (Source, error) {
+	t := p.next()
+	x := &RowsSource{node: node{t.pos}, Param: t.text, Alias: t.text}
+	if !p.acceptPunct("(") {
+		return nil, p.errf(p.peek().pos, "&%s jadvalining ustunlari va turlari yoziladi: &%s%s", t.text, t.text, rowsExample)
+	}
+	for {
+		name, err := p.expectIdent("ustun nomi")
+		if err != nil {
+			return nil, err
+		}
+		tt := p.peek()
+		if tt.kind != tIdent {
+			return nil, p.errf(tt.pos, "&%s: %q ustunining turi kutilgan edi (masalan %s), %s topildi", t.text, name.text, rowsExample, p.describe(tt))
+		}
+		p.next()
+		c := RowsCol{node: node{name.pos}, Name: name.text, Type: []string{tt.text}}
+		for p.isPunct(".") && p.peekN(1).kind == tIdent {
+			p.next()
+			c.Type = append(c.Type, p.next().text)
+		}
+		if len(c.Type) == 1 {
+			c.Type[0] = strings.ToLower(tt.text)
+		}
+		if p.isPunct("(") {
+			if c.Type[0] != "decimal" {
+				return nil, p.errf(p.peek().pos, "&%s: %s dan keyin qavs yozilmaydi - aniqlik faqat decimal(p,s) da böladi", t.text, strings.Join(c.Type, "."))
+			}
+			p.next()
+			c.HasPrec = true
+			if c.P, c.S, err = p.parsePrec("&" + t.text); err != nil {
+				return nil, err
+			}
+		}
+		x.Cols = append(x.Cols, c)
+		if !p.acceptPunct(",") {
+			break
+		}
+	}
+	if err := p.expectPunct(")"); err != nil {
+		return nil, err
+	}
+	alias, err := p.parseAlias(false)
+	if err != nil {
+		return nil, err
+	}
+	if alias != "" {
+		x.Alias = alias
+	}
+	return x, nil
 }
 
 func (p *parser) parseAlias(required bool) (string, error) {
@@ -799,10 +857,21 @@ func (p *parser) parseCast(name token) (Expr, error) {
 		return c, nil
 	}
 	c.HasPrec = true
+	if c.P, c.S, err = p.parsePrec("CAST"); err != nil {
+		return nil, err
+	}
+	if err := p.expectPunct(")"); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// parsePrec - `decimal(` dan keyingi `p,s)`. what - xatoda qaysi joy ekani.
+func (p *parser) parsePrec(what string) (prec, scale int, err error) {
 	num := func() (int, error) {
 		t := p.peek()
 		if t.kind != tInt {
-			return 0, p.errf(t.pos, "CAST: decimal(p,s) — butun son kutilgan edi, %s topildi", p.describe(t))
+			return 0, p.errf(t.pos, "%s: decimal(p,s) - butun son kutilgan edi, %s topildi", what, p.describe(t))
 		}
 		p.next()
 		n := 0
@@ -814,22 +883,16 @@ func (p *parser) parseCast(name token) (Expr, error) {
 		}
 		return n, nil
 	}
-	if c.P, err = num(); err != nil {
-		return nil, err
+	if prec, err = num(); err != nil {
+		return 0, 0, err
 	}
 	if !p.acceptPunct(",") {
-		return nil, p.errf(p.peek().pos, "CAST: decimal(p,s) — vergul kutilgan edi")
+		return 0, 0, p.errf(p.peek().pos, "%s: decimal(p,s) - vergul kutilgan edi", what)
 	}
-	if c.S, err = num(); err != nil {
-		return nil, err
+	if scale, err = num(); err != nil {
+		return 0, 0, err
 	}
-	if err := p.expectPunct(")"); err != nil {
-		return nil, err
-	}
-	if err := p.expectPunct(")"); err != nil {
-		return nil, err
-	}
-	return c, nil
+	return prec, scale, p.expectPunct(")")
 }
 
 func (p *parser) parseCall(name token) (Expr, error) {

@@ -30,6 +30,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Sörovga röyxat beriş (O100).** Skript va API'da parametr massiv bölişi mumkin: `WHERE i.id IN (&Ids)`, `{Ids: [a, b, c]}`.
   Virtual jadval şartida ham işlaydi: `Register.Stock.Balance(&D, item IN (&Items))`. Endi har qatorga alohida sörov yuboriş örniga
   hammasini bitta sörovda oliş mumkin. Böş massivda `IN` heç narsa, `NOT IN` hamma qatorni beradi. Çegara 100 000 element.
+- **Sörovga jadval beriş (O101).** Hujjat qatorlarini yoki `value_table` ni sörovda jadval qilib işlatiş mumkin:
+  `FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r LEFT JOIN Register.Stock.Balance(&D) AS b ON b.item = r.item`, qiymati - `{Rows: rows}`.
+  Ustun turlari sörov matnida yoziladi, şuning uçun `irmoq check` uni qiymatlarsiz ham tekşiradi va `r.item.title` işlaydi.
+  1C'dagi jadval parametrini `ПОМЕСТИТЬ` qiliş örnini bosadi. Çegara 100 000 qator.
+- **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.
 
 **Tuzatildi**
 

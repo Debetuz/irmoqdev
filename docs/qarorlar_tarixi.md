@@ -7084,3 +7084,24 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **Böş röyxat xato emas:** `IN` - yolğon, `NOT IN` - rost, ikkala bazada bir xil.
 - **`IN` dan boşqa joyda massiv - aniq xato** (`=`, `BETWEEN`, virtual jadval sanasi). `query.find` filtri ham massivni qabul qilmaydi.
 - **Tekşiruv.** `query/param_list_test.go`: SQLite va PostgreSQL, jamlanmali va jamlanmasiz, `row_access` bilan, 70 001 element.
+
+## Jadval parametri: `FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r` (2026-12-31, O101)
+
+- **Muammo.** Skriptdagi qatorlarni (hujjat jadvali, hisob natijasi) baza jadvali bilan ulaş uçun har qatorga alohida sörov ketardi. 1C'da buning yöli -
+  jadval parametrini `ПОМЕСТИТЬ` qilib, vaqtinçalik jadval bilan ulaş.
+- **Ustun turlari sörov matnida.** Rad etilgan yöllar: turni birinçi qator qiymatidan oliş (böş jadvalda va `irmoq check` da tur yöq, `"5"` matnmi yoki sonmi
+  nomaʼlum), işlatilişidan topiş (xato joyi tuşunarsiz böladi), `LIKE Document.Sale.rows` (hisoblangan qatorlarga yaramaydi). Matnda yozilgan tur
+  bilan sörov qiymatlarsiz töliq tekşiriladi, `r.item.title` va float taqiqi ham özidan işlaydi.
+- **Vaqtinçalik jadval yöq.** Qatorlar bitta bind (JSON) bölib ketadi: PostgreSQL'da `json_to_recordset`, SQLite'da `json_each`. Sörov faqat öqiydigan
+  tranzaksiyada qoladi, sessiyada holat qolmaydi. PostgreSQL'ga ustunlar `c0, c1` nomi bilan boradi: u uzun nomni 63 baytda kesadi.
+- **SQLite'da `CAST` va `LIMIT -1`.** Ularsiz SQLite taşqi jadvalning har qatorida JSON'ni qaytadan öqirdi: 20 000 x 1 000 ulaş 3 soniyadan oşdi. Şu ikkisi
+  bilan natija bir marta quriladi va avtomatik indeks olinadi: 20 000 x 20 000 - 69 ms.
+- **Yöq kalit - xato, böş qiymat - `NULL`.** Aks holda `{Item: ...}` kabi imlo xatosi jim `NULL` berardi. Ortiqça kalit eʼtiborsiz, şuning uçun `{Rows: rows}` işlaydi.
+  Formadagi töldirilmagan katak skriptga `""` bölib keladi; matndan boşqa turda u ham böş qiymat (`IN (&Ids)` elementida ham).
+- **Son yaxlitlanmaydi.** Turga siğmagan son - xato. Siğgani töliq şkalada yuboriladi (`"2"` -> `"2.000"`), aks holda SQLite'da `DISTINCT` va `UNION` ularni har
+  xil deb bilardi.
+- **Ruxsat.** Qatorlarni çaqiruvçining özi bergan, jadvalning özida ruxsat tekşirilmaydi. `r.item.title` esa oddiy havola: `row_access` ga tuşmagan qatorda `NULL`.
+- **Hisobot va dataset'da yöq:** ularning parametrini foydalanuvçi forma orqali kiritadi.
+- **Virtual jadval şartidagi içki sörov** registr ölçovini köra olmaydi (`scope.sealed`): şart registr SQL'iga taxallussiz tuşadi, içki sörovdagi bir xil nomli
+  ustun uni jim yopib qöyardi. Bunday bog'laniş kerak bölsa, şart `WHERE` da yoziladi.
+- **Tekşiruv.** `query/rows_param_test.go` (SQLite va PostgreSQL, jamlanmali va jamlanmasiz, `row_access`), `api/query_rows_test.go` (hujjat va forma qatorlari).

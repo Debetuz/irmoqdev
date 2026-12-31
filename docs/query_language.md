@@ -32,6 +32,7 @@ select       := SELECT [DISTINCT] item {, item} FROM source {join} [WHERE expr] 
 item         := '*' | ident{.ident}'.*' | expr [[AS] alias]
 source       := path ['(' [expr {, expr}] ')'] [[AS] alias]      -- jadval yoki virtual jadval
               | '(' query ')' [AS] alias                          -- ichki so'rov (taxallus majburiy)
+              | &Param '(' ident tur {, ident tur} ')' [[AS] alias]   -- jadval parametri; tur: int, decimal(p,s), Catalog.X ...
 join         := [INNER | LEFT [OUTER] | RIGHT [OUTER] | FULL [OUTER]] JOIN source ON expr
 totals       := TOTALS [item {, item}] BY (OVERALL | expr [HIERARCHY]) {, (OVERALL | expr [HIERARCHY])}   -- faqat eng tashqi so'rovda
 expr         := OR < AND < NOT < taqqoslash < + - < * / % < unar - + < birlamchi
@@ -58,6 +59,7 @@ Izohlar: `-- satr` va `/* blok */`. Kalit so'zlar katta-kichik harfga sezgir ema
 | `Chart.X` | hisoblar rejasi |
 | `Dataset.X` | BI dataset (`docs/bi.md`): nusxa - jadval, jonli - uning so'rovi |
 | `(so'rov) AS t` | ichki so'rov |
+| `&Rows(item Catalog.Items, qty decimal(15,3)) AS r` | jadval parametri: qatorlarini skript yoki API beradi |
 
 ## Muhim texnik qarorlar
 
@@ -148,6 +150,22 @@ jadvallar undan yasaladi.
   virtual jadval şartida ham: `Balance(&D, item IN (&Items))`. Boşqa qiymatlar bilan aralaşadi: `IN ('a', &Bitta, &Köp)`. Har element skalyar parametr
   kabi tekşiriladi, xatoda tartib raqami aytiladi. Böş massiv: `IN` - heç qaysi qator, `NOT IN` - hamma qator. Massivdagi `undefined`/`null` hisobga
   olinmaydi. Çegara 100 000 element; bazaga bitta bind ketadi (PostgreSQL `text[]`, SQLite `json_each`). `IN` dan boşqa joyda massiv - xato.
+- **Jadval parametri (O101, 2026-12-31):** `FROM` va `JOIN` da `&Rows(ustun tur, ...)`. Skriptdagi yoki hujjatdagi qatorlar bazadagi jadval bilan bitta
+  sörovda ulanadi (şu misol `docs/query_examples.md` da ham bor, test uni bajaradi):
+  ```
+  SELECT r.item, r.qty, b.quantity_balance AS bor
+  FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r
+    LEFT JOIN Register.Stock.Balance(&D, item IN (SELECT x.item FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS x)) AS b ON b.item = r.item
+  WHERE COALESCE(b.quantity_balance, 0) < r.qty
+  ```
+  - Turlar matnda yoziladi: `string`, `int`, `decimal(p,s)`, `bool`, `timestamp`, `uuid` yoki obyekt (`Catalog.X`, `Document.X`, `Chart.X`). Şuning uçun
+    `irmoq check` sörovni qiymatlarsiz ham tekşiradi va `r.item.title` işlaydi. Bir sörovda takrorlansa, ustunlari bir xil yoziladi.
+  - Qiymat - map'lar massivi (`[{item: ..., qty: "2"}]`, API'da JSON obyektlar), skriptda `value_table` ham. Eʼlon qilingan ustun HAR qatorda bölsin, qiymati
+    böş bölsa ham (`undefined`, `null`): yöq kalit - xato, imlo xatosi jim `NULL` bölib ketmaydi. Ortiqça kalitlar eʼtiborsiz, yaʼni `{Rows: rows}` deb hujjat
+    qatorlarini butunligiça beriş mumkin. Matndan boşqa turda `""` ham böş qiymat (formadagi töldirilmagan katak).
+  - Son ustun turiga aniq siğişi kerak, yaxlitlanmaydi: `"1.2345"` `decimal(15,3)` ga siğmaydi - xato. float rad etiladi.
+  - Çegara 100 000 qator, bazaga bitta bind ketadi. Tartib kafolatlanmaydi: kerak bölsa tartib raqami ustunini bering va `ORDER BY` yozing.
+  - Hisobot va dataset parametri jadval bölolmaydi: ularga qiymatni foydalanuvçi kiritadi.
 - **GROUP BY / ORDER BY:** o'zgarmas qiymat (`GROUP BY 'Jami'`, `GROUP BY 3`, `ORDER BY 'x'`) sxema tekshiruvida rad etiladi; tartib raqami faqat
   ORDER BY'da. ORDER BY'dagi agregat faqat guruhlangan so'rovda. `SELECT DISTINCT` bilan ORDER BY'da faqat natijadagi ustun yoki ifoda.
 - **Natija:** rejadagi turlarga (`sqlgen.Decode`): decimal — reja shkalasidagi matn (sig'masa XATO, jim yumaloqlash yo'q), vaqt — UTC.
@@ -162,7 +180,8 @@ Register.X.Turnover(&From, &To [, davr] [, shart])   -> [period,] o'lchovlar + <
 InfoRegister.X.SliceLast(&AsOf [, shart])            -> har o'lchov kaliti bo'yicha period <= AsOf bo'lgan eng so'nggi qator
 ```
 - Sana argumenti: `&Param` (turi timestamp) yoki `NULL` (cheklovsiz); sana literali yo'q. Davr: day | week | month | quarter | year.
-- Shart: faqat O'LCHOVLAR (SliceLast'da — hamma ustun) bo'yicha mantiqiy ifoda, parametr/literal bilan; ichki so'rov, agregat, havola bo'ylab o'tish YO'Q.
+- Shart: faqat O'LCHOVLAR (SliceLast'da - hamma ustun) bo'yicha mantiqiy ifoda, parametr/literal bilan; agregat, havola bo'ylab o'tish YO'Q.
+  Içki sörov bor (O101): `item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K)`; u registr ölçovlariga murojaat qila olmaydi.
 - Balance jamlanma bilan (Engine'da `ConfigureTotals` yoqilgan bo'lsa): oldingi oylar `totals_*`dan + oy "dumi" harakatlardan; yoqilmagan Engine
   jamlanmani ishlatmaydi (eskirgan bo'lishi mumkin). Turnover harakatlardan (jamlanma sof ishorali — kirim/chiqimni ajratmaydi).
 - SQL sqlgen'da (`storage/sqlgen/virtual.go`); sana QIYMATI SQL'ga tushadi (oy kaliti/oy boshi — qo'shimcha bind, `Query.Extra`); ishlatilmagan asosiy
@@ -304,8 +323,8 @@ summa := (decimal(row.quantity) * rows[0].price).round(2)
 
 `query.run(src[, args])` — YAGONA metod. Natija: qatorlar massivi (o'zgarmas), har qator ustun nomi bilan indekslanadi; decimal ustun `Decimal` bo'lib
 keladi (tabiiy operatorlar), butun — int, mantiqiy — bool, vaqt — RFC3339 MATN (UTC, UI konvensiyasi), NULL — `undefined`. Parametrlar: decimal — matn
-yoki `decimal(...)` (float rad etiladi, AGENTS.md qoida 1), massiv - `IN (&Ids)` uçun. Tsikl içida har qatorga sörov yubormang: ID'larni yiğib,
-bitta sörov qiling.
+yoki `decimal(...)` (float rad etiladi, AGENTS.md qoida 1), massiv - `IN (&Ids)` uçun, map'lar massivi yoki `value_table` -
+`FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r` uçun. Tsikl içida har qatorga sörov yubormang: ID'larni yoki qatorlarni bitta sörovga bering.
 
 **Qatlam saqlandi:** `businesslogic` na `storage`ni, na `query`ni import qiladi — `ScriptContext.Query` callback'i (`businesslogic.QueryRunner`),
 `BalanceReader` bilan bir xil naqsh; haqiqiy so'rovni `posting` ulaydi (`posting/query.go`, `scriptQueryMaxRows = 10000` — oshsa aniq xato).

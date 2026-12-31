@@ -63,7 +63,7 @@ func resolveWithParams(q *Query, reg *metadata.SchemaRegistry, known map[string]
 		if info.refConflict {
 			ref = ""
 		}
-		pq.Params = append(pq.Params, storage.PlanParam{Name: name, Type: info.t, Ref: ref})
+		pq.Params = append(pq.Params, storage.PlanParam{Name: name, Type: info.t, Ref: ref, Rows: info.rows})
 	}
 	pq.WithParamTypes = func(types map[string]storage.ColType) (*storage.PlanQuery, error) {
 		all := make(map[string]storage.ColType, len(known)+len(types))
@@ -89,6 +89,7 @@ type paramInfo struct {
 	known       bool
 	pos         Pos
 	nodes       []*storage.PParam
+	rows        []storage.PlanColumn // jadval parametri (rows.go); nil - bitta qiymat yoki röyxat
 }
 
 type resolver struct {
@@ -124,9 +125,18 @@ type scope struct {
 	nav     map[string]string // "alias.ustun[.ustun]" -> yoyilgan JOIN taxallusi
 	own     map[string]bool   // shu SELECT'ning taxalluslari (yoyilgan JOIN'lar ham) — guruhlash tekshiruvi uchun
 	noNav   bool              // JOIN … ON ichida havola bo'ylab o'tish taqiqlangan
+	sealed  bool              // içki sörovlar bu doirani körmaydi (virtual jadval şarti, vtCond)
 
 	grouped   bool
 	groupKeys map[string]bool
+}
+
+// outer - şu doiradagi ifodaning içki sörovi uçun taşqi doira.
+func (sc *scope) outer() *scope {
+	if sc != nil && sc.sealed {
+		return nil
+	}
+	return sc
 }
 
 func (sc *scope) findAlias(name string) *srcEntry {
@@ -459,6 +469,12 @@ func (r *resolver) addSource(sc *scope, src Source, outer *scope) (storage.PlanS
 		}
 		entry = newEntry(alias, "ichki so'rov", cols)
 		plan = &storage.PlanSubquery{Alias: alias, Query: sub}
+	case *RowsSource:
+		pl, ent, err := r.addRows(x)
+		if err != nil {
+			return nil, err
+		}
+		plan, entry, alias = pl, ent, ent.alias
 	}
 
 	if strings.HasPrefix(alias, "_") {
@@ -611,6 +627,9 @@ func (r *resolver) resolveExpr(sc *scope, e Expr) (storage.PlanExpr, typ, error)
 			r.params[x.Name] = info
 			r.paramOrder = append(r.paramOrder, x.Name)
 		}
+		if info.rows != nil {
+			return nil, typ{}, errAt(x.P, "&%s - qatorlar jadvali: u faqat FROM yoki JOIN da işlatiladi (ustunini şu yerdagi taxallus bilan oling)", x.Name)
+		}
 		node := &storage.PParam{Name: x.Name, T: info.t}
 		if !info.known {
 			info.nodes = append(info.nodes, node)
@@ -652,7 +671,7 @@ func (r *resolver) resolveExpr(sc *scope, e Expr) (storage.PlanExpr, typ, error)
 		}
 		out := &storage.PIn{X: xe, Not: x.Not}
 		if x.Sub != nil {
-			sub, err := r.resolveQuery(x.Sub, sc, false)
+			sub, err := r.resolveQuery(x.Sub, sc.outer(), false)
 			if err != nil {
 				return nil, typ{}, err
 			}
@@ -752,14 +771,14 @@ func (r *resolver) resolveExpr(sc *scope, e Expr) (storage.PlanExpr, typ, error)
 		return r.resolveCase(sc, x)
 
 	case *Exists:
-		sub, err := r.resolveQuery(x.Sub, sc, false)
+		sub, err := r.resolveQuery(x.Sub, sc.outer(), false)
 		if err != nil {
 			return nil, typ{}, err
 		}
 		return &storage.PExists{Sub: sub}, plain(storage.ValBool), nil
 
 	case *Subquery:
-		sub, err := r.resolveQuery(x.Sub, sc, false)
+		sub, err := r.resolveQuery(x.Sub, sc.outer(), false)
 		if err != nil {
 			return nil, typ{}, err
 		}
@@ -1404,11 +1423,8 @@ func (r *resolver) resolveCast(sc *scope, x *Cast) (storage.PlanExpr, typ, error
 	if !x.HasPrec {
 		return nil, typ{}, errAt(x.Position(), "CAST: tur aniqligi kerak — decimal(p,s)")
 	}
-	if x.P < 1 || x.P > 38 {
-		return nil, typ{}, errAt(x.Position(), "CAST: decimal aniqligi 1..38 oralig'ida bo'lishi kerak (berilgani: %d)", x.P)
-	}
-	if x.S < 0 || x.S > x.P {
-		return nil, typ{}, errAt(x.Position(), "CAST: decimal shkalasi 0..%d oralig'ida bo'lishi kerak (berilgani: %d)", x.P, x.S)
+	if err := checkPrec(x.Position(), "CAST", x.P, x.S); err != nil {
+		return nil, typ{}, err
 	}
 	out := typ{ColType: storage.ColType{Kind: storage.ValDecimal, Precision: x.P, Scale: x.S}}
 	op, t, err := r.resolveExpr(sc, x.X)
@@ -1424,6 +1440,17 @@ func (r *resolver) resolveCast(sc *scope, x *Cast) (storage.PlanExpr, typ, error
 		return nil, typ{}, errAt(x.Position(), "CAST: faqat son ustida ishlaydi (turi: %s)", t.ColType)
 	}
 	return &storage.PCast{X: op, T: out.ColType}, out, nil
+}
+
+// checkPrec - sörov matnidagi decimal(p,s) çegaralari.
+func checkPrec(pos Pos, what string, p, s int) error {
+	if p < 1 || p > maxDecimalPrecision {
+		return errAt(pos, "%s: decimal aniqligi 1..%d oralig'ida bo'lishi kerak (berilgani: %d)", what, maxDecimalPrecision, p)
+	}
+	if s < 0 || s > p {
+		return errAt(pos, "%s: decimal shkalasi 0..%d oralig'ida bo'lishi kerak (berilgani: %d)", what, p, s)
+	}
+	return nil
 }
 
 // typExprType — bog'langandan keyingi haqiqiy tur (parametr endi turlangan bo'lishi mumkin).

@@ -15,6 +15,15 @@ function qcNumeric(c) { return c.type === "int" || c.type.startsWith("decimal");
 // Nomlar matnda qöştirnoqda bölişi mumkin ("Order"): qcIdent - matnga, qcName - matndan.
 function qcIdent(n) { return /^[\p{L}_][\p{L}\p{N}_]*$/u.test(n) && !(querySchema.reserved || []).includes(n.toUpperCase()) ? n : '"' + n.replaceAll('"', '""') + '"'; }
 function qcName(s) { return s.replace(/"((?:[^"]|"")*)"/g, (m, n) => n.replaceAll('""', '"')); }
+// qcListParam - &name röyxat (`IN (&Ids)`) yoki jadval (`FROM &Rows(...)`) bölsa qiymatining namunasi (JSON), aks holda "".
+function qcListParam(q, text, name) {
+  const tb = q.tables.find((x) => x.sub === undefined && x.path.startsWith("&" + name + "("));
+  if (tb) return JSON.stringify([Object.fromEntries((tb.columns || []).map((c) => [c, "..."]))]);
+  const code = qcCode(text), at = (re) => new RegExp(re + "(?![\\p{L}\\p{N}_])", "iu").test(code);
+  return at("\\bIN\\s*\\(\\s*&" + name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
+}
+// qcJSON - qölda yozilgan JSON; sonlar matnga aylanadi: JS ularni yaxlitlab yuborardi, server esa matnni ustun turiga qarab öqiydi.
+function qcJSON(s) { return JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*/g, (m) => (m[0] === '"' ? m : '"' + m + '"'))); }
 // qcCode - satr, izoh va qöştirnoqli nomlar olib taşlangan matn.
 function qcCode(s) { return s.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g, " "); }
 // qcMask - satr, izoh va qöştirnoqli nomlar örnida şunça probel: topilgan joy asl matnda ham öşa.
@@ -84,7 +93,7 @@ function qcUses(q, expr, tb) {
 
 // qcColumns - jadvalning natija ustunlari (virtual jadval va davr bilan).
 function qcColumns(tb) {
-  if (tb.sub) return (tb.columns || []).map((name) => ({ name, type: "" }));
+  if (tb.sub !== undefined || tb.columns) return (tb.columns || []).map((name) => ({ name, type: "" })); // içki sörov yoki jadval parametri
   const rel = qlRelation(qcName(tb.path)).rel;
   if (!rel) return [];
   if (!tb.virtual) return rel.columns;
@@ -402,7 +411,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     parBox.replaceChildren(...names.map((n) => {
       const date = paramType(n).startsWith("timestamp");
       if (params[n] === undefined) params[n] = !date ? "" : n === "From" ? day(new Date(now.getFullYear(), now.getMonth(), 1)) : day(now);
-      return el("label", { class: "rd-check" }, "&" + n, el("input", { type: date ? "date" : "text", value: params[n], "data-qc-param": n, onchange: (e) => { params[n] = e.target.value; } }));
+      return el("label", { class: "rd-check" }, "&" + n, el("input", { type: date ? "date" : "text", placeholder: qcListParam(q, text, n), value: params[n], "data-qc-param": n, onchange: (e) => { params[n] = e.target.value; } }));
     }));
   };
   const test = async () => {
@@ -413,6 +422,14 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
         result.replaceChildren(el("p", { class: "err" }, t(i.validity.badInput ? "errmsg.date_partial" : "errmsg.required", { label: "&" + n })));
         i.focus();
         return;
+      }
+      if (i.value.trim().startsWith("[") && i.placeholder) {
+        try { values[n] = qcJSON(i.value); } catch (err) {
+          result.replaceChildren(el("p", { class: "err" }, "&" + n + ": " + err.message));
+          i.focus();
+          return;
+        }
+        continue;
       }
       // Kun oxiri: "To" va "AsOf" şu kunni ham qamraydi.
       values[n] = type.startsWith("timestamp") ? new Date(i.value + (n === "From" ? "T00:00:00" : "T23:59:59")).toISOString() : type === "int" ? i.value.trim() || "0" : type === "bool" ? /^(true|1)$/i.test(i.value) : i.value;

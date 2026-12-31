@@ -363,9 +363,8 @@ Sörovlar tezligi: 1C vaqtinçalik jadvallari örniga (2026-12-31, infostart.ru/
 `УНИЧТОЖИТЬ` va menejer köçirilmaydi: IRMOQ sörovi faqat öqiydi, oraliq natija uçun `FROM (SELECT ...)` bor. Yetişmaydigani - skriptdagi röyxatni sörovga beriş:
 - [x] O100. Röyxat parametri: `i.id IN (&Ids)`, virtual jadval şartida ham (`storage/sqlgen/values.go` `List`, dialektlarda `InParam`). Testlar:
   `query/param_list_test.go`. Savdo `modules/variants.tengo` dagi qölda yoyilgan `params` O102 da almaştiriladi.
-- [ ] O101. Örtaça, O100 dan keyin. Qatorlar jadvali parametr sifatida: `FROM &Rows AS r LEFT JOIN Register.Stock.Balance(...) AS b ON b.item = r.item`
-  (1C'da jadval parametrini `ПОМЕСТИТЬ` qiliş örni). Dizayn kerak: ustun turlari qayerda aytiladi, qatorlar soni çegarasi, konstruktor va `irmoq check`.
-  Şu bilan birga köriladi: virtual jadval şartida içki sörov (`item IN (SELECT ...)`) hozir rad etiladi (`vtCond`, `query/virtual.go`).
+- [x] O101. Jadval parametri: `FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r` (`query/rows.go`, `storage.PlanRows`, `sqlgen.Rows`) va virtual jadval
+  şartida içki sörov (`vtCond`, `query/virtual.go`). Testlar: `query/rows_param_test.go`, `api/query_rows_test.go`. Qaror: `docs/qarorlar_tarixi.md`.
 - [ ] O102. Örtaça (öqişda, vaqti ölçanmagan), O100 dan keyin. Savdo konfiguratsiyasida tsikl içidagi sörovlar bitta sörovga yiğiladi: "Barça tovarlar bilan
   töldiriş" har tovarga kamida ikkita sörov yuboradi (`price_setup.yaml` -> `pricing.setup_row`: kirim narxi va amaldagi narx), kassa sotuvi har tovarga
   ikkita qoldiq sörovi (`modules/kassa_app.tengo`), `/hs/Shop/orders` har qatorga bitta (`http_services/shop.yaml`). Oldin va keyin tezlik ölçovi bilan.

@@ -37,6 +37,9 @@ func reportQuerySchema(src string, reg *metadata.SchemaRegistry) (*metadata.Repo
 		out.Fields = append(out.Fields, f)
 	}
 	for _, p := range plan.Params {
+		if p.Rows != nil {
+			return nil, fmt.Errorf("&%s - qatorlar jadvali: hisobot va dataset parametri bitta qiymat böladi, jadvalni faqat skript (query.run) va API beradi", p.Name)
+		}
 		f := reportField(p.Name, p.Type)
 		if p.Ref != "" {
 			if rf, ok := reg.RefField(p.Name, p.Ref); ok {

@@ -158,6 +158,12 @@ func TestMCP_QueryOnDatabaseAndBrokenSchema(t *testing.T) {
 	if txt, isErr := text(t, res["1"]); isErr || !strings.Contains(txt, `"rows":[["dona"]]`) {
 		t.Fatalf("röyxat parametri: %q", txt)
 	}
+	// Jadval parametri; içki sonlar ham matnga aylanadi (O101).
+	res = session(t, Options{SchemaDirs: []string{demoDir}, DBPath: dbPath},
+		call(1, "query", `{"query":"SELECT u.title, r.k AS k FROM &Rows(title string, k decimal(9,2)) AS r JOIN Catalog.Units AS u ON u.title = r.title","params":{"Rows":[{"title":"dona","k":1.10},{"title":"yoq","k":2}]}}`))
+	if txt, isErr := text(t, res["1"]); isErr || !strings.Contains(txt, `"rows":[["dona","1.10"]]`) {
+		t.Fatalf("jadval parametri: %q", txt)
+	}
 
 	bad := testutil.TempDir(t)
 	if err := os.MkdirAll(filepath.Join(bad, "catalogs"), 0o755); err != nil {

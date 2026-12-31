@@ -47,6 +47,8 @@ type Dialect interface {
 	InSub(x Operand, sub string, not bool) string
 	// InParam - x röyxat parametri (List) içida: i - joy raqami (0 dan), t - element turi. Böş röyxat: IN - yolğon, NOT IN - rost.
 	InParam(x Operand, i int, t storage.ColType, not bool) string
+	// Rows - jadval parametri (Rows) "(SELECT ...)" körinişida: i - joy raqami (0 dan), cols - ustunlar tartibda.
+	Rows(i int, cols []storage.PlanColumn) string
 	Order(x Operand, desc bool) string
 	// Item — tanlanadigan element uchun yakuniy SQL (PostgreSQL'da satr saralash tartibi shu yerda o'rnatiladi).
 	Item(x Operand) string
@@ -265,6 +267,12 @@ func (g *gen) source(src storage.PlanSource) (string, error) {
 			return "", err
 		}
 		return "(" + sub + ") AS " + Ident(x.Alias), nil
+	case *storage.PlanRows:
+		i, ok := g.pidx[x.Param]
+		if !ok {
+			return "", fmt.Errorf("sqlgen: &%s parametri rejada yöq", x.Param)
+		}
+		return g.d.Rows(g.use(i), x.Columns) + " AS " + Ident(x.Alias), nil
 	}
 	return "", fmt.Errorf("sqlgen: noma'lum manba turi %T", src)
 }

@@ -320,6 +320,8 @@ func TestExec_VirtualTables_SliceLast(t *testing.T) {
 		{name: "birinchi yozuvdan oldin", src: q, args: map[string]any{"AsOf": "2025-12-31T00:00:00Z"}, want: ""},
 		{name: "sharti (o'lchov va maydon)", src: `SELECT p.price AS pr FROM InfoRegister.Prices.SliceLast(&AsOf, item = &I AND shop = 's1' AND price > 5) AS p`,
 			args: map[string]any{"AsOf": "2026-01-07T00:00:00Z", "I": a}, want: "10.00"},
+		{name: "içki sörov, ikki ölçovli jadval", src: `SELECT p.price AS pr FROM &Rows(item Catalog.Items, shop string) AS r JOIN InfoRegister.Prices.SliceLast(&AsOf, item IN (SELECT x.item FROM &Rows(item Catalog.Items, shop string) AS x)) AS p ON p.item = r.item AND p.shop = r.shop ORDER BY pr`,
+			args: map[string]any{"AsOf": nil, "Rows": []any{row("item", a, "shop", "s2"), row("item", b, "shop", "s1"), row("item", b, "shop", "s2")}}, want: "7.00\n9.99"},
 		{name: "noperiodik registr oddiy jadval", src: `SELECT COUNT(*) AS n FROM InfoRegister.Default AS d`, want: "0"},
 	}
 	runCases(t, reg, backends, cases)
@@ -357,7 +359,7 @@ func TestResolve_VirtualErrors(t *testing.T) {
 		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(&A, price > 1, 2) AS p`, "ortiqcha argument"},
 		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(&A, nomalum = 1) AS p`, "topilmadi"},
 		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(&A, item.title = 'x') AS p`, "havola"},
-		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(&A, price > (SELECT 1 FROM Catalog.Items)) AS p`, "ichki so'rov ishlatilmaydi"},
+		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(&A, EXISTS (SELECT i.id FROM Catalog.Items AS i WHERE i.id = item)) AS p`, "topilmadi"},
 		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(&A, SUM(price) > 1) AS p`, "agregat"},
 		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(&A, price) AS p`, "mantiqiy ifoda"},
 		{`SELECT p.price FROM InfoRegister.Prices.Nomalum(&A) AS p`, "noma'lum virtual jadval"},

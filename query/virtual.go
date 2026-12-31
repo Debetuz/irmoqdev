@@ -16,7 +16,8 @@ import (
 //	InfoRegister.X.SliceLast(&AsOf [, shart])             — periodik ma'lumot registrining har o'lchov kaliti bo'yicha eng so'nggi qatori
 //
 // Argumentlar: sana — `&Param` yoki `NULL` (cheklovsiz); davr — day|week|month|quarter|year; shart — O'LCHOVLAR bo'yicha mantiqiy ifoda
-// (`item = &X AND warehouse IN (&A, &B)`): faqat o'lchovlar, parametrlar va literallar (ichki so'rov, agregat, havola bo'ylab o'tish YO'Q).
+// (`item = &X AND warehouse IN (&A, &B)`, `item IN (SELECT r.item FROM &Rows(item Catalog.Items) AS r)`): o'lchovlar, parametrlar,
+// literallar va mustaqil içki sörov (agregat, havola bo'ylab o'tish YO'Q).
 // SQL 3-bosqich generatoridagi mavjud qoidalar bilan bir xil (oy jamlanmasi + dum), qarang storage/sqlgen/virtual.go.
 
 // condAlias — shart doirasidagi yagona manba taxallusi ("_" bilan boshlanadi — foydalanuvchi taxallusi bilan to'qnashmaydi).
@@ -292,12 +293,13 @@ func (r *resolver) vtDate(e Expr, label string) (storage.PlanExpr, error) {
 	return nil, errAt(e.Position(), "%s: sana argumenti &Param yoki NULL bo'lishi kerak (sana literali yo'q — sana parametr orqali beriladi)", label)
 }
 
-// vtCond — o'lchovlar bo'yicha shart: alohida doirada (faqat shu ustunlar), havola bo'ylab o'tishsiz.
+// vtCond - o'lchovlar bo'yicha shart: alohida doirada (faqat shu ustunlar), havola bo'ylab o'tishsiz. Içki sörov mustaqil bölişi
+// şart (sealed): şart registr jadvaliga taxallussiz yoziladi va içki sörovdagi ölçov nomi boşqa jadval ustuniga tuşib qolardi.
 func (r *resolver) vtCond(e Expr, label string, cols []column) (storage.PlanExpr, error) {
-	if containsAgg(e) || hasSubquery(e) {
-		return nil, errAt(e.Position(), "%s: shartda agregat va ichki so'rov ishlatilmaydi", label)
+	if containsAgg(e) {
+		return nil, errAt(e.Position(), "%s: shartda agregat ishlatilmaydi", label)
 	}
-	csc := &scope{sel: &storage.PlanSelect{}, nav: map[string]string{}, own: map[string]bool{}, noNav: true}
+	csc := &scope{sel: &storage.PlanSelect{}, nav: map[string]string{}, own: map[string]bool{}, noNav: true, sealed: true}
 	csc.entries = []*srcEntry{newEntry(condAlias, label, cols)}
 	ce, _, err := r.resolveExpr(csc, e)
 	if err != nil {
@@ -307,50 +309,6 @@ func (r *resolver) vtCond(e Expr, label string, cols []column) (storage.PlanExpr
 		return nil, err
 	}
 	return ce, nil
-}
-
-// hasSubquery — AST'da ichki so'rov bormi.
-func hasSubquery(e Expr) bool {
-	switch x := e.(type) {
-	case *Exists, *Subquery:
-		return true
-	case *In:
-		if x.Sub != nil || hasSubquery(x.X) {
-			return true
-		}
-		for _, a := range x.List {
-			if hasSubquery(a) {
-				return true
-			}
-		}
-	case *Unary:
-		return hasSubquery(x.X)
-	case *Binary:
-		return hasSubquery(x.L) || hasSubquery(x.R)
-	case *IsNull:
-		return hasSubquery(x.X)
-	case *Between:
-		return hasSubquery(x.X) || hasSubquery(x.Lo) || hasSubquery(x.Hi)
-	case *Like:
-		return hasSubquery(x.X) || hasSubquery(x.Pattern)
-	case *Call:
-		for _, a := range x.Args {
-			if hasSubquery(a) {
-				return true
-			}
-		}
-	case *Case:
-		if x.Operand != nil && hasSubquery(x.Operand) {
-			return true
-		}
-		for _, w := range x.Whens {
-			if hasSubquery(w.Cond) || hasSubquery(w.Then) {
-				return true
-			}
-		}
-		return x.Else != nil && hasSubquery(x.Else)
-	}
-	return false
 }
 
 // subcontoType — subconto turini nomi bo'yicha (katta-kichik harfga sezgir emas) topadi.

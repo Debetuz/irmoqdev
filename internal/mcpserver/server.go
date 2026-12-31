@@ -111,7 +111,7 @@ func New(opts Options) (*Server, error) {
 			InputSchema: obj(map[string]any{"source": str("Object name with kind prefix; omit to list everything.")}), run: s.toolDescribe},
 		{Name: "query", Description: "Validate a query in the IRMOQ query language against the schema and, when the server was started with -db, " +
 			"run it read-only and return up to " + fmt.Sprint(queryMaxRows) + " rows. Parameters: decimal as string, date/time as RFC3339.",
-			InputSchema: obj(map[string]any{"query": str("Query text."), "params": map[string]any{"type": "object", "description": "Parameter values by name (without &). An array is a list for `IN (&Name)`."}}, "query"),
+			InputSchema: obj(map[string]any{"query": str("Query text."), "params": map[string]any{"type": "object", "description": "Parameter values by name (without &). An array is a list for `IN (&Name)`; an array of objects is a table for `FROM &Name(item Catalog.Items, qty decimal(15,3)) AS r`."}}, "query"),
 			run:         s.toolQuery},
 		{Name: "langref", Description: "Reference of the Tengo script API: globals, methods and builtins available in a script context " +
 			"(posting, fill, on_change, processor, http, mapping, formula). Without `context`: everything.",
