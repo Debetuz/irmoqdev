@@ -144,6 +144,10 @@ func TestPlace_Contexts(t *testing.T) {
 		{"d.yaml", "kind: document\nname: Order\nbased_on:\n  - {source: Sale, script_inline: x}\n", businesslogic.CtxFill, nil, []string{"rows"}},
 		{"d.yaml", "kind: document\nname: Order\npost_external: {prepare: x}\n", businesslogic.CtxExternal, []string{businesslogic.WhenPrepare}, []string{"goods"}},
 		{"d.yaml", "kind: document\nname: Order\npost_external: {finish: x}\n", businesslogic.CtxExternal, []string{businesslogic.WhenFinish}, []string{"goods"}},
+		{"d.yaml", "kind: document\nname: Order\nbefore_delete: x\n", businesslogic.CtxDelete, nil, []string{"goods"}},
+		{"d.yaml", "kind: document\nname: Order\nbefore_unpost: x\n", businesslogic.CtxUnpost, nil, []string{"goods"}},
+		{"d.yaml", "kind: document\nname: Order\non_open: x\n", businesslogic.CtxOpen, nil, nil},
+		{"c.yaml", "kind: catalog\nname: C\nbefore_delete: x\n", businesslogic.CtxDelete, nil, nil},
 		{"app.yaml", "kind: app\nmigrations:\n  - {version: 1.0.0, script: a.tengo}\n", businesslogic.CtxMigration, nil, nil},
 		{"http_services/h.yaml", "name: H\nhandlers:\n  - {method: GET, path: /a, script_inline: x}\n", businesslogic.CtxHTTP, nil, nil},
 	} {

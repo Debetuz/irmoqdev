@@ -16,6 +16,27 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   reliz özgarmaydi, logda nima yetişmasligi va nima qiliş kerakligi aytiladi. Dasturning .exe siga taʼsiri yöq.
 - **Konfiguratorda «+ Yangi registr».** Jamğariş registri uçun menyu yöq edi: faylni konfiguratordan taşqarida yoziş kerak bölardi.
   Endi «Jamğariş registrlari» ustida öng tugma nom söraydi, bitta ölçov va bitta resursli faylni yozadi va muharrirda oçadi.
+- **Skript va sörovdagi maydon nomlari oldindan tekşiriladi (O64).** `header.notee` kabi xato yozilgan nom avval heç qayerda aytilmasdi:
+  skript böş qiymat bilan işlab ketardi. Endi `irmoq check` va Konfigurator faylni, qatorni va eng yaqin nomni körsatadi: `header`,
+  `object`, `row`, `source`, `params` va jadval qatorlari (`for r in goods`). Şu bilan birga `query.run("SELECT ...")` matni va `query.get`,
+  `query.find` kabi çaqiruvlardagi manba va ustun nomlari ham tekşiriladi. Bular ogohlantiriş: konfiguratsiya avvalgidek oçiladi.
+- **Yangi hodisalar: öçirişdan oldin, bekor qilişdan oldin, forma oçilganda (O66).** `before_delete` (maʼlumotnoma, hujjat) va
+  `before_unpost` (hujjat) skriptida `reject("sabab")` amalni töxtatadi: masalan, sotuvi bor mijozni öçirişga belgilaş yoki bankka
+  yuborilgan tölovni bekor qiliş. Ötkazilgan hujjat öçirişga belgilanganda ikkalasi ham işlaydi; biri rad etsa heç narsa özgarmaydi.
+  Hodisalar faqat foydalanuvçi amalida işlaydi: ötkazilgan hujjat tahriri, ketma-ketlikni tiklaş, bazalar almaşuvi va 1C
+  sinxronlaşida yöq. `on_open` hujjat formasi oçilganda bir marta işlaydi: yangi hujjatni töldiradi, saqlanganida xabar çiqaradi.
+  Uçalasi Konfiguratorda «Boşqa» vkladkasida; kalitlar 0.65.0 platformani talab qiladi, ularni işlatmagan konfiguratsiyaga taʼsiri yöq.
+- **Otladçik barça skriptlarda (O67).** Avval faqat hujjat ötkazişi va işlovda, faqat asosiy matnda işlardi. Endi `before_write`,
+  `post_question`, `before_delete`, `before_unpost`, `on_open`, `on_change`, forma buyruqlari va maʼlumotnoma skriptlari ham
+  qadamlanadi. Skript ulagan modullar va hujjat kengaytmalari alohida vkladkada: töxtaş nuqtasi u yerga ham qöyiladi. Çaqiruvlar steki
+  bor, har darajaning özgaruvçilari körinadi. Klavişlar: F5 davom, F10 funksiyaga kirmay, F11 içiga, Shift+F11 funksiyadan çiqiş;
+  «Pauza» yurib ketgan skriptni töxtatadi. Xatoda skript yiqilgan qator va özgaruvçilar ekranda qoladi.
+  Yozişdan oldingi va forma skripti uçun maʼlumot saqlangan yozuvdan olinadi yoki JSON kabi kiritiladi, yangi yozuv ham mumkin.
+  Otladka bazaga yozmaydi va qulf olmaydi: skript töxtab turganda boşqalar şu hujjatni yozadi va ötkazadi. Diqqat:
+  işlovdagi `http.call` va `ai.ask` otladkada ham haqiqatan bajariladi. Oynasi yopilgan otladka 5 daqiqada töxtaydi.
+- **Skriptda `/=` va inkorli şart.** `x /= !a ? 1 : 2` «float / bool» xatosini berardi. Endi `x = x / (!a ? 1 : 2)` kabi hisoblanadi.
+- **Konfigurator, xossalar oynasi.** Skriptdagi yöq konstanta, rol va dataset haqidagi ogohlantiriş endi u yerda ham çiqadi (avval
+  faqat fayl oçilganda çiqardi).
 
 ## 0.64.1 (2026-12-30)
 

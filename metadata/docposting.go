@@ -68,6 +68,8 @@ func (d *DocumentDef) postingEffect() string {
 		return "approval"
 	case d.Pos != nil:
 		return "pos"
+	case d.BeforeUnpost != "":
+		return "before_unpost"
 	}
 	return ""
 }

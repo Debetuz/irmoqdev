@@ -93,7 +93,7 @@ func CheckScriptAt(modules map[string]string, src string, place ScriptPlace, all
 
 func sectionProblem(name string, place ScriptPlace) string {
 	switch place.Context {
-	case CtxOnChange:
+	case CtxOnChange, CtxOpen:
 		return "tabel qismi " + name + " bu skriptda nom bilan berilmaydi: section_rows(\"" + name + "\") işlating"
 	case CtxFill:
 		return "tabel qismi " + name + " manba hujjatda yöq (bu skriptda manba qismlari körinadi: " + sectionList(place) + ")"

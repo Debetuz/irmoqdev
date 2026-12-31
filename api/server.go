@@ -220,6 +220,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}/onec-choices", s.withAuth(s.handleDocumentOneCChoices))
 	mux.HandleFunc("POST /api/v1/documents/{name}/onec-sync", s.withAuth(s.handleDocumentOneCSync)) // 2026-12-07, 5-bosqich
 	mux.HandleFunc("POST /api/v1/documents/{name}/on-change", s.withAuth(s.handleDocumentOnChange))
+	mux.HandleFunc("POST /api/v1/documents/{name}/on-open", s.withAuth(s.handleDocumentOnOpen))
 	mux.HandleFunc("POST /api/v1/documents/{name}/compute", s.withAuth(s.handleDocumentCompute))
 	mux.HandleFunc("POST /api/v1/documents/{name}/command", s.withAuth(s.handleDocumentCommand))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/approval", s.withAuth(s.handleApprovalGet))
@@ -342,7 +343,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/ai/actions/{id}/{action}", s.withAuth(s.handleAIAction))
 	mux.HandleFunc("POST /api/v1/configurator/debug", s.withAuth(s.handleDebugStart)) // B53: veb-otladchik
 	mux.HandleFunc("GET /api/v1/configurator/debug/source", s.withAuth(s.handleDebugSource))
+	mux.HandleFunc("GET /api/v1/configurator/debug/input", s.withAuth(s.handleDebugInput))
 	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}", s.withAuth(s.handleDebugState))
+	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}/vars", s.withAuth(s.handleDebugVars))
 	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/command", s.withAuth(s.handleDebugCommand))
 	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/eval", s.withAuth(s.handleDebugEval))
 	// Interfeys tillari (2026-09-19) — autentifikatsiyasiz: parol so'rovi ham tarjima qilinadi.

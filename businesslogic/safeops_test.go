@@ -101,6 +101,10 @@ func TestSafeSource_KeepsLines(t *testing.T) {
 	if bad := "x := 1 / / int("; safeSource(bad) != bad {
 		t.Error("xato matn özgardi")
 	}
+	// O67: şart inkor bilan boşlansa, qavs `!` dan keyin oçilib qolardi.
+	if _, err := safeRun(&metadata.SchemaRegistry{}, "a := false\nx := 4.0\nx /= !a ? 1 : 2\nreject(string(x))"); err == nil || !strings.Contains(err.Error(), "rad etdi: 4\n") {
+		t.Errorf("x /= !a ? 1 : 2: %v", err)
+	}
 }
 
 // C-F34: yöq konstanta, rol va dataset jim ötib ketmaydi; eʼlon qilingan, qiymatsiz konstanta - undefined.

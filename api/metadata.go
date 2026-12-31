@@ -283,6 +283,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"print_forms":   printFormsJSON(d.PrintForms),
 			// on_change (2026-12-01) — formada o'zgarganda serverga so'rov yuboriladigan maydonlar.
 			"on_change": slices.Sorted(maps.Keys(d.OnChange)),
+			"on_open":   d.OnOpen != "", // forma oçilganda serverga sörov yuboriladi
 			// form_commands (2026-12-07) — formadagi buyruq tugmalari.
 			"form_commands": formCommandsJSON(d),
 			// pick (2026-12-07) — подбор: tabel qismiga ko'plab element tanlash.

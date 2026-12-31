@@ -285,6 +285,18 @@ Platforma (IRMOQ):
   `commit: unknown`. Testdagi muhlat 1 soniya, holatni söraydigan yangi ulaniş 1,2 soniya keçiksa xato qaytariladi (2026-12-30).
   Işlab çiqarişda muhlat 5 soniya (`commitStatusWait`), kod özgarmaydi. Yeçim varianti: javobi aniq holatlarda (200, 503) testda
   ham 5 soniya, `took` çegarasi şunga qarab.
+- [x] O64. Skriptda xato yozilgan maydon (`header.notee`, `r.qtyy`) jim `undefined` berardi, sörov matnidagi yöq ustun esa faqat
+  bajarilganda körinardi. Endi `irmoq check` va Konfigurator ogohlantiradi (`businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`).
+- [ ] O65. Örtaça. O64 davomi: hali tekşirilmaydi - sörov natijasi qatorlari (`for r in query.run(...)`), modul funksiyasi parametrlari,
+  `request`, `response`, `message`, `entry`, `input` maydonlari, `tests/*.tengo`. Birinçisi eng foydali: ustunlar sörov matnidan maʼlum.
+- [x] O66. Skript hodisalari kam edi: öçirişga belgilaş va ötkazişni bekor qilişni tekşirib rad etib bölmasdi, yangi forma faqat maydon
+  özgarganda tölardi. Qöşildi: `before_delete`, `before_unpost`, `on_open` (`api/hooks.go`, `document.WithBefore`, `api/events_test.go`).
+- [x] O67. Otladçik (B53) faqat ötkaziş va işlovning asosiy matnida işlardi: modul funksiyasiga kirmasdi, formadagi va yozişdan oldingi
+  skript qolib ketardi. Endi hujjat va maʼlumotnomaning barça hodisalari, modullar, kengaytmalar, çaqiruvlar steki, funksiyaga kirmay
+  va undan çiqiş qadamlari (`businesslogic/debuginstr.go`, `api/debugtarget.go`, `api/debugtarget_test.go`).
+- [ ] O68. Past. O67 da qolgani: `based_on` töldirişi, bosma şakl, HTTP servis (`/hs/*`) va reglament vazifa skripti; haqiqiy
+  foydalanuvçi sörovini uşlab otladka qiliş (1C'dagi kabi) - hozir faqat Konfigurator işga tuşirgan quruq bajariş. Ötkazilgan
+  hujjat qayta otladka qilinsa, `balances` da öz harakatlari ham bor: haqiqiy qayta ötkazişda ular ayiriladi.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

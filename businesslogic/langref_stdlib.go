@@ -18,7 +18,7 @@ func init() {
 		return LangItem{Name: name, Kind: "builtin", Contexts: allCtx, Signature: sig, Doc: doc(ru, uz)}
 	}
 	oc := func(name, sig, ru, uz string) LangItem {
-		return LangItem{Name: name, Kind: "global", Contexts: []string{CtxOnChange}, Signature: sig, Doc: doc(ru, uz)}
+		return LangItem{Name: name, Kind: "global", Contexts: []string{CtxOnChange, CtxOpen}, Signature: sig, Doc: doc(ru, uz)}
 	}
 	LangRef = append(LangRef,
 		// --- форма: табличные части и команды (form_commands:) ---
@@ -29,7 +29,7 @@ func init() {
 		oc("add_row", "add_row(\"часть\", {поле: значение})", "Добавить строку в конец табличной части (пустые строки формы удаляются).",
 			"Жадвал қисми охирига қатор қўшиш (формадаги бўш қаторлар олиб ташланади)."),
 		oc("clear_rows", "clear_rows(\"часть\")", "Очистить табличную часть в форме.", "Формада жадвал қисмини тозалаш."),
-		LangItem{Name: "user_message", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange, CtxProcessor, CtxWrite},
+		LangItem{Name: "user_message", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange, CtxProcessor, CtxWrite, CtxDelete, CtxUnpost, CtxOpen},
 			Signature: "user_message(\"текст\")", Doc: doc("Сообщить: неблокирующее сообщение пользователю (скрипт продолжается). При проведении показывается только после успешной записи.",
 				"Сообщить: фойдаланувчига тўхтатмайдиган хабар (скрипт давом этади). Ўтказишда фақат муваффақиятли ёзилгандан кейин кўрсатилади.")},
 		// --- значения и числа ---

@@ -19,7 +19,6 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
-	_ "github.com/Debetuz/irmoqdev/query" // sxema yuklanişida sörov matnlari ham tekşiriladi
 )
 
 // Problem - bitta muammo. Line 0 - fayl darajasida (qatori nomaʼlum).
@@ -57,8 +56,9 @@ func Check(fsys fs.FS, only ...string) []Problem {
 	}
 	modules := readModules(fsys)
 	out = append(out, roleWarnings(reg, tree, files)...)
+	fc := newFieldChecks(reg, modules)
 	for _, rel := range files {
-		out = append(out, checkFile(fsys, rel, modules, ix, tree, reg)...)
+		out = append(out, checkFile(fsys, rel, modules, ix, tree, fc)...)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {
@@ -111,7 +111,12 @@ func roleWarnings(reg *metadata.SchemaRegistry, tree func(string) *yaml.Node, fi
 // skriptga nisbatan.
 func CheckText(fsys fs.FS, src string, w Where) []Problem {
 	ix := newPlaceIndex(fsys, treeReader(fsys))
-	return scriptProblems("", ix.check(readModules(fsys), src, w), nil)
+	modules := readModules(fsys)
+	reg, err := metadata.LoadFS(fsys, ".")
+	if err != nil {
+		reg = nil
+	}
+	return scriptProblems("", append(ix.check(modules, src, w), newFieldChecks(reg, modules).check(src, w)...), nil)
 }
 
 // DirFS - sxema papkalari (asos va qatlamlar) app.yaml `packages:` paketlari bilan bitta körinişda.
@@ -149,10 +154,7 @@ func treeReader(fsys fs.FS) func(string) *yaml.Node {
 	}
 }
 
-func checkFile(fsys fs.FS, rel string, modules map[string]string, ix *placeIndex, tree func(string) *yaml.Node, reg *metadata.SchemaRegistry) []Problem {
-	names := func(src string, ps []businesslogic.ScriptProblem) []businesslogic.ScriptProblem {
-		return append(ps, businesslogic.CheckNames(reg, src)...)
-	}
+func checkFile(fsys fs.FS, rel string, modules map[string]string, ix *placeIndex, tree func(string) *yaml.Node, fc *fieldChecks) []Problem {
 	data, err := fs.ReadFile(fsys, rel)
 	if err != nil {
 		return nil
@@ -166,7 +168,7 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, ix *placeIndex
 		name := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
 		switch dir, _, _ := strings.Cut(rel, "/"); {
 		case path.Dir(rel) == "modules":
-			return scriptProblems(rel, names(string(data), businesslogic.CheckModule(modules, name, string(data))), nil)
+			return scriptProblems(rel, append(businesslogic.CheckModule(modules, name, string(data)), fc.check(string(data))...), nil)
 		case dir == "tests": // ost papkalari ham
 			return scriptProblems(rel, businesslogic.CheckScriptAt(modules, string(data), businesslogic.ScriptPlace{Context: "test", Sections: testGlobals}, nil), nil)
 		}
@@ -179,7 +181,7 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, ix *placeIndex
 		for _, w := range at {
 			ps = append(ps, ix.check(modules, string(data), w)...)
 		}
-		return distinct(scriptProblems(rel, names(string(data), ps), nil))
+		return distinct(scriptProblems(rel, append(ps, fc.check(string(data), at...)...), nil))
 	case ".yaml", ".yml":
 		root := tree(rel)
 		if root == nil {
@@ -196,7 +198,7 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, ix *placeIndex
 					Message: sc.Where.Key + ": bu yerga fayl yöli emas, skript matni yoziladi (" + strings.TrimSpace(sc.Node.Value) + ")"})
 				continue
 			}
-			out = append(out, scriptProblems(rel, names(sc.Node.Value, ix.check(modules, sc.Node.Value, sc.Where)), func(line, col int) (int, int) {
+			out = append(out, scriptProblems(rel, append(ix.check(modules, sc.Node.Value, sc.Where), fc.check(sc.Node.Value, sc.Where)...), func(line, col int) (int, int) {
 				return ScriptPos(sc.Node, lines, line, col)
 			})...)
 		}

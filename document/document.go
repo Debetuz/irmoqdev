@@ -369,6 +369,9 @@ func Unpost(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	if !posted {
 		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, ErrNotPosted)
 	}
+	if err := beforeOf(ctx).unpost(cur.Fields); err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
 	return unpostDocument(ctx, store, doc, id, cur, nil)
 }
 
@@ -1081,12 +1084,23 @@ func SetDeletionMark(ctx context.Context, store storage.Engine, doc *metadata.Do
 	if deleted, _ := cur.Fields["deleted"].(bool); deleted == mark {
 		return nil
 	}
-	if posted, _ := cur.Fields["posted"].(bool); mark && posted {
-		if check, ok := ctx.Value(unpostCheckKey{}).(func(map[string]any) error); ok {
-			if err := check(cur.Fields); err != nil {
+	posted, _ := cur.Fields["posted"].(bool)
+	if mark {
+		if posted {
+			if check, ok := ctx.Value(unpostCheckKey{}).(func(map[string]any) error); ok {
+				if err := check(cur.Fields); err != nil {
+					return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
+				}
+			}
+			if err := beforeOf(ctx).unpost(cur.Fields); err != nil {
 				return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
 			}
 		}
+		if err := beforeOf(ctx).delete(cur.Fields); err != nil {
+			return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
+		}
+	}
+	if mark && posted {
 		if err := unpostDocument(ctx, store, doc, id, cur, map[string]any{"deleted": true}); err != nil {
 			return fmt.Errorf("document: SetDeletionMark: %w", err)
 		}
@@ -1503,6 +1517,38 @@ type unpostCheckKey struct{}
 // özgarsa bekor qiliş versiya tekşiruvida töxtaydi.
 func WithUnpostCheck(ctx context.Context, check func(fields map[string]any) error) context.Context {
 	return context.WithValue(ctx, unpostCheckKey{}, check)
+}
+
+// Before - foydalanuvçi amalidan oldingi tekşiruvlar (`before_unpost`, `before_delete` skriptlari). fields - bazadan şu
+// amalning özi öqigan qator, yoziş uning versiyasiga bog'langan: hujjat shu orada özgarsa amal ErrStaleState bilan töxtaydi.
+// Xato bölsa hech narsa yozilmaydi. Maydonlardan biri nil bölişi mumkin.
+type Before struct {
+	Unpost func(fields map[string]any) error
+	Delete func(fields map[string]any) error
+}
+
+func (b Before) unpost(fields map[string]any) error { return runBefore(b.Unpost, fields) }
+func (b Before) delete(fields map[string]any) error { return runBefore(b.Delete, fields) }
+
+func runBefore(fn func(map[string]any) error, fields map[string]any) error {
+	if fn == nil {
+		return nil
+	}
+	return fn(fields)
+}
+
+type beforeKey struct{}
+
+// WithBefore - Unpost va SetDeletionMark (belgi qöyişda; ötkazilgan hujjatda avval Unpost, keyin Delete) b ni huquq va
+// holat tekşiruvlaridan keyin, tranzaksiyadan oldin çaqiradi. Tizim amallari (qayta ötkaziş, tahrir, almaşuv) buni bermaydi:
+// u yerda bekor qiliş vaqtinça yoki boşqa bazada tekşirilgan.
+func WithBefore(ctx context.Context, b Before) context.Context {
+	return context.WithValue(ctx, beforeKey{}, b)
+}
+
+func beforeOf(ctx context.Context) Before {
+	b, _ := ctx.Value(beforeKey{}).(Before)
+	return b
 }
 
 type unpostTxKey struct{}

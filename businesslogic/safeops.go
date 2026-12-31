@@ -421,6 +421,8 @@ func startPos(e parser.Expr) parser.Pos {
 	switch x := e.(type) {
 	case *parser.BinaryExpr:
 		return startPos(x.LHS)
+	case *parser.CondExpr:
+		return startPos(x.Cond)
 	case *parser.UnaryExpr:
 		return x.TokenPos
 	}

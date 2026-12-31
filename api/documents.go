@@ -914,9 +914,11 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 		return settleQueued(ctx, tx, docRef{Doc: doc.Name, ID: id})
 	})
 	ctx, past := withUnpostPast(ctx)
+	ctx, done := s.withBefore(ctx, r, doc, id)
 	if err := document.Unpost(ctx, s.Store, doc, id); err != nil {
 		writeError(w, err)
 		return
 	}
+	done()
 	s.writeUnposted(w, r, *past)
 }
