@@ -329,9 +329,8 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   F2 dan oldin çiqib ulgursa tölov oynasi töğri oçiladi. Öşa qadamdan oldin `p.slowPos("/catalogs/Items", 700)` qöyilsa, test ötadi.
 - [x] O79. Muhim. Çala kiritilgan sana (brauzerda `badInput`, qiymati böş) böş maydon deb olinardi: ixtiyoriy sana yöqolar, taqiqlaş sanasi
   olib taşlanar, davr çegarasi tuşib qolardi. `halfDate`, `dateVal` (`api/ui/app.js`), `TestUI_HalfTypedDate` (2026-12-31).
-- [ ] O80. Örtaça. Dastur yopilganda ketayotgan reglament işi uziladi, tarixda izi qolmaydi (faqat log'da; sinovda tasdiqlandi, 2026-12-31): `job_last` işdan oldin
-  yozilgan, tarix esa bekor qilingan ctx bilan yozilmaydi (`runJob`, `api/jobs.go`), şuning uçun keyingi jadval vaqtigaça qayta urinilmaydi.
-  Yeçim varianti: tarix `context.WithoutCancel` bilan, `Run` baza yopilişidan oldin işlarni çegaralangan muddat kutadi.
+- [x] O80. Örtaça. Dastur yopilganda ketayotgan reglament işi uzilar, tarixda izi qolmasdi, jadval böyiça qayta ötkaziş paytida esa baza
+  yopilardi. `Server.Shutdown` (`api/shutdown.go`) işni kutadi, ulgurmasa töxtatadi, natija va sabab tarixda qoladi (2026-12-31).
 - [ ] O81. Örtaça, CI. Testlar faqat Linux'da yuradi, Windows uçun faqat yiğiş tekşiriladi (`.github/workflows/ci.yml`), foydalanuvçilar esa
   Windows'da. Yeçim varianti: `windows-latest` da SQLite testlari (PostgreSQL'siz).
 - [ ] O82. Past. O79 ning Codex tekşiruvidan qolganlari, çala sanaga bog'liq emas, avvaldan bor: mapping yozişda qöllanmagan (töliq) sana
@@ -341,6 +340,8 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
 - [x] O83. Past. Havola maydonida element tanlangaç yoki maydondan çiqilgaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi
   maydonni yopardi (`TestUI_CatalogItemCreate` yuk ostida şundan yiqilgan). `refCombo` dagi `close()` endi yöldagi javobni ham bekor
   qiladi (`seq++`, `api/ui/app.js`), `TestUI_RefListLateAnswer` (2026-12-31).
+- [ ] O84. Örtaça (öqişda). Fon işi (`startBgJob`: `background: true` işlov, eksport, qoralamalarni ötkaziş) dastur yopilganda kutilmaydi: baza
+  yopilsa, yozayotgani yarmida qolişi mumkin. Yeçim varianti: `Server.Shutdown` (`api/shutdown.go`) ularni ham kutsin.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

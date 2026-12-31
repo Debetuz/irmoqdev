@@ -135,7 +135,7 @@ var errorCodes = []string{
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy",
+	"query_error", "result_too_large", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
@@ -159,7 +159,7 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "duplicate"
 	case errors.Is(err, storage.ErrStaleState):
 		return http.StatusConflict, "stale_state"
-	case errors.Is(err, storage.ErrBusy):
+	case errors.Is(err, storage.ErrBusy), errors.Is(err, errJobsStopping):
 		return http.StatusServiceUnavailable, "busy"
 	case errors.Is(err, storage.ErrOutboxState):
 		return http.StatusConflict, "outbox_state"
@@ -244,6 +244,8 @@ func classify(err error) (int, string) {
 		return http.StatusForbidden, "create_from_base"
 	case errors.Is(err, errApprovalRole), errors.Is(err, errForbidden):
 		return http.StatusForbidden, "forbidden"
+	case errors.Is(err, errWorkRunning):
+		return http.StatusConflict, "work_running"
 	case errors.Is(err, errJobsBusy):
 		return http.StatusConflict, "jobs_busy"
 	case errors.Is(err, errJobState):

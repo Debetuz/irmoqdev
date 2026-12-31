@@ -70,7 +70,9 @@ func Uninstall(name string) error {
 	defer s.Close()
 	if st, err := s.Query(); err == nil && st.State != svc.Stopped {
 		_, _ = s.Control(svc.Stop)
-		waitState(s, svc.Stopped, 20*time.Second)
+		if !waitStopped(s) {
+			return fmt.Errorf("xizmat %v ichida to'xtamadi", stopLimit)
+		}
 	}
 	return s.Delete()
 }
@@ -111,8 +113,8 @@ func Stop(name string) error {
 	if _, err := s.Control(svc.Stop); err != nil {
 		return err
 	}
-	if !waitState(s, svc.Stopped, 30*time.Second) {
-		return fmt.Errorf("xizmat 30 soniyada to'xtamadi")
+	if !waitStopped(s) {
+		return fmt.Errorf("xizmat %v ichida to'xtamadi", stopLimit)
 	}
 	return nil
 }
@@ -151,6 +153,19 @@ func Status(name string) (string, error) {
 		return "to'xtamoqda", nil
 	}
 	return fmt.Sprintf("holat %d", st.CurrentState), nil
+}
+
+// stopLimit - xizmat töxtaşiga beriladigan eng köp vaqt: server boşlangan işlar va hujjatlarni qayta ötkazişni kutadi
+// (api.RepostShutdownWait - 10 daqiqa), undan keyin bazani yopadi.
+const stopLimit = 12 * time.Minute
+
+// waitStopped - xizmat töxtaşini kutadi; uzoq çözilsa sababini yozadi.
+func waitStopped(s *mgr.Service) bool {
+	if waitState(s, svc.Stopped, 15*time.Second) {
+		return true
+	}
+	fmt.Println("boşlangan işlar tugaşi kutilmoqda...")
+	return waitState(s, svc.Stopped, stopLimit)
 }
 
 func waitState(s *mgr.Service, want svc.State, limit time.Duration) bool {
@@ -201,14 +216,37 @@ func (h *handler) Execute(_ []string, r <-chan svc.ChangeRequest, s chan<- svc.S
 			case svc.Interrogate:
 				s <- c.CurrentStatus
 			case svc.Stop, svc.Shutdown:
-				s <- svc.Status{State: svc.StopPending}
 				cancel()
-				select {
-				case h.code = <-done:
-				case <-time.After(20 * time.Second):
-				}
+				h.waitStop(r, s, done, stopLimit)
 				return false, 0
 			}
+		}
+	}
+}
+
+// stopHint - boşqaruvçiga har safar aytiladigan «yana şunça kuting» muddati.
+var stopHint = 10 * time.Second
+
+// waitStop - server tugaşini kutadi va boşqaruvçiga har stopHint/5 da ilgarilaş (CheckPoint) bildiradi. Avval 20 soniyadan
+// keyin jarayon tugar, hujjatlarni qayta ötkaziş yarmida uzilib qolardi (O80). Windows özi öçayotganda muddatni tizim belgilaydi.
+func (h *handler) waitStop(r <-chan svc.ChangeRequest, s chan<- svc.Status, done <-chan int, limit time.Duration) {
+	st := svc.Status{State: svc.StopPending, CheckPoint: 1, WaitHint: uint32(stopHint / time.Millisecond)}
+	s <- st
+	tick := time.NewTicker(stopHint / 5)
+	defer tick.Stop()
+	over := time.After(limit)
+	for {
+		select {
+		case h.code = <-done:
+			return
+		case <-r: // Interrogate yoki takroriy Stop: joriy holat
+			s <- st
+		case <-tick.C:
+			st.CheckPoint++
+			s <- st
+		case <-over:
+			log.Printf("DIQQAT: server %v ichida to'xtamadi, jarayon tugatiladi", limit)
+			return
 		}
 	}
 }

@@ -36,6 +36,10 @@ func (s *Server) handleUpdate(action string) http.HandlerFunc {
 				writeError(w, errRepostRunning)
 				return
 			}
+			if s.WorkRunning() {
+				writeError(w, errWorkRunning)
+				return
+			}
 			if action == "upload" {
 				h.HandleUpload(w, r, writeError)
 				return

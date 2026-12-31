@@ -1477,6 +1477,7 @@
   "cfg.ot_on_change": "On field change",
   "err.onec_not_configured": "The 1C connection is not set up",
   "err.onec_error": "1C error",
+  "err.work_running": "A scheduled or background job is running, wait for it to finish",
   "err.jobs_busy": "Too many background jobs are running, wait for one to finish",
   "err.job_finished": "The job cannot be canceled",
   "processor.cancel": "Cancel",

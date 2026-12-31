@@ -51,3 +51,57 @@ func TestHandlerExitCode(t *testing.T) {
 		t.Fatalf("%v %d", specific, code)
 	}
 }
+
+// O80: server uzoq tugasa ham xizmat jarayoni uni kutadi va boşqaruvçiga ilgarilaşni bildirib turadi.
+func TestHandlerStopWaits(t *testing.T) {
+	old := stopHint
+	stopHint = 50 * time.Millisecond
+	defer func() { stopHint = old }()
+	finish := make(chan struct{})
+	h := &handler{fn: func(ctx context.Context) int { <-ctx.Done(); <-finish; return 0 }}
+	req, st, done := make(chan svc.ChangeRequest), make(chan svc.Status), make(chan struct{})
+	go func() { h.Execute(nil, req, st); close(done) }()
+	next := func() svc.Status {
+		t.Helper()
+		select {
+		case s := <-st:
+			return s
+		case <-done:
+			t.Fatal("server tugamasdan xizmat jarayoni tugadi")
+		case <-time.After(5 * time.Second):
+			t.Fatal("holat kelmadi")
+		}
+		return svc.Status{}
+	}
+	for next().State != svc.Running {
+	}
+	req <- svc.ChangeRequest{Cmd: svc.Stop}
+	for i, last := 0, uint32(0); i < 5; i++ {
+		s := next()
+		if s.State != svc.StopPending || s.CheckPoint <= last || s.WaitHint == 0 {
+			t.Fatalf("%d-holat: %+v (oldingi CheckPoint %d)", i, s, last)
+		}
+		last = s.CheckPoint
+	}
+	close(finish)
+	for {
+		select {
+		case <-st:
+		case <-done:
+			return
+		case <-time.After(5 * time.Second):
+			t.Fatal("server tugagaç ham kutib qoldi")
+		}
+	}
+}
+
+// Server umuman tugamasa - çegaradan keyin jarayon baribir tugaydi.
+func TestHandlerStopLimit(t *testing.T) {
+	h := &handler{}
+	st := make(chan svc.Status, 100)
+	start := time.Now()
+	h.waitStop(nil, st, nil, 30*time.Millisecond)
+	if d := time.Since(start); d < 30*time.Millisecond || d > 5*time.Second {
+		t.Errorf("kutildi: %v", d)
+	}
+}

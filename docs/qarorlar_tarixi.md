@@ -6902,3 +6902,26 @@ OneBase v0.10.1 relizi (#1079, #1081) bilan solişturişda topildi. `<input type
 - **Rad etilgani:** sana özgarganda sanalgan qoralamalar röyxatini bekor qiliş - röyxat sanalgan davri bilan ötkaziladi, bu ataylab şunday;
   tanlangan qatorni töldirişda (`canApply`) çala katakni hisobga oliş - sörov takrorlanib qolardi.
 - Maʼlumotnoma formasi `<form>` bölgani uçun uni brauzerning özi ham töxtatardi.
+
+## Dastur yopilganda reglament işi (2026-12-31)
+
+O80. Avval jadval böyiça iş `Run` ning ctx'i bilan yurardi: yopilişda darhol bekor bölar, tarix ham şu ctx bilan yozilgani uçun saqlanmasdi.
+Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşlanganida esa sörov yöq va baza iş ustida yopilardi.
+
+- **Bitta yöl**: `Server.Shutdown` (`api/shutdown.go`), uni `standalone.Run` ham, server buyrug'i ham çaqiradi. Baza undan keyin yopiladi.
+- **Avval muddat, keyin bekor qiliş**: 10 soniya (`JobShutdownGrace`). Darhol bekor qiliş rad etildi: köp iş bir necha soniyada tugaydi.
+  Hisoblayotgan skript bekor bölsa heç narsa yozmaydi; yozayotgani va qayta ötkaziş bekor bölmaydi, `RepostShutdownWait` gaça kutiladi.
+- **Uzilgan iş keyingi işga tuşişda özi qaytarilmaydi**: skript taşqi tizimga sörov yuborib ulgurgan bölişi mumkin, ikkinçi marta
+  yuboriş xavfli. Sababi tarixda, administrator «hozir bajariş» bilan qaytaradi. «Öçiq vaqtdagi iş keyin bajarilmaydi» qoidasi özgarmadi.
+- **Çegara**: jarayon majburan öldirilsa yoki tok öçsa, tarix baribir yozilmaydi.
+- **Umumiy muddat bitta** (`RepostShutdownWait`): HTTP, iş va qayta ötkaziş uçun alohida qöşilmaydi. Tugamagan iş yoki boşqa oçiq sörov
+  qolsa `Shutdown` xato qaytaradi, jim emas.
+- **Xizmat va yangilaş ham kutadi**: Windows xizmati `StopPending` holatini `CheckPoint` bilan yangilab turadi (`internal/winsvc`), yangilaş
+  esa iş ketayotganda rad etiladi (`WorkRunning`). Windows özi öçayotganda xizmatga beriladigan vaqtni tizim belgilaydi.
+- **Bekor qiliş skriptga ham yetadi**: `background: true` bölmagan işlov ham reglament işida töxtatiladi. Oddiy (foydalanuvçi oçgan) işlovda
+  özgariş yöq: sahifa yopilsa skript uzilmaydi.
+- **Ataylab qoldirilgani**: iş qölda bajarilayotgan daqiqada jadval vaqti kelsa, u ötkazib yuboriladi (`job_last` yoziladi) - şu işning özi
+  hozir bajarilmoqda, ketma-ket ikkinçi marta kerak emas. Iş ketayotganda brauzer rejimidagi dastur böş hisoblanmaydi: osilib qolgan
+  işni vaqt çegarasi töxtatadi (fon işlovida `timeout`, odatda 1 soat).
+- Dataset nusxasini yangilaş (jadval böyiça ham, qölda ham) şu röyxatda (`dataset:<Nom>`). Brauzer rejimida iş ketayotganda dastur özi yopilmaydi (`IdleFor`).
+- Test: `api/shutdown_test.go` (SQLite + PostgreSQL), `standalone/job_shutdown_test.go`, `internal/winsvc/service_windows_test.go`.

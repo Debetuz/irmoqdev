@@ -14,6 +14,18 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Qayta ötkaziş, qoralamalarni ötkaziş va hisobot boşlangan paytdagi davr bilan işlaydi: javob kelguniça özgartirilgan sana aralaşmaydi.
 - Konfigurator sörov konstruktorida parametr sanasi böş bölsa, «Sinaş» jim qolmaydi, sababi aytiladi.
 - Maʼlumotnoma maydonida element tanlangaç, sekin tarmoqda röyxat özidan-özi qayta oçilib, keyingi maydonni yopib qöymaydi (O83).
+- **Dastur yopilganda ketayotgan reglament işi yöqolmaydi (O80).** Avval iş uzilar, tarixda izi qolmas va keyingi jadval vaqtigaça
+  qayta bajarilmasdi; jadval böyiça boşlangan qayta ötkaziş paytida baza yopilib qolişi mumkin edi. Endi iş tugaşi 10 soniyagaça
+  kutiladi, ulgurmasa töxtatiladi: natijasi yozilmaydi, sababi iş tarixida körinadi. Yozayotgan iş va qayta ötkaziş
+  10 daqiqagaça kutiladi; şundan keyin ham tugamasa, dastur xato bilan yopiladi va nima qolgani aytiladi. Qölda işga tuşirilgan iş
+  sahifa yopilib uzilsa ham tarixga yoziladi.
+- Windows xizmati ham şu tugaşni kutadi (avval 20 soniyadan keyin jarayon uzilardi), `service stop` va `uninstall` esa xizmat haqiqatan
+  töxtaguniça.
+- Reglament, dataset yoki fon işi ketayotganda dasturni yangilaş rad etiladi (409 `work_running`): qayta işga tuşiriş uni uzardi.
+- Faqat dataset'lari jadval böyiça yangilanadigan dasturda (reglament işisiz) jadval umuman işlamasdi, Konfiguratorda qöşilgan birinçi
+  reglament işi esa dastur qayta işga tuşirilguniça kutardi. Endi ikkalasi darhol işlaydi.
+- Reglament işi içki xato (panic) bilan yiqilsa, dastur yopilib qolmaydi, xato tarixga yoziladi. Tarixni öqib bölmasa, oldingi yozuvlar
+  bitta yangisi bilan almaştirilmaydi.
 
 ## 0.65.0 (2026-12-31)
 

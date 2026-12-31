@@ -1477,6 +1477,7 @@
   "cfg.ot_on_change": "Maydon özgarganda",
   "err.onec_not_configured": "1C bilan ulaniş sozlanmagan",
   "err.onec_error": "1C xatosi",
+  "err.work_running": "Reglament yoki fon işi bajarilmoqda, tugaşini kuting",
   "err.jobs_busy": "Fon vazifalari juda köp, bittasi tugaşini kuting",
   "err.job_finished": "Vazifani bekor qilib bölmaydi",
   "processor.cancel": "Bekor qiliş",

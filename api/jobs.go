@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -20,7 +21,8 @@ import (
 // Ishga tushiruvchi (StartJobs) har 20 soniyada joriy daqiqani tekshiradi: jadvalga mos va yoqilgan ish
 // shu daqiqada bir marta bajariladi (oxirgi ishga tushgan daqiqa `irmoq_settings`da - qayta ishga
 // tushganda shu daqiqada takrorlanmaydi). Dastur o'chiq bo'lgan vaqtdagi ishlar keyin bajarilmaydi.
-// Bir ish bir vaqtda faqat bitta nusxada ishlaydi. Vaqt - server mahalliy vaqti.
+// Bir ish bir vaqtda faqat bitta nusxada ishlaydi. Vaqt - server mahalliy vaqti. Dastur yopilsa ketayotgan ish kutiladi,
+// ulgurmasa to'xtatiladi va sababi tarixda qoladi (shutdown.go).
 //
 // Ish ishlov (`kind: processor`) skriptini bajaradi; ruxsat va qator cheklovi (RLS) qo'llanmaydi - bu
 // sxema muallifining ishonchli kodi; audit foydalanuvchisi "job:<Nom>".
@@ -48,29 +50,34 @@ type jobRun struct {
 }
 
 type jobState struct {
-	mu      sync.Mutex
-	running map[string]bool
-	mem     map[string]string // SettingsStore bo'lmaganda (test soxtalari)
+	mu       sync.Mutex
+	running  map[string]context.CancelCauseFunc // ketayotgan işlar; dataset yangilaş - "dataset:<Nom>"
+	stopping bool                               // dastur yopilmoqda (shutdown.go)
+	mem      map[string]string                  // SettingsStore bo'lmaganda (test soxtalari)
 }
 
+var errJobRunning = fmt.Errorf("%w: iş hozir bajarilmoqda", storage.ErrStaleState)
+
 func (s *Server) jobs() *jobState {
-	s.jobsOnce.Do(func() { s.jobsSt = &jobState{running: map[string]bool{}, mem: map[string]string{}} })
+	s.jobsOnce.Do(func() { s.jobsSt = &jobState{running: map[string]context.CancelCauseFunc{}, mem: map[string]string{}} })
 	return s.jobsSt
 }
 
 func (s *Server) jobSetting(ctx context.Context, key string) (string, bool) {
+	v, ok, _ := s.readJobSetting(ctx, key)
+	return v, ok
+}
+
+func (s *Server) readJobSetting(ctx context.Context, key string) (string, bool, error) {
 	if ss, ok := s.Store.(storage.SettingsStore); ok {
 		v, ok, err := ss.Setting(ctx, key)
-		if err == nil {
-			return v, ok
-		}
-		return "", false
+		return v, ok && err == nil, err
 	}
 	st := s.jobs()
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	v, ok := st.mem[key]
-	return v, ok
+	return v, ok, nil
 }
 
 func (s *Server) setJobSetting(ctx context.Context, key, value string) error {
@@ -92,10 +99,11 @@ func (s *Server) jobEnabled(ctx context.Context, j *metadata.ScheduledJobDef) bo
 }
 
 func (s *Server) jobHistory(ctx context.Context, name string) []jobRun {
-	v, ok := s.jobSetting(ctx, "job_runs:"+name)
-	if !ok || v == "" {
-		return []jobRun{}
-	}
+	v, _ := s.jobSetting(ctx, "job_runs:"+name)
+	return parseJobRuns(v)
+}
+
+func parseJobRuns(v string) []jobRun {
 	var runs []jobRun
 	if json.Unmarshal([]byte(v), &runs) != nil {
 		return []jobRun{}
@@ -161,24 +169,22 @@ func resolveJobParams(p *metadata.ProcessorDef, params map[string]any, now time.
 
 // runJob - ishni bajaradi va tarixga yozadi. Ish allaqachon ishlayotgan bo'lsa - xato.
 func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigger, user string) (jobRun, error) {
-	ctx = s.withBasePrefix(ctx) // hujjat raqamlari prefiksi (almashuv, 2026-12-07)
-	st := s.jobs()
-	st.mu.Lock()
-	if st.running[j.Name] {
-		st.mu.Unlock()
-		return jobRun{}, fmt.Errorf("%w: ScheduledJob.%s hozir bajarilmoqda", storage.ErrStaleState, j.Name)
+	ctx, end, err := s.jobs().begin(ctx, j.Name)
+	if err != nil {
+		return jobRun{}, fmt.Errorf("ScheduledJob.%s: %w", j.Name, err)
 	}
-	st.running[j.Name] = true
-	st.mu.Unlock()
-	defer func() {
-		st.mu.Lock()
-		delete(st.running, j.Name)
-		st.mu.Unlock()
-	}()
+	defer end()
+	return s.execJob(ctx, j, trigger, user)
+}
 
+// execJob - boşlangan (jobState.begin) işni bajaradi. Tarix iş uzilgan bölsa ham yoziladi; oldingi yozuvlarni öqib bölmasa -
+// yozilmaydi (bitta yozuv butun tarixni almaştirib yuborardi), natija log'da qoladi.
+func (s *Server) execJob(ctx context.Context, j *metadata.ScheduledJobDef, trigger, user string) (jobRun, error) {
+	ctx = s.withBasePrefix(ctx) // hujjat raqamlari prefiksi (almashuv, 2026-12-07)
 	start := s.now()
 	run := jobRun{StartedAt: start.UTC(), Trigger: trigger, User: user}
-	out, err := func() (map[string]any, error) {
+	out, err := func() (out map[string]any, err error) {
+		defer recoverJob("reglament ishi "+j.Name, &err)
 		if j.Action == metadata.JobActionRepost {
 			return s.repostJob(storage.WithAuditUser(ctx, "job:"+j.Name))
 		}
@@ -193,6 +199,10 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 		return s.execProcessor(storage.WithAuditUser(ctx, "job:"+j.Name), p, params)
 	}()
 	run.DurationMs = time.Since(start).Milliseconds()
+	if err != nil && errors.Is(context.Cause(ctx), errJobShutdown) {
+		err = fmt.Errorf("%w: %w", errJobShutdown, err)
+	}
+	ctx = context.WithoutCancel(ctx)
 	if err != nil {
 		run.Error = err.Error()
 	} else {
@@ -205,7 +215,12 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 		}
 		run.Log = lg
 	}
-	runs := append([]jobRun{run}, s.jobHistory(ctx, j.Name)...)
+	saved, _, rerr := s.readJobSetting(ctx, "job_runs:"+j.Name)
+	if rerr != nil {
+		log.Printf("reglament ishi %s: tarixni öqib bölmadi, bu bajariliş yozilmadi (ok=%v): %v", j.Name, run.OK, rerr)
+		return run, err
+	}
+	runs := append([]jobRun{run}, parseJobRuns(saved)...)
 	if len(runs) > jobHistoryLimit {
 		runs = runs[:jobHistoryLimit]
 	}
@@ -216,15 +231,9 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 	return run, err
 }
 
-// StartJobs - reglament ishlarini ishga tushiruvchini fonda boshlaydi (ctx bekor qilinguncha).
+// StartJobs - reglament ishlarini ishga tushiruvchini fonda boshlaydi (ctx bekor qilinguncha). Iş yöq bölsa ham işlaydi
+// (tick - bazaga murojaatsiz böş sikl): birinçi iş Konfiguratorda, dastur işlab turganda qöşilişi mumkin.
 func (s *Server) StartJobs(ctx context.Context) {
-	hasDS := false
-	for _, ds := range s.reg().Datasets {
-		hasDS = hasDS || ds.Cron != nil // BI-1: dataset nusxasini reglament böyiça yangilaş
-	}
-	if len(s.reg().ScheduledJobs) == 0 && !hasDS {
-		return
-	}
 	go func() {
 		t := time.NewTicker(20 * time.Second)
 		defer t.Stop()
@@ -254,14 +263,27 @@ func (s *Server) tickJobs(ctx context.Context) *sync.WaitGroup {
 		if last, _ := s.jobSetting(ctx, "job_last:"+j.Name); last == minute {
 			continue
 		}
-		if err := s.setJobSetting(ctx, "job_last:"+j.Name, minute); err != nil {
+		// Yopilişda ctx darhol bekor böladi, işning özini esa Server.Shutdown muddat berib töxtatadi.
+		jctx, end, berr := s.jobs().begin(context.WithoutCancel(ctx), j.Name)
+		if errors.Is(berr, errJobsStopping) {
+			return wg
+		}
+		if err := s.setJobSetting(context.WithoutCancel(ctx), "job_last:"+j.Name, minute); err != nil {
 			log.Printf("reglament ishi %s: %v", j.Name, err)
+			if berr == nil {
+				end()
+			}
+			continue
+		}
+		if berr != nil {
+			log.Printf("reglament ishi %s: %v", j.Name, berr)
 			continue
 		}
 		wg.Add(1)
 		go func(j *metadata.ScheduledJobDef) {
 			defer wg.Done()
-			if run, err := s.runJob(ctx, j, "schedule", ""); err != nil {
+			defer end()
+			if run, err := s.execJob(jctx, j, "schedule", ""); err != nil {
 				log.Printf("reglament ishi %s: xato: %v", j.Name, err)
 			} else {
 				log.Printf("reglament ishi %s: bajarildi (%d ms, %d element)", j.Name, run.DurationMs, run.Created)
@@ -272,10 +294,7 @@ func (s *Server) tickJobs(ctx context.Context) *sync.WaitGroup {
 }
 
 func (s *Server) jobJSON(ctx context.Context, j *metadata.ScheduledJobDef, withHistory bool) map[string]any {
-	st := s.jobs()
-	st.mu.Lock()
-	running := st.running[j.Name]
-	st.mu.Unlock()
+	running := s.jobs().isRunning(j.Name)
 	enabled := s.jobEnabled(ctx, j)
 	out := map[string]any{
 		"name": j.Name, "synonyms": synJSON(j.Synonyms), "schedule": j.Schedule, "processor": j.Processor, "action": j.Action,
