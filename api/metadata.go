@@ -321,7 +321,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 
 	charts := make([]map[string]any, 0, len(s.reg().ChartsOfAccounts))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().ChartsOfAccounts)) {
-		charts = append(charts, map[string]any{"name": n, "synonyms": synJSON(s.reg().ChartsOfAccounts[n].Synonyms)})
+		c := s.reg().ChartsOfAccounts[n]
+		charts = append(charts, map[string]any{"name": n, "synonyms": synJSON(c.Synonyms), "off_balance": c.HasOffBalance()})
 	}
 
 	ledgers := make([]map[string]any, 0, len(s.reg().AccountingRegisters))

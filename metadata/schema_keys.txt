@@ -14,6 +14,7 @@ rawAccount.code 0.6.2
 rawAccount.is_active 0.6.2
 rawAccount.is_group 0.6.2
 rawAccount.name 0.6.2
+rawAccount.off_balance 0.65.0
 rawAccount.parent 0.6.2
 rawAccount.required_subconto 0.6.2
 rawAccount.title 0.6.2

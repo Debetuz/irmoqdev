@@ -80,7 +80,8 @@ func staleNotNull(ctx context.Context, q rowQuerier, reg *metadata.SchemaRegistr
 	return orphan, optional, nil
 }
 
-// fieldTables - maydonlari migratsiya qilinadigan jadvallar: maʼlumotnoma, hujjat, tabel qismi.
+// fieldTables - maydonlari migratsiya qilinadigan jadvallar: maʼlumotnoma, hujjat, tabel qismi va balansdan taşqari
+// hisobli rejaning provodkalari (debet yoki kredit tomoni böş bölişi mumkin).
 func fieldTables(reg *metadata.SchemaRegistry) map[string]bool {
 	out := map[string]bool{}
 	for name := range reg.Catalogs {
@@ -90,6 +91,11 @@ func fieldTables(reg *metadata.SchemaRegistry) map[string]bool {
 		out[DocumentTable(name)] = true
 		for _, sec := range d.TabularOrder {
 			out[DocumentSectionTable(name, sec)] = true
+		}
+	}
+	for name, r := range reg.AccountingRegisters {
+		if c := r.Chart(); c != nil && c.HasOffBalance() {
+			out[LedgerTable(name)] = true
 		}
 	}
 	return out

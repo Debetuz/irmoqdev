@@ -25,6 +25,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Bazalararo almaşuvda uçraşgan tahrirlar.** Ikki baza bir hujjat yoki maʼlumotnomani özgartirib, xabarlarni bir vaqtda yuborsa,
   har biri boşqasinikini olib, qiymatlar almaşib qolardi: hujjat, provodka va qoldiq ikki bazada har xil bölib, xato çiqmasdi.
   Endi bunday obyekt yuborgan bazaga qayta ketadi va hamma bazada bir xil böladi. «Oxirgi qöllangan xabar yutadi» qoidasi özgarmadi.
+- **Balansdan taşqari hisoblar (`off_balance: true`).** Ijaraga olingan uskuna yoki saqlaşdagi tovar uçun provodka endi bir
+  tomonli bölişi mumkin: faqat debet yoki faqat kredit. Belgi guruhdan ostidagi hisoblarga ötadi, ular hisoblar rejasi va
+  aylanma-saldoda «Balansdan taşqari» deb körinadi. Balans hisobi avvalgidek ikkala tomonni talab qiladi, balansdan
+  taşqari hisob bilan yozişmaydi: xato qaysi hisob notöğri tanlanganini aytadi (API'da 422 `entry_sides`). Belgisi yöq rejada
+  heç narsa özgarmadi. Işlab turgan bazada birinçi marta yoqilsa dastur yangilanişi jadvalni özi moslaydi.
 
 ## 0.64.1 (2026-12-30)
 

@@ -404,6 +404,9 @@ func (ix *schemaIndex) chart(name string) *relation {
 		r.add("is_active", plain(storage.ValBool))
 		r.add("parent_id", refTyp("chart", name))
 		r.add("predefined", plain(storage.ValBool))
+		if ix.reg.ChartsOfAccounts[name].HasOffBalance() {
+			r.add("off_balance", plain(storage.ValBool))
+		}
 		r.add("version", plain(storage.ValInt))
 		r.add("created_at", plain(storage.ValTimestamp))
 		r.add("updated_at", plain(storage.ValTimestamp))

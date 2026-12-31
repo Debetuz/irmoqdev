@@ -365,7 +365,7 @@ func (g *gen) vLedger(v *storage.PlanVirtual) (string, error) {
 			}
 			sel = append(sel, d+" AS "+Ident(r.Name+"_d"), c+" AS "+Ident(r.Name+"_c"))
 		}
-		return "SELECT " + strings.Join(sel, ", ") + " FROM " + ledger + where(bounds...)
+		return "SELECT " + strings.Join(sel, ", ") + " FROM " + ledger + where(append([]string{Ident(accCol) + " IS NOT NULL"}, bounds...)...) // balansdan taşqari provodkaning böş tomoni yarim emas
 	}
 	// totalsBranch — jamlanma jadvalidan (allaqachon debit/kredit yig'indilari): hisob, subconto, <res>_dt/_ct.
 	totalsBranch := func(bounds ...string) string {
@@ -505,7 +505,7 @@ func (g *gen) vLedgerBT(v *storage.PlanVirtual) (string, error) {
 			}
 			sel = append(sel, o+" AS "+col(r, "o"), d+" AS "+col(r, "d"), k+" AS "+col(r, "c"))
 		}
-		return "SELECT " + strings.Join(sel, ", ") + " FROM " + ledger + where(bounds...)
+		return "SELECT " + strings.Join(sel, ", ") + " FROM " + ledger + where(append([]string{Ident(accCol) + " IS NOT NULL"}, bounds...)...) // balansdan taşqari provodkaning böş tomoni yarim emas
 	}
 	both := func(opening bool, bounds []string) string {
 		return half("d", opening, bounds) + " UNION ALL " + half("c", opening, bounds)

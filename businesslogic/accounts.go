@@ -29,6 +29,7 @@ type AccountInfo struct {
 	IsGroup          bool     // guruh hisobga provodka yozilmaydi
 	IsActive         bool     // nofaol hisobga provodka yozilmaydi
 	RequiredSubconto []string // subkonto turlari nomlari, e'lon qilingan tartibda
+	OffBalance       bool     // balansdan taşqari hisob: provodkada yolğiz turişi mumkin
 }
 
 // Ref — xato xabarlari va Entry.DebitAccount/CreditAccount uchun o'qiladigan
@@ -78,6 +79,7 @@ func MetadataAccountResolver(reg *metadata.SchemaRegistry) AccountResolver {
 			IsGroup:          acc.IsGroup,
 			IsActive:         acc.IsActive,
 			RequiredSubconto: append([]string(nil), acc.RequiredSubconto...),
+			OffBalance:       acc.OffBalance,
 		}, true, nil
 	}
 }

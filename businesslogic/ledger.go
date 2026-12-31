@@ -23,7 +23,8 @@ import (
 // (AccountInfo.Ref(): oldindan belgilangan bo'lsa nomi, dasturda qo'shilgan
 // bo'lsa kodi); DebitAccountID/CreditAccountID — bazadagi UUID (2026-09-18,
 // hisoblar rejasi 1C modeli — qarang accounts.go). Har ikki hisob mavjud,
-// LEAF (IsGroup=false) va faol bo'lishi validateEntryFields()da tekshiriladi.
+// LEAF (IsGroup=false) va faol bo'lishi validateEntryFields()da tekshiriladi. Balansdan taşqari hisob provodkasida bitta
+// tomon böş bölişi mumkin: nomi ham, ID si ham "".
 //
 // SubcontoDt/SubcontoCt — mos hisobning RequiredSubcontoDefs() tartibidagi
 // HAR bir subconto turi uchun aniq bitta qiymat (ref identifikatori, matn) —
@@ -88,16 +89,33 @@ var implicitEntryFields = map[string]bool{
 //     yetarli"dan farqli — qarang Entry doc-comment).
 //   - Attributes — ixtiyoriy.
 //   - Yuqoridagilardan tashqari har qanday noma'lum kalit — xato.
+//
+// Rejada balansdan taşqari hisob (`off_balance`) bölsa bitta tomon böş qolişi mumkin - checkEntrySides.
 func validateEntryFields(ar *metadata.AccountingRegisterDef, raw map[string]interface{}, resolve AccountResolver) (Entry, error) {
-	debitAcc, err := extractAccount(ar, raw, "debit", resolve)
-	if err != nil {
-		return Entry{}, err
+	hasDebit, hasCredit := true, true
+	if ar.Chart().HasOffBalance() {
+		hasDebit, hasCredit = sideGiven(raw["debit"]), sideGiven(raw["credit"])
+		if !hasDebit && !hasCredit {
+			return Entry{}, &EntrySidesError{Ledger: ar.Name, Reason: EntryNoAccount}
+		}
 	}
-	creditAcc, err := extractAccount(ar, raw, "credit", resolve)
-	if err != nil {
+	var debitAcc, creditAcc AccountInfo
+	var err error
+	if hasDebit {
+		if debitAcc, err = extractAccount(ar, raw, "debit", resolve); err != nil {
+			return Entry{}, err
+		}
+	}
+	if hasCredit {
+		if creditAcc, err = extractAccount(ar, raw, "credit", resolve); err != nil {
+			return Entry{}, err
+		}
+	}
+	if err := checkEntrySides(ar.Name, debitAcc, creditAcc, hasDebit, hasCredit); err != nil {
 		return Entry{}, err
 	}
 
+	// Böş tomonning subkontosi ham böş: AccountInfo{} heç narsa talab qilmaydi.
 	subDt, err := extractSubconto(ar, raw, "subconto_dt", debitAcc)
 	if err != nil {
 		return Entry{}, err
@@ -158,6 +176,57 @@ func validateEntryFields(ar *metadata.AccountingRegisterDef, raw map[string]inte
 	}, nil
 }
 
+// EntrySidesError sabablari.
+const (
+	EntryNoAccount = "no_account" // ikkala tomon ham böş
+	EntryOneSide   = "one_side"   // balans hisobi yolğiz: ikkinçi hisob kerak
+	EntryMixed     = "mixed"      // balans hisobi balansdan taşqari hisob bilan
+)
+
+// EntrySidesError - provodka tomonlari notöğri: hisobni foydalanuvçi hujjatda tanlagan bölişi mumkin, şuning uçun kodlar
+// alohida beriladi (api: `entry_sides`).
+type EntrySidesError struct {
+	Ledger  string
+	Reason  string
+	Account string // balans hisobining kodi
+	Other   string // mixed: balansdan taşqari hisobning kodi
+}
+
+func (e *EntrySidesError) Error() string {
+	switch e.Reason {
+	case EntryNoAccount:
+		return fmt.Sprintf("businesslogic: entries.%s.add: \"debit\" ham, \"credit\" ham berilmagan - kamida bittasi kerak", e.Ledger)
+	case EntryOneSide:
+		return fmt.Sprintf("businesslogic: entries.%s.add: %s - balans hisobi, provodkada ikkala tomon ham kerak (bitta tomon faqat balansdan taşqari hisobda)", e.Ledger, e.Account)
+	}
+	return fmt.Sprintf("businesslogic: entries.%s.add: %s - balans hisobi, %s esa balansdan taşqari: ular bitta provodkada bölmaydi", e.Ledger, e.Account, e.Other)
+}
+
+// sideGiven - provodka tomoni berilganmi: hujjatdagi tanlanmagan hisob undefined yoki "" bölib keladi.
+func sideGiven(v interface{}) bool { return v != nil && v != "" }
+
+// checkEntrySides - balansdan taşqari hisob yolğiz turadi yoki faqat özi kabisi bilan yozişadi; balans hisobi har doim
+// ikkinçi balans hisobi bilan, aks holda balans tenglaşmaydi.
+func checkEntrySides(ledger string, debit, credit AccountInfo, hasDebit, hasCredit bool) error {
+	if hasDebit && hasCredit {
+		switch {
+		case debit.OffBalance == credit.OffBalance:
+			return nil
+		case debit.OffBalance:
+			return &EntrySidesError{Ledger: ledger, Reason: EntryMixed, Account: credit.Code, Other: debit.Code}
+		}
+		return &EntrySidesError{Ledger: ledger, Reason: EntryMixed, Account: debit.Code, Other: credit.Code}
+	}
+	only := debit
+	if hasCredit {
+		only = credit
+	}
+	if !only.OffBalance {
+		return &EntrySidesError{Ledger: ledger, Reason: EntryOneSide, Account: only.Code}
+	}
+	return nil
+}
+
 // extractAccount — raw[key] ("debit" yoki "credit")ni hisobga aylantiradi:
 // ref — oldindan belgilangan hisob nomi, istalgan hisob kodi yoki ID
 // (hujjatdagi `ref: ChartOfAccounts.X` maydoni qiymati) — resolve orqali
@@ -199,6 +268,9 @@ func extractSubconto(ar *metadata.AccountingRegisterDef, raw map[string]interfac
 		if present {
 			m, ok := rawVal.(map[string]interface{})
 			if !ok || len(m) > 0 {
+				if acc.ID == "" && acc.Ref() == "" {
+					return nil, fmt.Errorf("businesslogic: entries.%s.add: %q berildi, lekin şu tomonda hisob yöq", ar.Name, key)
+				}
 				return nil, fmt.Errorf("businesslogic: entries.%s.add: %q berildi, lekin hisob %q hech qanday subconto talab qilmaydi (required_subconto bo'sh)", ar.Name, key, acc.Ref())
 			}
 		}

@@ -642,6 +642,8 @@ Virtual tables (date arguments are parameters or NULL, never literals):
   Ledger.<Name>.TurnoverDrCr(&From, &To [, month]) -> [period,] debit_account, credit_account + <resource>_turnover (account correspondence)
   Ledger.<Name>.BalanceAndTurnover(&From, &To [, Subconto...] [, cond]) -> account [+ subconto] + <resource>_opening, _opening_dt, _opening_ct,
       _debit, _credit, _closing, _closing_dt, _closing_ct (trial balance; _dt/_ct = net balance split by sign)
+  Off-balance accounts (off_balance: true in the chart) are in the same tables: exclude them with b.account.off_balance = FALSE
+      (the column exists only when the chart has such accounts); in TurnoverDrCr one side of their row may be NULL.
   Ledger virtual tables accept subconto type names after the dates (e.g. Counterparties) to break down by subconto.
   A parameter compared with a reference column (&C = s.customer) becomes a catalog picker in a query report.
   Period keyword: day | week | month | quarter | year.

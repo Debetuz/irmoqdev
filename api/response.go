@@ -135,7 +135,7 @@ var errorCodes = []string{
 	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
-	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
+	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
 	"query_error", "result_too_large", "cell_too_long", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
@@ -190,6 +190,8 @@ func classify(err error) (int, string) {
 		return http.StatusUnprocessableEntity, "incomplete_document"
 	case errors.Is(err, storage.ErrInsufficientStock):
 		return http.StatusUnprocessableEntity, "insufficient_stock"
+	case errors.As(err, new(*businesslogic.EntrySidesError)):
+		return http.StatusUnprocessableEntity, "entry_sides"
 	case errors.Is(err, errExternalFailed): // reject() ni ham öz içiga oladi - undan oldin
 		return http.StatusUnprocessableEntity, "external_failed"
 	case errors.Is(err, businesslogic.ErrRejected):

@@ -42,6 +42,7 @@ type errorInfo struct {
 	SequenceTo     string         `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
 	RepostTo       string         `json:"repost_to,omitempty"`     // qayta ötkaziş çegarasi (YYYY-MM-DD): hujjat sanasi (doc_date) undan keyin
 	AccountCode    string         `json:"account_code,omitempty"`  // band hisob kodi
+	Entry          *entryInfo     `json:"entry,omitempty"`         // entry_sides: provodka tomonlari notöğri
 	Number         string         `json:"number,omitempty"`        // ambiguous_number: ikki xil öqiladigan son
 	Line           int            `json:"line,omitempty"`          // sörov matnidagi joy
 	Column         int            `json:"column,omitempty"`
@@ -91,6 +92,12 @@ type cellInfo struct {
 	Row    int    `json:"row"`              // varaqdagi qator
 	Column string `json:"column,omitempty"` // ustun sarlavhasi, foydalanuvçi tilida; çop şaklida böş
 	Max    int    `json:"max"`
+}
+
+type entryInfo struct {
+	Reason  string `json:"reason"`            // no_account | one_side | mixed
+	Account string `json:"account,omitempty"` // balans hisobining kodi
+	Other   string `json:"other,omitempty"`   // mixed: balansdan taşqari hisobning kodi
 }
 
 type docRefInfo struct {
@@ -249,6 +256,14 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	var ae *accountCodeError
 	if errors.As(err, &ae) {
 		out.AccountCode = ae.code
+	}
+	var es *businesslogic.EntrySidesError
+	if errors.As(err, &es) {
+		if ar, ok := reg.AccountingRegister(es.Ledger); ok && p.can(metadata.PermCharts, ar.ChartName, metadata.ActionRead) {
+			out.Entry = &entryInfo{Reason: es.Reason, Account: es.Account, Other: es.Other}
+		} else {
+			out.Restricted = true // hisob kodlari foydalanuvçiga oçiq emas
+		}
 	}
 	var an *ambiguousNumberError
 	if errors.As(err, &an) {

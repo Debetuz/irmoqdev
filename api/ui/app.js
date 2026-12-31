@@ -565,6 +565,7 @@ async function explainError(d, status) {
   else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.entry_date ? "_entry" : info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.entry_date || info.doc_date) });
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
+  else if (info.entry) text = t("errmsg.entry_" + info.entry.reason, { account: info.entry.account, other: info.entry.other });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
   else if (info.cell) text = t(info.cell.column ? "errmsg.cell_column" : "errmsg.cell_ref", { ...info.cell, max: fmtDec(info.cell.max) });
   else if (info.line) text = t("errmsg.query_at", { line: info.line, column: info.column });
@@ -1517,6 +1518,9 @@ function accountWithin(list, conds) {
     return hier.every((c) => c.in_hierarchy.some((n) => names.has(n)));
   };
 }
+
+// offBadge - balansdan taşqari hisob belgisi (röyxat, hisob kartoçkasi va aylanma-saldo bir xil körsatadi).
+const offBadge = (a) => (a.off_balance ? h("span", { class: "badge draft", title: t("chart.off_balance_tip") }, t("chart.off_balance")) : null);
 
 // chartAccounts — hisoblar rejasining bazadagi to'liq ro'yxati (oldindan
 // belgilangan + dasturda qo'shilgan, 2026-09-18), kesh bilan; hisob qo'shilsa
@@ -7718,7 +7722,7 @@ async function chartView(name) {
 
   parts.push(h("section", { class: "card flush" }, table([
     { label: t("common.code"), value: (a) => a.code },
-    { label: t("common.name"), value: (a) => a.title },
+    { label: t("common.name"), value: (a) => (a.off_balance ? h("span", null, a.title, " ", offBadge(a)) : a.title) },
     { label: t("common.parent_account"), value: (a) => a.parent_code || "" },
     { label: t("common.group"), value: (a) => (a.is_group ? t("common.yes") : "") },
     { label: t("common.subconto"), value: (a) => subList(a.required_subconto) },
@@ -7756,7 +7760,10 @@ async function ledgerBalanceView(name) {
   const rows = accounts.map((a) => ({ a, b: byAcc.get(a.id) })).filter((x) => x.b && x.b.found);
   const cols = [
     { label: t("common.code"), value: (x) => (x.a.is_group ? h("strong", null, x.a.code) : x.a.code) },
-    { label: t("common.name"), value: (x) => (x.a.is_group ? h("strong", null, x.a.title) : x.a.title) },
+    { label: t("common.name"), value: (x) => {
+      const title = x.a.is_group ? h("strong", null, x.a.title) : x.a.title;
+      return x.a.off_balance ? h("span", null, title, " ", offBadge(x.a)) : title;
+    } },
   ];
   // Nol summa — bo'sh katak (1C'dagidek); tekshiruv matn bo'yicha.
   const nz = (v) => (v == null || /^-?0*(\.0*)?$/.test(String(v)) ? "" : String(v));
@@ -7797,6 +7804,7 @@ async function chartAccountForm(name, id) {
         [t("common.code"), acc.code], [t("common.name"), acc.title], [t("common.parent_account"), acc.parent_code || "—"],
         [t("common.group"), acc.is_group ? t("common.yes") : t("common.no")], [t("common.subconto"), subList(acc.required_subconto) || "—"],
         [t("common.active"), acc.is_active ? t("common.yes") : t("common.no")],
+        ...(acc.off_balance ? [[t("chart.off_balance"), t("common.yes")]] : []),
       ])));
   }
 
@@ -7804,7 +7812,7 @@ async function chartAccountForm(name, id) {
   const title = h("input", { type: "text", value: acc ? acc.title : "" });
   const active = h("input", { type: "checkbox", checked: acc ? acc.is_active : true });
   const rows = [[t("common.code"), code], [t("common.name"), title]];
-  let parent = null, isGroup = null, subChecks = [];
+  let parent = null, isGroup = null, off = null, subChecks = [];
   if (!acc) {
     parent = h("select", null, h("option", { value: "" }, t("chart.root")),
       accounts.filter((a) => a.is_group).map((a) => h("option", { value: a.id }, `${a.code} ${a.title}`)));
@@ -7815,8 +7823,20 @@ async function chartAccountForm(name, id) {
     });
     rows.push([t("chart.parent_group"), parent], [t("chart.group_account"), isGroup],
       [t("common.subconto"), subChecks.length ? h("div", null, subChecks.map((s) => s.el)) : h("span", { class: "muted" }, t("chart.no_subconto_types"))]);
+    if ((metaOf("charts", name) || {}).off_balance) {
+      // Ota tanlansa belgi uniki: butun guruhda bir xil (server ham şuni tekşiradi).
+      off = h("input", { type: "checkbox", title: t("chart.off_balance_tip") });
+      const follow = () => {
+        const p = accounts.find((a) => a.id === parent.value);
+        off.disabled = !!p;
+        if (p) off.checked = !!p.off_balance;
+      };
+      parent.addEventListener("change", follow);
+      rows.push([t("chart.off_balance"), off]);
+    }
   } else {
     rows.push([t("common.parent_account"), acc.parent_code || "—"], [t("common.subconto"), subList(acc.required_subconto) || "—"]);
+    if (acc.off_balance) rows.push([t("chart.off_balance"), t("common.yes")]);
   }
   rows.push([t("common.active"), active]);
 
@@ -7833,6 +7853,7 @@ async function chartAccountForm(name, id) {
         await api("POST", `/api/v1/charts/${enc(name)}`, {
           code: code.value, title: title.value, parent: parent.value, is_group: isGroup.checked,
           is_active: active.checked, required_subconto: subChecks.filter((s) => s.cb.checked).map((s) => s.cb.value),
+          ...(off ? { off_balance: off.checked } : {}),
         });
       }
       state.charts.delete(name);

@@ -82,7 +82,27 @@ func seedChart(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAcc
 			return err
 		}
 	}
-	return nil
+	return inheritOffBalance(ctx, conn, chart)
+}
+
+// inheritOffBalance - dasturda qöşilgan hisob otasining belgisini oladi (metadata bilan bir xil qoida): guruh sxemada
+// keyin balansdan taşqari qilinsa, uning ostidagilar eski belgi bilan qolmaydi. Har ötiş bir pogʼona pastga tuşadi.
+func inheritOffBalance(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef) error {
+	if !chart.HasOffBalance() {
+		return nil
+	}
+	table := ChartTable(chart.Name)
+	q := fmt.Sprintf(`UPDATE %[1]s SET off_balance = NOT off_balance WHERE predefined = false AND EXISTS
+(SELECT 1 FROM %[1]s p WHERE p.id = %[1]s.parent_id AND p.off_balance <> %[1]s.off_balance)`, table)
+	for {
+		res, err := conn.ExecContext(ctx, q)
+		if err != nil {
+			return fmt.Errorf("postgres: ChartOfAccounts.%s: balansdan taşqari belgisi: %w", chart.Name, translateError(err))
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+	}
 }
 
 // seedAccount — bitta oldindan belgilangan hisob (sqlite tengdoshi bilan bir xil semantika).
@@ -98,12 +118,17 @@ func seedAccount(ctx context.Context, conn execQuerier, chart *metadata.ChartOfA
 	predefined = true,
 	required_subconto = EXCLUDED.required_subconto,
 	updated_at = now()`
+	offCol, offVal := "", ""
+	if chart.HasOffBalance() {
+		offCol, offVal = ", off_balance", ", $9"
+		conflict += ",\n\toff_balance = EXCLUDED.off_balance"
+	}
 	if onlyMissing {
 		conflict = `ON CONFLICT DO NOTHING`
 	}
-	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto)
-VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)
-%s`, table, conflict)
+	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto%s)
+VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8%s)
+%s`, table, offCol, offVal, conflict)
 	id := chart.AccountID(acc.Name).String()
 	var parentID any
 	if p, ok := acc.Parent(); ok {
@@ -130,7 +155,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)
 	if err != nil {
 		return false, fmt.Errorf("postgres: SeedChartOfAccounts: ChartOfAccounts.%s: %w", chart.Name, err)
 	}
-	res, err := conn.ExecContext(ctx, q, id, acc.Name, acc.Code, acc.Title, acc.IsGroup, acc.IsActive, parentID, subJSON)
+	args := []any{id, acc.Name, acc.Code, acc.Title, acc.IsGroup, acc.IsActive, parentID, subJSON}
+	if offCol != "" {
+		args = append(args, acc.OffBalance)
+	}
+	res, err := conn.ExecContext(ctx, q, args...)
 	if err != nil {
 		return false, fmt.Errorf("postgres: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q yozilmadi: %w", chart.Name, acc.Name, err)
 	}

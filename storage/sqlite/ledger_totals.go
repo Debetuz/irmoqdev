@@ -352,8 +352,16 @@ func (lt *sqlLedgerTotals) halvesSQL(table string, names []string, scalars []str
 			return totalsSQL, totalsArgs, nil // hammasi jamlanmadan
 		}
 	}
-	dw, da := where("debit_account", rawExtra, rawExtraArgs)
-	cw, ca := where("credit_account", rawExtra, rawExtraArgs)
+	// Balansdan taşqari provodkaning böş (NULL) tomoni yarim emas. NOT NULL ustunda SQLite şartni özi olib taşlaydi.
+	side := func(col string) (string, []any) {
+		extra := rawExtra
+		if inList == "" {
+			extra = append([]string{col + " IS NOT NULL"}, rawExtra...)
+		}
+		return where(col, extra, rawExtraArgs)
+	}
+	dw, da := side("debit_account")
+	cw, ca := side("credit_account")
 	sql := fmt.Sprintf(
 		"SELECT debit_account AS account, subconto_dt AS sub, %s AS %s, %s FROM %s%s UNION ALL SELECT credit_account, subconto_ct, %s, %s FROM %s%s",
 		colPeriod, colPeriod, strings.Join(dcols, ", "), table, dw,

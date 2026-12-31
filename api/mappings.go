@@ -144,6 +144,10 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 	for _, rec := range recs {
 		dName, dOK := nameByID[strings.ToLower(fmt.Sprint(rec.Fields["debit_account"]))]
 		cName, cOK := nameByID[strings.ToLower(fmt.Sprint(rec.Fields["credit_account"]))]
+		if oneSided(rec) {
+			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": oneSidedReason})
+			continue
+		}
 		if !dOK || !cOK {
 			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": "hisob oldindan belgilanmagan (nomsiz) — mapping faqat sxemadagi hisob nomlari bo'yicha"})
 			continue

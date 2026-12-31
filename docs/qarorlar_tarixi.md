@@ -6785,3 +6785,18 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Tekşiruv.** `api/exchange_three_test.go`: uçraşişlarning hamma tartibi (1-3 marta) va tasodifiy yurişlar.
 - **Rad etilgan**: vaqt tamğasi böyiça tanlaş - bazalar soati har xil, va mavjud qoida özgarardi.
 - **Oçiq qoldi (O80)**: ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi.
+
+## Balansdan taşqari hisoblar (2026-12-31)
+
+- **Kerak bölgani.** OneBase va 1C da bor: ijaraga olingan mulk, saqlaşdagi tovar. Bizda provodka doim ikki tomonli edi, şuning uçun
+  soxta «yordamçi» hisob oçişga töğri kelardi va u balans jamini buzardi.
+- **Qaror.** Hisobda `off_balance: true`. Bitta tomon yetadi; ikkala tomon berilsa ikkalasi ham balansdan taşqari bölişi şart.
+  OneBase ikki tomonli yozuvni umuman taqiqlaydi, biz ruxsat berdik: saqlaşdagi tovarni ombordan omborga köçiriş bitta provodka.
+- **Belgi butun guruhda bir xil** (sxemada ham, dasturda qöşilgan hisobda ham): aks holda guruh jamida ikki xil summa qöşiladi.
+- **Belgi yöq rejada DDL özgarmaydi**: `off_balance` ustuni ham, NULL tomon ham yöq (pay-as-you-go). Yarimlar sörovidagi
+  `IS NOT NULL` şarti doim yoziladi: NOT NULL ustunda SQLite uni olib taşlaydi, belgi keyin YAML'dan olinsa esa eski bir tomonli
+  yozuvlar sörovni buzmaydi.
+- **Xato alohida kod bilan (`entry_sides`)**: hisobni köpinça skript emas, foydalanuvçi hujjatda tanlaydi. Hisoblar rejasiga huquqi
+  yöq foydalanuvçiga hisob kodlari aytilmaydi.
+- **Mapping (boşqa rejaga tarjima)** bir tomonli provodkani tarjima qilmaydi va uni sababi bilan röyxatda körsatadi.
+- **Play (Konfigurator)** bu özgarişni ham migratsiyasiz qöllamaydi (AGENTS 15).

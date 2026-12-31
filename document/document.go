@@ -631,6 +631,9 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		// dasturda qo'shilgan hisobning nomi yo'q). posting.lockKeysForLedgers
 		// ham AYNAN shu kalitni ishlatadi — ikkalasi bir xil bo'lishi SHART.
 		addSide := func(accountID string, subconto map[string]string, period time.Time, mid string) error {
+			if accountID == "" {
+				return nil // balansdan taşqari provodkaning böş tomoni
+			}
 			accountID = strings.ToLower(accountID)
 			lockHash := ar.Name + "|" + accountID
 			if _, ok := ledgerLockByHash[lockHash]; !ok {
@@ -1676,6 +1679,9 @@ func derivedRows(ctx context.Context, store finder, doc *metadata.DocumentDef, i
 				set.periods = append(set.periods, p)
 			}
 			for _, col := range []string{"debit_account", "credit_account"} {
+				if r.Fields[col] == nil {
+					continue // balansdan taşqari provodkaning böş tomoni
+				}
 				set.locks = append(set.locks, storage.LockKey{Register: ledgerLockPrefix + dl.Ledger.Name,
 					Key: storage.BalanceKey{Dims: map[string]any{"account": strings.ToLower(fmt.Sprint(r.Fields[col]))}}})
 			}

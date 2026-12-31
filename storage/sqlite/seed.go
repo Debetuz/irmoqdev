@@ -46,7 +46,27 @@ func seedChart(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAcc
 			return err
 		}
 	}
-	return nil
+	return inheritOffBalance(ctx, conn, chart)
+}
+
+// inheritOffBalance - dasturda qöşilgan hisob otasining belgisini oladi (metadata bilan bir xil qoida): guruh sxemada
+// keyin balansdan taşqari qilinsa, uning ostidagilar eski belgi bilan qolmaydi. Har ötiş bir pogʼona pastga tuşadi.
+func inheritOffBalance(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef) error {
+	if !chart.HasOffBalance() {
+		return nil
+	}
+	table := ChartTable(chart.Name)
+	q := fmt.Sprintf(`UPDATE %[1]s SET off_balance = NOT off_balance WHERE predefined = 0 AND EXISTS
+(SELECT 1 FROM %[1]s p WHERE p.id = %[1]s.parent_id AND p.off_balance <> %[1]s.off_balance)`, table)
+	for {
+		res, err := conn.ExecContext(ctx, q)
+		if err != nil {
+			return fmt.Errorf("sqlite: ChartOfAccounts.%s: balansdan taşqari belgisi: %w", chart.Name, translateError(err))
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+	}
 }
 
 // seedAccount — bitta oldindan belgilangan hisob. onlyMissing: mavjud qator (id bo'yicha) o'zgarmaydi; kodi
@@ -63,12 +83,17 @@ func seedAccount(ctx context.Context, conn execQuerier, chart *metadata.ChartOfA
 	predefined = 1,
 	required_subconto = excluded.required_subconto,
 	updated_at = excluded.updated_at`
+	offCol, offVal := "", ""
+	if chart.HasOffBalance() {
+		offCol, offVal = ", off_balance", ", ?"
+		conflict += ",\n\toff_balance = excluded.off_balance"
+	}
 	if onlyMissing {
 		conflict = `ON CONFLICT DO NOTHING`
 	}
-	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-%s`, table, conflict)
+	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto, created_at, updated_at%s)
+VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?%s)
+%s`, table, offCol, offVal, conflict)
 	id := chart.AccountID(acc.Name).String()
 	var parentID any
 	if p, ok := acc.Parent(); ok {
@@ -100,8 +125,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
 		return false, fmt.Errorf("sqlite: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q: %w", chart.Name, acc.Name, err)
 	}
 	now := formatTime(time.Now())
-	res, err := conn.ExecContext(ctx, q, id, acc.Name, acc.Code, acc.Title,
-		boolToInt(acc.IsGroup), boolToInt(acc.IsActive), parentID, string(subJSON), now, now)
+	args := []any{id, acc.Name, acc.Code, acc.Title, boolToInt(acc.IsGroup), boolToInt(acc.IsActive), parentID, string(subJSON), now, now}
+	if offCol != "" {
+		args = append(args, boolToInt(acc.OffBalance))
+	}
+	res, err := conn.ExecContext(ctx, q, args...)
 	if err != nil {
 		return false, fmt.Errorf("sqlite: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q yozilmadi: %w", chart.Name, acc.Name, translateError(err))
 	}

@@ -96,6 +96,13 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 `scheduled_job`: `schedule` (cron, 5 maydon), `processor` yoki `action: repost`, `params`, `enabled`.
 `processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`.
 
+## Hisoblar rejasi
+
+`accounts[].off_balance: true` - balansdan taşqari hisob (0.65). Guruhda yozilsa ostidagi hammasiga ötadi. Provodkada
+faqat debet yoki faqat kredit bölişi mumkin; balans hisobi bilan yozişmaydi. Sörovda `account.off_balance` böyiça ajratiladi.
+Işlab turgan bazaga birinçi marta qöşilsa provodkalar jadvali özgaradi: dastur yangilanişida özi bajariladi, Konfiguratorning
+«Play» tugmasi esa migratsiya soraydi.
+
 ## Hisob-kitob registri va taqsimlaş
 
 `displace_by` - siqib çiqariş qaysi rekvizitlar (masalan xodim) böyiça guruhlanadi (standart - hammasi).

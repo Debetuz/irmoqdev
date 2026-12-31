@@ -65,6 +65,9 @@ yozing (5-qoidaga qarang).
    `debit: header.account` (namuna: `documents/expense.yaml`). Buxgalter
    kelajakda subschyot qo'shishi mumkin bo'lgan hisobni sxemada guruh qilib
    e'lon qiling (masalan 9400 "Davr xarajatlari").
+   **Balansdan taşqari hisob** (001 - ijaraga olingan mulk, 002 - saqlaşdagi tovar): hisobda `off_balance: true`.
+   Provodkada bitta tomon yetadi: kirim `add({debit: "acc_001", amount: s})`, çiqim `add({credit: "acc_001", amount: s})`.
+   Balans hisobi bilan bitta provodkada bölmaydi. Hisobotda ajratiş: `WHERE b.account.off_balance = FALSE`.
 5. **Biznes qoidani rad etish** (masalan "qoldiq yetarli emas", "limit
    oshib ketdi") — `reject("xabar matni")` bilan, oddiy Tengo
    `error(...)`/`panic(...)` bilan EMAS. `reject(...)` butun hujjatni
