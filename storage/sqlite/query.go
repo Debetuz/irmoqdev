@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -274,7 +275,7 @@ func (sqliteDialect) In(x sqlgen.Operand, list []sqlgen.Operand, not bool) strin
 	}
 	parts := make([]string, len(list))
 	left := x.SQL
-	if x.T.Kind == storage.ValDecimal {
+	if x.T.Kind == storage.ValDecimal || slices.ContainsFunc(list, func(e sqlgen.Operand) bool { return e.T.Kind == storage.ValDecimal }) {
 		left = decText(x) + " COLLATE IRM_DEC"
 		for i, e := range list {
 			parts[i] = decText(e)
@@ -287,14 +288,25 @@ func (sqliteDialect) In(x sqlgen.Operand, list []sqlgen.Operand, not bool) strin
 	return "(" + left + " " + n + "IN (" + strings.Join(parts, ", ") + "))"
 }
 
-func (sqliteDialect) InSub(x sqlgen.Operand, sub string, not bool) string {
+// Scalar - SQLite ortiqça qatorlarni jim taşlab, birinçisini olardi; irm_single ikkinçi qatorda xato beradi.
+func (sqliteDialect) Scalar(sub, col string, one bool) string {
+	if one {
+		return "(" + sub + ")"
+	}
+	return "(SELECT irm_single(" + col + ") FROM (" + sub + "))"
+}
+
+func (sqliteDialect) InSub(x sqlgen.Operand, sub, col string, t storage.ColType, not bool) string {
 	n := ""
 	if not {
 		n = "NOT "
 	}
 	left := x.SQL
-	if x.T.Kind == storage.ValDecimal {
+	if x.T.Kind == storage.ValDecimal || t.Kind == storage.ValDecimal {
 		left = decText(x) + " COLLATE IRM_DEC"
+		if t.Kind == storage.ValInt { // INTEGER ustuni çap tomondagi matnni float'ga aylantirardi
+			sub = "SELECT CAST(" + col + " AS TEXT) FROM (" + sub + ")"
+		}
 	}
 	return "(" + left + " " + n + "IN (" + sub + "))"
 }
@@ -332,10 +344,10 @@ func jsonCell(v any) any {
 	return v
 }
 
-// Rows - bitta bind: JSON massivlar massivi, ustun - massivdagi örni. LIMIT -1 jadvalni bir marta öqib qoldiradi, CAST esa ustunga
-// tur beradi va unga avtomatik indeks quriladi: ikkalasisiz `items LEFT JOIN &Rows` da JSON har qator uçun qayta öqilardi
-// (20000 x 1000 qator - 3 s dan köp, hozir 13 ms).
-func (sqliteDialect) Rows(i int, cols []storage.PlanColumn) string {
+// Rows - bitta bind: JSON massivlar massivi, ustun - massivdagi örni. Umumiy (MATERIALIZED) jadval JSON'ni butun sörovda bir marta
+// öqiydi, boğlangan içki sörovda ham; CAST esa ustunga tur beradi va unga avtomatik indeks quriladi. Ularsiz `items LEFT JOIN &Rows`
+// da JSON har qator uçun qayta öqilardi (20000 x 1000 qator - 3 s dan köp, hozir 13 ms).
+func (sqliteDialect) Rows(i int, cols []storage.PlanColumn) (string, bool) {
 	sel := make([]string, len(cols))
 	for k, c := range cols {
 		t := "TEXT"
@@ -344,7 +356,7 @@ func (sqliteDialect) Rows(i int, cols []storage.PlanColumn) string {
 		}
 		sel[k] = fmt.Sprintf("CAST(json_extract(value, '$[%d]') AS %s) AS %s", k, t, sqlgen.Ident(c.Name))
 	}
-	return fmt.Sprintf("(SELECT %s FROM json_each(?%d) LIMIT -1)", strings.Join(sel, ", "), i+1)
+	return fmt.Sprintf("SELECT %s FROM json_each(?%d)", strings.Join(sel, ", "), i+1), true
 }
 
 func (sqliteDialect) Item(x sqlgen.Operand) string { return x.SQL }

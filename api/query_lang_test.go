@@ -84,8 +84,8 @@ func runQueryEndpoint(t *testing.T, ts *httptest.Server) {
 	}{
 		"sintaksis":         {map[string]any{"query": "SELECT FROM"}, 400, "query_error", "so'rov 1:"},
 		"sxema":             {map[string]any{"query": "SELECT x.a FROM Catalog.Nomalum AS x"}, 400, "query_error", "topilmadi"},
-		"float pul":         {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P", "params": map[string]any{"P": 10.5}}, 400, "invalid_request", "float"},
-		"jadval ustuni":     {map[string]any{"query": "SELECT r.n FROM &Rows(n int) AS r", "params": map[string]any{"Rows": []any{map[string]any{"N": 1}}}}, 400, "invalid_request", "1-qatorda"},
+		"float pul":         {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P", "params": map[string]any{"P": 10.5}}, 400, "invalid_request", "matn bölib"},
+		"jadval ustuni":     {map[string]any{"query": "SELECT r.n FROM &Rows(n int) AS r", "params": map[string]any{"Rows": []any{map[string]any{"m": 1}}}}, 400, "invalid_request", "1-qatorda"},
 		"röyxat IN'siz":     {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.title = &T", "params": map[string]any{"T": []any{"a"}}}, 400, "invalid_request", "IN (&T)"},
 		"parametr yo'q":     {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P"}, 400, "invalid_request", "&P"},
 		"bo'sh so'rov":      {map[string]any{"query": ""}, 400, "invalid_request", "bo'sh"},

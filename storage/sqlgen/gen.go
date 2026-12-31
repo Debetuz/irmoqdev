@@ -11,6 +11,8 @@ package sqlgen
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,11 +46,15 @@ type Dialect interface {
 	Cast(x Operand, to storage.ColType) string
 	Like(x, pattern Operand, not bool) string
 	In(x Operand, list []Operand, not bool) string
-	InSub(x Operand, sub string, not bool) string
+	// InSub - x içki sörov natijasida: col - uning yagona ustuni nomi, t - turi.
+	InSub(x Operand, sub, col string, t storage.ColType, not bool) string
+	// Scalar - qiymat örnidagi içki sörov: bittadan köp qator - xato. one - köpi bilan bitta qator berişi aniq.
+	Scalar(sub, col string, one bool) string
 	// InParam - x röyxat parametri (List) içida: i - joy raqami (0 dan), t - element turi. Böş röyxat: IN - yolğon, NOT IN - rost.
 	InParam(x Operand, i int, t storage.ColType, not bool) string
-	// Rows - jadval parametri (Rows) "(SELECT ...)" körinişida: i - joy raqami (0 dan), cols - ustunlar tartibda.
-	Rows(i int, cols []storage.PlanColumn) string
+	// Rows - jadval parametri (Rows) "SELECT ..." körinişida: i - joy raqami (0 dan), cols - ustunlar tartibda. shared - butun
+	// sörovga bitta CTE bölib çiqadi, aks holda işlatilgan joyga içki sörov.
+	Rows(i int, cols []storage.PlanColumn) (sql string, shared bool)
 	Order(x Operand, desc bool) string
 	// Item — tanlanadigan element uchun yakuniy SQL (PostgreSQL'da satr saralash tartibi shu yerda o'rnatiladi).
 	Item(x Operand) string
@@ -117,7 +123,7 @@ func Generate(pq *storage.PlanQuery, d Dialect, bound []any) (*Query, error) {
 		}
 	}
 	if len(used) == len(pq.Params) {
-		return &Query{SQL: sql, Params: pq.Params, Extra: g.extra, Used: used}, nil
+		return &Query{SQL: g.with() + sql, Params: pq.Params, Extra: g.extra, Used: used}, nil
 	}
 	// Ba'zi parametrlar SQL'da yo'q (virtual jadval sanalari) — joy belgilarini ishlatilganlar bo'yicha qayta raqamlab, qayta yasaymiz
 	// (ishlatilmagan joy belgisi PostgreSQL'da tur aniqlanmasligi xatosiga olib keladi).
@@ -129,8 +135,34 @@ func Generate(pq *storage.PlanQuery, d Dialect, bound []any) (*Query, error) {
 	if sql, err = g.query(pq); err != nil {
 		return nil, err
 	}
-	return &Query{SQL: sql, Params: pq.Params, Extra: g.extra, Used: used}, nil
+	return &Query{SQL: g.with() + sql, Params: pq.Params, Extra: g.extra, Used: used}, nil
 }
+
+// with - umumiy jadval parametrlari. MATERIALIZED: jadval nomi neça joyda bölsa ham JSON bir marta öqiladi.
+func (g *gen) with() string {
+	if len(g.shared) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(g.shared))
+	for _, i := range slices.Sorted(maps.Keys(g.shared)) {
+		parts = append(parts, sharedName(i)+" AS MATERIALIZED ("+g.shared[i]+")")
+	}
+	return "WITH " + strings.Join(parts, ", ") + " "
+}
+
+// oneRow - içki sörov köpi bilan bitta qator beradi: guruhsiz agregat yoki LIMIT 0/1.
+func oneRow(pq *storage.PlanQuery) bool {
+	if pq.Limit != nil && *pq.Limit <= 1 {
+		return true
+	}
+	if len(pq.Selects) != 1 || len(pq.Selects[0].GroupBy) > 0 || len(pq.Selects[0].Items) != 1 {
+		return false
+	}
+	c, ok := pq.Selects[0].Items[0].Expr.(*storage.PCall)
+	return ok && c.Agg
+}
+
+func sharedName(i int) string { return fmt.Sprintf(`"_rows%d"`, i) }
 
 type gen struct {
 	d       Dialect
@@ -139,8 +171,9 @@ type gen struct {
 	nparams int
 	extra   []any
 	used    map[int]bool
-	remap   map[int]int // nil — o'zgarishsiz raqamlash
-	bare    string      // bo'sh bo'lmasa: shu taxallusdagi ustunlar taxallussiz yoziladi (virtual jadval sharti)
+	remap   map[int]int    // nil — o'zgarishsiz raqamlash
+	shared  map[int]string // parametr raqami -> umumiy jadval SQL'i (Dialect.Rows)
+	bare    string         // bo'sh bo'lmasa: shu taxallusdagi ustunlar taxallussiz yoziladi (virtual jadval sharti)
 }
 
 // arg — qo'shimcha bind qiymati; joy belgisi asosiy parametrlardan keyin raqamlanadi.
@@ -272,7 +305,15 @@ func (g *gen) source(src storage.PlanSource) (string, error) {
 		if !ok {
 			return "", fmt.Errorf("sqlgen: &%s parametri rejada yöq", x.Param)
 		}
-		return g.d.Rows(g.use(i), x.Columns) + " AS " + Ident(x.Alias), nil
+		sql, shared := g.d.Rows(g.use(i), x.Columns)
+		if !shared {
+			return "(" + sql + ") AS " + Ident(x.Alias), nil
+		}
+		if g.shared == nil {
+			g.shared = map[int]string{}
+		}
+		g.shared[i] = sql
+		return sharedName(i) + " AS " + Ident(x.Alias), nil
 	}
 	return "", fmt.Errorf("sqlgen: noma'lum manba turi %T", src)
 }
@@ -478,7 +519,7 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 			if err != nil {
 				return Operand{}, err
 			}
-			return Operand{SQL: g.d.InSub(v, sub, x.Not), T: bt}, nil
+			return Operand{SQL: g.d.InSub(v, sub, Ident(x.Sub.Columns[0].Name), x.Sub.Columns[0].Type, x.Not), T: bt}, nil
 		}
 		var parts []string
 		var scalars []storage.PlanExpr
@@ -571,7 +612,7 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		if err != nil {
 			return Operand{}, err
 		}
-		return Operand{SQL: "(" + sub + ")", T: x.T}, nil
+		return Operand{SQL: g.d.Scalar(sub, Ident(x.Sub.Columns[0].Name), oneRow(x.Sub)), T: x.T}, nil
 
 	case *storage.PCall:
 		return g.call(x)

@@ -42,6 +42,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **SQLite'da sörov tili PostgreSQL bilan bir xil javob beradi.** Qiymat örnidagi içki sörov (`x = (SELECT ...)`) bir neçta qator qaytarsa, SQLite jim
+  birinçisini olardi - endi xato va maslahat çiqadi. `IN` içida kasr va butun son aralaşsa, ular aniq solişturiladi. `&Rows` jadvali boğlangan
+  içki sörovda ham bir marta öqiladi.
+- **API sonni jim yaxlitlamaydi.** `/api/v1/query` ga berilgan `1.0000000000000001` butun son sifatida qabul qilinardi, `9007199254740993` esa rad
+  etilardi. Kasr son avvalgidek matn bölib beriladi (`"12.50"`).
 - **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
   körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
 - **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.

@@ -163,6 +163,7 @@ jadvallar undan yasaladi.
   - Qiymat - map'lar massivi (`[{item: ..., qty: "2"}]`, API'da JSON obyektlar), skriptda `value_table` ham. Eʼlon qilingan ustun HAR qatorda bölsin, qiymati
     böş bölsa ham (`undefined`, `null`): yöq kalit - xato, imlo xatosi jim `NULL` bölib ketmaydi. Ortiqça kalitlar eʼtiborsiz, yaʼni `{Rows: rows}` deb hujjat
     qatorlarini butunligiça beriş mumkin. Matndan boşqa turda `""` ham böş qiymat (formadagi töldirilmagan katak).
+  - Kalit va ustun nomi katta-kiçik harfni ajratmaydi. API'da butun son JSON soni ham, matn ham bölişi mumkin, `decimal` - faqat matn (`"12.50"`).
   - Son ustun turiga aniq siğişi kerak, yaxlitlanmaydi: `"1.2345"` `decimal(15,3)` ga siğmaydi - xato. float rad etiladi.
   - Çegara 100 000 qator, bazaga bitta bind ketadi. Tartib kafolatlanmaydi: kerak bölsa tartib raqami ustunini bering va `ORDER BY` yozing.
   - Hisobot va dataset parametri jadval bölolmaydi: ularga qiymatni foydalanuvçi kiritadi.

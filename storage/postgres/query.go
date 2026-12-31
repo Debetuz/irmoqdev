@@ -348,7 +348,9 @@ func (pgDialect) In(x sqlgen.Operand, list []sqlgen.Operand, not bool) string {
 	return "(" + x.SQL + " " + n + "IN (" + strings.Join(parts, ", ") + "))"
 }
 
-func (pgDialect) InSub(x sqlgen.Operand, sub string, not bool) string {
+func (pgDialect) Scalar(sub, _ string, _ bool) string { return "(" + sub + ")" } // ortiqça qatorni bazaning özi rad etadi
+
+func (pgDialect) InSub(x sqlgen.Operand, sub, _ string, _ storage.ColType, not bool) string {
 	n := ""
 	if not {
 		n = "NOT "
@@ -367,13 +369,13 @@ func (pgDialect) InParam(x sqlgen.Operand, i int, t storage.ColType, not bool) s
 
 // Rows - bitta bind: JSON obyektlar (kaliti - ustunning örni: PostgreSQL 63 baytdan uzun nomni qisqartiradi va kalitga mos kelmay
 // qolardi). Qiymatlar Go'da tekşirilgan, numeric aniqligi yozilmaydi - baza heç narsani yaxlitlamaydi.
-func (pgDialect) Rows(i int, cols []storage.PlanColumn) string {
+func (pgDialect) Rows(i int, cols []storage.PlanColumn) (string, bool) {
 	sel, def := make([]string, len(cols)), make([]string, len(cols))
 	for k, c := range cols {
 		def[k] = fmt.Sprintf("c%d %s", k, pgType(c.Type))
 		sel[k] = fmt.Sprintf("c%d AS %s", k, sqlgen.Ident(c.Name))
 	}
-	return fmt.Sprintf("(SELECT %s FROM json_to_recordset($%d::json) AS p(%s))", strings.Join(sel, ", "), i+1, strings.Join(def, ", "))
+	return fmt.Sprintf("SELECT %s FROM json_to_recordset($%d::json) AS p(%s)", strings.Join(sel, ", "), i+1, strings.Join(def, ", ")), false
 }
 
 // pgList - röyxat parametri text[] sifatida (InParam bilan juft).

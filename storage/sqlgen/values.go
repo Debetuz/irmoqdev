@@ -117,8 +117,21 @@ func bindRows(p storage.PlanParam, v any) (any, error) {
 		cells := make([]any, len(p.Rows))
 		for j, c := range p.Rows {
 			cell, ok := m[c.Name]
+			if !ok { // sörov tilida katta-kiçik harf farqsiz: `Qty` ustuniga `qty` kaliti ham boradi
+				for k, v := range m {
+					if strings.EqualFold(k, c.Name) {
+						if ok {
+							return nil, fmt.Errorf("%d-qator: %q ustuniga ikki kalit mos keladi", i+1, c.Name)
+						}
+						cell, ok = v, true
+					}
+				}
+			}
 			if !ok {
 				return nil, fmt.Errorf("%d-qatorda %q ustuni yöq (bori: %s); qiymati böş bölsa ham kaliti berilsin", i+1, c.Name, strings.Join(slices.Sorted(maps.Keys(m)), ", "))
+			}
+			if _, ok := cell.(float64); ok {
+				return nil, fmt.Errorf("%d-qator, %q ustuni: float qabul qilinmaydi, aniq son yoki matn bering", i+1, c.Name)
 			}
 			nv, err := normalizeCell(storage.PlanParam{Name: c.Name, Type: c.Type}, cell)
 			if err == nil && c.Type.Kind == storage.ValDecimal && nv != nil {
@@ -242,6 +255,8 @@ func normalizeParam(p storage.PlanParam, v any) (any, error) {
 			return strconv.Itoa(x), nil
 		case int64:
 			return strconv.FormatInt(x, 10), nil
+		case json.Number:
+			return nil, fmt.Errorf("decimal JSON'da ham matn bölib beriladi: %q", x.String())
 		}
 		return nil, fmt.Errorf("decimal uchun aniq o'nlik MATN kutiladi (float qabul qilinmaydi — AGENTS.md qoida 1), olingan tur %T", v)
 	case storage.ValInt:
@@ -260,6 +275,13 @@ func normalizeParam(p storage.PlanParam, v any) (any, error) {
 			if x == math.Trunc(x) && math.Abs(x) < 1<<53 {
 				return int64(x), nil // JSON sonlari float64 bo'lib keladi; butun qiymat aniq
 			}
+		case json.Number: // aniq matn: 1.0000000000000001 bu yerda 1 ga aylanmaydi
+			if metadata.DecimalTextOK(x.String()) == nil {
+				if d, err := decimal.NewFromString(x.String()); err == nil && d.IsInteger() && d.BigInt().IsInt64() {
+					return d.IntPart(), nil
+				}
+			}
+			return nil, fmt.Errorf("butun son kutiladi, olingan %s", x)
 		}
 		return nil, fmt.Errorf("butun son kutiladi, olingan %T", v)
 	case storage.ValBool:
@@ -269,6 +291,9 @@ func normalizeParam(p storage.PlanParam, v any) (any, error) {
 		return nil, fmt.Errorf("bool kutiladi, olingan %T", v)
 	case storage.ValString:
 		if s, ok := v.(string); ok {
+			if strings.ContainsRune(s, 0) { // PostgreSQL text uni saqlamaydi, SQLite esa saqlardi
+				return nil, fmt.Errorf("matnda ruxsat etilmagan belgi bor (NUL)")
+			}
 			return s, nil
 		}
 		return nil, fmt.Errorf("satr kutiladi, olingan %T", v)

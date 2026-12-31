@@ -49,6 +49,8 @@ func translateError(err error) error {
 		switch pqErr.Code.Name() {
 		case "division_by_zero":
 			return &storage.ValueError{Msg: "nolga bo'lish", Err: pqErr}
+		case "cardinality_violation":
+			return &storage.ValueError{Msg: storage.ErrTextManyRows, Err: pqErr}
 		case "unique_violation":
 			ue := &storage.UniqueError{Table: pqErr.Table, Err: fmt.Errorf("%s", pqErr.Constraint), Declared: strings.HasPrefix(pqErr.Constraint, storage.IndexPrefixUnique)}
 			if m := pgKeyRe.FindStringSubmatch(pqErr.Detail); m != nil {

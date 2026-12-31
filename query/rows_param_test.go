@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +58,7 @@ func TestExec_RowsParam_Types(t *testing.T) {
 	code := reg.ChartsOfAccounts["Main"].Accounts["acc_9410"].Code
 	text := `a"b\c'd {x} <&> ` + "\n\t" + ` ўқ`
 	args := map[string]any{"R": []any{
-		row("s", text, "n", float64(-5), "d", decimal.RequireFromString("-0.10"), "b", true, "at", "2026-01-15T15:00:00+05:00", "u", strings.ToUpper(itemID(1)), "doc", "00000000-0000-4000-8000-000000000201", "acc", acc, "order", 1),
+		row("s", text, "n", json.Number("-5"), "d", decimal.RequireFromString("-0.10"), "b", true, "at", "2026-01-15T15:00:00+05:00", "u", strings.ToUpper(itemID(1)), "doc", "00000000-0000-4000-8000-000000000201", "acc", acc, "order", 1),
 		row("s", "", "n", "", "d", "", "b", false, "at", time.Date(2026, 2, 1, 0, 0, 0, 123456000, time.UTC), "u", nil, "doc", "", "acc", nil, "order", 2),
 	}}
 	runBoth(t, setupBackends(t, reg), []qcase{
@@ -166,7 +167,7 @@ func TestExec_RowsParam_Errors(t *testing.T) {
 	with := func(k string, v any) []any { m := good(); m[k] = v; return []any{good(), m} }
 	noQty := good()
 	delete(noQty, "qty")
-	noQty["Qty"] = "1"
+	noQty["qyt"] = "1"
 	tooLong := make([]any, 100001)
 	for i := range tooLong {
 		tooLong[i] = good()
@@ -177,7 +178,7 @@ func TestExec_RowsParam_Errors(t *testing.T) {
 			v    any
 			want []string
 		}{
-			{"yöq ustun", []any{good(), noQty}, []string{"&Rows", "2-qator", `"qty"`, "Qty"}},
+			{"yöq ustun", []any{good(), noQty}, []string{"&Rows", "2-qator", `"qty"`, "qyt"}},
 			{"float", with("qty", 1.5), []string{"&Rows", "2-qator", `"qty"`, "float"}},
 			{"notöğri uuid", with("item", "abc"), []string{"2-qator", `"item"`, "uuid"}},
 			{"ortiqça kasr xona", with("qty", "1.2345"), []string{"2-qator", `"qty"`, "1.2345", "decimal(15,3)"}},

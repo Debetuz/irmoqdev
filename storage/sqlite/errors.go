@@ -28,7 +28,7 @@ func (e *Error) Is(target error) bool { return target == storage.ErrDriver && e.
 const opSQL = "sql"
 
 // funcErrors - decfuncs.go funksiyalarining öz xatolari: modernc ularni "SQL logic error: ... (1)" içiga öraydi.
-var funcErrors = []string{errTextDivZero, errTextOverflow, errTextNumeric}
+var funcErrors = []string{errTextDivZero, errTextOverflow, errTextNumeric, storage.ErrTextManyRows}
 
 const (
 	errTextDivZero  = "nolga bo'lish"

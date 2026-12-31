@@ -12,11 +12,17 @@ import (
 // avval `ПОМЕСТИТЬ` bilan vaqtinçalik jadvalga yoziladi, bu yerda u töğridan-töğri manba. Ustun turi sörov MATNIDA aytiladi:
 // qiymatlarsiz tekşiriladi (irmoq check, muharrir), havola ustunidan nuqta bilan ötiladi, qiymat turi har qatorda solişturiladi.
 
+// maxSQLName - PostgreSQL uzunroq nomni jim kesadi, ikki ustun bitta bölib qolişi mumkin. Sxemadagi nomlarni metadata çeklaydi.
+const maxSQLName = 63
+
 // addRows - jadval parametri manbasi.
 func (r *resolver) addRows(x *RowsSource) (storage.PlanSource, *srcEntry, error) {
 	cols := make([]column, len(x.Cols))
 	pcols := make([]storage.PlanColumn, len(x.Cols))
 	for i, c := range x.Cols {
+		if len(c.Name) > maxSQLName {
+			return nil, nil, errAt(c.Position(), "&%s: ustun nomi juda uzun (%d bayt, çegara %d)", x.Param, len(c.Name), maxSQLName)
+		}
 		for _, prev := range x.Cols[:i] {
 			if strings.EqualFold(prev.Name, c.Name) {
 				return nil, nil, errAt(c.Position(), "&%s: %q ustuni takrorlandi", x.Param, c.Name)

@@ -282,6 +282,11 @@ func init() {
 		})
 	}
 
+	msqlite.MustRegisterFunction("irm_single", &msqlite.FunctionImpl{
+		NArgs: 1, Deterministic: true,
+		MakeAggregate: func(msqlite.FunctionContext) (msqlite.AggregateFunction, error) { return &singleAgg{}, nil },
+	})
+
 	// IRM_DEC kollatsiyasi: decimal matnlarni SONLI solishtirish (tartib va tenglik: "10.5" = "10.50", "9" < "10").
 	msqlite.MustRegisterCollationUtf8("IRM_DEC", func(l, r string) int {
 		dl, e1 := decimal.NewFromString(l)
@@ -427,6 +432,27 @@ const (
 
 // decAgg — aniq decimal agregati. SUM/AVG: shkalaga tayyor matn; MIN/MAX: kirish matni saqlanadi (shkalasi o'zgarmaydi).
 // Bo'sh kirishda — NULL (SQL semantikasi).
+// singleAgg - qiymat örnidagi içki sörovning yagona qatori: 0 qator - NULL, 2 va undan köp - xato (PostgreSQL'dagi kabi).
+type singleAgg struct {
+	v   driver.Value
+	has bool
+}
+
+func (a *singleAgg) Step(_ *msqlite.FunctionContext, args []driver.Value) error {
+	if a.has {
+		return errors.New(storage.ErrTextManyRows)
+	}
+	a.v, a.has = args[0], true
+	return nil
+}
+
+func (a *singleAgg) WindowInverse(*msqlite.FunctionContext, []driver.Value) error {
+	return errors.New("irm_single oyna funksiyasi emas")
+}
+
+func (a *singleAgg) WindowValue(*msqlite.FunctionContext) (driver.Value, error) { return a.v, nil }
+func (a *singleAgg) Final(*msqlite.FunctionContext)                             {}
+
 type decAgg struct {
 	kind  aggKind
 	scale int32

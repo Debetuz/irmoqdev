@@ -20,10 +20,11 @@ function qcListParam(q, text, name) {
   const tb = q.tables.find((x) => x.sub === undefined && x.path.startsWith("&" + name + "("));
   if (tb) return JSON.stringify([Object.fromEntries((tb.columns || []).map((c) => [c, "..."]))]);
   const code = qcCode(text), at = (re) => new RegExp(re + "(?![\\p{L}\\p{N}_])", "iu").test(code);
-  return at("\\bIN\\s*\\(\\s*&" + name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
+  return at("\\bIN\\s*\\([^()]*&" + name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
 }
 // qcJSON - qölda yozilgan JSON; sonlar matnga aylanadi: JS ularni yaxlitlab yuborardi, server esa matnni ustun turiga qarab öqiydi.
-function qcJSON(s) { return JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*/g, (m) => (m[0] === '"' ? m : '"' + m + '"'))); }
+// JSON'da yöq yozuv (01) tegilmaydi - uni JSON.parse rad etadi.
+function qcJSON(s) { return JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*/g, (m) => (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(m) ? '"' + m + '"' : m))); }
 // qcCode - satr, izoh va qöştirnoqli nomlar olib taşlangan matn.
 function qcCode(s) { return s.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g, " "); }
 // qcMask - satr, izoh va qöştirnoqli nomlar örnida şunça probel: topilgan joy asl matnda ham öşa.
@@ -281,8 +282,10 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     });
     const having = split(q.having);
     lost.push(...having.gone);
+    const fields = q.fields.filter((f) => mine(f.expr)); // ifodadagi bir xil nom boşqa jadvalniki bölişi mumkin: jim ketmasin
+    lost.push(...fields.filter((f) => f.raw).map((f) => f.expr));
     if (!pinOrder() || (lost.length && !confirm(t("cfg.qc_lost", { list: lost.join("\n") })))) return;
-    dropFields(q.fields.filter((f) => mine(f.expr)));
+    dropFields(fields);
     q.group = q.group.filter((g) => !mine(g));
     q.order = q.order.filter((o) => o.at || !mine(o.alias));
     if (having.gone.length) q.having = qcAll(having.keep);

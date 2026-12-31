@@ -70,6 +70,9 @@ type ValueError struct {
 func (e *ValueError) Error() string { return e.Msg }
 func (e *ValueError) Unwrap() error { return e.Err }
 
+// ErrTextManyRows - qiymat örnidagi içki sörov natijasi noaniq (ValueError matni, ikkala backend'da bitta).
+const ErrTextManyRows = "qiymat örnidagi içki sörov bittadan köp qator qaytardi - şartni aniqlaştiring yoki LIMIT 1 yozing"
+
 // ErrDriver - bazaning kutilmagan xatosi (aloqa uzildi, disk tölgan, platforma notöğri SQL yozgan). Matni foydalanuvçiga
 // yaramaydi: API uni 500 bilan umumiy xabarga almaştiradi, asl matn xatolar jurnalida qoladi.
 var ErrDriver = errors.New("bazada kutilmagan xato")

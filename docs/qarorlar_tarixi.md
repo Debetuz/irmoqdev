@@ -7096,7 +7096,7 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
   tranzaksiyada qoladi, sessiyada holat qolmaydi. PostgreSQL'ga ustunlar `c0, c1` nomi bilan boradi: u uzun nomni 63 baytda kesadi.
 - **SQLite'da `CAST` va `LIMIT -1`.** Ularsiz SQLite taşqi jadvalning har qatorida JSON'ni qaytadan öqirdi: 20 000 x 1 000 ulaş 3 soniyadan oşdi. Şu ikkisi
   bilan natija bir marta quriladi va avtomatik indeks olinadi: 20 000 x 20 000 - 69 ms.
-- **Yöq kalit - xato, böş qiymat - `NULL`.** Aks holda `{Item: ...}` kabi imlo xatosi jim `NULL` berardi. Ortiqça kalit eʼtiborsiz, şuning uçun `{Rows: rows}` işlaydi.
+- **Yöq kalit - xato, böş qiymat - `NULL`.** Aks holda `{itm: ...}` kabi imlo xatosi jim `NULL` berardi. Ortiqça kalit eʼtiborsiz, şuning uçun `{Rows: rows}` işlaydi.
   Formadagi töldirilmagan katak skriptga `""` bölib keladi; matndan boşqa turda u ham böş qiymat (`IN (&Ids)` elementida ham).
 - **Son yaxlitlanmaydi.** Turga siğmagan son - xato. Siğgani töliq şkalada yuboriladi (`"2"` -> `"2.000"`), aks holda SQLite'da `DISTINCT` va `UNION` ularni har
   xil deb bilardi.
@@ -7105,3 +7105,13 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **Virtual jadval şartidagi içki sörov** registr ölçovini köra olmaydi (`scope.sealed`): şart registr SQL'iga taxallussiz tuşadi, içki sörovdagi bir xil nomli
   ustun uni jim yopib qöyardi. Bunday bog'laniş kerak bölsa, şart `WHERE` da yoziladi.
 - **Tekşiruv.** `query/rows_param_test.go` (SQLite va PostgreSQL, jamlanmali va jamlanmasiz, `row_access`), `api/query_rows_test.go` (hujjat va forma qatorlari).
+
+## Codex tekşiruvi: O100, O101 va O102 (2027-01-01)
+
+- **Skalyar içki sörov.** SQLite'da `irm_single` agregati: ikkinçi qatorda xato. Guruhsiz agregat va `LIMIT 1` da qoşilmaydi, bitta qator aniq.
+- **`&Rows` SQLite'da umumiy CTE** (`WITH ... AS MATERIALIZED`): avvalgi `LIMIT -1` boğlangan içki sörovda yetmasdi, JSON har qatorda öqilardi.
+- **Ustun nomi va kalit** katta-kiçik harfni ajratmaydi, tilning özi kabi; bitta ustunga ikki kalit mos kelsa - xato. Nom 63 baytdan uzun bölmaydi.
+- **Vaqt aniqligi tuzatilmadi.** PostgreSQL mikrosekund, SQLite nanosekund saqlaydi. Parametrni yaxlitlaş SQLite'da `r.t = d.created_at` ni buzardi.
+- **Savdo.** Kassada partiya va rezerv bitta sörovda (`UNION ALL`): orada boşqa sotuv ötsa ham bir lahzadan olinadi. Bir kirimda bir tovar ikki narxda
+  bölsa, oxirgi qator olinadi. Takror SKU'da dökon qoldiği ham, buyurtmasi ham avval kiritilgan tovarni oladi.
+- **Qabul qilingan farq.** Notöğri qiymatli sörovda (masalan son bölib kelgan SKU) xatolar tartibi özgardi; bir sörovda 10 000 dan ortiq tovar - aniq xato.

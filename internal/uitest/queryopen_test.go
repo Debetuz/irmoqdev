@@ -264,6 +264,15 @@ func TestUI_QueryConstructorEditKeepsRest(t *testing.T) {
 		t.Errorf("yuborilgan parametrlar: %s", p.str(`sent`))
 	}
 
+	// Jadval bilan ketadigan ifoda aytiladi (içki sörovdagi bir xil taxallus ham şu nomda), röyxat parametri IN'ning istalgan joyida.
+	p.do(`edit("SELECT (SELECT r.n FROM &A(n int) AS r LIMIT 1) AS m, b.n FROM &B(n int) AS b LEFT JOIN &A(n int) AS r ON r.n = b.n", async ({ drop }) => { drop(1); })`)
+	if got := p.str(`said.join("|")`); !strings.Contains(got, "SELECT r.n") {
+		t.Errorf("öçadigan ustun aytilmadi: %q", got)
+	}
+	if got := p.str(`qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (0, &Ns)", "Ns") + " " + JSON.stringify(qcJSON('[1, -2.50, "01"]')) + " " + (() => { try { return JSON.stringify(qcJSON("[01]")); } catch (e) { return "xato"; } })()`); got != `["..."] ["1","-2.50","01"] xato` {
+		t.Errorf("röyxat parametri: %s", got)
+	}
+
 	// Qöyişdan oldin server tekşiradi: buzilgan sörov faqat rozilik bilan qöyiladi.
 	p.do(`edit("SELECT i.price AS p FROM Catalog.Items AS i TOTALS SUM(p) BY OVERALL", async ({ R, set }) => { window.inserted = ""; yes = false; set(R.querySelector('[data-qc-part="totals"]'), "SUM(gone) BY OVERALL"); })`)
 	p.click("qöyiş", `document.querySelector("[data-qc-insert]")`)
