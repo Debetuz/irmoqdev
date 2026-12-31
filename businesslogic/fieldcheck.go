@@ -3,7 +3,9 @@ package businesslogic
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/d5/tengo/v2/parser"
 	"github.com/d5/tengo/v2/token"
@@ -48,6 +50,7 @@ type FieldPlace struct {
 	Rows     map[string]*FieldSet // tabel qismi global'i -> qatori
 	Sections map[string]*FieldSet // section_rows("nom") -> qatori
 	Known    map[string]bool      // modullar qatorga yozişi mumkin bölgan kalitlar (AssignedKeys)
+	Writers  bool                 // modul funksiyasi parametriga dinamik kalit yozadi (AssignedKeys)
 	// Query - sörov matnini sxema böyiça tekşiradi; xato matndagi joyi bilan (qator va ustun 1 dan). nil - tekşirilmaydi.
 	Query func(text string) *QueryTextError
 }
@@ -58,19 +61,29 @@ type QueryTextError struct {
 	Message      string
 }
 
-// AssignedKeys - matnda `x.kalit = ...` yoki `x["kalit"] = ...` bilan yozilgan kalitlar.
-func AssignedKeys(src string, into map[string]bool) {
-	if f, _, err := parseTengo(src); err == nil {
-		walkTengo(f, func(n parser.Node) {
-			if as, ok := n.(*parser.AssignStmt); ok {
-				for _, l := range as.LHS {
-					if _, key, ok := memberOf(l); ok && key != nil {
-						into[key.Value] = true
-					}
+// AssignedKeys - matnda `x.kalit = ...` yoki `x["kalit"] = ...` bilan yozilgan kalitlar. writers - matndagi funksiya öz
+// parametriga dinamik kalit yozadi (`m[k] = ...`): unga berilgan map'ning kalitlari endi nomaʼlum.
+func AssignedKeys(src string, into map[string]bool) (writers bool) {
+	f, file, err := parseTengo(src)
+	if err != nil {
+		return false
+	}
+	assignedKeys(f, into)
+	c := newFieldChecker(f, file, FieldPlace{})
+	c.walk(f)
+	return c.writers
+}
+
+func assignedKeys(f *parser.File, into map[string]bool) {
+	walkTengo(f, func(n parser.Node) {
+		if as, ok := n.(*parser.AssignStmt); ok {
+			for _, l := range as.LHS {
+				if _, key, ok := memberOf(l); ok && key != nil {
+					into[key.Value] = true
 				}
 			}
-		})
-	}
+		}
+	})
 }
 
 // CheckFields - skriptdagi maydon nomlari va sörov matnlari. Sintaksis xatosi bor matnda böş (uni CheckScript aytadi).
@@ -79,9 +92,28 @@ func CheckFields(src string, place FieldPlace) []ScriptProblem {
 	if err != nil {
 		return nil
 	}
-	c := &fieldChecker{file: file, place: place, known: map[string]bool{}, reassigned: map[string]bool{}, env: map[string]*shape{}}
+	c := newFieldChecker(f, file, place)
 	maps.Copy(c.known, place.Known)
-	AssignedKeys(src, c.known)
+	assignedKeys(f, c.known)
+	for n, s := range place.Rows {
+		c.define(n, &shape{fields: s, list: true})
+	}
+	for n, s := range place.Vars {
+		c.define(n, &shape{fields: s})
+	}
+	c.walk(f)
+	var out []ScriptProblem
+	for _, p := range c.fields {
+		if !c.open[p.of] && !(c.writers && c.passed[p.of]) {
+			out = append(out, p.ScriptProblem)
+		}
+	}
+	return append(out, c.queries...)
+}
+
+func newFieldChecker(f *parser.File, file *parser.SourceFile, place FieldPlace) *fieldChecker {
+	c := &fieldChecker{file: file, place: place, writers: place.Writers, known: map[string]bool{}, reassigned: map[string]bool{},
+		env: map[string]*shape{}, open: map[*FieldSet]bool{}, passed: map[*FieldSet]bool{}}
 	walkTengo(f, func(n parser.Node) {
 		switch x := n.(type) {
 		case *parser.AssignStmt:
@@ -98,34 +130,34 @@ func CheckFields(src string, place FieldPlace) []ScriptProblem {
 			}
 		}
 	})
-	for n, s := range place.Rows {
-		c.define(n, &shape{fields: s, list: true})
-	}
-	for n, s := range place.Vars {
-		c.define(n, &shape{fields: s})
-	}
-	c.walk(f)
-	if c.dynamic {
-		return c.queries
-	}
-	return append(c.fields, c.queries...)
+	return c
 }
 
 // shape - özgaruvçi haqida aniq maʼlum narsa: fields - map kalitlari (list - şunday map'lar massivi) yoki text - satr.
 type shape struct {
 	fields *FieldSet
 	list   bool
-	text   parser.Expr
+	text   []*parser.StringLit // eʼlon paytida yiğiladi: içki `q := q + "..."` taşqi q ni öqiydi
+	param  bool                // funksiya parametri yoki uning qismi
+	own    bool                // skriptning öz map'i yoki ulagan moduli
+}
+
+type fieldProblem struct {
+	ScriptProblem
+	of *FieldSet
 }
 
 type fieldChecker struct {
-	file            *parser.SourceFile
-	place           FieldPlace
-	known           map[string]bool   // yozilgan kalitlar
-	reassigned      map[string]bool   // `=` bilan özgartirilgan nomlar: şakli nomaʼlum
-	env             map[string]*shape // körinadigan nomlar; nil qiymat - eʼlon qilingan, şakli nomaʼlum
-	dynamic         bool              // şakli maʼlum map'ga `x[k] = ...` yozilgan: kalitlari endi nomaʼlum
-	fields, queries []ScriptProblem
+	file       *parser.SourceFile
+	place      FieldPlace
+	known      map[string]bool    // yozilgan kalitlar
+	reassigned map[string]bool    // `=` bilan özgartirilgan nomlar: şakli nomaʼlum
+	env        map[string]*shape  // körinadigan nomlar; nil qiymat - eʼlon qilingan, şakli nomaʼlum
+	open       map[*FieldSet]bool // `x[k] = ...` yoki `rows[i] = ...` yozilgan: kalitlari endi nomaʼlum
+	passed     map[*FieldSet]bool // skript yoki modul funksiyasiga berilgan
+	writers    bool               // şunday funksiya parametriga dinamik kalit yozadi
+	fields     []fieldProblem
+	queries    []ScriptProblem
 }
 
 func (c *fieldChecker) define(name string, s *shape) {
@@ -158,7 +190,7 @@ func (c *fieldChecker) walk(n parser.Node) {
 		case *parser.FuncLit:
 			c.scope(func() {
 				for _, p := range x.Type.Params.List {
-					c.define(p.Name, nil)
+					c.define(p.Name, &shape{param: true})
 				}
 				c.stmts(x.Body.Stmts)
 			})
@@ -169,6 +201,8 @@ func (c *fieldChecker) walk(n parser.Node) {
 				var row *shape
 				if s := c.shapeOf(x.Iterable); s != nil && s.list {
 					row = &shape{fields: s.fields}
+				} else if s != nil && s.param {
+					row = s
 				}
 				if x.Key != nil {
 					c.define(x.Key.Name, nil)
@@ -185,8 +219,8 @@ func (c *fieldChecker) walk(n parser.Node) {
 				if x.Cond != nil {
 					c.walk(x.Cond)
 				}
-				c.stmtOf(x.Post)
-				c.stmts(x.Body.Stmts)
+				c.walk(x.Body)
+				c.stmtOf(x.Post) // tanadan keyin va undagi eʼlonlarni körmay bajariladi
 			})
 			return false
 		case *parser.IfStmt:
@@ -204,6 +238,7 @@ func (c *fieldChecker) walk(n parser.Node) {
 			c.member(x.(parser.Expr))
 		case *parser.CallExpr:
 			c.query(x)
+			c.call(x)
 		}
 		return true
 	})
@@ -223,8 +258,11 @@ func (c *fieldChecker) assign(x *parser.AssignStmt) {
 		id, ok := l.(*parser.Ident)
 		if !ok {
 			if base, key, ok := memberOf(l); ok && key == nil {
-				if s := c.shapeOf(base); s != nil && s.fields != nil && !s.list {
-					c.dynamic = true
+				if s := c.shapeOf(base); s != nil {
+					c.writers = c.writers || s.param
+					if s.fields != nil {
+						c.open[s.fields] = true
+					}
 				}
 			}
 			c.walk(l)
@@ -239,6 +277,47 @@ func (c *fieldChecker) assign(x *parser.AssignStmt) {
 		}
 		c.define(id.Name, s)
 	}
+}
+
+// call - skript yoki modul funksiyasiga berilgan map'lar va jadval qismining nomi.
+func (c *fieldChecker) call(x *parser.CallExpr) {
+	if fn, ok := x.Func.(*parser.Ident); ok {
+		if _, own := c.env[fn.Name]; !own {
+			if lit := c.sectionName(x); lit != nil && len(c.place.Sections) > 0 && c.place.Sections[lit.Value] == nil {
+				msg := fmt.Sprintf("section_rows: %q jadval qismi yöq", lit.Value)
+				names := &FieldSet{Names: slices.Sorted(maps.Keys(c.place.Sections))}
+				if n := names.nearest(lit.Value); n != "" {
+					msg += " (balki " + n + ")"
+				}
+				c.queries = append(c.queries, c.at(lit.Pos(), "%s", msg))
+			}
+			return // tayyor funksiya argumentiga kalit qöşmaydi
+		}
+	}
+	for _, a := range x.Args {
+		inspectTengo(a, func(n parser.Node) bool {
+			if e, ok := n.(parser.Expr); ok {
+				if _, key, ok := memberOf(e); ok && key != nil {
+					return false // bitta qiymat
+				}
+				if s := c.shapeOf(e); s != nil && s.fields != nil {
+					c.passed[s.fields] = true
+				}
+			}
+			_, fn := n.(*parser.FuncLit)
+			return !fn
+		})
+	}
+}
+
+// sectionName - `section_rows("nom")` dagi nom; boşqa çaqiruvda nil.
+func (c *fieldChecker) sectionName(x *parser.CallExpr) *parser.StringLit {
+	fn, ok := x.Func.(*parser.Ident)
+	if !ok || fn.Name != "section_rows" || c.reassigned[fn.Name] || len(x.Args) != 1 {
+		return nil
+	}
+	lit, _ := x.Args[0].(*parser.StringLit)
+	return lit
 }
 
 // memberOf - `x.nom`, `x["nom"]` (key bor) yoki `x[ifoda]` (key nil).
@@ -263,14 +342,22 @@ func (c *fieldChecker) shapeOf(e parser.Expr) *shape {
 	case *parser.ImmutableExpr:
 		return c.shapeOf(x.Expr)
 	case *parser.StringLit, *parser.BinaryExpr:
-		if len(c.textParts(e)) > 0 {
-			return &shape{text: e}
+		if parts := c.textParts(e); len(parts) > 0 {
+			return &shape{text: parts}
+		}
+	case *parser.MapLit, *parser.ImportExpr:
+		return &shape{own: true}
+	case *parser.SelectorExpr:
+		if s := c.shapeOf(x.Expr); s != nil && s.param {
+			return s
 		}
 	case *parser.IndexExpr:
 		if s := c.shapeOf(x.Expr); s != nil && s.list {
 			if _, str := x.Index.(*parser.StringLit); !str {
 				return &shape{fields: s.fields}
 			}
+		} else if s != nil && s.param {
+			return s
 		}
 	case *parser.SliceExpr:
 		if s := c.shapeOf(x.Expr); s != nil && s.list {
@@ -281,17 +368,17 @@ func (c *fieldChecker) shapeOf(e parser.Expr) *shape {
 		if !ok || len(x.Args) != 1 {
 			return nil
 		}
-		if _, own := c.env[fn.Name]; own {
+		if _, own := c.env[fn.Name]; own || c.reassigned[fn.Name] {
 			return nil // skriptning öz funksiyasi
 		}
-		switch fn.Name {
-		case "copy":
-			return c.shapeOf(x.Args[0])
-		case "section_rows":
-			if lit, ok := x.Args[0].(*parser.StringLit); ok {
-				if s := c.place.Sections[lit.Value]; s != nil {
-					return &shape{fields: s, list: true}
-				}
+		if fn.Name == "copy" {
+			if s := c.shapeOf(x.Args[0]); s != nil && !s.param {
+				return s
+			}
+		}
+		if lit := c.sectionName(x); lit != nil {
+			if s := c.place.Sections[lit.Value]; s != nil {
+				return &shape{fields: s, list: true}
 			}
 		}
 	}
@@ -316,14 +403,14 @@ func (c *fieldChecker) member(e parser.Expr) {
 		if instead != "" {
 			msg += "; örniga " + instead
 		}
-		c.fields = append(c.fields, c.at(key.Pos(), "%s", msg))
+		c.fields = append(c.fields, fieldProblem{c.at(key.Pos(), "%s", msg), s.fields})
 		return
 	}
 	msg := name + ": " + s.fields.Object + " da bunday maydon yöq, qiymati undefined"
 	if n := s.fields.nearest(key.Value); n != "" {
 		msg += " (balki " + n + ")"
 	}
-	c.fields = append(c.fields, c.at(key.Pos(), "%s", msg))
+	c.fields = append(c.fields, fieldProblem{c.at(key.Pos(), "%s", msg), s.fields})
 }
 
 func (c *fieldChecker) at(pos parser.Pos, format string, args ...any) ScriptProblem {
@@ -331,7 +418,10 @@ func (c *fieldChecker) at(pos parser.Pos, format string, args ...any) ScriptProb
 	return ScriptProblem{Line: p.Line, Column: p.Column, Warning: true, Message: fmt.Sprintf(format, args...)}
 }
 
-// textParts - satr literallari (`"a" + "b"` ham); boşqa narsa aralaşsa nil.
+// queryPartsMax - bitta sörov matnidagi literallar çegarasi: `b := a + a; c := b + b; ...` har qadamda ikki karra ösadi.
+const queryPartsMax = 200
+
+// textParts - satr literallari (`"a" + "b"` ham); boşqa narsa aralaşsa yoki çegaradan ösa nil.
 func (c *fieldChecker) textParts(e parser.Expr) []*parser.StringLit {
 	switch x := e.(type) {
 	case *parser.StringLit:
@@ -339,13 +429,13 @@ func (c *fieldChecker) textParts(e parser.Expr) []*parser.StringLit {
 	case *parser.ParenExpr:
 		return c.textParts(x.Expr)
 	case *parser.Ident:
-		if s := c.env[x.Name]; s != nil && s.text != nil {
-			return c.textParts(s.text)
+		if s := c.env[x.Name]; s != nil {
+			return s.text
 		}
 	case *parser.BinaryExpr:
 		if x.Token == token.Add {
-			if l, r := c.textParts(x.LHS), c.textParts(x.RHS); l != nil && r != nil {
-				return append(append([]*parser.StringLit{}, l...), r...)
+			if l, r := c.textParts(x.LHS), c.textParts(x.RHS); l != nil && r != nil && len(l)+len(r) <= queryPartsMax {
+				return slices.Concat(l, r)
 			}
 		}
 	}
@@ -366,8 +456,21 @@ func (c *fieldChecker) query(x *parser.CallExpr) {
 	if p, ok := owner.(*parser.SelectorExpr); ok && lastName(owner) == "privileged" {
 		owner = p.Expr
 	}
-	if lastName(owner) != "query" {
+	if lastName(owner) != "query" || c.reassigned["query"] {
 		return
+	}
+	root := owner // `ctx.query` - ctx parametr bölişi mumkin
+	for {
+		p, ok := root.(*parser.SelectorExpr)
+		if !ok {
+			break
+		}
+		root = p.Expr
+	}
+	if id, ok := root.(*parser.Ident); ok {
+		if s := c.env[id.Name]; s != nil && s.own {
+			return // skriptning öz map'i yoki moduldagi şu nomli funksiya
+		}
 	}
 	parts := c.textParts(x.Args[0])
 	if parts == nil {
@@ -424,16 +527,29 @@ func (c *fieldChecker) query(x *parser.CallExpr) {
 	}
 }
 
-// textPos - sörov matnidagi joyni skriptdagi joyga aylantiradi. Qöşma literalda yoki qoçirma belgili satrda ustun aniq
-// bölmaydi - literal boşi körsatiladi.
+// textPos - sörov matnidagi joyni (qator va belgi, 1 dan) skriptdagi joyga aylantiradi: xato qaysi literalda bölsa, öşaniki.
+// Qoçirma belgili satrda ustun aniq bölmaydi - literal boşi körsatiladi. Skriptda ustun, Tengo xatolaridagidek, baytda.
 func (c *fieldChecker) textPos(parts []*parser.StringLit, line, col int) (int, int) {
-	p := parts[0]
-	at := c.file.Position(p.Pos())
-	if len(parts) > 1 || line < 1 || strings.HasPrefix(p.Literal, `"`) && strings.Contains(p.Literal, `\`) {
-		return at.Line, at.Column
+	for i, p := range parts {
+		breaks := strings.Count(p.Value, "\n")
+		last := p.Value[strings.LastIndexByte(p.Value, '\n')+1:]
+		if i < len(parts)-1 && (line > breaks+1 || line == breaks+1 && col > utf8.RuneCountInString(last)) {
+			line -= breaks
+			if line == 1 {
+				col -= utf8.RuneCountInString(last)
+			}
+			continue
+		}
+		at := c.file.Position(p.Pos())
+		if line < 1 || strings.HasPrefix(p.Literal, `"`) && strings.Contains(p.Literal, `\`) {
+			return at.Line, at.Column
+		}
+		row := []rune(strings.Split(p.Value, "\n")[min(line, breaks+1)-1])
+		col = 1 + len(string(row[:max(0, min(col-1, len(row)))]))
+		if line == 1 {
+			return at.Line, at.Column + col
+		}
+		return at.Line + line - 1, col
 	}
-	if line == 1 {
-		return at.Line, at.Column + col
-	}
-	return at.Line + line - 1, col
+	return 1, 1
 }

@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 )
 
 // Skriptdagi user_message(...) xabarlari (2026-12-07, P2): so'rov davomida istalgan joyda (before_write,
@@ -28,12 +30,40 @@ func (w *msgWriter) WriteHeader(code int) {
 	if !w.wrote {
 		w.wrote = true
 		if len(w.msgs) > 0 {
-			if b, err := json.Marshal(w.msgs); err == nil {
+			if b, err := json.Marshal(fitMessages(w.msgs)); err == nil {
 				w.Header().Set(userMessagesHeader, url.QueryEscape(string(b)))
 			}
 		}
 	}
 	w.ResponseWriter.WriteHeader(code)
+}
+
+// Bitta sörovda minglab yozuv özgaradi va har birining skripti xabar beradi: brauzer 256 KB dan uzun sarlavhali javobni
+// butunlay rad etadi. Baytlar - kodlangan holda (kirill harfi - 6 bayt).
+const (
+	userMessagesMax   = 100
+	userMessagesBytes = 64 << 10
+)
+
+// fitMessages - sarlavhaga sig'adigan boş qism; qolganlari soni oxirgi xabarda.
+func fitMessages(msgs []string) []string {
+	size := 0
+	for i, m := range msgs {
+		size += len(url.QueryEscape(m)) + 8
+		if i < userMessagesMax && size <= userMessagesBytes {
+			continue
+		}
+		out := slices.Clone(msgs[:i])
+		if i == 0 { // bitta xabarning özi uzun
+			r := []rune(m)
+			out, i = append(out, string(r[:min(len(r), userMessagesBytes/12)])+"..."), 1
+		}
+		if i < len(msgs) {
+			out = append(out, fmt.Sprintf("... (+%d)", len(msgs)-i))
+		}
+		return out
+	}
+	return msgs
 }
 
 func (w *msgWriter) Write(b []byte) (int, error) {

@@ -45,7 +45,7 @@ func setPostable(el errorList, fileOf map[string]string, reg *SchemaRegistry, te
 			}
 			continue
 		}
-		d.Postable = why != "" || d.hasPostScript() || d.PostQuestion != "" || readsPosted(reg, name, posted)
+		d.Postable = why != "" || d.HasPostScript() || d.PostQuestion != "" || readsPosted(reg, name, posted)
 	}
 }
 
@@ -74,7 +74,8 @@ func (d *DocumentDef) postingEffect() string {
 	return ""
 }
 
-func (d *DocumentDef) hasPostScript() bool {
+// HasPostScript - ötkazişda skript bajariladi: hujjatniki yoki kengaytmasiniki.
+func (d *DocumentDef) HasPostScript() bool {
 	if strings.TrimSpace(d.TengoScript) != "" {
 		return true
 	}

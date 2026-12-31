@@ -244,7 +244,7 @@
   "cfg.debug_st_done": "Завершено",
   "cfg.debug_st_error": "Ошибка скрипта",
   "cfg.debug_st_stopped": "Остановлено пользователем",
-  "cfg.debug_hint_proc": "Обращения к внешним сервисам (http, ai) выполняются по-настоящему.",
+  "cfg.debug_hint_proc": "Обращения к внешним сервисам (http, mail, ai) выполняются по-настоящему.",
   "cfg.debug_script": "Скрипт",
   "cfg.debug_module": "Модуль {n}",
   "cfg.debug_ext": "Расширение {n}",

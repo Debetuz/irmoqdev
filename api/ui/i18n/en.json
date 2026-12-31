@@ -244,7 +244,7 @@
   "cfg.debug_st_done": "Finished",
   "cfg.debug_st_error": "Script error",
   "cfg.debug_st_stopped": "Stopped by user",
-  "cfg.debug_hint_proc": "Calls to external services (http, ai) are really executed.",
+  "cfg.debug_hint_proc": "Calls to external services (http, mail, ai) are really executed.",
   "cfg.debug_script": "Script",
   "cfg.debug_module": "Module {n}",
   "cfg.debug_ext": "Extension {n}",

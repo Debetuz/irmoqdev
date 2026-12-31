@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
 )
 
 func debugFS() fstest.MapFS {
@@ -89,6 +93,11 @@ form_commands:
       n := f(1) + f(2); m := n
       n = m
 `),
+		"modules/spin.tengo": file("i := 0\nfor {\n  i++\n}\nexport {i: i}\n"),
+		"documents/pure.yaml": file("kind: document\nname: Pure\nheader:\n  - {name: client, type: ref, ref: Catalog.Clients, optional: true}\nform_commands:\n" +
+			"  - name: spin\n    script: |\n      s := import(\"spin\")\n"),
+		"document_extensions/pure_ext.yaml": file("kind: document_extension\nname: PureExt\nextends: Pure\npost_registers: [Turn]\nscript_inline: |\n" +
+			"  c := header.client\n  movements.Turn.add({client: c, qty: decimal(\"4\"), movement_kind: \"receipt\"})\n"),
 		"document_extensions/extra.yaml": file("kind: document_extension\nname: Extra\nextends: Deal\npost_registers: [Turn]\nscript_inline: |\n  calc := import(\"calc\")\n  movements.Turn.add({client: header.client, qty: decimal(calc.sum(rows)), movement_kind: \"receipt\"})\n"),
 	}
 }
@@ -266,6 +275,84 @@ func TestDebugTarget_PostingStack(t *testing.T) {
 	})
 }
 
+// Ötkaziş kodi faqat kengaytmada: asosiy matn yöq, kengaytma vkladkasi va ötkaziş natijasi bor.
+func TestDebugTarget_ExtensionOnly(t *testing.T) {
+	onDebugServers(t, func(e debugEnv, client, _ string) {
+		src, _ := e.ok("manba", http.MethodGet, "configurator/debug/source?kind=document&name=Pure", nil)
+		var names []string
+		for _, f := range src["files"].([]any) {
+			names = append(names, fmt.Sprint(f.(map[string]any)["name"]))
+		}
+		if src["script"] != "posting" || !same(names, "extension:PureExt") {
+			t.Fatalf("skript %v, fayllar %v", src["script"], names)
+		}
+		d, _ := e.ok("hujjat", http.MethodPost, "documents/Pure", map[string]any{"header": map[string]any{"client": client}})
+		sid, st := e.start(map[string]any{"kind": "document", "name": "Pure", "id": d["id"], "breakpoints": []map[string]any{{"file": "extension:PureExt", "line": 2}}})
+		e.expect("nuqta", st, "paused extension:PureExt:2")
+		st = e.cmd(sid, "continue", st)
+		if n := len(st["result"].(map[string]any)["movements"].([]any)); n != 1 {
+			t.Errorf("harakatlar: %d", n)
+		}
+	})
+}
+
+// Bir vaqtda kelgan ikki qadam buyruğidan bittasi ötadi, ikkinçisi darhol 409: skript ikki qator oldinga ketmaydi.
+func TestDebugTarget_ConcurrentSteps(t *testing.T) {
+	onDebugServersWith(t, func(e debugEnv, srv *Server, _, _ string) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		d := &debugSession{id: "ikki", cmds: make(chan debugCmd), cancel: cancel, ctx: ctx, changed: make(chan struct{}), status: "paused", seen: time.Now()}
+		if err := srv.debug.add(d); err != nil {
+			t.Fatal(err)
+		}
+		codes := make(chan int, 2)
+		for range 2 {
+			go func() {
+				code, _, _ := e.call(http.MethodPost, "configurator/debug/ikki/command", map[string]any{"op": "step"})
+				codes <- code
+			}()
+		}
+		taken := 0
+		for wait := time.After(2 * time.Second); wait != nil; {
+			select {
+			case <-d.cmds:
+				taken++
+			case <-wait:
+				wait = nil
+			}
+		}
+		if taken != 1 {
+			t.Fatalf("skript %d ta buyruq oldi, kutilgan 1", taken)
+		}
+		if a, b := <-codes, <-codes; a+b != http.StatusOK+http.StatusConflict {
+			t.Errorf("javoblar: %d, %d", a, b)
+		}
+	})
+}
+
+// Özgaruvçi sörovi yuborilgunça skript boşqa joyga ötib töxtagan: u yerdagi qiymat eskisi örnida qaytmaydi.
+func TestDebugSession_LookIsBoundToPause(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d := &debugSession{cmds: make(chan debugCmd), cancel: cancel, ctx: ctx, changed: make(chan struct{}), status: "paused", pauses: 1}
+	ask := func(next int) error {
+		out := make(chan error, 1)
+		go func() { out <- d.look(func(businesslogic.DebugFrame) {}) }()
+		c := <-d.cmds
+		d.mu.Lock()
+		d.pauses = next
+		d.mu.Unlock()
+		d.answer(c, businesslogic.DebugFrame{})
+		return <-out
+	}
+	if err := ask(1); err != nil {
+		t.Errorf("şu töxtaşda: %v", err)
+	}
+	if err := ask(2); !errors.Is(err, errDebugState) {
+		t.Errorf("keyingi töxtaşda: %v, kutilgan errDebugState", err)
+	}
+}
+
 // Bitta ifodada ikki çaqiruv va bitta qatorda ikki bayonot: «ustidan ötiş» keyingi qatorga ötadi.
 func TestDebugTarget_StepOverSiblingCall(t *testing.T) {
 	onDebugServers(t, func(e debugEnv, _, _ string) {
@@ -400,6 +487,14 @@ func TestDebugTarget_Runaway(t *testing.T) {
 			t.Errorf("töxtatib qaraş: %v", st)
 		}
 		e.cmd(sid, "stop", st)
+
+		// Modul yuklanişida (import qatorida) aylanib qolgan skriptda ham «Pauza» işlaydi.
+		b, _ := e.ok("start", http.MethodPost, "configurator/debug", map[string]any{"kind": "document", "name": "Pure", "script": "command:spin"})
+		sid = b["id"].(string)
+		st = waitDebug(t, e.ts, sid, -1)
+		e.ok("pause", http.MethodPost, "configurator/debug/"+sid+"/command", map[string]any{"op": "pause"})
+		e.expect("modul içida pauza", waitDebug(t, e.ts, sid, ver(st)), "paused module:spin:3 < :1")
+		e.ok("stop", http.MethodPost, "configurator/debug/"+sid+"/command", map[string]any{"op": "stop"})
 
 		srv.debug.abandoned = 200 * time.Millisecond
 		sid, _ = begin("command:busy")

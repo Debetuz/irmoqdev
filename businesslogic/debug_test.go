@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -443,6 +444,19 @@ func programText(t *testing.T, src string) string {
 		if c := debugCall(e); c != nil {
 			return c.Args[0]
 		}
+		in := e
+		for {
+			p, ok := in.(*parser.ParenExpr)
+			if !ok {
+				break
+			}
+			in = p.Expr
+		}
+		if c, ok := in.(*parser.CallExpr); ok && len(c.Args) > 0 { // tail(...) oxirgi argumentda
+			if d := debugCall(c.Args[len(c.Args)-1]); d != nil {
+				c.Args[len(c.Args)-1] = d.Args[0]
+			}
+		}
 		return e
 	}
 	walkTengo(f, func(n parser.Node) {
@@ -458,4 +472,69 @@ func programText(t *testing.T, src string) string {
 		}
 	})
 	return f.String()
+}
+
+// `return f(f(n))` da içki çaqiruv oddiy: u çaqirgan darajaning örnini olmaydi. Qavsdagi `return (f(n))` ham örin almaştiradi.
+func TestDebug_TailArguments(t *testing.T) {
+	src := `f := func(n) {
+  if n <= 0 { return n }
+  return f(f(n - 2) - 1)
+}
+a := f(1)
+g := func(n) {
+  if n == 0 { return 0 }
+  return (g(n - 1))
+}
+b := g(3000)
+`
+	d := &traceDebugger{}
+	last := ""
+	d.on = func(f DebugFrame) {
+		if f.Depth == 1 {
+			last = fmt.Sprint(f.Vars(0))
+		}
+	}
+	if _, err := Run(testRegistry(t), src+"z := 0\n", ScriptContext{Debug: d}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{":1", ":5", ".f:2<:5", ".f:3<:5", ".f:2<.f:3<:5"}; !slices.Equal(d.steps[:len(want)], want) {
+		t.Errorf("qadamlar %v, kutilgan %v", d.steps[:len(want)], want)
+	}
+	if !strings.Contains(last, "{a int -2}") || !strings.Contains(last, "{b int 0}") {
+		t.Errorf("natija: %s", last)
+	}
+}
+
+// Özini özi saqlaydigan qiymat error içida: Tengo'ning String() i unda çeksiz aylanib serverni yiqitardi.
+func TestDebug_CyclicError(t *testing.T) {
+	src := "m := {n: 1}\nm.self = m\ne := error(m)\nw := [error(\"yöq\"), error(undefined)]\nz := 1\n"
+	last := ""
+	d := &traceDebugger{on: func(f DebugFrame) { last = fmt.Sprint(f.Vars(0)) }}
+	if _, err := Run(testRegistry(t), src, ScriptContext{Debug: d}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(last, "{e error error: {n: 1, self: {") || !strings.Contains(last, `[error: "yöq", error: <undefined>]`) {
+		t.Errorf("qiymatlar: %s", last)
+	}
+}
+
+// Ifoda va şart töxtagan skriptni özgartirmaydi va u saqlagan tayyor funksiyani (masalan http.call) çaqirmaydi.
+func TestDebug_EvalReadOnly(t *testing.T) {
+	src := "m := {a: 1}\nl := [1, 2]\nsend := len\nz := 1\n"
+	d := &traceDebugger{on: func(f DebugFrame) {
+		if f.Line != 4 {
+			return
+		}
+		for _, expr := range []string{`delete(m, "a")`, `(delete)(m, "a")`, `splice(l, 0, 1)`, `send(l)`} {
+			if v, _, err := f.Eval(0, expr); err == nil {
+				t.Errorf("%s rad etilmadi: %+v", expr, v)
+			}
+		}
+		if v, _, err := f.Eval(0, "len(l) + m.a"); err != nil || v.Value != "3" {
+			t.Errorf("qiymatlar özgargan: %+v %v", v, err)
+		}
+	}}
+	if _, err := Run(testRegistry(t), src, ScriptContext{Debug: d}); err != nil {
+		t.Fatal(err)
+	}
 }

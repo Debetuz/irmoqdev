@@ -2,11 +2,14 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -237,6 +240,51 @@ func TestEvents_BeforeUnpostAndDelete(t *testing.T) {
 }
 
 // Tizim bajaradigan bekor qilişlar hodisani çaqirmaydi: hujjat ötkazilganiça qoladi yoki boşqa bazada tekşirilgan.
+// Sörov tilidagi DELETE: skript xabari yozuv bazaga tuşgaç çiqadi. Quruq bajarişda va bitta qator rad etilib hammasi bekor
+// bölganda - yöq, qaysi qator oldin kelganidan qatʼi nazar.
+func TestEvents_QueryDeleteMessages(t *testing.T) {
+	onEventServers(t, false, func(t *testing.T, ts *httptest.Server, _ *Server) {
+		e := eventsEnv{t, ts}
+		ids := map[string]any{}
+		for _, n := range []string{"A", "B", "C"} {
+			c, _ := e.ok(n, "POST", "catalogs/Clients", map[string]any{"title": n})
+			ids[n] = c["id"]
+		}
+		e.deal(ids["B"], true)
+		e.rejected("hammasi", "POST", "query/exec", map[string]any{"query": "DELETE FROM Catalog.Clients"}, "hujjati bor: B")
+		free := map[string]any{"query": "DELETE FROM Catalog.Clients AS c WHERE c.title <> 'B'", "dry_run": true}
+		if _, m := e.ok("quruq", "POST", "query/exec", free); len(m) != 0 {
+			t.Errorf("quruq bajarişda xabar: %q", m)
+		}
+		free["dry_run"] = false
+		if _, m := e.ok("öçiriş", "POST", "query/exec", free); len(m) != 2 || !strings.HasPrefix(m[0], "client ") {
+			t.Errorf("xabarlar: %q", m)
+		}
+	})
+}
+
+// Minglab yozuvning xabarlari javob sarlavhasiga sig'adi: ortig'i soni bilan aytiladi, bitta uzun xabar qisqaradi.
+func TestFitMessages(t *testing.T) {
+	many := slices.Repeat([]string{"Хабар матни"}, 5000)
+	if got := fitMessages(many); len(got) != 101 || got[100] != "... (+4900)" {
+		t.Errorf("köp xabar: %d ta, oxirgisi %q", len(got), got[len(got)-1])
+	}
+	long := strings.Repeat("ў", 30000)
+	for _, in := range [][]string{{long}, {long, "b"}, {"a", long}, slices.Repeat([]string{strings.Repeat("я", 1000)}, 90)} {
+		got := fitMessages(in)
+		b, _ := json.Marshal(got)
+		if n := len(url.QueryEscape(string(b))); n > 80<<10 || len(got) == 0 {
+			t.Errorf("%d ta xabar: %d bayt", len(got), n)
+		}
+	}
+	if got := fitMessages([]string{long, "b"}); len(got) != 2 || got[1] != "... (+1)" {
+		t.Errorf("uzun xabardan keyin: %d ta", len(got))
+	}
+	if in := []string{"a", "b"}; !same(fitMessages(in), in...) {
+		t.Error("oddiy xabarlar özgardi")
+	}
+}
+
 func TestEvents_SystemUnpostIsSilent(t *testing.T) {
 	onEventServers(t, false, func(t *testing.T, ts *httptest.Server, _ *Server) {
 		e := eventsEnv{t, ts}

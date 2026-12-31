@@ -73,7 +73,7 @@ func TestI18n_UzLatnUsesNewAlphabet(t *testing.T) {
 
 // cfgKeepRe — Konfigurator matnlaridagi o'zgarmas atamalar (kind nomlari, klavishlar,
 // YAML kalitlari): ular tarjima qilinmaydi.
-var cfgKeepRe = regexp.MustCompile(`Ctrl\+Enter|Enter|Catalog|Document|Report|Ctrl\+S|group_by|totals|decimal|runtime|Monaco|\.tengo|\.yaml|documents/x\.tengo|StockReport|Products|Order|RLS|Tengo|progress|tests/|Ctrl|Shift\+F11|F5|F1[01]|http, ai|\bID\b`)
+var cfgKeepRe = regexp.MustCompile(`Ctrl\+Enter|Enter|Catalog|Document|Report|Ctrl\+S|group_by|totals|decimal|runtime|Monaco|\.tengo|\.yaml|documents/x\.tengo|StockReport|Products|Order|RLS|Tengo|progress|tests/|Ctrl|Shift\+F11|F5|F1[01]|http, (?:mail, )?ai|\bID\b`)
 
 // Kirill katalogda lotin harflari qolmasligi kerak (qisqartmalar va o'rinbosarlardan tashqari).
 func TestI18n_UzCyrlHasNoLatinLetters(t *testing.T) {

@@ -185,9 +185,12 @@ func (st *debugStack) attrs(s *debugSource) map[string]tengo.Object {
 			st.enter(s, index(args))
 			return tengo.UndefinedValue, nil
 		}),
-		"tail": fn(func([]tengo.Object) (tengo.Object, error) {
+		"tail": fn(func(args []tengo.Object) (tengo.Object, error) {
 			st.calls[len(st.calls)-1].tail = true
-			return tengo.UndefinedValue, nil
+			if len(args) == 0 {
+				return tengo.UndefinedValue, nil
+			}
+			return args[0], nil
 		}),
 		"leave": fn(func(args []tengo.Object) (tengo.Object, error) {
 			if len(st.calls) > 1 {
@@ -279,7 +282,7 @@ func debugText(b *strings.Builder, o tengo.Object, depth int) {
 		b.WriteByte('}')
 	}
 	switch x := o.(type) {
-	case *tengo.Array, *tengo.ImmutableArray, *tengo.Map, *tengo.ImmutableMap, *constantsMap:
+	case *tengo.Array, *tengo.ImmutableArray, *tengo.Map, *tengo.ImmutableMap, *constantsMap, *tengo.Error:
 		if depth >= debugDepthMax {
 			b.WriteString("…")
 			return
@@ -299,11 +302,22 @@ func debugText(b *strings.Builder, o tengo.Object, depth int) {
 			table(x.Value)
 		case *constantsMap:
 			table(x.Value)
+		case *tengo.Error: // String() özini özi saqlaydigan qiymatda çeksiz aylanadi va serverni yiqitadi
+			b.WriteString("error")
+			if x.Value != nil {
+				b.WriteString(": ")
+				debugText(b, x.Value, depth+1)
+			}
 		}
 	default:
 		b.WriteString(o.String())
 	}
 }
+
+// debugChanges - argumentini özgartiradigan tayyor funksiyalar.
+var debugChanges = map[string]bool{"delete": true, "splice": true}
+
+var errDebugChange = errors.New("ifoda skript qiymatini özgartirmaydi: delete va splice işlamaydi")
 
 var errDebugCall = errors.New("ifodada skript funksiyasi çaqirilmaydi: özgaruvçilar, amallar va qiymatlarning metodlari mumkin")
 
@@ -335,8 +349,10 @@ func debugEval(expr string, vars map[string]tengo.Object) (DebugVar, bool, error
 			return
 		}
 		if id, ok := c.Func.(*parser.Ident); ok {
-			if o := vars[id.Name]; o != nil && isScriptFunc(o) {
+			if vars[id.Name] != nil { // skript funksiyasi yoki `send := http.call`: ifoda taşqariga sörov yubormasin
 				err = errDebugCall
+			} else if debugChanges[id.Name] {
+				err = errDebugChange
 			}
 			return
 		}
@@ -351,6 +367,9 @@ func debugEval(expr string, vars map[string]tengo.Object) (DebugVar, bool, error
 		"callable": &tengo.UserFunction{Name: "callable", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) != 1 || isScriptFunc(args[0]) {
 				return nil, errDebugCall
+			}
+			if b, ok := args[0].(*tengo.BuiltinFunction); ok && debugChanges[b.Name] {
+				return nil, errDebugChange
 			}
 			return args[0], nil
 		}},
@@ -370,7 +389,7 @@ func debugEval(expr string, vars map[string]tengo.Object) (DebugVar, bool, error
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	c, err := s.RunContext(ctx)
+	c, err := (&script{Script: s}).RunContext(ctx)
 	if err != nil {
 		return DebugVar{}, false, err
 	}
