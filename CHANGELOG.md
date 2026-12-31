@@ -23,6 +23,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Debugger.** `} else {` bilan bir qatorda turgan amalda töxtaş nuqtasi işlamasdi, BOM bilan boşlangan modulga esa umuman kirib
+  bölmasdi. Tezlik ölçovi ham şu qatorlarni endi töğri sanaydi.
 - YAML fayldagi `before_write`, `before_delete`, `before_unpost`, `post_question`, `on_open` va `on_change` bloklarida
   avtotöldiriş va izoh oynasi endi işlaydi: avval faqat nomida `script` bor kalitlar taniqli edi.
 - Sörov konstruktori nomi til sözi bilan bir xil jadval yoki maydonni (`Order`) endi qöştirnoqda yozadi: avval buzuq matn çiqardi.
