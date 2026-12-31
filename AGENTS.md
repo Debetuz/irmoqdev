@@ -65,7 +65,9 @@ that the script starts and stops itself (`IRMOQ_PG_BIN` if it is not found).
 It prints failures and one summary line per part. A failed test is run again
 alone; exit code 3 means it passed then - report it, do not call the run green.
 Two full runs never overlap on one computer: the second one waits. It does not
-use `-race`; CI does.
+use `-race`; CI does. Git hooks (`.githooks`: gofmt, vet of changed packages, new
+long dashes, AI attribution in the message) are enabled once per clone with
+`bash scripts/check.sh hooks`.
 
 Browser scenarios (2026-12-22, `internal/uitest`): six main flows of the
 built-in UI in a real headless Chrome, driven over the DevTools protocol with

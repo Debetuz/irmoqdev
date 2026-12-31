@@ -348,6 +348,7 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
 
 Iş tartibi (2026-12-31, SI bilan işlaş xarajatini kamaytiriş):
 - [x] O94. Tekşiruv bitta buyruqda: `scripts/check.sh quick|full`, faqat xatolar çiqadi, PostgreSQL özi oçiladi.
+- [x] O95. Git hook'lar: gofmt, vet, uzun tire, commit xabari (`.githooks`, yoqiş: `bash scripts/check.sh hooks`).
 
 Konfigurator va til (2026-12-31):
 - [x] O89. Tezlik ölçovi: Debugger oynasida «Ölçaş», qator böyiça marta va vaqt (`businesslogic/profile.go`).

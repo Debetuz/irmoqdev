@@ -6971,11 +6971,14 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **YAML blokining çekinişi kalitdan sanaladi** (`|2`), faqat birinçi qatordan emas: aks holda köp qatorli satrning içi özgarardi.
 - **Qatorga kelingani bajariş paytida aniqlanadi** (`DebugFrame.First`), matndagi örni böyiça emas: `a } else { b` da b ham sanaladi.
 
-## Tekşiruv buyrug'i (2026-12-31)
+## Tekşiruv buyrug'i va git hook (2026-12-31)
 
 - **Sabab - SI sessiyasining xarajati.** Tekşiruvni har sessiya özi yig'ardi: baza oçiş, testlarni bölaklaş, jurnaldan xatoni qidiriş.
   Endi bitta skript, çiqişi faqat xatolar: uzun jurnal modelga öqilmaydi.
 - **Yiqilgan test yolg'iz qayta yuritiladi, lekin natija yaşil bölmaydi** (çiqiş kodi 3). Jimgina ötkazib yuborilsa, haqiqiy poyga
   xatosi yaşirinardi.
 - **Ikki töliq tekşiruv birga yurmaydi** (qulf `.git/irmoq-check.lock`): vaqtga bog'liq testlar yuk ostida yolg'ondan yiqilardi.
+- **Hook testlarni yuritmaydi**, faqat bir neça soniyalik işlar: sekin hook `--no-verify` ga undaydi. Uzun tire faqat faylda
+  köpaygan bölsa xato: eski matnda ular köp.
 - **`.gitattributes` faqat qobiq skriptlari uçun** (LF): `core.autocrlf=true` bölgan Windows'da CRLF hook işga tuşmaydi.
+- Test: `internal/devtools/devtools_test.go` (haqiqiy git, vaqtinçalik repozitoriy).
