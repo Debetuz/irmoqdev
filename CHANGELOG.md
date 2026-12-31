@@ -10,6 +10,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Hujjat kengaytmasidagi xabarlar yetib boradi.** `document_extension` skriptidagi `user_message(...)`, `notify(...)` va
   `outbox.send(...)` xatosiz yöqolardi: ötkazişda faqat asos skriptniki olinardi. Endi hammasi olinadi, tartibi - asos skript,
   keyin kengaytmalar nom böyiça. Kengaytmasida `outbox.send` bor konfiguratsiyada taşqi tizimga xabarlar endi keta boşlaydi.
+- **Radio tugma yozuvi yonida (`view: radio`).** Ikki sözli yozuv tugmadan uzoqlaşib, ikki qatorga bölinardi.
 
 ## 0.64.1 (2026-12-30)
 

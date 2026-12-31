@@ -160,7 +160,7 @@ input, select, textarea {
   font: inherit; color: var(--text); background: var(--panel);
   border: 1px solid var(--border); border-radius: 6px;
 }
-input[type=checkbox] { width: auto; }
+input[type=checkbox], input[type=radio] { width: auto; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 input:disabled, select:disabled, textarea:disabled { background: var(--bg); color: var(--text); opacity: 1; }
 input.num { text-align: right; font-variant-numeric: tabular-nums; }
