@@ -11986,8 +11986,12 @@ function queryTable(cols, rows) {
     h("tbody", null, ...rows.map((r) => h("tr", null, ...r.map((v, i) => queryCell(v, cols[i])))))));
 }
 
+// queryHints - serverning maslahatlari (query/hints.go): sörov töğri, lekin muallif boşqa narsa kutgan bölişi mumkin.
+const queryHints = (res) => (res.hints || []).map((x) =>
+  h("p", { class: "alert info", "data-query-hint": x.code }, `${x.line}:${x.column}  ` + t("query.hint_" + x.code, { source: x.source, field: x.field })));
+
 function queryResultView(res) {
-  const box = h("section", { class: "card" }, h("p", { class: "muted small" }, t("query.rows", { n: String(res.rows.length) })));
+  const box = h("section", { class: "card" }, ...queryHints(res), h("p", { class: "muted small" }, t("query.rows", { n: String(res.rows.length) })));
   if (res.rows.length) {
     const csv = h("button", { type: "button", class: "btn" }, t("report.csv"));
     csv.addEventListener("click", () => downloadQueryCsv(res));

@@ -533,6 +533,8 @@
   "query.params": "Parametrlar (JSON)",
   "query.run": "Bajariş",
   "query.rows": "Qatorlar: {n}",
+  "query.hint_vt_dimension": "{field} ölçovi böyiça şart WHERE da yozilgan. {source}(&Sana, {field} = ...) qavsi içida yozilsa, u jadval yiğilişidan oldin qöllanadi va tezroq bölişi mumkin.",
+  "query.hint_slice_filter": "{source} avval har kalit böyiça eng oxirgi yozuvni oladi, {field} şartini keyin qöllaydi: oxirgi yozuv şartga tuşmasa, oldingi yozuvi mos kelsa ham, bu kalit natijada bölmaydi.",
   "query.totals": "Yakunlar",
   "query.empty": "Qator yöq",
   "query.bad_params": "Parametrlar JSON-obyekt bölişi kerak",

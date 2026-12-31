@@ -369,9 +369,9 @@ Sörovlar tezligi: 1C vaqtinçalik jadvallari örniga (2026-12-31, infostart.ru/
   `register_prices`), kassa sotuvidagi qoldiq (`modules/kassa_app.tengo`), `/hs/Shop/orders`, `variants.tengo` dagi qölda yoyilgan parametrlar. 1000 tovarda:
   PostgreSQL'da 1220 ms edi, 20 ms böldi; SQLite'da 470 ms edi, 19 ms böldi. Test: `api/savdo_batch_test.go`. Qolgani: fiskal çek yiğişda
   (`packages/kassa/modules/kassa.tengo`) har qatorga 5 ta kiçik sörov, formada narx turi almaşganda (`pricing.reprice`, `vat_rows`) har qatorga 3-5 ta.
-- [ ] O103. Past. 1C'dan ötgan dasturçi adaşadigan ikki joy: (a) `SliceLast` va `Balance` da ölçov şarti `WHERE` da yozilsa ogohlantiriş: sekinroq
-  bölişi mumkin, `SliceLast` da resurs yoki boşqa ustun şarti esa maʼnosini özgartiradi (avval oxirgi yozuv olinadi, keyin filtrlanadi);
-  (b) `docs/query_language.md` da aytilsin: `Balance(&AsOf)` şu lahzadagi harakatlarni ham oladi (`period <= AsOf`), 1C'dagi `Остатки(&Период)` olmaydi.
+- [x] O103. 1C'dan ötgan dasturçi adaşadigan joylar: sörov konsoli va konstruktorda eslatma (`query.Hints`, xato emas) - `Balance` va `SliceLast` ning ölçov
+  şarti WHERE'da; `SliceLast` da boşqa ustun şarti WHERE'da. `irmoq check` ga qöşilmadi: `WHERE p.price > 0` kabi töğri sörovlar köp, eslatma u yerda
+  şovqin bölardi. `docs/query_language.md` ga `Balance(&AsOf)` ning `Остатки(&Период)` dan farqi yozildi.
 
 Obyekt oynasida skriptlar (2026-12-31, OneBase'ning "Modules" vkladkasi bilan solişturildi, kodi `90ba2c0`):
 - [ ] O104. Örtaça. `[Opus 5.6, high]` Obyekt oynasida bitta «Skriptlar» vkladkasi: çapda hamma hodisa va skript joylari röyxati (kodi borlari belgilangan), öngda katta

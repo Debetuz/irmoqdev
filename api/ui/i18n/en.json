@@ -533,6 +533,8 @@
   "query.params": "Parameters (JSON)",
   "query.run": "Run",
   "query.rows": "Rows: {n}",
+  "query.hint_vt_dimension": "The condition on dimension {field} is in WHERE. Written in the brackets of {source}(&Date, {field} = ...), it is applied before the table is built and can be faster.",
+  "query.hint_slice_filter": "{source} first takes the latest record for each key and only then applies the condition on {field}: a key whose latest record does not match is not in the result, even if an earlier record matches.",
   "query.totals": "Totals",
   "query.empty": "No rows",
   "query.bad_params": "Parameters must be a JSON object",

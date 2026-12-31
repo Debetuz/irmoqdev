@@ -182,6 +182,11 @@ InfoRegister.X.SliceLast(&AsOf [, shart])            -> har o'lchov kaliti bo'yi
 - Sana argumenti: `&Param` (turi timestamp) yoki `NULL` (cheklovsiz); sana literali yo'q. Davr: day | week | month | quarter | year.
 - Shart: faqat O'LCHOVLAR (SliceLast'da - hamma ustun) bo'yicha mantiqiy ifoda, parametr/literal bilan; agregat, havola bo'ylab o'tish YO'Q.
   Içki sörov bor (O101): `item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K)`; u registr ölçovlariga murojaat qila olmaydi.
+- Şart qayerda yoziladi (O103): ölçov şartini qavs içida yozing, `Balance(&D, item = &I)`; `WHERE b.item = &I` ham şu natijani beradi, lekin sekinroq bölişi
+  mumkin. `SliceLast` da ölçov bölmagan ustun (`price`, `period`) şarti WHERE'da boşqa maʼno beradi: avval har kalitning oxirgi yozuvi olinadi, keyin
+  filtrlanadi. "Narxi 100 dan katta oxirgi yozuv" kerak bölsa, şartni qavs içida yozing. Sörov konsoli va konstruktor buni eslatadi (`query.Hints`).
+- `Balance(&AsOf)` şu lahzadagi harakatlarni HAM oladi (`period <= AsOf`). 1C'dagi `Остатки(&Период)` ularni olmaydi: 1C'dan köçirilgan sörovda kun
+  boşidagi qoldiq kerak bölsa, `&AsOf` ga şu lahzadan oldingi vaqtni bering yoki `BalanceAndTurnover(&From, &To)` dagi `_opening` ni oling.
 - Balance jamlanma bilan (Engine'da `ConfigureTotals` yoqilgan bo'lsa): oldingi oylar `totals_*`dan + oy "dumi" harakatlardan; yoqilmagan Engine
   jamlanmani ishlatmaydi (eskirgan bo'lishi mumkin). Turnover harakatlardan (jamlanma sof ishorali — kirim/chiqimni ajratmaydi).
 - SQL sqlgen'da (`storage/sqlgen/virtual.go`); sana QIYMATI SQL'ga tushadi (oy kaliti/oy boshi — qo'shimcha bind, `Query.Extra`); ishlatilmagan asosiy

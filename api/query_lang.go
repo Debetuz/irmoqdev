@@ -33,6 +33,7 @@ type queryResponse struct {
 	Columns []storage.PlanColumn `json:"columns"`
 	Rows    [][]any              `json:"rows"`
 	Totals  *query.TotalsResult  `json:"totals,omitempty"`
+	Hints   []query.Hint         `json:"hints,omitempty"` // adaştiradigan joylar (O103); natijaga taʼsir qilmaydi
 }
 
 func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +71,7 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = [][]any{}
 	}
-	writeJSON(w, http.StatusOK, queryResponse{Columns: res.Columns, Rows: rows, Totals: res.Totals})
+	writeJSON(w, http.StatusOK, queryResponse{Columns: res.Columns, Rows: rows, Totals: res.Totals, Hints: query.Hints(req.Query, s.reg())})
 }
 
 // GET /api/v1/query/schema — so'rov tili manbalari va ustunlari (2026-09-24):

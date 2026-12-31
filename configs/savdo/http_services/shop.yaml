@@ -12,7 +12,7 @@ handlers:
       if len(items) == 0 {
         respond(404, {"error": "tovar topilmadi", sku: request.params.sku})
       } else {
-        bal := query.run("SELECT SUM(s.quantity_balance) AS q FROM Register.Stock.Balance(NULL) AS s WHERE s.item = &Item", {Item: items[0].id})
+        bal := query.run("SELECT SUM(s.quantity_balance) AS q FROM Register.Stock.Balance(NULL, item = &Item) AS s", {Item: items[0].id})
         q := decimal("0")
         if len(bal) > 0 && bal[0].q != undefined {
           q = bal[0].q

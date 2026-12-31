@@ -438,6 +438,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     try {
       const r = await api("POST", "/api/v1/query", { query: qcText(q), params: values, max_rows: 1000 });
       result.replaceChildren(el("p", { class: "ok", "data-qc-ok": r.rows.length }, t("cfg.qc_rows", { n: r.rows.length })),
+        ...(r.hints || []).map((x) => el("p", { class: "muted", "data-query-hint": x.code }, t("query.hint_" + x.code, { source: x.source, field: x.field }))),
         el("table", { class: "ow-grid" }, el("thead", null, el("tr", null, r.columns.map((c) => el("th", null, c.name)))),
           el("tbody", null, r.rows.slice(0, 20).map((row) => el("tr", null, row.map((v) => el("td", null, v === null ? "" : String(v))))))));
     } catch (err) { result.replaceChildren(el("p", { class: "err" }, err.message)); }
