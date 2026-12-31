@@ -6883,3 +6883,11 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   etildi: katta röyxatda har töxtaşda qimmat, funksiya esa baribir çaqirilardi.
 - **Xato emas deb topilgani**: `on_open: false` metadata'da (yangi kalit har relizda qöşiladi); versiya 0.64.1 ekani (0.65.0 ni reliz qöyadi);
   API orqali `header.number` yuboriş (standart forma yubormaydi); Go'dagi otladçik funksiyalari nomi (içki API).
+
+## Kodni tekislaş va namunalar (2026-12-31)
+
+- **Tekislaş faqat qator boşi va oxiridagi boşliqni özgartiradi.** Tengo'ning öz formatlovçisi yöq; matnni AST'dan qayta yoziş
+  izohlarni va foydalanuvçining qator böliniş usulini yöqotardi. Natijadagi tokenlar asl bilan solişturiladi, farq bölsa rad
+  etiladi. Skript tahlil qilinmasa heç narsa özgarmaydi.
+- **Namunalar - Go'dagi bitta röyxat**, nomlari 4 tildagi katalogda. Testi har namunaning tahlil qilinişini va undagi nomlar
+  öz kontekstida borligini tekşiradi.

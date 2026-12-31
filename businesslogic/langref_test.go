@@ -27,7 +27,7 @@ func TestLangRefComplete(t *testing.T) {
 	keyRe := regexp.MustCompile(`"(\w+)":`)
 	found := map[string]string{}
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || f == "langref.go" {
+		if strings.HasSuffix(f, "_test.go") || f == "langref.go" || f == "snippets.go" { // namunalar - global emas, TestSnippets tekşiradi
 			continue
 		}
 		data, err := os.ReadFile(f)

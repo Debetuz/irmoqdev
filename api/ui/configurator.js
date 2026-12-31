@@ -1483,22 +1483,8 @@ function tengoContexts(text) {
   return null; // .tengo modul yoki noma'lum - hammasi
 }
 
-// inScriptBlock - YAML'da kursor `...script...: |` blokining ichidami.
-function inScriptBlock(model, lineNo) {
-  const ind = (s) => s.length - s.trimStart().length;
-  const cur = model.getLineContent(lineNo);
-  let curInd = cur.trim() ? ind(cur) : Infinity;
-  for (let i = lineNo - 1; i >= 1; i--) {
-    const l = model.getLineContent(i);
-    if (!l.trim()) continue;
-    if (ind(l) < curInd) {
-      if (/\w*script\w*:\s*[|>][-+]?\s*$/.test(l)) return true;
-      curInd = ind(l);
-      if (curInd === 0) return false;
-    }
-  }
-  return false;
-}
+// inScriptBlock - YAML'da kursor skript blokining içidami (configurator_code.js, scriptBlock).
+function inScriptBlock(model, lineNo) { return !!scriptBlock(model, lineNo); }
 
 function langDoc(it) {
   const d = it.doc || {};
@@ -1538,12 +1524,13 @@ function registerTengoCompletion() {
         if (!items.length) for (const it of ref.items) if (it.kind === "method" && it.owner === "decimal") items.push(item(it, it.name, it.name + "("));
         return { suggestions: items };
       }
-      const ctx = tengoContexts(model.getValue());
+      const ctx = scriptContexts(model, position.lineNumber);
       for (const it of ref.items) {
         if (it.kind === "global" && (!ctx || !it.contexts || it.contexts.some((c) => ctx.includes(c)))) items.push(item(it, it.name, it.name));
         if (it.kind === "builtin") items.push(item(it, it.name, it.name + "("));
       }
       for (const k of ref.keywords) items.push({ label: k, kind: K.Keyword, insertText: k, range });
+      if (/^\s*\w*$/.test(line)) items.push(...snippetItems(ref, ctx, range));
       return { suggestions: items };
     },
   };
@@ -1592,6 +1579,7 @@ async function ensureEditor() {
     scheduleCheck();
   });
   editor.addAction({ id: "irmoq.query", label: t("cfg.qc_title"), contextMenuGroupId: "1_modification", run: (ed) => openQueryConstructor((text) => queryIntoCode(ed, text)) });
+  addScriptActions(editor);
   window.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") { ev.preventDefault(); saveActive(); }
   });
@@ -3068,7 +3056,12 @@ function scriptBox(value, onChange, height, lang, where) {
     const ed = monaco.editor.create(host, { value: value || "", language: lang || "tengo", theme: monacoTheme(), automaticLayout: true,
       minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false });
     ed.onDidChangeModelContent(() => onChange(ed.getValue()));
-    if (!lang || lang === "tengo") attachScriptCheck(ed, where && (() => ({ kind: ow.kind, name: ow.name, ...where() })));
+    if (!lang || lang === "tengo") {
+      attachScriptCheck(ed, where && (() => ({ kind: ow.kind, name: ow.name, ...where() })));
+      const at = where && where();
+      if (at) ed.getModel().irmoqContexts = hookContexts(at.key, [at.parent]);
+      addScriptActions(ed);
+    }
     ow.editors.push(ed);
   }).catch(() => {
     host.replaceChildren(el("textarea", { class: "rd-query", spellcheck: "false", style: "width:100%;height:100%",
