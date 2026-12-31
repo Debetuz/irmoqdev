@@ -19,7 +19,7 @@ import (
 
 // BindArgs — foydalanuvchi qiymatlarini (nom -> qiymat) reja parametrlari tartibida, turi tekshirilgan Go qiymatlariga aylantiradi:
 // decimal — aniq matn (string), int — int64, bool, string, uuid — kichik harfli matn, timestamp — UTC time.Time.
-// Yetishmagan parametr va rejada yo'q nom — xato (imloviy xato jim o'tib ketmasin).
+// Yetishmagan parametr va rejada yo'q nom — xato (imloviy xato jim o'tib ketmasin). Massiv qiymat - List (faqat `IN (&P)` içida, O100).
 func BindArgs(params []storage.PlanParam, args map[string]any) ([]any, error) {
 	known := make(map[string]bool, len(params))
 	out := make([]any, len(params))
@@ -29,7 +29,7 @@ func BindArgs(params []storage.PlanParam, args map[string]any) ([]any, error) {
 		if !ok {
 			return nil, fmt.Errorf("&%s parametri qiymati berilmagan", p.Name)
 		}
-		nv, err := normalizeParam(p, v)
+		nv, err := bindValue(p, v)
 		if err != nil {
 			return nil, fmt.Errorf("&%s parametri: %w", p.Name, err)
 		}
@@ -38,6 +38,43 @@ func BindArgs(params []storage.PlanParam, args map[string]any) ([]any, error) {
 	for name := range args {
 		if !known[name] {
 			return nil, fmt.Errorf("&%s parametri so'rovda yo'q", name)
+		}
+	}
+	return out, nil
+}
+
+// List - röyxat parametri (`IN (&Ids)`): elementlar tekşirilgan va skalyar parametr bilan bir xil şaklga keltirilgan, böş
+// elementlarsiz. Bazaga BITTA bind bölib boradi (PostgreSQL - massiv, SQLite - JSON), şuning uçun uzunligi bazaning parametr
+// soni çegarasiga (65535 / 32766) urilmaydi.
+type List struct{ Items []any }
+
+// maxListItems - röyxat parametri uzunligining çegarasi: undan kattasi bitta sörovga emas, qoldiq yoki filtr bilan olinadi.
+const maxListItems = 100000
+
+func bindValue(p storage.PlanParam, v any) (any, error) {
+	var items []any
+	switch x := v.(type) {
+	case []any:
+		items = x
+	case []string:
+		items = make([]any, len(x))
+		for i, s := range x {
+			items[i] = s
+		}
+	default:
+		return normalizeParam(p, v)
+	}
+	if len(items) > maxListItems {
+		return nil, fmt.Errorf("röyxatda %d element bor, çegara %d", len(items), maxListItems)
+	}
+	out := List{Items: make([]any, 0, len(items))}
+	for i, it := range items {
+		nv, err := normalizeParam(p, it)
+		if err != nil {
+			return nil, fmt.Errorf("röyxatning %d-elementi: %w", i+1, err)
+		}
+		if nv != nil { // böş element: SQL'da bitta NULL butun NOT IN'ni jim böşatib qöyardi
+			out.Items = append(out.Items, nv)
 		}
 	}
 	return out, nil

@@ -437,7 +437,7 @@ func (a *aiSession) baseTools() []llm.Tool {
 			Description: "Run one read-only query in the IRMOQ query language (see the system prompt) and return the rows as JSON. " +
 				"At most " + fmt.Sprint(aiQueryMaxRows) + " rows are returned: aggregate (SUM, COUNT, GROUP BY) or use LIMIT for large data. " +
 				"Pass values through parameters (&Name in the query, value in `params`): decimal as a string (\"1500.50\"), " +
-				"date/time as RFC3339 (\"2026-12-01T00:00:00Z\"), references as the id string. An error message means the query was not run - fix it and try again.",
+				"date/time as RFC3339 (\"2026-12-01T00:00:00Z\"), references as the id string, a list for `IN (&Ids)` as an array. An error message means the query was not run - fix it and try again.",
 			Schema: map[string]any{"type": "object", "properties": map[string]any{
 				"query":  map[string]any{"type": "string", "description": "Query text."},
 				"params": map[string]any{"type": "object", "description": "Parameter values by name (without &)."},
@@ -541,11 +541,7 @@ func (a *aiSession) runQuery(ctx context.Context, in json.RawMessage) (string, e
 			return "", fmt.Errorf("access denied: this user has no read permission for %s %q", src.Kind, src.Name)
 		}
 	}
-	for k, v := range args.Params { // JSON son (float) decimal aniqligini buzmasin: matn sifatida beriladi
-		if n, ok := v.(json.Number); ok {
-			args.Params[k] = n.String()
-		}
-	}
+	query.JSONArgs(args.Params) // JSON son (float) decimal aniqligini buzmasin: matn sifatida beriladi
 	qctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 	res, err := query.RunPlan(qctx, a.s.Store, plan, args.Params, storage.QueryOptions{MaxRows: aiQueryMaxRows})

@@ -62,6 +62,11 @@ script_inline: |
       reject("tovar topilmadi")
   }
   price := rows[0].price
+  // Röyxat parametri (O100); qatorning töldirilmagan havolasi (undefined) hisobga olinmaydi.
+  same := query.run("SELECT i.price AS price FROM Catalog.Items AS i WHERE i.id IN (&Ids)", {Ids: [header.item, undefined]})
+  if len(same) != 1 || same[0].price != price {
+      reject("röyxat parametri")
+  }
   movements.Sales.add({
       movement_kind: "receipt",
       item: header.item,

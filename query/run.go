@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -77,6 +78,27 @@ func RunPlan(ctx context.Context, eng storage.Engine, plan *storage.PlanQuery, a
 		}
 	}
 	return out, nil
+}
+
+// JSONArgs - JSON'dan (UseNumber) öqilgan parametrlarda sonni matnga aylantiradi, röyxat parametri elementlarida ham: decimal
+// float orqali ötmasin. args joyida özgaradi.
+func JSONArgs(args map[string]any) {
+	for k, v := range args {
+		if l, ok := v.([]any); ok {
+			for i, it := range l {
+				l[i] = jsonArg(it)
+			}
+			continue
+		}
+		args[k] = jsonArg(v)
+	}
+}
+
+func jsonArg(v any) any {
+	if n, ok := v.(json.Number); ok {
+		return n.String()
+	}
+	return v
 }
 
 // widerParamTypes - qiymati rejadagi turiga siğmaydigan decimal parametrlar va ularga YETARLI tur (nom -> tur). Rejada parametr

@@ -7072,3 +7072,15 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
   - Markaz belgisi eng yangi tuzilgan xabardan olinadi. Markaz bilan xabar formati `irmoq-exchange/2`: eski platforma uni rad etadi.
 - **Çegarasi.** Markaz ostida yana markaz (köp boğʼin) yöq. Qolganlari - rejadagi O97.
 - **Tekşiruv.** `api/exchange_center_test.go`, `api/exchange_review_test.go` (tasodifiy yuriş ham: 100 ta uruğ), `api/exchange_three_test.go` (markazli va markazsiz), `internal/uitest/exchangecenter_test.go`.
+
+## Sörovga röyxat parametri: `IN (&Ids)` (2026-12-31, O100)
+
+- **Sintaksis özgarmadi.** `IN (&Ids)` avval ham yozilardi; endi parametr QIYMATI massiv bölişi mumkin. Parser va reja (`storage.PIn`) tegilmadi:
+  parametr turi ustundan olinadi, röyxatmi yoki yöqmi - `sqlgen.BindArgs` da qiymatdan bilinadi. Bitta qiymatli eski sörovlar öşandayligiça.
+- **Bitta bind.** Har elementga alohida `$n` bazaning parametr çegarasiga (PostgreSQL 65535, SQLite 32766) urilardi. PostgreSQL'da
+  `x = ANY(($1::text[])::uuid[])` (indeks işlaydi, `EXPLAIN` bilan tekşirildi), SQLite'da `x IN (SELECT value FROM json_each(?1))`.
+- **Böş element taşlanadi.** SQL'da `NOT IN (..., NULL)` heç qaysi qatorni bermaydi. Skriptda esa töldirilmagan havola (`undefined`) odatiy hol, natija jim
+  böşab qolardi.
+- **Böş röyxat xato emas:** `IN` - yolğon, `NOT IN` - rost, ikkala bazada bir xil.
+- **`IN` dan boşqa joyda massiv - aniq xato** (`=`, `BETWEEN`, virtual jadval sanasi). `query.find` filtri ham massivni qabul qilmaydi.
+- **Tekşiruv.** `query/param_list_test.go`: SQLite va PostgreSQL, jamlanmali va jamlanmasiz, `row_access` bilan, 70 001 element.

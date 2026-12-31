@@ -118,6 +118,15 @@ yozing (5-qoidaga qarang).
    if len(rows) != 1 { reject("tovar topilmadi") }
    summa := (decimal(row.quantity) * rows[0].price).round(2)
    ```
+   Köp qator uçun tsikl içida sörov yubormang: ID'larni massivga yiğib,
+   bitta sörovda `IN (&Ids)` bilan oling (IRMOQ keyingi versiya):
+   ```
+   ids := []
+   for r in rows { ids = append(ids, r.item) }
+   narxlar := query.run("SELECT i.id AS id, i.price AS price FROM Catalog.Items AS i WHERE i.id IN (&Ids)", {Ids: ids})
+   ```
+   Böş massivda `IN` heç narsa, `NOT IN` hamma qatorni beradi. Virtual
+   jadval şartida ham işlaydi: `Balance(&D, item IN (&Items))`.
    **Muhim:** so'rov natijasi qulflanmaydi — qoldiqni tekshirish uchun
    `query.run` emas, `balances.<Registr>.get(...)` ishlating (5-band).
    Xuddi shu til hisobotda ham ishlatiladi: hisobot faylida `source:`

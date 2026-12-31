@@ -45,6 +45,8 @@ type Dialect interface {
 	Like(x, pattern Operand, not bool) string
 	In(x Operand, list []Operand, not bool) string
 	InSub(x Operand, sub string, not bool) string
+	// InParam - x röyxat parametri (List) içida: i - joy raqami (0 dan), t - element turi. Böş röyxat: IN - yolğon, NOT IN - rost.
+	InParam(x Operand, i int, t storage.ColType, not bool) string
 	Order(x Operand, desc bool) string
 	// Item — tanlanadigan element uchun yakuniy SQL (PostgreSQL'da satr saralash tartibi shu yerda o'rnatiladi).
 	Item(x Operand) string
@@ -304,12 +306,43 @@ func (g *gen) exprsWith(f func(storage.PlanExpr) (Operand, error), es []storage.
 	return out, nil
 }
 
-func (g *gen) param(i int, x *storage.PParam) Operand {
+func (g *gen) param(i int, x *storage.PParam) (Operand, error) {
+	if err := g.scalarOnly(i, x.Name); err != nil {
+		return Operand{}, err
+	}
+	return Operand{SQL: g.d.Param(g.use(i), x.T), T: x.T}, nil
+}
+
+// use - parametr SQL'da işlatildi; qaytgan raqam - uning joy belgisi.
+func (g *gen) use(i int) int {
 	g.used[i] = true
 	if g.remap != nil {
-		i = g.remap[i]
+		return g.remap[i]
 	}
-	return Operand{SQL: g.d.Param(i, x.T), T: x.T}
+	return i
+}
+
+// listParam - ifoda qiymati röyxat bölgan parametrmi (IN röyxatining elementi uçun).
+func (g *gen) listParam(e storage.PlanExpr) (*storage.PParam, int, bool) {
+	p, ok := e.(*storage.PParam)
+	if !ok {
+		return nil, 0, false
+	}
+	i, ok := g.pidx[p.Name]
+	if !ok || i >= len(g.bound) {
+		return nil, 0, false
+	}
+	_, ok = g.bound[i].(List)
+	return p, i, ok
+}
+
+func (g *gen) scalarOnly(i int, name string) error {
+	if i < len(g.bound) {
+		if _, ok := g.bound[i].(List); ok {
+			return fmt.Errorf("&%s parametri: röyxat faqat IN (&%s) yoki NOT IN (&%s) içida işlatiladi, bu yerda bitta qiymat kerak", name, name, name)
+		}
+	}
+	return nil
 }
 
 // paramFits - decimal parametr qiymati rejadagi şkalaga siğadimi: siğmasa SQLite natijani jim yaxlitlardi, PostgreSQL esa
@@ -332,7 +365,7 @@ func (g *gen) paramFits(i int, x *storage.PParam) error {
 func (g *gen) exprAnyScale(e storage.PlanExpr) (Operand, error) {
 	if p, ok := e.(*storage.PParam); ok {
 		if i, ok := g.pidx[p.Name]; ok {
-			return g.param(i, p), nil
+			return g.param(i, p)
 		}
 	}
 	return g.expr(e)
@@ -369,7 +402,7 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		if err := g.paramFits(i, x); err != nil {
 			return Operand{}, err
 		}
-		return g.param(i, x), nil
+		return g.param(i, x)
 
 	case *storage.PUnary:
 		v, err := g.expr(x.X)
@@ -439,11 +472,30 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 			}
 			return Operand{SQL: g.d.InSub(v, sub, x.Not), T: bt}, nil
 		}
-		list, err := g.exprsWith(g.exprAnyScale, x.List)
-		if err != nil {
-			return Operand{}, err
+		var parts []string
+		var scalars []storage.PlanExpr
+		for _, e := range x.List {
+			if p, i, ok := g.listParam(e); ok {
+				parts = append(parts, g.d.InParam(v, g.use(i), p.T, x.Not))
+			} else {
+				scalars = append(scalars, e)
+			}
 		}
-		return Operand{SQL: g.d.In(v, list, x.Not), T: bt}, nil
+		if len(scalars) > 0 {
+			list, err := g.exprsWith(g.exprAnyScale, scalars)
+			if err != nil {
+				return Operand{}, err
+			}
+			parts = append(parts, g.d.In(v, list, x.Not))
+		}
+		if len(parts) == 1 {
+			return Operand{SQL: parts[0], T: bt}, nil
+		}
+		op := " OR "
+		if x.Not {
+			op = " AND "
+		}
+		return Operand{SQL: "(" + strings.Join(parts, op) + ")", T: bt}, nil
 
 	case *storage.PBetween:
 		ops, err := g.exprsWith(g.exprAnyScale, []storage.PlanExpr{x.X, x.Lo, x.Hi})

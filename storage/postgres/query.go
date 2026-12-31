@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/sqlgen"
 )
@@ -33,7 +35,11 @@ func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage
 	}
 	bind := make([]any, 0, len(q.Used)+len(q.Extra))
 	for _, i := range q.Used {
-		bind = append(bind, vals[i])
+		v := vals[i]
+		if l, ok := v.(sqlgen.List); ok {
+			v = pgList(l)
+		}
+		bind = append(bind, v)
 	}
 	vals = append(bind, q.Extra...)
 	max := opts.MaxRows
@@ -343,6 +349,28 @@ func (pgDialect) InSub(x sqlgen.Operand, sub string, not bool) string {
 		n = "NOT "
 	}
 	return "(" + x.SQL + " " + n + "IN (" + sub + "))"
+}
+
+// InParam - bitta text[] bind; içkarida element turiga keltiriladi: reja tuzilayotganda konstanta, şuning uçun ustun indeksi işlayveradi.
+func (pgDialect) InParam(x sqlgen.Operand, i int, t storage.ColType, not bool) string {
+	arr := fmt.Sprintf("($%d::text[])::%s[]", i+1, pgType(t))
+	if not {
+		return "(" + x.SQL + " <> ALL(" + arr + "))"
+	}
+	return "(" + x.SQL + " = ANY(" + arr + "))"
+}
+
+// pgList - röyxat parametri text[] sifatida (InParam bilan juft).
+func pgList(l sqlgen.List) any {
+	out := make([]string, len(l.Items))
+	for i, v := range l.Items {
+		if t, ok := v.(time.Time); ok {
+			out[i] = t.Format(time.RFC3339Nano)
+		} else {
+			out[i] = fmt.Sprint(v) // matn (uuid, decimal, satr), int64 yoki bool
+		}
+	}
+	return pq.Array(out)
 }
 
 // Item — satr ustunlari COLLATE "C" bilan (binar tartib, SQLite bilan bir xil): natija ustuni shu tartibni ORDER BY'ga olib boradi.

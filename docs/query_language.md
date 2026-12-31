@@ -144,6 +144,10 @@ jadvallar undan yasaladi.
   Decimal parametr turi qo'shni ustundan olinadi, lekin shkalasi QIYMATDAN kengayadi (`query.RunPlan`): `i.price * &R`, R = `"1.12345"` -> natija
   shkalasi 2 + 5 = 7, yaxlitlanmaydi. 38 raqamga sig'masa — parametr nomi va `CAST(&R AS decimal(p,s))` maslahati bilan XATO. Matn 80 belgidan,
   daraja (`1e..`) 40 dan oshsa — xato.
+- **Röyxat parametri (O100, 2026-12-31):** `IN (&Ids)` va `NOT IN (&Ids)` da qiymat massiv bölişi mumkin (skriptda `{Ids: [a, b]}`, API'da JSON massiv),
+  virtual jadval şartida ham: `Balance(&D, item IN (&Items))`. Boşqa qiymatlar bilan aralaşadi: `IN ('a', &Bitta, &Köp)`. Har element skalyar parametr
+  kabi tekşiriladi, xatoda tartib raqami aytiladi. Böş massiv: `IN` - heç qaysi qator, `NOT IN` - hamma qator. Massivdagi `undefined`/`null` hisobga
+  olinmaydi. Çegara 100 000 element; bazaga bitta bind ketadi (PostgreSQL `text[]`, SQLite `json_each`). `IN` dan boşqa joyda massiv - xato.
 - **GROUP BY / ORDER BY:** o'zgarmas qiymat (`GROUP BY 'Jami'`, `GROUP BY 3`, `ORDER BY 'x'`) sxema tekshiruvida rad etiladi; tartib raqami faqat
   ORDER BY'da. ORDER BY'dagi agregat faqat guruhlangan so'rovda. `SELECT DISTINCT` bilan ORDER BY'da faqat natijadagi ustun yoki ifoda.
 - **Natija:** rejadagi turlarga (`sqlgen.Decode`): decimal — reja shkalasidagi matn (sig'masa XATO, jim yumaloqlash yo'q), vaqt — UTC.
@@ -300,7 +304,8 @@ summa := (decimal(row.quantity) * rows[0].price).round(2)
 
 `query.run(src[, args])` — YAGONA metod. Natija: qatorlar massivi (o'zgarmas), har qator ustun nomi bilan indekslanadi; decimal ustun `Decimal` bo'lib
 keladi (tabiiy operatorlar), butun — int, mantiqiy — bool, vaqt — RFC3339 MATN (UTC, UI konvensiyasi), NULL — `undefined`. Parametrlar: decimal — matn
-yoki `decimal(...)` (float rad etiladi, AGENTS.md qoida 1).
+yoki `decimal(...)` (float rad etiladi, AGENTS.md qoida 1), massiv - `IN (&Ids)` uçun. Tsikl içida har qatorga sörov yubormang: ID'larni yiğib,
+bitta sörov qiling.
 
 **Qatlam saqlandi:** `businesslogic` na `storage`ni, na `query`ni import qiladi — `ScriptContext.Query` callback'i (`businesslogic.QueryRunner`),
 `BalanceReader` bilan bir xil naqsh; haqiqiy so'rovni `posting` ulaydi (`posting/query.go`, `scriptQueryMaxRows = 10000` — oshsa aniq xato).

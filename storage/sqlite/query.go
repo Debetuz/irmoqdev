@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -45,6 +46,10 @@ func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage
 			vals[i] = sqlgen.SQLiteTime(x)
 		case bool:
 			vals[i] = boolToInt(x)
+		case sqlgen.List:
+			if vals[i], err = jsonList(x); err != nil {
+				return nil, err
+			}
 		}
 	}
 	max := opts.MaxRows
@@ -288,6 +293,35 @@ func (sqliteDialect) InSub(x sqlgen.Operand, sub string, not bool) string {
 		left = decText(x) + " COLLATE IRM_DEC"
 	}
 	return "(" + left + " " + n + "IN (" + sub + "))"
+}
+
+// InParam - bitta bind: JSON massiv, json_each uni bir ustunli jadvalga aylantiradi. Decimal tomonda ikkala operand matn (decText).
+func (sqliteDialect) InParam(x sqlgen.Operand, i int, t storage.ColType, not bool) string {
+	n, left, val := "", x.SQL, "value"
+	if not {
+		n = "NOT "
+	}
+	if x.T.Kind == storage.ValDecimal || t.Kind == storage.ValDecimal {
+		left, val = decText(x)+" COLLATE IRM_DEC", "CAST(value AS TEXT)"
+	}
+	return fmt.Sprintf("(%s %sIN (SELECT %s FROM json_each(?%d)))", left, n, val, i+1)
+}
+
+// jsonList - röyxat parametri JSON matn sifatida: elementlar skalyar bind bilan bir xil saqlaş şaklida (InParam bilan juft).
+func jsonList(l sqlgen.List) (string, error) {
+	out := make([]any, len(l.Items))
+	for i, v := range l.Items {
+		switch x := v.(type) {
+		case time.Time:
+			out[i] = sqlgen.SQLiteTime(x)
+		case bool:
+			out[i] = boolToInt(x)
+		default:
+			out[i] = v
+		}
+	}
+	b, err := json.Marshal(out)
+	return string(b), err
 }
 
 func (sqliteDialect) Item(x sqlgen.Operand) string { return x.SQL }

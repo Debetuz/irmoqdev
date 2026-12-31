@@ -152,6 +152,13 @@ func TestMCP_QueryOnDatabaseAndBrokenSchema(t *testing.T) {
 		t.Fatalf("query: %q", txt)
 	}
 
+	// Röyxat parametri; JSON sonlar matnga aylanadi, float bölib ketmaydi (O100).
+	res = session(t, Options{SchemaDirs: []string{demoDir}, DBPath: dbPath},
+		call(1, "query", `{"query":"SELECT u.title FROM Catalog.Units AS u WHERE u.title IN (&T) AND LENGTH(u.title) * 1.5 IN (&N)","params":{"T":["dona","kg"],"N":[6.0,7.5]}}`))
+	if txt, isErr := text(t, res["1"]); isErr || !strings.Contains(txt, `"rows":[["dona"]]`) {
+		t.Fatalf("röyxat parametri: %q", txt)
+	}
+
 	bad := testutil.TempDir(t)
 	if err := os.MkdirAll(filepath.Join(bad, "catalogs"), 0o755); err != nil {
 		t.Fatal(err)

@@ -627,6 +627,16 @@ func queryArgValue(v interface{}) (interface{}, error) {
 		return x.Value.String(), nil
 	case float64, float32:
 		return nil, fmt.Errorf("float qabul qilinmaydi — decimal qiymatni matn yoki decimal(...) bilan bering")
+	case []interface{}: // röyxat parametri: `IN (&Ids)` (O100)
+		out := make([]interface{}, len(x))
+		for i, it := range x {
+			cv, err := queryArgValue(it)
+			if err != nil {
+				return nil, fmt.Errorf("röyxatning %d-elementi: %w", i+1, err)
+			}
+			out[i] = cv
+		}
+		return out, nil
 	default:
 		return v, nil
 	}

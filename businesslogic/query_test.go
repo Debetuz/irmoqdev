@@ -2,6 +2,7 @@ package businesslogic
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,23 @@ movements.Stock.add({movement_kind: "receipt", item: "i1", batch: "b", quantity:
 	}
 }
 
+// Massiv - röyxat parametri (`IN (&P)`): Decimal elementlar ham matnga aylanadi (O100).
+func TestRun_QueryRun_ListParam(t *testing.T) {
+	var got map[string]interface{}
+	runner := func(_ string, args map[string]interface{}) ([]QueryRow, error) { got = args; return nil, nil }
+	script := `
+ids := []
+for x in ["a", "b"] { ids = append(ids, x) }
+query.run("...", {Ids: ids, P: [decimal("10.50"), "7", 3, undefined], Empty: [], Fixed: immutable(["z"])})`
+	if _, err := Run(balancesRegistry(t), script, ScriptContext{Query: runner}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]interface{}{"Ids": []interface{}{"a", "b"}, "P": []interface{}{"10.5", "7", int64(3), nil}, "Empty": []interface{}{}, "Fixed": []interface{}{"z"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parametrlar: %#v", got)
+	}
+}
+
 func TestRun_QueryRun_Errors(t *testing.T) {
 	reg := balancesRegistry(t)
 	runner := func(string, map[string]interface{}) ([]QueryRow, error) { return nil, nil }
@@ -64,6 +82,8 @@ func TestRun_QueryRun_Errors(t *testing.T) {
 		{`query.run(5)`, "so'rov MATNI"},
 		{`query.run("SELECT 1", "a")`, "map bo'lishi kerak"},
 		{`query.run("SELECT 1", {P: 1.5})`, "float qabul qilinmaydi"},
+		{`query.run("SELECT 1", {P: ["a", 1.5]})`, "2-elementi: float qabul qilinmaydi"},
+		{`query.find("Catalog.Items", {id: ["a"]})`, "id: massiv qabul qilinmaydi"},
 		{`query.select("SELECT 1")`, "noma'lum metod"},
 	} {
 		_, err := Run(reg, c.script, ScriptContext{Query: runner})

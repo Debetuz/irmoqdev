@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,6 +46,13 @@ func runQueryEndpoint(t *testing.T, ts *httptest.Server) {
 		t.Errorf("ustun turlari: %v", cols)
 	}
 
+	// Röyxat parametri (O100): JSON massiv; butun sonlar ham.
+	code, out = run(map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.title IN (&T) AND LENGTH(i.title) IN (&N) ORDER BY i.title",
+		"params": map[string]any{"T": []any{"Ручка", "Альбом", "Тетрадь"}, "N": []any{5, 6}}})
+	if code != http.StatusOK || fmt.Sprint(out["rows"]) != "[[Альбом] [Ручка]]" {
+		t.Errorf("röyxat parametri: %d %v", code, out)
+	}
+
 	// TOTALS.
 	code, out = run(map[string]any{"query": "SELECT i.title AS t, i.price AS p FROM Catalog.Items AS i ORDER BY t TOTALS SUM(p) AS total, MAX(p) AS mx BY OVERALL"})
 	if code != http.StatusOK {
@@ -71,6 +79,7 @@ func runQueryEndpoint(t *testing.T, ts *httptest.Server) {
 		"sintaksis":         {map[string]any{"query": "SELECT FROM"}, 400, "query_error", "so'rov 1:"},
 		"sxema":             {map[string]any{"query": "SELECT x.a FROM Catalog.Nomalum AS x"}, 400, "query_error", "topilmadi"},
 		"float pul":         {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P", "params": map[string]any{"P": 10.5}}, 400, "invalid_request", "float"},
+		"röyxat IN'siz":     {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.title = &T", "params": map[string]any{"T": []any{"a"}}}, 400, "invalid_request", "IN (&T)"},
 		"parametr yo'q":     {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P"}, 400, "invalid_request", "&P"},
 		"bo'sh so'rov":      {map[string]any{"query": ""}, 400, "invalid_request", "bo'sh"},
 		"natija chegarasi":  {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i", "max_rows": 2}, 413, "result_too_large", "juda katta"},

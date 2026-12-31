@@ -107,6 +107,9 @@ func whereFrom(filter map[string]tengo.Object, alias, fn string, params map[stri
 		if err != nil {
 			return "", fmt.Errorf("businesslogic: query.%s: %s: %w", fn, k, err)
 		}
+		if _, isList := gv.([]interface{}); isList {
+			return "", fmt.Errorf("businesslogic: query.%s: %s: massiv qabul qilinmaydi, query.run va `IN (&Royxat)` işlating", fn, k)
+		}
 		p := fmt.Sprintf("p%d", i)
 		params[p] = gv
 		conds = append(conds, col+" = &"+p)

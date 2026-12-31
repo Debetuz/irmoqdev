@@ -361,10 +361,8 @@ Konfigurator va til (2026-12-31):
 
 Sörovlar tezligi: 1C vaqtinçalik jadvallari örniga (2026-12-31, infostart.ru/1c/articles/2893275 maqolasi böyiça tahlil). 1C'dagi `ПОМЕСТИТЬ`,
 `УНИЧТОЖИТЬ` va menejer köçirilmaydi: IRMOQ sörovi faqat öqiydi, oraliq natija uçun `FROM (SELECT ...)` bor. Yetişmaydigani - skriptdagi röyxatni sörovga beriş:
-- [ ] O100. Örtaça. Röyxat parametri: `i.id IN (&Ids)`, virtual jadval şartida ham (`Balance(&D, item IN (&Items))`). Hozir "uuid matni kutiladi" xatosi
-  (0.66.0 da sinalgan), Savdo `modules/variants.tengo` dagi `params` röyxatni `&P0, &P1, ...` ga qölda yoyadi. Joyi: `storage.PlanParam`, `BindArgs`
-  (`storage/sqlgen/values.go`). Şartlar: har element turi tekşiriladi (float rad), böş röyxat - heç qaysi qator, `NOT IN` da hamma qator, uzun röyxat
-  bazaning parametr soni çegarasiga urilmaydi, ikkala bazada natija bir xil, `row_access` işlayveradi.
+- [x] O100. Röyxat parametri: `i.id IN (&Ids)`, virtual jadval şartida ham (`storage/sqlgen/values.go` `List`, dialektlarda `InParam`). Testlar:
+  `query/param_list_test.go`. Savdo `modules/variants.tengo` dagi qölda yoyilgan `params` O102 da almaştiriladi.
 - [ ] O101. Örtaça, O100 dan keyin. Qatorlar jadvali parametr sifatida: `FROM &Rows AS r LEFT JOIN Register.Stock.Balance(...) AS b ON b.item = r.item`
   (1C'da jadval parametrini `ПОМЕСТИТЬ` qiliş örni). Dizayn kerak: ustun turlari qayerda aytiladi, qatorlar soni çegarasi, konstruktor va `irmoq check`.
   Şu bilan birga köriladi: virtual jadval şartida içki sörov (`item IN (SELECT ...)`) hozir rad etiladi (`vtCond`, `query/virtual.go`).

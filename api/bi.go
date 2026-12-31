@@ -11,6 +11,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/bi"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -100,8 +101,9 @@ func jsonArg(v any) any {
 
 func (q biRequestJSON) toRequest() (bi.Request, error) {
 	req := bi.Request{Dimensions: q.Dimensions, Measures: q.Measures, Sort: q.Sort, Limit: q.Limit, Params: map[string]any{}}
+	query.JSONArgs(q.Params)
 	for k, v := range q.Params {
-		req.Params[k] = jsonArg(v)
+		req.Params[k] = v
 	}
 	for _, f := range q.Filters {
 		f.Value = jsonArg(f.Value)

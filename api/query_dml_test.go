@@ -61,6 +61,17 @@ func runQueryDML(t *testing.T, ts *httptest.Server) {
 		t.Fatalf("xatoli DML qisman yozdi: %s", price(a))
 	}
 
+	// Röyxat parametri (O100): faqat berilgan qatorlar özgaradi; INSERT qiymati röyxat bölolmaydi.
+	if code, res := exec(`UPDATE Catalog.Items AS i SET price = i.price + 1 WHERE i.id IN (&Ids)`, map[string]any{"Ids": []any{a, c}}, false); code != http.StatusOK || res["affected"].(float64) != 2 {
+		t.Fatalf("röyxat bilan update: %d %v", code, res)
+	}
+	if price(a) != "101" || price(b) != "220" || price(c) != "331" {
+		t.Fatalf("röyxat bilan update narxlari: %s %s %s", price(a), price(b), price(c))
+	}
+	if code, res := exec(`INSERT INTO Catalog.Units (title) VALUES (&T)`, map[string]any{"T": []any{"x"}}, false); code != http.StatusBadRequest {
+		t.Errorf("INSERT qiymati röyxat: 400 kutilgandi, %d %v", code, res)
+	}
+
 	// INSERT VALUES va INSERT ... SELECT.
 	if code, res := exec(`INSERT INTO Catalog.Units (title) VALUES ('kg'), (&T)`, map[string]any{"T": "litr"}, false); code != http.StatusOK || res["affected"].(float64) != 2 {
 		t.Fatalf("insert values: %d %v", code, res)

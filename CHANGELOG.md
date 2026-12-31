@@ -27,6 +27,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kurs yoki qoldiq yangilanib turadi. `button: false` - tugmasiz, skriptdagi `stop_timer()` töxtatadi. Foydalanuvçi yozayotgan
   yoki dialog oçiq payt kutadi, yaşirin yorliqda sörov yubormaydi. Faqat ötkazilmagan hujjatda, bazaga yozmaydi.
 
+- **Sörovga röyxat beriş (O100).** Skript va API'da parametr massiv bölişi mumkin: `WHERE i.id IN (&Ids)`, `{Ids: [a, b, c]}`.
+  Virtual jadval şartida ham işlaydi: `Register.Stock.Balance(&D, item IN (&Items))`. Endi har qatorga alohida sörov yuboriş örniga
+  hammasini bitta sörovda oliş mumkin. Böş massivda `IN` heç narsa, `NOT IN` hamma qatorni beradi. Çegara 100 000 element.
+
 **Tuzatildi**
 
 - **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,

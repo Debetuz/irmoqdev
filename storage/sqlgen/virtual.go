@@ -53,6 +53,9 @@ func (g *gen) constDate(e storage.PlanExpr) (time.Time, bool, error) {
 		if g.bound == nil {
 			return time.Time{}, false, fmt.Errorf("sqlgen: virtual jadval uchun &%s qiymati kerak (Generate'ga bound bering)", x.Name)
 		}
+		if err := g.scalarOnly(i, x.Name); err != nil {
+			return time.Time{}, false, err
+		}
 		if g.bound[i] == nil {
 			return time.Time{}, false, nil
 		}
