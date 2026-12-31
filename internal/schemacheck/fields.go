@@ -1,0 +1,173 @@
+package schemacheck
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
+)
+
+// Skriptdagi maydon nomlari (businesslogic.CheckFields): bu yerda har joyga beriladigan maʼlumot şakli sxemadan olinadi.
+// Kalitlar bajaruvçilar beradigani bilan aynan bir xil: posting (scriptContext), api/basedon.go, api/hooks.go,
+// api/constants.go (on_change), api/print_layout.go, api/processors.go; mosligini TestFieldsMatchRunners (api) saqlaydi.
+
+// fieldChecks - bitta tekşiruv davomida umumiy: sxema va modullar yozadigan kalitlar.
+type fieldChecks struct {
+	reg   *metadata.SchemaRegistry // nil - sxema xatoli, tekşirilmaydi
+	known map[string]bool
+}
+
+func newFieldChecks(reg *metadata.SchemaRegistry, modules map[string]string) *fieldChecks {
+	fc := &fieldChecks{reg: reg, known: map[string]bool{}}
+	if reg != nil {
+		for _, src := range modules {
+			businesslogic.AssignedKeys(src, fc.known)
+		}
+	}
+	return fc
+}
+
+// check - nomlar (constants, rollar, dataset), maydonlar va sörov matnlari. at - skript işlatiladigan hamma joylar: maydon
+// ularning hammasida yöq bölsagina aytiladi (umumiy fayl bor-yöqligini özi tekşirişi mumkin). Böş - faqat sörovlar.
+func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProblem {
+	if fc.reg == nil {
+		return nil
+	}
+	out := businesslogic.CheckNames(fc.reg, src)
+	if len(at) == 0 {
+		at = []Where{{}}
+	}
+	var common []businesslogic.ScriptProblem
+	for i, w := range at {
+		pl := fc.place(w)
+		pl.Known, pl.Query = fc.known, fc.query
+		ps := businesslogic.CheckFields(src, pl)
+		if i == 0 {
+			common = ps
+			continue
+		}
+		common = slices.DeleteFunc(common, func(p businesslogic.ScriptProblem) bool {
+			return !slices.ContainsFunc(ps, func(q businesslogic.ScriptProblem) bool { return p.Line == q.Line && p.Column == q.Column })
+		})
+	}
+	return append(out, common...)
+}
+
+func (fc *fieldChecks) query(text string) *businesslogic.QueryTextError {
+	_, err := query.Prepare(text, fc.reg)
+	if err == nil {
+		return nil
+	}
+	var se *query.SyntaxError
+	var re *query.ResolveError
+	switch {
+	case errors.As(err, &se):
+		return &businesslogic.QueryTextError{Line: se.Pos.Line, Column: se.Pos.Col, Message: se.Msg}
+	case errors.As(err, &re):
+		return &businesslogic.QueryTextError{Line: re.Pos.Line, Column: re.Pos.Col, Message: re.Msg}
+	}
+	return &businesslogic.QueryTextError{Line: 1, Column: 1, Message: err.Error()}
+}
+
+// FieldsAt - w dagi skriptga beriladigan maʼlumot şakli (haqiqiy bajarilişga mosligini api testi soliştiradi).
+func FieldsAt(reg *metadata.SchemaRegistry, w Where) businesslogic.FieldPlace {
+	return (&fieldChecks{reg: reg}).place(w)
+}
+
+// place - w dagi skriptga beriladigan maʼlumot şakli; nomaʼlum joyda böş.
+func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
+	var pl businesslogic.FieldPlace
+	vars := func(name string, s *businesslogic.FieldSet) {
+		pl.Vars = map[string]*businesslogic.FieldSet{name: s}
+	}
+	name := w.Name
+	if w.Kind == "document" && w.Parent == "based_on" {
+		name = w.Source // böş - `onec:`, manba şaklini 1C belgilaydi
+	}
+	doc, _ := fc.reg.Document(name)
+	switch w.Kind {
+	case "document", "document_extension":
+		if doc == nil {
+			return pl
+		}
+		switch {
+		case w.Parent == "layout":
+			vars("header", storedHeader(doc, true))
+			pl.Rows = sectionRows(doc)
+		case w.Parent == "" && (w.Key == "script" || w.Key == "script_inline"):
+			vars("header", storedHeader(doc, false))
+			pl.Rows = sectionRows(doc)
+		case w.Kind == "document_extension":
+		case w.Parent == "based_on":
+			vars("source", storedHeader(doc, true))
+			pl.Rows = sectionRows(doc)
+		case w.Parent == "" && (w.Key == "before_write" || w.Key == "post_question"), w.Parent == "post_external":
+			vars("object", formFields("Document."+doc.Name, doc.HeaderFields, "", documentColumns))
+			pl.Rows = sectionRows(doc)
+		case w.Parent == "on_change", w.Parent == "form_commands":
+			vars("header", formFields("Document."+doc.Name, doc.HeaderFields, metadata.DocumentDateColumn, documentColumns))
+			pl.Sections = sectionRows(doc)
+			if sec, _, ok := strings.Cut(w.Key, "."); ok && w.Parent == "on_change" && pl.Sections[sec] != nil {
+				pl.Vars["row"] = pl.Sections[sec]
+			}
+		}
+	case "catalog":
+		if cat, ok := fc.reg.Catalog(w.Name); ok && w.Parent == "" && w.Key == "before_write" {
+			vars("object", formFields("Catalog."+cat.Name, cat.Attributes, "", []string{"id", "version", "deleted", "created_at", "updated_at"}))
+		}
+	case "processor":
+		if p, ok := fc.reg.Processor(w.Name); ok {
+			vars("params", formFields("Processor."+p.Name+" params", p.Params, "", nil))
+		}
+	}
+	return pl
+}
+
+// documentColumns - hujjat jadvalining tizim ustunlari.
+var documentColumns = []string{"id", "number", metadata.DocumentDateColumn, "posted", "deleted", "version", "created_at", "updated_at", "state"}
+
+// storedHeader - bazadan öqilgan sarlavha. withID - `id` ham beriladi (posting'da u alohida: document_id).
+func storedHeader(doc *metadata.DocumentDef, withID bool) *businesslogic.FieldSet {
+	s := formFields("Document."+doc.Name, doc.HeaderFields, "", nil)
+	for _, c := range documentColumns {
+		switch {
+		case c == "id" && !withID:
+			s.Absent = map[string]string{"id": "document_id işlating"}
+		case c == "number" && doc.Numbering == nil, c == "state" && len(doc.States) == 0:
+		default:
+			s.Names = append(s.Names, c)
+		}
+	}
+	return s
+}
+
+// formFields - faqat sxemada yozilgan maydonlar (va extra); columns - jadvalda bor, lekin bu yerda berilmaydigan ustunlar.
+func formFields(object string, fields []metadata.FieldDef, extra string, columns []string) *businesslogic.FieldSet {
+	s := &businesslogic.FieldSet{Object: object, Absent: map[string]string{}}
+	for _, f := range fields {
+		s.Names = append(s.Names, f.Name)
+	}
+	if extra != "" {
+		s.Names = append(s.Names, extra)
+	}
+	for _, c := range columns {
+		s.Absent[c] = ""
+		if c == "id" && extra == "" {
+			s.Absent[c] = "`id` işlating"
+		}
+	}
+	return s
+}
+
+func sectionRows(doc *metadata.DocumentDef) map[string]*businesslogic.FieldSet {
+	out := make(map[string]*businesslogic.FieldSet, len(doc.TabularSections))
+	for name, fields := range doc.TabularSections {
+		s := formFields("Document."+doc.Name+"."+name, fields, "", nil)
+		s.Absent = map[string]string{"line_no": "", "doc_id": "", "id": ""}
+		out[name] = s
+	}
+	return out
+}

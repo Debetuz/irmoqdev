@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Skript va sörovdagi maydon nomlari oldindan tekşiriladi (O64).** `header.notee` kabi xato yozilgan nom avval heç qayerda aytilmasdi:
+  skript böş qiymat bilan işlab ketardi. Endi `irmoq check` va Konfigurator faylni, qatorni va eng yaqin nomni körsatadi: `header`,
+  `object`, `row`, `source`, `params` va jadval qatorlari (`for r in goods`). Şu bilan birga `query.run("SELECT ...")` matni va `query.get`,
+  `query.find` kabi çaqiruvlardagi manba va ustun nomlari ham tekşiriladi. Bular ogohlantiriş: konfiguratsiya avvalgidek oçiladi.
+- **Konfigurator, xossalar oynasi.** Skriptdagi yöq konstanta, rol va dataset haqidagi ogohlantiriş endi u yerda ham çiqadi (avval
+  faqat fayl oçilganda çiqardi).
+
 ## 0.64.1 (2026-12-30)
 
 - **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida

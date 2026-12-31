@@ -6773,3 +6773,17 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   (`restricted()`): u yumşatilsa, bu yer ham qayta köriladi.
 - **Rad etilgan**: javob örniga tur, nom va `id` ni saqlab, oddiy öqiş javobini qaytariş. Jadvalga ustun kerak, faqat `write` bor
   hisob öqişda 403 oladi, javob şakli ham özgaradi.
+
+## Maydon nomlari oldindan tekşiriladi (2026-12-31)
+
+- **Hodisa.** Tengo map'da yöq kalitga `undefined` beradi: `header.notee` xatosiz ötib, hujjat notöğri harakat yozardi. Tekşiruv
+  (`irmoq check`) faqat global nomlarni bilardi.
+- **Ogohlantiriş, xato emas** (Ibrohim, 2026-12-31): işlab turgan konfiguratsiya yangi platformada ham oçilişi şart.
+- **Faqat şakli aniq qiymat** (`CheckFields`). Özgaruvçi `=` bilan almaştirilgan, funksiya parametri yoki kalitlari dinamik yozilgan bölsa
+  tekşirilmaydi; skript yoki modul özi yozgan kalit maʼlum hisoblanadi. Umumiy `.tengo` faylda maydon hamma ulagan joyda yöq bölsagina aytiladi.
+- **Kalitlar har joyda har xil.** `before_write` da `object` faqat sxemadagi maydonlar (`date`, `number` yöq), ötkazişda `id` örniga `document_id`.
+  Şuning uçun röyxat joy böyiça (`schemacheck.FieldsAt`), `TestFieldsMatchRunners` uni haqiqiy bajarilişdagi kalitlar bilan soliştiradi.
+- **Sörov matni `query.Prepare` bilan** - bajarilişdagi tahlilçining özi, alohida qoida yöq. Matn literal yoki literallar qöşmasi bölsagina.
+- **Sinov.** Repo va GishtZavod konfiguratsiyalarida yolğon ogohlantiriş yöq. Nusxada maydon nomlari ataylab buzilganda topilmagani -
+  modul parametrlari, sörov natijasi va `request` qatorlari (O65).
+- **Rad etilgan**: bajarilişda yöq kalitga xato beriş. `is_undefined(header.x)` bilan yozilgan işlaydigan skriptlar buzilardi.

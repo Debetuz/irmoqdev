@@ -91,6 +91,9 @@ build-app.cmd Hisob
 It prints configuration errors with the file name, runs tests from `tests/`, and packs the `.exe`. Fix and
 repeat until `READY`. If the program is running, close it first.
 
+Lines starting with `OGOHLANTIRISH (skript)` do not stop the build, but fix them too: a field, constant or query column
+named there is not in the schema, so the script gets `undefined` (an empty value) and posts wrong figures.
+
 ## Step 4. Hand it over
 
 Tell the user:

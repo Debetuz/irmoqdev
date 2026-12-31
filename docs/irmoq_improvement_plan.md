@@ -285,6 +285,10 @@ Platforma (IRMOQ):
   `commit: unknown`. Testdagi muhlat 1 soniya, holatni söraydigan yangi ulaniş 1,2 soniya keçiksa xato qaytariladi (2026-12-30).
   Işlab çiqarişda muhlat 5 soniya (`commitStatusWait`), kod özgarmaydi. Yeçim varianti: javobi aniq holatlarda (200, 503) testda
   ham 5 soniya, `took` çegarasi şunga qarab.
+- [x] O64. Skriptda xato yozilgan maydon (`header.notee`, `r.qtyy`) jim `undefined` berardi, sörov matnidagi yöq ustun esa faqat
+  bajarilganda körinardi. Endi `irmoq check` va Konfigurator ogohlantiradi (`businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`).
+- [ ] O65. Örtaça. O64 davomi: hali tekşirilmaydi - sörov natijasi qatorlari (`for r in query.run(...)`), modul funksiyasi parametrlari,
+  `request`, `response`, `message`, `entry`, `input` maydonlari, `tests/*.tengo`. Birinçisi eng foydali: ustunlar sörov matnidan maʼlum.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

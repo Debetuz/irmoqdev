@@ -557,6 +557,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    `When` must match what the runner really adds: `irmoq check` rejects a
    name used in a script kind that does not have it (`scriptplace.go`), and
    `TestScriptPlaceMatchesRunners` compares the list with every runner.
+   The same holds for the keys of `header`, `object`, `source`, `params` and
+   table rows: when a runner starts or stops passing a key, update
+   `schemacheck.FieldsAt`; `TestFieldsMatchRunners` compares the two.
 
 38. **Form scripts change the form, never the database (2026-12-07).**
     `on_change` scripts and `form_commands:` run in the same environment
