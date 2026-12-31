@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -46,18 +48,41 @@ var (
 // dirFiles — papka rejimi.
 type dirFiles struct{ root string }
 
-func (d dirFiles) full(rel string) string { return filepath.Join(d.root, filepath.FromSlash(rel)) }
-
-func (d dirFiles) Read(rel string) ([]byte, error) { return os.ReadFile(d.full(rel)) }
-
-func (d dirFiles) Write(rel string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(d.full(rel)), 0o755); err != nil {
-		return fmt.Errorf("papka yaratilmadi: %w", err)
+// full - diskdagi yöl. Papkadan taşqariga çiqadigani rad etiladi: yöl sxemaning özidan ham keladi (`script: <fayl>`).
+func (d dirFiles) full(rel string) (string, error) {
+	p := filepath.FromSlash(rel)
+	if !filepath.IsLocal(p) {
+		return "", fmt.Errorf("%q: %w", rel, fs.ErrInvalid)
 	}
-	return os.WriteFile(d.full(rel), data, 0o644)
+	return filepath.Join(d.root, p), nil
 }
 
-func (d dirFiles) Remove(rel string) error { return os.Remove(d.full(rel)) }
+func (d dirFiles) Read(rel string) ([]byte, error) {
+	p, err := d.full(rel)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(p)
+}
+
+func (d dirFiles) Write(rel string, data []byte) error {
+	p, err := d.full(rel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return fmt.Errorf("papka yaratilmadi: %w", err)
+	}
+	return os.WriteFile(p, data, 0o644)
+}
+
+func (d dirFiles) Remove(rel string) error {
+	p, err := d.full(rel)
+	if err != nil {
+		return err
+	}
+	return os.Remove(p)
+}
 
 func (d dirFiles) FS() (fs.FS, error) { return os.DirFS(d.root), nil }
 
@@ -194,6 +219,24 @@ func (s *Server) schemaFiles() (schemaFiles, error) {
 		return layerFiles{base: s.LayerBase, store: ls, locked: s.LayerLocked, mu: &s.layerMu}, nil
 	}
 	return nil, errConfiguratorDisabled
+}
+
+// schemaWrite - sxema fayllarini yozadigan yöllar uçun: öqiş, tekşiriş va yoziş bitta navbatda, bir vaqtda kelgan ikki saqlaş
+// bir-birining özgarişini öçirmaydi. Tana navbatdan oldin öqiladi - sekin mijoz boşqalarni kuttirmaydi.
+func (s *Server) schemaWrite(next http.HandlerFunc) http.HandlerFunc {
+	return s.withAuth(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, layerArchiveMax+1<<20))
+			if err != nil {
+				writeError(w, fmt.Errorf("sörov tanasi öqilmadi: %w", err))
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		s.schemaMu.Lock()
+		defer s.schemaMu.Unlock()
+		next(w, r)
+	})
 }
 
 // configuratorEnabled — /metadata uchun.

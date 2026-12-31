@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 
@@ -40,13 +41,31 @@ func Lookup(root *yaml.Node, path []string) (*yaml.Node, error) {
 			}
 			return nil, nil
 		}
-		n = next
+		if n = next; n.Anchor != "" {
+			return nil, ErrShared // langarli tugun içidagi matn ham boşqa joyda takrorlanadi
+		}
 	}
-	if n.Kind == yaml.AliasNode || n.Anchor != "" {
+	if n.Kind == yaml.AliasNode {
 		return nil, ErrShared
 	}
 	return n, nil
 }
+
+// Find - Lookup'ning faqat öqiş uçun körinişi: langar orqali kelgan tugun ham topiladi; `<<` ga qaralmaydi.
+func Find(root *yaml.Node, path []string) *yaml.Node {
+	n := root
+	for _, step := range path {
+		if n = child(n, step); n == nil {
+			return nil
+		}
+		if n.Kind == yaml.AliasNode {
+			n = n.Alias
+		}
+	}
+	return n
+}
+
+func isNull(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" }
 
 func child(n *yaml.Node, step string) *yaml.Node {
 	switch n.Kind {
@@ -142,6 +161,10 @@ func Set(raw []byte, path []string, code string) ([]byte, error) {
 		m := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{keyNode, val}}
 		t.append(append([]string{path[0] + ":"}, block(2, scalarKey(key), 4, code)...))
 		doc.Content[0].Content = append(doc.Content[0].Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: path[0]}, m)
+	case isNull(parent) && len(path) == 2: // `on_change:` böş yozilgan
+		i := keyIndex(doc.Content[0], path[0])
+		t.insert(doc.Content[0].Content[i].Line, block(2, scalarKey(key), 4, code))
+		doc.Content[0].Content[i+1] = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{keyNode, val}}
 	case parent.Kind != yaml.MappingNode:
 		return nil, fmt.Errorf("%s - xarita emas", strings.Join(path[:len(path)-1], "."))
 	case old == nil:
@@ -150,7 +173,13 @@ func Set(raw []byte, path []string, code string) ([]byte, error) {
 	case code == "":
 		owner, i := parent, keyIndex(parent, key)
 		if len(path) == 2 && len(parent.Content) == 2 {
-			owner, i = doc.Content[0], keyIndex(doc.Content[0], path[0])
+			top := keyIndex(doc.Content[0], path[0])
+			if t.hasComment(doc.Content[0].Content[top], parent) {
+				t.removeKey(owner, i) // bölimda izoh bor: kaliti böş qoladi
+				doc.Content[0].Content[top+1] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}
+				break
+			}
+			owner, i = doc.Content[0], top
 		}
 		t.removeKey(owner, i)
 		owner.Content = append(owner.Content[:i], owner.Content[i+2:]...)
@@ -187,6 +216,10 @@ func Append(raw []byte, list, nameKey, name, scriptKey, code string) ([]byte, er
 		t.append(append([]string{list + ":"}, lines(2)...))
 		doc.Content[0].Content = append(doc.Content[0].Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: list},
 			&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{item}})
+	case isNull(seq):
+		i := keyIndex(doc.Content[0], list)
+		t.insert(doc.Content[0].Content[i].Line, lines(2))
+		doc.Content[0].Content[i+1] = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{item}}
 	case seq.Kind != yaml.SequenceNode:
 		return nil, fmt.Errorf("%s - röyxat emas", list)
 	default:
@@ -204,6 +237,7 @@ type text struct {
 	lines []string // qator oxiri belgisi bilan
 	eol   string
 	out   []string // nil - qatorlar böyiça bölmadi
+	multi bool     // `---` bilan bir neça hujjat: daraxt faqat birinçisi, qayta yozilsa qolgani yöqoladi
 }
 
 func newText(raw []byte) *text {
@@ -214,6 +248,9 @@ func newText(raw []byte) *text {
 	if len(t.lines) > 0 && strings.HasSuffix(t.lines[0], "\r\n") {
 		t.eol = "\r\n"
 	}
+	dec, next := yaml.NewDecoder(bytes.NewReader(raw)), yaml.Node{}
+	_ = dec.Decode(&next)
+	t.multi = !errors.Is(dec.Decode(&next), io.EOF)
 	return t
 }
 
@@ -250,22 +287,46 @@ func (t *text) lastLine(n *yaml.Node) int {
 func (t *text) valueEnd(v *yaml.Node, column int) int {
 	start := v.Line - 1
 	if v.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
-		// Blok matni birinçi böş bölmagan qatorining çekinişi bilan boşlanadi: undan kam çekinişli qator (izoh ham) blokniki emas.
-		for i := start + 1; i < len(t.lines); i++ {
-			if isBlank(t.lines[i]) {
-				continue
-			}
-			if indentOf(t.lines[i]) <= column {
-				break
-			}
-			return t.end(i, indentOf(t.lines[i])-1)
-		}
-		return start + 1
+		return t.end(start, t.blockIndent(v, column)-1)
 	}
 	if t.end(start, column) != start+1 {
 		return -1 // bir neça qatorli oddiy yoki qöştirnoqli matn
 	}
 	return start + 1
+}
+
+// blockIndent - `|` yoki `>` matnining çekinişi: belgidan keyingi son (`|2`) yoki birinçi böş bölmagan qator böyiça. Undan kam
+// çekinişli qator (izoh ham) blokniki emas.
+func (t *text) blockIndent(v *yaml.Node, column int) int {
+	line := t.lines[v.Line-1]
+	if mark := strings.TrimLeft(line[min(len(line), runeOffset(line, v.Column-1)):], "|>+-"); mark != "" && mark[0] >= '1' && mark[0] <= '9' {
+		return column + int(mark[0]-'0')
+	}
+	for i := v.Line; i < len(t.lines); i++ {
+		if isBlank(t.lines[i]) {
+			continue
+		}
+		if n := indentOf(t.lines[i]); n > column {
+			return n
+		}
+		break
+	}
+	return column + 2
+}
+
+// hasComment - m xaritasi (kaliti key) qatorlari orasida alohida turgan izoh bormi.
+func (t *text) hasComment(key, m *yaml.Node) bool {
+	if m.Style&yaml.FlowStyle != 0 {
+		return false
+	}
+	v := m.Content[1]
+	for i := key.Line; i < t.end(key.Line-1, key.Column-1); i++ {
+		inValue := i >= v.Line && v.Kind == yaml.ScalarNode && i < t.valueEnd(v, m.Column-1)
+		if !inValue && strings.HasPrefix(strings.TrimSpace(t.lines[i]), "#") {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *text) splice(from, to int, lines []string) {
@@ -329,15 +390,13 @@ func (t *text) replaceValue(m *yaml.Node, i int, code string) {
 	}
 	indent := column + 2
 	if v.Style&yaml.LiteralStyle != 0 {
-		for j := k.Line; j < to; j++ {
-			if !isBlank(t.lines[j]) {
-				indent = indentOf(t.lines[j])
-				break
-			}
-		}
+		indent = t.blockIndent(v, column)
 	}
 	line := t.lines[k.Line-1]
 	head := line[:min(len(line), runeOffset(line, v.Column-1))]
+	if isNull(v) { // `kalit:` - qiymat ustuni yöq, izoh bölsa undan keyin turadi
+		head = line[:min(len(line), runeOffset(line, k.Column-1))] + scalarKey(k.Value) + ": "
+	}
 	lines := block(column, "", indent, code)
 	lines[0] = head + strings.TrimPrefix(strings.TrimLeft(lines[0], " "), ": ")
 	if c := strings.TrimSpace(v.LineComment); c != "" {
@@ -359,10 +418,10 @@ func runeOffset(s string, n int) int {
 	return len(s)
 }
 
-// block - `kalit: |` va matn qatorlari. Matn böş joy bilan boşlansa çekiniş soni oçiq yoziladi (`|2`).
+// block - `kalit: |` va matn qatorlari. Matn böş joy yoki tab bilan boşlansa çekiniş soni oçiq yoziladi (`|2`).
 func block(column int, key string, indent int, code string) []string {
 	head := strings.Repeat(" ", column) + key + ": |"
-	if strings.HasPrefix(strings.TrimLeft(code, "\n"), " ") {
+	if s := strings.TrimLeft(code, "\n"); strings.HasPrefix(s, " ") || strings.HasPrefix(s, "\t") {
 		head += strconv.Itoa(indent - column)
 	}
 	out := []string{head}
@@ -391,6 +450,9 @@ func (t *text) finish(want *yaml.Node) ([]byte, error) {
 		if got, err := parse(out); err == nil && same(got, want) {
 			return out, nil
 		}
+	}
+	if t.multi {
+		return nil, errors.New("faylda bir neça YAML hujjat (---) bor - skriptni YAML matnida özgartiring")
 	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)

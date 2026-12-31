@@ -2,11 +2,14 @@ package api
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"path"
 	"slices"
 	"strings"
+	"testing/fstest"
 
 	"gopkg.in/yaml.v3"
 
@@ -43,6 +46,8 @@ type scriptChange struct {
 	Code string   `json:"code"`
 	List string   `json:"list"`
 	Name string   `json:"name"`
+	// Title - vkladkada körsatilgan nom (scriptSlot.Title): röyxat elementi raqami siljigan bölsa saqlanmaydi.
+	Title string `json:"title"`
 	// Module - obyekt moduli fayli (Path örniga): matn butun fayl, böş bölmaydi.
 	Module bool `json:"module"`
 }
@@ -50,10 +55,12 @@ type scriptChange struct {
 // objectModule - obyektning öz moduli (O105): oddiy `modules/<obyekt>.tengo`, skriptlar uni `import("<obyekt>")` bilan oladi.
 // Yangi mexanizm emas - faqat nomlaş odati va uni şu vkladkada körsatiş.
 type objectModule struct {
-	Path   string                  `json:"path"`
-	Name   string                  `json:"name"` // import nomi
-	Exists bool                    `json:"exists"`
-	Code   string                  `json:"code"`
+	Path   string `json:"path"`
+	Name   string `json:"name"` // import nomi
+	Exists bool   `json:"exists"`
+	Code   string `json:"code"`
+	Locked bool   `json:"read_only"` // yopiq naşrning asos fayli: matni berilmaydi
+	crlf   bool
 	Uses   []schemacheck.ModuleUse `json:"uses"` // import qilingan joylar
 }
 
@@ -67,21 +74,35 @@ func findModule(sf schemaFiles, kind, name string) *objectModule {
 		return nil
 	}
 	m := &objectModule{Uses: []schemacheck.ModuleUse{}}
-	for _, n := range []string{snakeCase(name), strings.ToLower(name), name} {
-		m.Name, m.Path = n, "modules/"+n+".tengo"
-		if b, err := sf.Read(m.Path); err == nil {
-			m.Exists, m.Code = true, strings.ReplaceAll(string(b), "\r\n", "\n")
-			break
+	fsys, err := sf.FS()
+	if err != nil {
+		fsys = fstest.MapFS{}
+	}
+	m.Name = moduleFile(fsys, snakeCase(name), strings.ToLower(name), name)
+	m.Path = "modules/" + m.Name + ".tengo"
+	b, err := sf.Read(m.Path)
+	m.Locked = errors.Is(err, errLockedBaseFile)
+	m.Exists = err == nil || m.Locked
+	m.crlf = bytes.Contains(b, []byte("\r\n"))
+	m.Code = strings.ReplaceAll(string(b), "\r\n", "\n")
+	m.Uses = schemacheck.ModuleUses(fsys, m.Name)
+	return m
+}
+
+// moduleFile - `modules/` dagi mavjud faylning öz nomi: avval aynan, keyin harf kattaligiga qaramay (Windows'da u ham oçiladi,
+// Linux'da esa import faqat aniq nom bilan topiladi). Yöq bölsa birinçi nom.
+func moduleFile(fsys fs.FS, names ...string) string {
+	files, _ := fs.ReadDir(fsys, "modules")
+	for _, same := range []func(a, b string) bool{func(a, b string) bool { return a == b }, strings.EqualFold} {
+		for _, n := range names {
+			for _, f := range files {
+				if base, ok := strings.CutSuffix(f.Name(), ".tengo"); ok && !f.IsDir() && same(base, n) {
+					return base
+				}
+			}
 		}
 	}
-	if !m.Exists {
-		m.Name = snakeCase(name)
-		m.Path = "modules/" + m.Name + ".tengo"
-	}
-	if fsys, err := sf.FS(); err == nil {
-		m.Uses = schemacheck.ModuleUses(fsys, m.Name)
-	}
-	return m
+	return names[0]
 }
 
 // scriptLists - vkladkadan yangi element qöşiladigan röyxatlar: nom va skript kalitlari.
@@ -159,8 +180,8 @@ func yamlText(m *yaml.Node, key string) string {
 // scriptTitle - nomlangan joyning sarlavhasi: on_change maydoni, buyruq yoki bosma şakl nomi, asos hujjati, HTTP metodi va yöli.
 func scriptTitle(root *yaml.Node, at []string) string {
 	for n := len(at) - 1; n > 0; n-- {
-		m, err := yamlscript.Lookup(root, at[:n])
-		if err != nil || m == nil || m.Kind != yaml.MappingNode {
+		m := yamlscript.Find(root, at[:n])
+		if m == nil || m.Kind != yaml.MappingNode {
 			continue
 		}
 		if at[n-1] == "on_change" {
@@ -220,12 +241,17 @@ func (s *Server) handleConfiguratorScriptsPut(w http.ResponseWriter, r *http.Req
 			err = fmt.Errorf("%s: bu turdagi obyektning moduli bölmaydi", r.PathValue("kind"))
 		case code == "":
 			err = fmt.Errorf("%s: modul böş bölmaydi - keraksiz bölsa faylni öçiring", m.Path)
+		case m.Locked:
+			err = errLockedBaseFile
 		case yamlscript.Text(m.Code) != yamlscript.Text(c.Old):
 			err = fmt.Errorf("%w: %s siz oçganingizdan keyin özgargan", storage.ErrStaleState, m.Path)
 		}
 		if err != nil {
 			writeError(w, err)
 			return
+		}
+		if m.crlf {
+			code = strings.ReplaceAll(code, "\n", "\r\n")
 		}
 		writes[m.Path] = []byte(code)
 		check = append(check, m.Path)
@@ -272,10 +298,14 @@ func applyScript(raw []byte, rel string, c scriptChange) ([]byte, error) {
 	if n != nil {
 		cur = n.Value
 	}
-	if yamlscript.Text(cur) != yamlscript.Text(c.Old) {
+	if yamlscript.Text(cur) != yamlscript.Text(c.Old) || c.Title != "" && n != nil && scriptTitle(root, c.Path) != c.Title {
 		return nil, fmt.Errorf("%w: %s skripti siz oçganingizdan keyin faylda özgargan - matningizni nusxalab, vkladkani qayta oçing", storage.ErrStaleState, at)
 	}
-	return yamlscript.Set(raw, c.Path, c.Code)
+	out, err := yamlscript.Set(raw, c.Path, c.Code)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", at, err)
+	}
+	return out, nil
 }
 
 // scriptPathOK - yöl shu fayldagi mavjud skript, hali yozilmagan hodisa yoki on_change maydoni.

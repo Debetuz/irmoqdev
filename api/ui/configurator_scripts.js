@@ -39,7 +39,7 @@ function slotsOf(res) {
 }
 
 function moduleSlot(m, text) {
-  return { id: "@module", module: true, path: m.path, where: { parent: "@module", file: m.path }, base: m.code, text, isNew: !m.exists };
+  return { id: "@module", module: true, path: m.path, where: { parent: "@module", file: m.path }, base: m.code, text, isNew: !m.exists, read_only: m.read_only };
 }
 
 // scriptSlots - serverdagi röyxat; saqlanmagan matnlar (va ularning modellari) eski holatdan ötadi. Joyi fayldan yöqolgan
@@ -117,7 +117,7 @@ async function owScripts(pane) {
     host.hidden = !s;
     title.textContent = s ? scriptSlotLabel(s) : "";
     openFileBtn.hidden = !(s && s.file);
-    note.textContent = !s ? t("cfg.sc_none") : s.file ? t("cfg.mv_script_file", { path: s.file }) : s.read_only ? t("cfg.sc_shared") : s.module ? `${st.module.name} := import("${st.module.name}")` : s.path ? s.path.join(".") : "";
+    note.textContent = !s ? t("cfg.sc_none") : s.file ? t("cfg.mv_script_file", { path: s.file }) : s.read_only ? t(s.module ? "cfg.sc_locked" : "cfg.sc_shared") : s.module ? `${st.module.name} := import("${st.module.name}")` : s.path ? s.path.join(".") : "";
     uses.hidden = !(s && s.module);
     if (!s) return;
     if (s.module) {
@@ -177,9 +177,9 @@ async function owScripts(pane) {
     setStatus(t("cfg.saving"));
     let r;
     try {
-      r = await api("PUT", url, { changes: sent.map(({ s, text }) => s.module ? { module: true, old: s.base, code: text } : s.list ? { list: s.list, name: s.title, code: text } : { path: s.path, old: s.base, code: text }) });
+      r = await api("PUT", url, { changes: sent.map(({ s, text }) => s.module ? { module: true, old: s.base, code: text } : s.list ? { list: s.list, name: s.title, code: text } : { path: s.path, title: s.title, old: s.base, code: text }) });
     } catch (err) {
-      const msg = err.status === 409 ? t("cfg.sc_conflict", { path: st.path }) : err.message;
+      const msg = err.code === "stale_state" ? t("cfg.sc_conflict", { path: st.path }) : err.message;
       setStatus(msg, "err"); alert(msg); drawList();
       return;
     }

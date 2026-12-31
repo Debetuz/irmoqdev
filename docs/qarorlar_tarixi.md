@@ -7131,6 +7131,9 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
   maketining skripti maket muharririda ham qoldi: u hududlar bilan birga yoziladi.
 - **Tengo xatosi saqlaşni töxtatmaydi** (fayl muharriridagidek, xato panelda), sxema xatosi esa hammasini bekor qiladi.
 - Langar (`&`, `*`, `<<`) orqali kelgan skript faqat öqiladi: bitta matn bir neça joyniki.
+- **Yozuvçilar navbatda** (`Server.schemaWrite`): `old` solişturuvi öqiş va yoziş orasida boşqa saqlaş bölmagandagina işonçli. Sxema faylini yozadigan
+  hamma yöl şu örov orqali ulanadi; yangi yozuvçi yöl ham `withAuth` emas, `schemaWrite` bilan yoziladi.
+- Röyxat elementi raqamidan taşqari nomi (`title`) ham solişturiladi: ikki buyruqning matni bir xil bölsa raqam siljiganini `old` sezmaydi.
 - **Obyekt moduli (O105) - nomlaş odati, mexanizm emas**: `modules/<obyekt>.tengo` oddiy modul, `Документы.X.Метод()` uslubidagi avtomatik ulaş
   yöq - skriptda nima işlatilgani `import` qatorida körinib turadi. Import joylari Tengo skaneri bilan topiladi (izoh va satr içidagisi kirmaydi).
 

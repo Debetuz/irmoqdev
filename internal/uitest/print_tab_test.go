@@ -35,6 +35,7 @@ func TestUI_PrintFormsTab(t *testing.T) {
 	p.click("boşqa şakl", node(`"First"`))
 	p.until("birinçi", cur+` === "First" && `+heading+`.value === "A {note}"`)
 	p.click("faol vkladka", `document.querySelector(".ow-tab.active")`)
+	p.do(`openObject("document", "Opened", "templates")`) // daraxtdagi "Bosma şakllar" -> obyektning öz tuguni
 	p.click("qaytiş", node(`"Second"`))
 	p.until("özgariş joyida", cur+` === "Second" && `+heading+`.value === "B2 {date}" && ow.mainDirty`)
 

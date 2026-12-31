@@ -72,6 +72,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   etilardi. Kasr son avvalgidek matn bölib beriladi (`"12.50"`).
 - **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
   körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
+- **Konfiguratorda bir vaqtda saqlangan özgarişlar yöqolmaydi.** Ikki oyna yoki ikki kişi bitta obyektni bir paytda saqlasa, ikkalasi ham
+  «saqlandi» derdi, lekin faylda bittasi qolardi. Endi sxemani yozadigan hamma amal navbat bilan bajariladi.
 - **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.
   Endi röyxat, hisobot va Excel blankida bunday son matn bölib çiqadi: raqamlari töliq, lekin Excel formulasida qatnaşmaydi.
 - **Excel katagiga siğmaydigan matn.** 32 767 belgidan uzun matnli fayl xatosiz yuklanardi, Excel esa uni buzilgan deb oçardi.

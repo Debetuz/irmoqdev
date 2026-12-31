@@ -2717,6 +2717,8 @@ function owTabs(kind) {
 function owShowTab(tab, section) {
   // Oçiq "Bosma şakllar" vkladkasida boşqa şakl tanlandi: muharrir qayta yuklanmaydi, saqlanmagan özgariş joyida qoladi.
   if (tab === "templates" && ow.tab === tab && section && ow.pickForm) { ow.pickForm(section); return; }
+  // Şu vkladkaning özi qayta oçildi (daraxtdagi obyekt tuguni): qayta yuklansa saqlanmagan özgariş yöqolardi.
+  if (ow.tab === tab && section === undefined && designerDirty()) return;
   if (ow.tab !== tab || (tab === "data" && section !== undefined && section !== ow.section)) {
     if (designerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
     ow.mainDirty = false;

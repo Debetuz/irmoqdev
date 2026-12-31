@@ -133,6 +133,7 @@ type Server struct {
 	layerErr    atomic.Pointer[string]
 	ixProblems  atomic.Pointer[[]string] // B66: yoqilmagan noyob indekslar
 	layerMu     sync.Mutex
+	schemaMu    sync.Mutex // sxema fayllarini öqib-yozadigan sörovlar navbati (schemaWrite)
 
 	// OnSchemaReloaded — Konfigurator "▶" yangi reyestrni qabul qilgach chaqiriladi (standalone baza
 	// faylidagi sxema versiyasini yangilaydi). Ixtiyoriy.
@@ -275,27 +276,27 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/constants", s.withAuth(s.handleConstantsPut))
 	mux.HandleFunc("GET /api/v1/query/schema", s.withAuth(s.handleQuerySchema))
 	mux.HandleFunc("POST /api/v1/configurator/reload", s.withAuth(s.handleConfiguratorReload))
-	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack))        // B48d
-	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))               // B52: Tengo ma'lumotnomasi
-	mux.HandleFunc("POST /api/v1/configurator/format", s.withAuth(s.handleFormatScript))          // O90: skriptni tekislaş
-	mux.HandleFunc("POST /api/v1/configurator/query", s.withAuth(s.handleOpenQuery))              // O91: sörovni konstruktorda oçiş
-	mux.HandleFunc("POST /api/v1/configurator/ai", s.withAuth(s.handleConfiguratorAI))            // B56
-	mux.HandleFunc("POST /api/v1/configurator/ai/apply", s.withAuth(s.handleConfiguratorAIApply)) // B56
+	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack))           // B48d
+	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))                  // B52: Tengo ma'lumotnomasi
+	mux.HandleFunc("POST /api/v1/configurator/format", s.withAuth(s.handleFormatScript))             // O90: skriptni tekislaş
+	mux.HandleFunc("POST /api/v1/configurator/query", s.withAuth(s.handleOpenQuery))                 // O91: sörovni konstruktorda oçiş
+	mux.HandleFunc("POST /api/v1/configurator/ai", s.withAuth(s.handleConfiguratorAI))               // B56
+	mux.HandleFunc("POST /api/v1/configurator/ai/apply", s.schemaWrite(s.handleConfiguratorAIApply)) // B56
 	// B55 taşqi kontur (faqat admin - authz ro'yxatida yöq marşrut).
 	mux.HandleFunc("GET /api/v1/ext-files", s.withAuth(s.handleExtFileList))
-	mux.HandleFunc("POST /api/v1/ext-files", s.withAuth(s.handleExtFilePut))
+	mux.HandleFunc("POST /api/v1/ext-files", s.schemaWrite(s.handleExtFilePut))
 	mux.HandleFunc("GET /api/v1/ext-files/{file}", s.withAuth(s.handleExtFileGet))
-	mux.HandleFunc("DELETE /api/v1/ext-files/{file}", s.withAuth(s.handleExtFileDelete))
-	mux.HandleFunc("POST /api/v1/ext-files/{file}/enabled", s.withAuth(s.handleExtFileEnable))
+	mux.HandleFunc("DELETE /api/v1/ext-files/{file}", s.schemaWrite(s.handleExtFileDelete))
+	mux.HandleFunc("POST /api/v1/ext-files/{file}/enabled", s.schemaWrite(s.handleExtFileEnable))
 	mux.HandleFunc("GET /api/v1/configurator/layer", s.withAuth(s.handleLayerList)) // B64d: bazadagi qatlam va ziddiyatlar
 	mux.HandleFunc("GET /api/v1/configurator/layer/diff", s.withAuth(s.handleLayerDiff))
-	mux.HandleFunc("POST /api/v1/configurator/layer/resolve", s.withAuth(s.handleLayerResolve))
+	mux.HandleFunc("POST /api/v1/configurator/layer/resolve", s.schemaWrite(s.handleLayerResolve))
 	mux.HandleFunc("GET /api/v1/configurator/layer/export", s.withAuth(s.handleLayerExport)) // B64e
-	mux.HandleFunc("POST /api/v1/configurator/layer/import", s.withAuth(s.handleLayerImport))
+	mux.HandleFunc("POST /api/v1/configurator/layer/import", s.schemaWrite(s.handleLayerImport))
 	mux.HandleFunc("GET /api/v1/configurator/versions", s.withAuth(s.handleVersionsList)) // B54: versiyalar tarixi
 	mux.HandleFunc("POST /api/v1/configurator/versions", s.withAuth(s.handleVersionsCreate))
 	mux.HandleFunc("GET /api/v1/configurator/versions/{id}/diff", s.withAuth(s.handleVersionsDiff))
-	mux.HandleFunc("POST /api/v1/configurator/versions/{id}/rollback", s.withAuth(s.handleVersionsRollback))
+	mux.HandleFunc("POST /api/v1/configurator/versions/{id}/rollback", s.schemaWrite(s.handleVersionsRollback))
 	mux.HandleFunc("GET /api/v1/onec/sources", s.withAuth(s.handleOneCSources)) // 1C ulanishi (2026-12-06), admin
 	mux.HandleFunc("PUT /api/v1/onec/sources/{name}", s.withAuth(s.handleOneCSourcePut))
 	mux.HandleFunc("POST /api/v1/onec/sources/{name}/check", s.withAuth(s.handleOneCCheck))
@@ -490,11 +491,11 @@ func (s *Server) Routes() http.Handler {
 	// API chaqiruvlari SchemaDir bo'sh bo'lsa 501 qaytaradi.
 	mux.HandleFunc("GET /configurator", s.handleConfiguratorIndex)
 	mux.HandleFunc("GET /api/v1/configurator/tree", s.withAuth(s.handleConfiguratorTree))
-	mux.HandleFunc("POST /api/v1/configurator/catalogs", s.withAuth(s.handleConfiguratorNewCatalog))
-	mux.HandleFunc("POST /api/v1/configurator/documents", s.withAuth(s.handleConfiguratorNewDocument))
-	mux.HandleFunc("POST /api/v1/configurator/objects", s.withAuth(s.handleConfiguratorNewObject))
+	mux.HandleFunc("POST /api/v1/configurator/catalogs", s.schemaWrite(s.handleConfiguratorNewCatalog))
+	mux.HandleFunc("POST /api/v1/configurator/documents", s.schemaWrite(s.handleConfiguratorNewDocument))
+	mux.HandleFunc("POST /api/v1/configurator/objects", s.schemaWrite(s.handleConfiguratorNewObject))
 	mux.HandleFunc("GET /api/v1/configurator/file", s.withAuth(s.handleConfiguratorFileGet))
-	mux.HandleFunc("PUT /api/v1/configurator/file", s.withAuth(s.handleConfiguratorFilePut))
+	mux.HandleFunc("PUT /api/v1/configurator/file", s.schemaWrite(s.handleConfiguratorFilePut))
 	mux.HandleFunc("POST /api/v1/configurator/check", s.withAuth(s.handleConfiguratorCheck)) // 2026-12-26: xatolar qatori bilan
 	mux.HandleFunc("GET /api/v1/configurator/tests", s.withAuth(s.handleConfiguratorTests))
 	mux.HandleFunc("POST /api/v1/configurator/tests/{name}/run", s.withAuth(s.handleConfiguratorTestRun))
@@ -502,49 +503,49 @@ func (s *Server) Routes() http.Handler {
 	// langan JSON, xom YAML matn emas (front-endda YAML parser yo'q).
 	// Hisobot konstruktori (2026-09-18) - qarang configurator_report.go.
 	mux.HandleFunc("GET /api/v1/configurator/help", s.withAuth(s.handleConfiguratorHelpGet)) // B80
-	mux.HandleFunc("PUT /api/v1/configurator/help", s.withAuth(s.handleConfiguratorHelpPut))
+	mux.HandleFunc("PUT /api/v1/configurator/help", s.schemaWrite(s.handleConfiguratorHelpPut))
 	mux.HandleFunc("GET /api/v1/configurator/roles/{name}", s.withAuth(s.handleConfiguratorRoleGet))
-	mux.HandleFunc("PUT /api/v1/configurator/roles/{name}", s.withAuth(s.handleConfiguratorRolePut))
+	mux.HandleFunc("PUT /api/v1/configurator/roles/{name}", s.schemaWrite(s.handleConfiguratorRolePut))
 	mux.HandleFunc("GET /api/v1/configurator/fields/{kind}/{name}", s.withAuth(s.handleConfiguratorFieldsGet))
-	mux.HandleFunc("PUT /api/v1/configurator/fields/{kind}/{name}", s.withAuth(s.handleConfiguratorFieldsPut))
+	mux.HandleFunc("PUT /api/v1/configurator/fields/{kind}/{name}", s.schemaWrite(s.handleConfiguratorFieldsPut))
 	// Obyekt ustida amallar va qidiruv (2026-12-26, configurator_refs.go)
 	mux.HandleFunc("GET /api/v1/configurator/files", s.withAuth(s.handleConfiguratorFiles))
 	mux.HandleFunc("GET /api/v1/configurator/search", s.withAuth(s.handleConfiguratorSearch))
 	mux.HandleFunc("GET /api/v1/configurator/relations", s.withAuth(s.handleConfiguratorRelations))
 	mux.HandleFunc("GET /api/v1/configurator/objects/{kind}/{name}/usages", s.withAuth(s.handleObjectUsages))
-	mux.HandleFunc("POST /api/v1/configurator/objects/{kind}/{name}/copy", s.withAuth(s.handleObjectCopy))
-	mux.HandleFunc("POST /api/v1/configurator/objects/{kind}/{name}/rename", s.withAuth(s.handleObjectRename))
-	mux.HandleFunc("DELETE /api/v1/configurator/objects/{kind}/{name}", s.withAuth(s.handleObjectDelete))
+	mux.HandleFunc("POST /api/v1/configurator/objects/{kind}/{name}/copy", s.schemaWrite(s.handleObjectCopy))
+	mux.HandleFunc("POST /api/v1/configurator/objects/{kind}/{name}/rename", s.schemaWrite(s.handleObjectRename))
+	mux.HandleFunc("DELETE /api/v1/configurator/objects/{kind}/{name}", s.schemaWrite(s.handleObjectDelete))
 	mux.HandleFunc("GET /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectGet))
-	mux.HandleFunc("PUT /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectPut))
+	mux.HandleFunc("PUT /api/v1/configurator/object/{kind}/{name}", s.schemaWrite(s.handleConfiguratorObjectPut))
 	mux.HandleFunc("GET /api/v1/configurator/scripts/{kind}/{name}", s.withAuth(s.handleConfiguratorScriptsGet))
-	mux.HandleFunc("PUT /api/v1/configurator/scripts/{kind}/{name}", s.withAuth(s.handleConfiguratorScriptsPut))
-	mux.HandleFunc("POST /api/v1/configurator/assets", s.withAuth(s.handleConfiguratorAsset))
+	mux.HandleFunc("PUT /api/v1/configurator/scripts/{kind}/{name}", s.schemaWrite(s.handleConfiguratorScriptsPut))
+	mux.HandleFunc("POST /api/v1/configurator/assets", s.schemaWrite(s.handleConfiguratorAsset))
 	mux.HandleFunc("GET /api/v1/configurator/assets", s.withAuth(s.handleConfiguratorAssetFile))
 	mux.HandleFunc("POST /api/v1/configurator/print-layout/{kind}/{name}", s.withAuth(s.handlePrintLayoutDraft))
 	mux.HandleFunc("POST /api/v1/configurator/print-preview/{kind}/{name}/{id}", s.withAuth(s.handlePrintPreview))
 	mux.HandleFunc("POST /api/v1/configurator/journals/{name}/preview", s.withAuth(s.handleConfiguratorJournalPreview))
 	mux.HandleFunc("GET /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIGet)) // 2026-12-07: menyu uslubi va boshqalar
-	mux.HandleFunc("PUT /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIPut))
+	mux.HandleFunc("PUT /api/v1/configurator/app-ui", s.schemaWrite(s.handleConfiguratorAppUIPut))
 	mux.HandleFunc("GET /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportGet))
-	mux.HandleFunc("PUT /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportPut))
-	mux.HandleFunc("DELETE /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportDelete))
+	mux.HandleFunc("PUT /api/v1/configurator/reports/{name}", s.schemaWrite(s.handleConfiguratorReportPut))
+	mux.HandleFunc("DELETE /api/v1/configurator/reports/{name}", s.schemaWrite(s.handleConfiguratorReportDelete))
 	mux.HandleFunc("GET /api/v1/configurator/catalogs/{name}/form", s.withAuth(func(w http.ResponseWriter, r *http.Request) {
 		s.handleConfiguratorFormGet(w, r, "catalog")
 	}))
 	mux.HandleFunc("GET /api/v1/configurator/documents/{name}/form", s.withAuth(func(w http.ResponseWriter, r *http.Request) {
 		s.handleConfiguratorFormGet(w, r, "document")
 	}))
-	mux.HandleFunc("PUT /api/v1/configurator/catalogs/{name}/form", s.withAuth(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /api/v1/configurator/catalogs/{name}/form", s.schemaWrite(func(w http.ResponseWriter, r *http.Request) {
 		s.handleConfiguratorForm(w, r, "catalogs")
 	}))
-	mux.HandleFunc("DELETE /api/v1/configurator/catalogs/{name}/form", s.withAuth(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /api/v1/configurator/catalogs/{name}/form", s.schemaWrite(func(w http.ResponseWriter, r *http.Request) {
 		s.handleConfiguratorForm(w, r, "catalogs")
 	}))
-	mux.HandleFunc("PUT /api/v1/configurator/documents/{name}/form", s.withAuth(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /api/v1/configurator/documents/{name}/form", s.schemaWrite(func(w http.ResponseWriter, r *http.Request) {
 		s.handleConfiguratorForm(w, r, "documents")
 	}))
-	mux.HandleFunc("DELETE /api/v1/configurator/documents/{name}/form", s.withAuth(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("DELETE /api/v1/configurator/documents/{name}/form", s.schemaWrite(func(w http.ResponseWriter, r *http.Request) {
 		s.handleConfiguratorForm(w, r, "documents")
 	}))
 

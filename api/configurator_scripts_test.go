@@ -1,11 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -210,5 +212,100 @@ func TestConfiguratorScripts_Module(t *testing.T) {
 	put(http.StatusBadRequest, module("x := yoq_nom\nexport { two: x }", " "), change("", "x := 1", "before_write"))
 	if now, _ := os.ReadFile(filepath.Join(dir, "documents", "sale.yaml")); string(now) != string(raw) {
 		t.Error("rad etilganda YAML özgarmasligi kerak")
+	}
+}
+
+// Ikki oynadan bir vaqtda saqlaş: ikkalasi ham faylda qoladi, hamma yozuvçi yöllar bitta navbatda.
+func TestConfiguratorScripts_Concurrent(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	base := ts.URL + "/api/v1/configurator/"
+	hooks := []string{"before_write", "post_question", "before_delete", "before_unpost", "on_open"}
+	for round := range 4 {
+		var wg sync.WaitGroup
+		for i, h := range hooks {
+			old := ""
+			if round > 0 {
+				old = fmt.Sprintf("x := %d\n", (round-1)*10+i)
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if resp, b := doJSON(t, http.MethodPut, base+"scripts/document/Sale", map[string]any{"changes": []any{change(old, fmt.Sprintf("x := %d", round*10+i), h)}}); resp.StatusCode != http.StatusOK {
+					t.Errorf("%s: %d %v", h, resp.StatusCode, b)
+				}
+			}()
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if resp, b := doJSON(t, http.MethodPut, base+"object/document/Sale", map[string]any{"synonyms": map[string]any{"en": fmt.Sprintf("Sale %d", round)}}); resp.StatusCode != http.StatusOK {
+				t.Errorf("xossalar: %d %v", resp.StatusCode, b)
+			}
+		}()
+		wg.Wait()
+		raw, _ := os.ReadFile(filepath.Join(dir, "documents", "sale.yaml"))
+		for i := range hooks {
+			if !strings.Contains(string(raw), fmt.Sprintf("x := %d\n", round*10+i)) {
+				t.Fatalf("%d-davra: %s yöqoldi\n%s", round, hooks[i], raw)
+			}
+		}
+		if !strings.Contains(string(raw), fmt.Sprintf("Sale %d", round)) {
+			t.Fatalf("%d-davra: sinonim yöqoldi", round)
+		}
+	}
+}
+
+// Röyxat elementi raqami bilan emas, nomi bilan ham tekşiriladi: fayl boşqa joyda qayta tartiblansa matn begona buyruqqa tuşmaydi.
+func TestConfiguratorScripts_Moved(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	file := filepath.Join(dir, "documents", "sale.yaml")
+	raw, _ := os.ReadFile(file)
+	src := regexp.MustCompile(`(?m)^form_commands:.*\n(?:[ -].*\n|\n)*`).ReplaceAllString(strings.ReplaceAll(string(raw), "\r\n", "\n"), "")
+	cmd := func(n string) string { return "  - name: " + n + "\n    script: |\n      x := 1\n" }
+	if err := os.WriteFile(file, []byte(strings.TrimRight(src, "\n")+"\nform_commands:\n"+cmd("b")+cmd("a")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := change("x := 1\n", "x := 2", "form_commands", "0", "script")
+	c["title"] = "a"
+	url := ts.URL + "/api/v1/configurator/scripts/document/Sale"
+	if resp, b := doJSON(t, http.MethodPut, url, map[string]any{"changes": []any{c}}); resp.StatusCode != http.StatusConflict {
+		t.Errorf("boşqa buyruqqa yozildi: %d %v", resp.StatusCode, b)
+	}
+	c["title"] = "b"
+	if resp, b := doJSON(t, http.MethodPut, url, map[string]any{"changes": []any{c}}); resp.StatusCode != http.StatusOK {
+		t.Errorf("öz buyrug'i: %d %v", resp.StatusCode, b)
+	}
+}
+
+// Modul faylining özi topiladi (nomi katta harfda ham), qator oxiri belgisi saqlanadi; papkadan taşqaridagi fayl öqilmaydi.
+func TestConfiguratorScripts_ModuleFile(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	_ = os.MkdirAll(filepath.Join(dir, "modules"), 0o755)
+	file := filepath.Join(dir, "modules", "Sale.tengo")
+	if err := os.WriteFile(file, []byte("a := 1\r\nexport { a: a }\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	url := ts.URL + "/api/v1/configurator/scripts/document/Sale"
+	_, body := doJSON(t, http.MethodGet, url, nil)
+	if m := body["module"].(map[string]any); m["path"] != "modules/Sale.tengo" || m["name"] != "Sale" || m["exists"] != true {
+		t.Fatalf("modul: %v", m)
+	}
+	if resp, b := doJSON(t, http.MethodPut, url, map[string]any{"changes": []any{map[string]any{"module": true, "old": "a := 1\nexport { a: a }\n", "code": "a := 2\nexport { a: a }"}}}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT: %d %v", resp.StatusCode, b)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "a := 2\r\nexport { a: a }\r\n" {
+		t.Errorf("qator oxiri: %q", b)
+	}
+
+	if err := os.WriteFile(filepath.Join(filepath.Dir(dir), "secret.txt"), []byte("maxfiy"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"../secret.txt", `..\secret.txt`, "a/../../secret.txt"} {
+		if b, err := (dirFiles{root: dir}).Read(rel); err == nil {
+			t.Errorf("%s papkadan taşqarida öqildi: %s", rel, b)
+		}
+		if (dirFiles{root: dir}).Write(rel, []byte("x")) == nil || (dirFiles{root: dir}).Remove(rel) == nil {
+			t.Errorf("%s papkadan taşqarida yozildi", rel)
+		}
 	}
 }

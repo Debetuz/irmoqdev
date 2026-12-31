@@ -176,3 +176,39 @@ func TestSet_RealConfigs(t *testing.T) {
 		t.Errorf("tekşirilgan skriptlar kam: %d", n)
 	}
 }
+
+// Qatorlar böyiça tahrir işlaydigan yana holatlar: fayl qayta yozilmaydi, izoh va tekislangan qiymatlar joyida qoladi.
+func TestSet_InPlace(t *testing.T) {
+	const pre = "name:   A   # tekis\n\n"
+	for _, c := range []struct{ name, src, path, code, want string }{
+		{"tab bilan boşlanadi", "on_open: |\n  a := 1\nx: 1\n", "on_open", "\tb := 1\nc := 2\n", "on_open: |2\n  \tb := 1\n  c := 2\nx: 1\n"},
+		{"böş qatordan keyin tab", "x: 1\n", "on_open", "\n\tb := 1\n", "x: 1\non_open: |2\n\n  \tb := 1\n"},
+		{"soni yozilgan blok", "on_open: |2\n    a := 1\n  b := 2\nx: 1\n", "on_open", "c := 3", "on_open: |\n  c := 3\nx: 1\n"},
+		{"soni yozilgan blokni öçiriş", "on_change:\n  a: |2-\n      a := 1\n    b := 2\n  c: d\n", "on_change/a", "", "on_change:\n  c: d\n"},
+		{"böş kalit", "on_open:\nx: 1\n", "on_open", "c := 3", "on_open: |\n  c := 3\nx: 1\n"},
+		{"böş kalit, izohli", "on_open:   # keyin\nx: 1\n", "on_open", "c := 3", "on_open: | # keyin\n  c := 3\nx: 1\n"},
+		{"böş kalit fayl oxirida", "x: 1\non_open:", "on_open", "c := 3", "x: 1\non_open: |\n  c := 3\n"},
+		{"böş xarita", "on_change:\nx: 1\n", "on_change/a", "c := 3", "on_change:\n  a: |\n    c := 3\nx: 1\n"},
+		{"oxirgisi öçadi, izoh qoladi", "on_change:\n  # narx qoidasi\n  a: \"b := 1\"\nx: 1\n", "on_change/a", "", "on_change:\n  # narx qoidasi\nx: 1\n"},
+	} {
+		if got := edit(t, pre+c.src, c.path, c.code); got != pre+c.want {
+			t.Errorf("%s:\n%q\nkutilgan:\n%q", c.name, got, pre+c.want)
+		}
+	}
+	out, err := Append([]byte(pre+"based_on:\nx: 1\n"), "based_on", "source", "Sale", "script_inline", "k := 1\n")
+	if want := pre + "based_on:\n  - source: Sale\n    script_inline: |\n      k := 1\nx: 1\n"; err != nil || string(out) != want {
+		t.Errorf("böş röyxat: %v\n%q", err, out)
+	}
+}
+
+// Bir neça hujjatli faylda daraxtni qayta yoziş keyingi hujjatlarni yöqotardi; langarli ota tugun ostidagi matn ham umumiy.
+func TestSet_NeverLoses(t *testing.T) {
+	src := "name: A\non_change: {a: \"x := 1\"}\n---\nname: B\n"
+	if out, err := Set([]byte(src), []string{"on_change", "a"}, "y := 1"); err == nil {
+		t.Errorf("ikkinçi hujjat yöqolardi:\n%s", out)
+	}
+	src = "name: A\nform_commands: &c\n  - name: x\n    script: a := 1\nbase: *c\n"
+	if out, err := Set([]byte(src), []string{"form_commands", "0", "script"}, "y := 1"); !errors.Is(err, ErrShared) {
+		t.Errorf("langarli röyxat: %v\n%s", err, out)
+	}
+}
