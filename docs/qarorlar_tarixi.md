@@ -6883,3 +6883,22 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   etildi: katta röyxatda har töxtaşda qimmat, funksiya esa baribir çaqirilardi.
 - **Xato emas deb topilgani**: `on_open: false` metadata'da (yangi kalit har relizda qöşiladi); versiya 0.64.1 ekani (0.65.0 ni reliz qöyadi);
   API orqali `header.number` yuboriş (standart forma yubormaydi); Go'dagi otladçik funksiyalari nomi (içki API).
+
+## Çala kiritilgan sana (2026-12-31)
+
+OneBase v0.10.1 relizi (#1079, #1081) bilan solişturişda topildi. `<input type="date">` va `datetime-local` ning bir qismi töldirilsa,
+`value` böş, `validity.badInput` esa `true`. UI faqat `value` ga qarardi.
+
+- **Böş va çala - ikki xil holat.** `blank()` çala sanada `false` qaytaradi, `get()` esa xato beradi: şu bilan hujjat, jadval qatori,
+  konstanta, hisobot parametri va işlov formasi bitta joyda tuzaldi. Oddiy sana maydonlari `dateVal(el, yorliq)` orqali öqiladi.
+- **Yetişmagan soat 00:00 bilan töldirilmaydi.** Brauzer çala qiymatning qismlarini bermaydi (kun yozilganmi, soatmi - bilib bölmaydi),
+  taxminiy vaqt esa hujjat tartibini jim özgartirardi.
+- **Filtr çala sanada avvalgiça qoladi**, tozalanmaydi: foydalanuvçi sanani tahrir qilayotgan paytda röyxat qayta çizilib, yozilgani öçib
+  ketardi. Maydon butunlay tozalansa filtr odatdagidek olinadi.
+- **Jonli hisob (`on_change`, formula) çala sanani böş deb oladi**: bu oraliq holat, saqlaşda baribir tekşiriladi. Skript javobi yozilayotgan
+  sana ustiga yozilmaydi. Forma buyrug'i (tugma) esa oraliq holat emas: çala sana bilan yuborilmaydi.
+- **Çala sana saqlanmagan özgariş hisoblanadi**: formadan çiqişda ogohlantiriladi, jonli yangilaş uni öçirib yubormaydi.
+- **Xatodan keyingi «Qayta uriniş» va «Davom etiş» ham tekşiradi**: avval faqat birinçi tugma tekşirilardi (Codex tekşiruvi).
+- **Rad etilgani:** sana özgarganda sanalgan qoralamalar röyxatini bekor qiliş - röyxat sanalgan davri bilan ötkaziladi, bu ataylab şunday;
+  tanlangan qatorni töldirişda (`canApply`) çala katakni hisobga oliş - sörov takrorlanib qolardi.
+- Maʼlumotnoma formasi `<form>` bölgani uçun uni brauzerning özi ham töxtatardi.

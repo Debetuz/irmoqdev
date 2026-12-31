@@ -195,6 +195,11 @@ async function openQueryConstructor(onInsert) {
     const values = {};
     for (const i of parBox.querySelectorAll("[data-qc-param]")) {
       const n = i.dataset.qcParam, type = paramType(n);
+      if (type.startsWith("timestamp") && !i.value) { // böş yoki çala sana: toISOString() jim yiqilardi
+        result.replaceChildren(el("p", { class: "err" }, t(i.validity.badInput ? "errmsg.date_partial" : "errmsg.required", { label: "&" + n })));
+        i.focus();
+        return;
+      }
       // Kun oxiri: "To" va "AsOf" şu kunni ham qamraydi.
       values[n] = type.startsWith("timestamp") ? new Date(i.value + (n === "From" ? "T00:00:00" : "T23:59:59")).toISOString() : type === "int" ? Number(i.value) : type === "bool" ? /^(true|1)$/i.test(i.value) : i.value;
     }

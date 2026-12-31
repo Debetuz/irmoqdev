@@ -327,6 +327,20 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   esa belgilaydi (`api/query_dml.go`); maʼlumotnoma belgisi javobidagi qator qayta öqiladi va hudud tekşirilmaydi (`api/deletion.go`).
 - [ ] O78. Past, faqat test: `TestUI_PosPayWaitsForItem` yuk ostida yiqiladi. «yöq tovar» qidiruvi sekinlaştirilmagan, «topilmadi» xabari
   F2 dan oldin çiqib ulgursa tölov oynasi töğri oçiladi. Öşa qadamdan oldin `p.slowPos("/catalogs/Items", 700)` qöyilsa, test ötadi.
+- [x] O79. Muhim. Çala kiritilgan sana (brauzerda `badInput`, qiymati böş) böş maydon deb olinardi: ixtiyoriy sana yöqolar, taqiqlaş sanasi
+  olib taşlanar, davr çegarasi tuşib qolardi. `halfDate`, `dateVal` (`api/ui/app.js`), `TestUI_HalfTypedDate` (2026-12-31).
+- [ ] O80. Örtaça. Dastur yopilganda ketayotgan reglament işi uziladi, tarixda izi qolmaydi (faqat log'da; sinovda tasdiqlandi, 2026-12-31): `job_last` işdan oldin
+  yozilgan, tarix esa bekor qilingan ctx bilan yozilmaydi (`runJob`, `api/jobs.go`), şuning uçun keyingi jadval vaqtigaça qayta urinilmaydi.
+  Yeçim varianti: tarix `context.WithoutCancel` bilan, `Run` baza yopilişidan oldin işlarni çegaralangan muddat kutadi.
+- [ ] O81. Örtaça, CI. Testlar faqat Linux'da yuradi, Windows uçun faqat yiğiş tekşiriladi (`.github/workflows/ci.yml`), foydalanuvçilar esa
+  Windows'da. Yeçim varianti: `windows-latest` da SQLite testlari (PostgreSQL'siz).
+- [ ] O82. Past. O79 ning Codex tekşiruvidan qolganlari, çala sanaga bog'liq emas, avvaldan bor: mapping yozişda qöllanmagan (töliq) sana
+  eʼtiborsiz qoladi; navbati çegarasiz qayta ötkazişni davom ettirişda töldirilgan «Sanagaça» işlatilmaydi va aytilmaydi; topşiriqni
+  bajariş yoki qayta oçiş saqlanmagan tahrirni taşlaydi; `rawValueOf` xususiyatlar guruhi qiymatini skriptga bermaydi. Şu işda
+  topilgani: röyxat yuklanayotganda filtr tozalansa, tozalaş eʼtiborsiz qoladi (eski panel öz boşlang'iç qiymati bilan solişturadi).
+- [ ] O83. Past. Havola maydonida element tanlangaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi maydonni yopadi (sinovda
+  tasdiqlandi, 0.65.0 da ham bor; `TestUI_CatalogItemCreate` yuk ostida şundan yiqiladi). `refCombo` dagi `close()` (`api/ui/app.js`)
+  faqat taymerni töxtatadi. Yeçim varianti: `close()` da `seq++`, eski javob taşlanadi.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

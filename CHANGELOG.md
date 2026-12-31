@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Çala kiritilgan sana endi jimgina yöqolmaydi (O79).** Sananing bir qismi (masalan soati) töldirilmasa, brauzer böş qiymat beradi va
+  dastur maydonni böş deb olardi: ixtiyoriy sana saqlanmay qolar, taqiqlaş sanasi olib taşlanar, qoralamalarni ötkaziş va qayta
+  ötkazişda davr çegarasi tuşib qolar, Telegram xabarnomasi darhol ketardi. Endi amal bajarilmaydi, maydon belgilanadi va nima
+  yetişmasligi aytiladi. Röyxat filtrida avvalgi filtr joyida qoladi. Kassadagi «Qayta uriniş» ham tepadagi maydonlarni qayta tekşiradi.
+- Qayta ötkaziş, qoralamalarni ötkaziş va hisobot boşlangan paytdagi davr bilan işlaydi: javob kelguniça özgartirilgan sana aralaşmaydi.
+- Konfigurator sörov konstruktorida parametr sanasi böş bölsa, «Sinaş» jim qolmaydi, sababi aytiladi.
+
 ## 0.65.0 (2026-12-31)
 
 **Yangilaşdan oldin**

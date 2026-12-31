@@ -1746,6 +1746,22 @@ function emptyField(label) {
   return err;
 }
 
+// halfDate - sana maydoni çala töldirilgan (masalan soati yöq): brauzer bunda böş qiymat beradi. Böş deb olinsa yozilgan sana
+// jimgina yöqolardi. dateVal - maydon qiymati, çala bölsa xato.
+const halfDate = (el) => !!(el && el.validity && el.validity.badInput && /^date/.test(el.type));
+function dateVal(el, label) {
+  if (!halfDate(el)) return el.value;
+  const key = el.type === "date" ? "errmsg.date_partial" : "errmsg.datetime_partial";
+  const err = new Error(t(key, { label }));
+  err.cell = t(key + "_cell", { label });
+  err.el = el;
+  throw err;
+}
+
+// halfIn - el özi yoki uning içidagi (xususiyatlar guruhi) çala sana; needWhole - şunday maydon bölsa xato.
+const halfIn = (el) => (halfDate(el) ? el : el && el.querySelectorAll ? [...el.querySelectorAll("input")].find(halfDate) : undefined);
+const needWhole = (inps) => { for (const i of inps) if (halfIn(i.el)) i.get(); };
+
 // draftGet - yarimta qoralama uçun qiymat (incomplete_drafts): böş maydon xato emas, notögri yozilgani - xato. Majburiysi
 // miss() ga aytiladi.
 function draftGet(f, inp, miss) {
@@ -1836,7 +1852,8 @@ function buildInput(f, value, opts) {
     const el = h("input", { type: "datetime-local", step: "1", disabled });
     el.value = toLocalInput(value);
     deadlineWatch(f, el, () => el.value); // 2026-12-17: muddat maydoni
-    return { el, get: () => (f.optional && el.value === "" ? null : fromLocalInput(required(el.value))), blank: () => el.value === "" };
+    const get = () => { const v = dateVal(el, label); return f.optional && v === "" ? null : fromLocalInput(required(v)); };
+    return { el, get, blank: () => el.value === "" && !halfDate(el) };
   }
   if (f.type === "int") {
     const el = h("input", { type: "text", inputmode: "numeric", class: "num", value: value ?? "", disabled });
@@ -2758,8 +2775,21 @@ const listQExtra = (pkey) => (state.listQ.get(pkey) ? { q: state.listQ.get(pkey)
 // wireAutoFilter - filtr tanlangan zahoti qöllanadi ("Qöllaş" tugmasisiz). Sana klaviaturada yozilayotganda brauzer
 // har raqamda change yuboradi ("15" ning "1" idayoq) - şuning uçun yozilgan sana Enter bosilganda yoki maydondan
 // çiqilganda qöllanadi, taqvimdan tanlangani darhol.
-function wireAutoFilter(bar, apply) {
-  bar.querySelectorAll("input[type=date]").forEach((el) => {
+const markHalf = (els) => {
+  els.forEach(flagField);
+  const cell = els[0].closest("label");
+  try { dateVal(els[0], cell ? cell.textContent.trim() : t("dash.period")); } catch (err) { toast(err, "err"); }
+};
+
+// Çala sana qöllanmaydi: filtr avvalgiça qoladi, maydon belgilanadi.
+function wireAutoFilter(bar, applyAll) {
+  const dates = [...bar.querySelectorAll("input[type=date], input[type=datetime-local]")];
+  const apply = () => {
+    const half = dates.filter(halfDate);
+    for (const el of dates) if (!half.includes(el)) { el.classList.remove("field-err"); el.removeAttribute("aria-invalid"); }
+    if (half.length) markHalf(half); else applyAll();
+  };
+  dates.forEach((el) => {
     let typing = false;
     el.addEventListener("pointerdown", () => { typing = false; });
     el.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); else typing = true; });
@@ -3738,6 +3768,7 @@ function onecDocSyncDialog(doc, srcs) {
   const fieldOf = (n) => doc.header.find((f) => f.name === n);
   const defaults = () => {
     const d = {};
+    needWhole(defInputs.map(([, i]) => i));
     for (const [f, inp] of defInputs) {
       const v = rawValueOf(f, inp);
       if (v === "" || v == null) continue;
@@ -3747,7 +3778,7 @@ function onecDocSyncDialog(doc, srcs) {
   };
   const body = (dry) => {
     const s = srcs[Number(src.value)];
-    return { onec: s.onec, object: s.object, from: from.value, to: to.value, defaults: defaults(), dry_run: dry, post: post.checked };
+    return { onec: s.onec, object: s.object, from: dateVal(from, t("doc.filter_from")), to: dateVal(to, t("doc.filter_to")), defaults: defaults(), dry_run: dry, post: post.checked };
   };
   const errTable = (res) => (res.errors || []).length ? h("div", null,
     h("p", { class: "small" }, t("onec.dsync_errors_list", { n: res.errors_count })),
@@ -3758,10 +3789,12 @@ function onecDocSyncDialog(doc, srcs) {
   const catLbl = (c) => { const m = state.meta.catalogs.find((x) => x.name === c); return m ? lbl(m) : c; };
   // Skript bo'sh qoldirgan majburiy maydonlar - standart qiymat kiritish (oldingi kiritilgani saqlanadi).
   const showDefaults = (res) => {
+    const half = new Map(defInputs.filter(([, i]) => halfIn(i.el)).map((x) => [x[0].name, x])); // javob kelguniça yozila boşlagan sana qoladi
+    defInputs = defInputs.filter((x) => !half.has(x[0].name));
     const keep = defaults();
     const names = Object.keys(res.missing_fields || {}).filter(fieldOf);
-    for (const n of Object.keys(keep)) if (!names.includes(n)) names.push(n);
-    defInputs = names.map((n) => { const f = fieldOf(n); return [f, input(f, keep[n] ?? (res.constant_defaults || {})[n] ?? "", { label: lbl(f) })]; });
+    for (const n of [...Object.keys(keep), ...half.keys()]) if (!names.includes(n)) names.push(n);
+    defInputs = names.map((n) => { const f = fieldOf(n); return half.get(n) || [f, input(f, keep[n] ?? (res.constant_defaults || {})[n] ?? "", { label: lbl(f) })]; });
     defsBox.replaceChildren(...[defInputs.length ? h("div", { class: "onec-dsync-defaults" },
       h("p", { class: "small" }, t("onec.dsync_defaults")),
       h("div", { class: "form-grid" }, defInputs.flatMap(([f, inp]) => [h("label", null, lbl(f)), inp.el]))) : null].filter(Boolean));
@@ -3857,9 +3890,10 @@ function onecChooseDialog(doc, src) {
     close();
     go(`document/${doc.name}/new`, true);
   });
-  const load = () => act(slot, [], async () => {
-    const qs = new URLSearchParams({ onec: src.onec, object: src.object, from: from.value, to: to.value, q: q.value.trim(), skip: String(skip) });
+  const load = (at) => act(slot, [], async () => {
+    const qs = new URLSearchParams({ onec: src.onec, object: src.object, from: dateVal(from, t("doc.filter_from")), to: dateVal(to, t("doc.filter_to")), q: q.value.trim(), skip: String(at) });
     const res = await api("GET", `/api/v1/documents/${enc(doc.name)}/onec-choices?${qs}`);
+    skip = at;
     const cols = res.columns.filter((c) => c !== "number" && c !== "date");
     const val = (v) => (v == null ? "" : /^-?\d+(\.\d+)?$/.test(String(v)) ? fmtDec(v) : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? wall(v) : String(v));
     out.replaceChildren(h("table", { class: "grid" },
@@ -3869,10 +3903,10 @@ function onecChooseDialog(doc, src) {
         h("td", null, r.imported ? h("span", { class: "badge warn", title: t("onec.fill_imported_tip") }, t("onec.fill_imported")) : null)))
         : h("tr", null, h("td", { colspan: String(cols.length + 3), class: "muted" }, t("onec.fill_empty"))))),
       h("div", { class: "form-actions" },
-        skip > 0 ? h("button", { type: "button", class: "btn", onclick: () => { skip = Math.max(0, skip - 50); load(); } }, "←") : null,
-        res.more ? h("button", { type: "button", class: "btn", onclick: () => { skip += 50; load(); } }, "→") : null));
+        skip > 0 ? h("button", { type: "button", class: "btn", onclick: () => load(Math.max(0, skip - 50)) }, "←") : null,
+        res.more ? h("button", { type: "button", class: "btn", onclick: () => load(skip + 50) }, "→") : null));
   });
-  const find = () => { skip = 0; load(); };
+  const find = () => load(0);
   q.addEventListener("keydown", (e) => { if (e.key === "Enter") find(); });
   const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
     h("div", { class: "card choose-list onec-sync-dialog" },
@@ -3890,8 +3924,9 @@ function onecChooseDialog(doc, src) {
 // tanlov qoralamani joriy qiymatlar bilan qayta chizadi. capture() - formadagi joriy qiymatlar {header, sections}.
 function onecFillPanel(name, info, capture) {
   const catLbl = (c) => { const m = state.meta.catalogs.find((x) => x.name === c); return m ? lbl(m) : c; };
-  const redraw = (fn) => {
-    const cur = capture();
+  const redraw = (fn, undo) => {
+    let cur;
+    try { cur = capture(); } catch (err) { undo(); showFormError(h("div"), err); return; }
     fn(cur);
     state.prefill = { doc: name, header: cur.header, sections: cur.sections, onec: info };
     render();
@@ -3909,6 +3944,7 @@ function onecFillPanel(name, info, capture) {
         h("option", { value: "pick" }, t("onec.fill_pick")),
         h("option", { value: "drop" }, t("onec.fill_drop")));
       const pickHolder = h("span");
+      const undo = () => { sel.value = p.decision || ""; pickHolder.replaceChildren(); };
       sel.addEventListener("change", () => {
         if (sel.value === "create" || sel.value === "") { p.decision = sel.value || undefined; pickHolder.replaceChildren(); return; }
         if (sel.value === "drop") {
@@ -3916,14 +3952,14 @@ function onecFillPanel(name, info, capture) {
             for (const k of Object.keys(cur.header)) if (cur.header[k] === p.id) cur.header[k] = "";
             for (const s of Object.keys(cur.sections)) cur.sections[s] = cur.sections[s].filter((r) => !Object.values(r).includes(p.id));
             info.pending = info.pending.filter((x) => x !== p);
-          });
+          }, undo);
           return;
         }
         const rc = refCombo({ name: "pick", type: "ref", ref_kind: "catalog", ref_name: p.catalog }, "", { noCreate: true }, false, (v) => v);
         rc.input.addEventListener("change", () => {
           const v = rc.input.value;
           if (!v) return;
-          redraw((cur) => { replaceId(cur, p.id, v); info.pending = info.pending.filter((x) => x !== p); });
+          redraw((cur) => { replaceId(cur, p.id, v); info.pending = info.pending.filter((x) => x !== p); }, undo);
         });
         pickHolder.replaceChildren(rc.el);
       });
@@ -4198,10 +4234,11 @@ async function calcRegisterView(name) {
   const from = h("input", { type: "date", value: range.from ? range.from.slice(0, 10) : "" });
   const to = h("input", { type: "date", value: range.to ? range.to.slice(0, 10) : "" });
   const apply = h("button", { class: "btn", type: "button" }, t("calc.apply"));
-  apply.addEventListener("click", () => {
-    state.calc.set(name, { from: from.value ? `${from.value}T00:00:00Z` : "", to: to.value ? `${to.value}T23:59:59Z` : "" });
+  apply.addEventListener("click", () => act(h("div"), [apply], async () => {
+    const a = dateVal(from, t("calc.from")), b = dateVal(to, t("calc.to"));
+    state.calc.set(name, { from: a ? `${a}T00:00:00Z` : "", to: b ? `${b}T23:59:59Z` : "" });
     render();
-  });
+  }));
   // Перерасчет (faqat admin): prorate turlar uchun tuzatish yozuvlari.
   let recalcBtn = null;
   const recalcSlot = h("div");
@@ -4253,10 +4290,11 @@ async function mappingView(name) {
   const from = h("input", { type: "date", value: cfg.from ? cfg.from.slice(0, 10) : "" });
   const to = h("input", { type: "date", value: cfg.to ? cfg.to.slice(0, 10) : "" });
   const apply = h("button", { class: "btn", type: "button" }, t("calc.apply"));
-  apply.addEventListener("click", () => {
-    state.calc.set("map:" + name, { ledger: ledgerSel.value, from: from.value ? `${from.value}T00:00:00Z` : "", to: to.value ? `${to.value}T23:59:59Z` : "" });
+  apply.addEventListener("click", () => act(h("div"), [apply], async () => {
+    const a = dateVal(from, t("calc.from")), b = dateVal(to, t("calc.to"));
+    state.calc.set("map:" + name, { ledger: ledgerSel.value, from: a ? `${a}T00:00:00Z` : "", to: b ? `${b}T23:59:59Z` : "" });
     render();
-  });
+  }));
   // Nishon leder'ga yozish (faqat admin): tarjima natijasi bazaga yoziladi (idempotent).
   const targets = (state.meta.ledgers || []).filter((l) => l.chart === mp.target_chart);
   let writeBox = null;
@@ -4265,6 +4303,8 @@ async function mappingView(name) {
     const wr = h("button", { class: "btn", type: "button" }, t("mapping.write"));
     const slot = h("div");
     wr.addEventListener("click", () => act(slot, [wr], async () => {
+      dateVal(from, t("calc.from")); // çala sana qöllanmagan: yoziş eski (kengroq) davr bilan ketmasin
+      dateVal(to, t("calc.to"));
       if (!confirm(t("mapping.confirm_write"))) return;
       const body = { ledger: cfg.ledger, into: into.value };
       if (cfg.from) body.from = cfg.from;
@@ -5401,7 +5441,7 @@ async function lockDateView() {
   const rows = state.lockRoles.map((r) => lockRoleRow(r, st.date));
   save.addEventListener("click", () => act(slot, [save], async () => {
     if (rows.some((r) => !r.valid())) return;
-    const body = { date: inp.value };
+    const body = { date: dateVal(inp, t("lock.date")) };
     if (rows.length) body.roles = Object.fromEntries(rows.map((r) => [r.name, r.value()]).filter(([, v]) => v));
     await api("PUT", "/api/v1/settings/lock-date", body);
     toast(t("common.saved"));
@@ -5755,6 +5795,7 @@ async function onecSyncAllDialog(src) {
     const out = {};
     for (const [k, list] of Object.entries(defInputs)) {
       const d = {};
+      needWhole(list.map(([, i]) => i));
       for (const [f, inp] of list) {
         const v = rawValueOf(f, inp);
         if (v !== "" && v != null) d[f.name] = f.type === "int" ? Number(v) : v;
@@ -5768,12 +5809,12 @@ async function onecSyncAllDialog(src) {
     const box = defBoxes[k];
     const doc = docMeta(rep.document);
     if (!box || !doc) return;
-    const keep = {};
+    const keep = {}, half = new Map((defInputs[k] || []).filter(([, i]) => halfIn(i.el)).map((x) => [x[0].name, x]));
     for (const [f, inp] of defInputs[k] || []) { const v = rawValueOf(f, inp); if (v !== "" && v != null) keep[f.name] = v; }
     const names = Object.keys(rep.missing_fields || {});
-    for (const n of Object.keys(keep)) if (!names.includes(n)) names.push(n);
+    for (const n of [...Object.keys(keep), ...half.keys()]) if (!names.includes(n)) names.push(n);
     defInputs[k] = names.map((n) => doc.header.find((f) => f.name === n)).filter(Boolean)
-      .map((f) => [f, input(f, keep[f.name] ?? (rep.constant_defaults || {})[f.name] ?? "", { label: lbl(f) })]);
+      .map((f) => half.get(f.name) || [f, input(f, keep[f.name] ?? (rep.constant_defaults || {})[f.name] ?? "", { label: lbl(f) })]);
     box.replaceChildren(...(defInputs[k].length ? [h("p", { class: "small muted" }, t("onec.all_defaults")),
       h("div", { class: "form-grid" }, defInputs[k].flatMap(([f, inp]) => [h("label", null, lbl(f)), inp.el]))] : []));
   };
@@ -5819,7 +5860,7 @@ async function onecSyncAllDialog(src) {
   const runJob = (dry) => act(slot, [checkBtn, runBtn], async () => {
     out.replaceChildren();
     const { job: id } = await api("POST", `/api/v1/onec/sources/${enc(src.name)}/sync-all`,
-      { from: from.value, to: to.value, defaults: defaults(), post: post.checked, dry_run: dry });
+      { from: dateVal(from, t("doc.filter_from")), to: dateVal(to, t("doc.filter_to")), defaults: defaults(), post: post.checked, dry_run: dry });
     if (!dry) changed = true;
     let job;
     for (;;) {
@@ -6010,7 +6051,7 @@ async function bulkPostView() {
   const to = h("input", { type: "date", value: today });
   const find = h("button", { type: "button", class: "btn" }, t("bulkpost.find"));
   const slot = h("div"), pick = h("div"), out = h("div");
-  const range = () => ({ ...(from.value ? { from: from.value } : {}), ...(to.value ? { to: to.value } : {}) });
+  const range = () => { const a = dateVal(from, t("doc.filter_from")), b = dateVal(to, t("doc.filter_to")); return { ...(a ? { from: a } : {}), ...(b ? { to: b } : {}) }; };
   const showResult = async (job) => {
     const r = job.result || {};
     const say = (key, n) => (n ? t(key, { n }) : null);
@@ -6041,7 +6082,8 @@ async function bulkPostView() {
     find.disabled = false;
   };
   find.addEventListener("click", () => act(slot, [find], async () => {
-    const list = (await api("POST", "/api/v1/bulk-post", { ...range(), dry_run: true })).documents.filter((d) => d.drafts);
+    const picked = range(); // sanalgan davr: keyin (sanoq ketayotganda ham) özgartirilgan sana tugmaga taʼsir qilmasin
+    const list = (await api("POST", "/api/v1/bulk-post", { ...picked, dry_run: true })).documents.filter((d) => d.drafts);
     const sel = new Set();
     const run = h("button", { type: "button", class: "btn primary" });
     const pickHint = h("p", { class: "muted small" }, t("bulkpost.select"));
@@ -6055,7 +6097,6 @@ async function bulkPostView() {
     boxes.forEach((b, i) => b.addEventListener("change", () => { if (b.checked) sel.add(list[i].name); else sel.delete(list[i].name); sync(); }));
     const all = h("input", { type: "checkbox", "aria-label": t("bulkpost.all") });
     all.addEventListener("change", () => boxes.forEach((b) => { if (b.checked !== all.checked) { b.checked = all.checked; b.dispatchEvent(new Event("change")); } }));
-    const picked = range(); // sanalgan davr: keyin özgartirilgan sana tugmaga taʼsir qilmasin
     run.addEventListener("click", () => act(slot, [run], async () => {
       watch((await api("POST", "/api/v1/bulk-post", { ...picked, documents: [...sel] })).job);
     }));
@@ -6143,7 +6184,8 @@ async function repostView() {
         lateEls) : null,
     ].filter(Boolean));
   };
-  const go2 = (body) => act(slot, [run, cont], async () => {
+  const go2 = (make) => act(slot, [run, cont], async () => {
+    const body = make();
     // Sana böş bölsa boşlanişi - buzilgan joy; u ham yöq bölsa qayerdan boşlaş nomaʼlum (holat sahifa oçilgaç özgargan bölişi mumkin).
     if (!body.continue && !body.from && !(await api("GET", "/api/v1/repost")).sequence_from) throw Object.assign(new Error(t("repost.need_from")), { el: inp });
     const res = await api("POST", "/api/v1/repost", body);
@@ -6158,8 +6200,12 @@ async function repostView() {
       to.value = "";
     }
   });
-  run.addEventListener("click", () => go2({ ...(inp.value ? { from: fromLocalInput(inp.value) } : {}), ...(to.value ? { to: to.value } : {}), ...(all.checked ? { all: true } : {}) }));
-  cont.addEventListener("click", () => go2({ continue: true, ...(bound ? { to: to.value } : {}) }));
+  const till = () => dateVal(to, t("repost.to"));
+  run.addEventListener("click", () => go2(() => {
+    const from = dateVal(inp, t("repost.from"));
+    return { ...(from ? { from: fromLocalInput(from) } : {}), ...(till() ? { to: to.value } : {}), ...(all.checked ? { all: true } : {}) };
+  }));
+  cont.addEventListener("click", () => go2(() => { const v = till(); return { continue: true, ...(bound ? { to: v } : {}) }; }));
   clear.addEventListener("click", () => act(slot, [clear], async () => {
     if (!why.value.trim()) { why.focus(); throw emptyField(t("repost.clear_why")); }
     drawStatus(await api("POST", "/api/v1/repost/clear", { reason: why.value }));
@@ -6646,7 +6692,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   const applyInPlace = (ch, was) => {
     ch.rows.forEach((r, i) => fields.forEach((f, k) => {
       const inp = entries[i].inputs[k], old = was.rows[i][f.name], v = r[f.name];
-      if (f.formula || (hideK.has(k) && (v == null || v === "")) || sameRaw(f, v, old) || !sameRaw(f, rawValueOf(f, inp), old)) return;
+      if (f.formula || halfIn(inp.el) || (hideK.has(k) && (v == null || v === "")) || sameRaw(f, v, old) || !sameRaw(f, rawValueOf(f, inp), old)) return;
       setInputValue(f, inp, v);
     }));
     renumber();
@@ -7052,7 +7098,7 @@ async function documentForm(name, id) {
   let ocNow = null, ocRun = null;
   const ocBody = (job) => ({
     ...(job.open ? { id: id || "" } : { field: job.key }),
-    header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
+    header: { date: dateInput.el.value ? dateInput.get() : "", ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
     row: job.rowMap ? Object.fromEntries(job.rowFields.map((f) => [f.name, rawValueOf(f, job.rowMap.get(f.name))])) : undefined,
     sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
   });
@@ -7103,7 +7149,7 @@ async function documentForm(name, id) {
     const put = (fields, inputs, vals, old, set) => {
       for (const [k, v] of Object.entries(vals || {})) {
         const f = fields.find((x) => x.name === k), inp = inputs.get(k);
-        if (!f || !inp || !sameRaw(f, rawValueOf(f, inp), old[k]) || sameRaw(f, v, old[k])) continue;
+        if (!f || !inp || halfIn(inp.el) || !sameRaw(f, rawValueOf(f, inp), old[k]) || sameRaw(f, v, old[k])) continue;
         set(f, v, inp);
         if (inp.ready) later.push(inp);
       }
@@ -7268,12 +7314,14 @@ async function documentForm(name, id) {
 
   // O'tkazish (saqlab): closeAfter - muvaffaqiyatli bo'lsa ro'yxatga qaytiladi ("Провести и закрыть", 2026-12-12).
   const postFlow = async (closeAfter) => {
-    if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
+    if (dateInput.blank()) throw new Error(t("doc.enter_posting_date"));
+    dateInput.get(); // çala bölsa xato
     await onChangeDone();
-    const docId = await save(captureFull());
+    const full = captureFull();
+    const docId = await save(full);
     let res;
     try {
-      res = await postDocument(name, docId, fromLocalInput(dateInput.el.value));
+      res = await postDocument(name, docId, full.header.date);
     } catch (err) {
       if (err.cancelled) { // B67: foydalanuvchi savolga "yo'q" dedi - hujjat saqlangan, o'tkazilmagan
         toast(t("doc.post_cancelled"));
@@ -7301,7 +7349,7 @@ async function documentForm(name, id) {
   // Qayta o'tkazish (0.56, 1C kabi): o'tkazilgan hujjat yangi mazmun bilan bitta amalda qayta o'tkaziladi.
   // Muvaffaqiyatsiz bo'lsa server hujjatni avvalgi mazmuni bilan o'tkazilgan holda qoldiradi.
   const repostFlow = async (closeAfter) => {
-    if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
+    if (dateInput.blank()) throw new Error(t("doc.enter_posting_date"));
     await onChangeDone();
     const url = `/api/v1/documents/${enc(name)}/${enc(id)}/repost`;
     const body = { ...captureFull(), interactive: true };
@@ -7359,6 +7407,7 @@ async function documentForm(name, id) {
     // formaga qo'llanadi (saqlanmaydi - foydalanuvchi tekshirib saqlaydi).
     const cmdButtons = (doc.form_commands || []).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
       await onChangeDone();
+      needWhole([...headerInputs.map(([, i]) => i), ...editors.flatMap((e) => e.entriesNow().flatMap((x) => x.inputs))]);
       const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, {
         command: c.name,
         header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
@@ -7555,7 +7604,7 @@ async function registerView(name) {
     const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
     const asOfErr = h("div");
     asOfBtn.addEventListener("click", () => {
-      try { state.regAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
+      try { state.regAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { showFormError(asOfErr, err); return; }
       state.pages.delete(bkey);
       render();
     });
@@ -7614,7 +7663,7 @@ async function regTurnoverView(name) {
         by: byBoxes.filter((x) => x.cb.checked).map((x) => x.n),
       });
     } catch (err) {
-      setError(slot, err);
+      showFormError(slot, err);
       return;
     }
     state.pages.delete(pkey);
@@ -7729,7 +7778,7 @@ async function infoView(name) {
     const slot = h("div");
     const show = h("button", { type: "button", class: "btn" }, t("common.show"));
     const load = () => act(slot, [show], async () => {
-      const res = await api("POST", `/api/v1/info-registers/${enc(name)}/slice-last`, asOf.value ? { as_of: fromLocalInput(asOf.value) } : {});
+      const res = await api("POST", `/api/v1/info-registers/${enc(name)}/slice-last`, dateVal(asOf, t("common.date")) ? { as_of: fromLocalInput(asOf.value) } : {});
       out.replaceChildren(table(infoColumns(ir, refs, true), res, { empty: t("info.no_value_at_date") }));
     });
     show.addEventListener("click", load);
@@ -7825,7 +7874,7 @@ async function ledgerBalanceView(name) {
   const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
   const asOfErr = h("div");
   asOfBtn.addEventListener("click", () => {
-    try { state.ledgerAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
+    try { state.ledgerAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { showFormError(asOfErr, err); return; }
     render();
   });
   const res = accounts.length && lg.resources.length ? await api("POST", `/api/v1/ledgers/${enc(name)}/balances`, {
@@ -7983,7 +8032,7 @@ async function turnoverView(name) {
         hideZero: hideCb.checked,
       });
     } catch (err) {
-      setError(slot, err);
+      showFormError(slot, err);
       return;
     }
     state.pages.delete(pkey);
@@ -8472,14 +8521,18 @@ async function reportView(name) {
     for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
     return snap;
   };
+  // given - filtr qiymatlari {parametr: qiymat}; çala sana - xato.
+  const given = () => Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]));
+  const queryOf = (vals) => [...Object.entries(vals).map(([k, v]) => `${enc(k)}=${enc(v)}`), ...groupQs()];
   const load = () => act(slot, [run], async () => {
     syncDates();
+    const vals = given(); // natijadagi havolalar ham şu qiymatlar bilan: javob kelguniça maydon özgarişi mumkin
     if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && fromE.inp.el.value > toE.inp.el.value) {
       const err = new Error(t("report.period_reversed"));
       err.el = fromE.inp.el;
       throw err;
     }
-    const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()].join("&");
+    const qs = queryOf(vals).join("&");
     const res = await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
     // TOTALS guruh kalitlari (HIERARCHY - ota hisob/guruh) ham nomi bilan körinsin: yorliqlar shular uçun ham olinadi.
     const extra = [];
@@ -8490,9 +8543,9 @@ async function reportView(name) {
     csv.disabled = !res.rows.length;
     xlsxBtn.disabled = !res.rows.length;
     lastQs = qs;
-    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(res.columns, st), onRow: reportDrillFor(res, Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]))) || drillFor(res) }));
+    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(res.columns, st), onRow: reportDrillFor(res, vals) || drillFor(res) }));
   });
-  const missing = () => rep.query && entries.some((e) => e.inp.blank());
+  const missing = () => rep.query && !entries.some((e) => halfIn(e.inp.el)) && entries.some((e) => e.inp.blank());
   run.addEventListener("click", () => {
     if (missing()) { out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required"))); return; }
     load();
@@ -8502,7 +8555,7 @@ async function reportView(name) {
     if (missing()) { out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required"))); return; }
     act(slot, [bgBtn], async () => {
       syncDates();
-      const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()];
+      const qs = queryOf(given());
       if (last) qs.push("columns=" + enc(reportColumns(last.res.columns, st).map((c) => c.name).join(",")));
       qs.push("lang=" + enc(i18n.lang));
       await api("POST", `/api/v1/reports/${enc(name)}/export?${qs.join("&")}`);
@@ -9191,10 +9244,12 @@ async function dashboardView(name, kicker, dobj) {
     const to = h("input", { type: "date", value: sel.to || new Date(Date.parse(range.end) - 86400000).toISOString().slice(0, 10) });
     const custom = h("span", { class: "dash-custom" }, from, " - ", to);
     custom.hidden = sel.preset !== "custom";
-    const apply = () => { state.dashPeriod.set(name, { preset: pick.value, from: from.value, to: to.value }); render(); };
+    const half = () => (pick.value === "custom" ? [from, to].filter(halfDate) : []);
+    const apply = () => { if (half().length) { half().forEach(flagField); return; } state.dashPeriod.set(name, { preset: pick.value, from: from.value, to: to.value }); render(); };
     pick.addEventListener("change", () => { if (pick.value === "custom") { custom.hidden = false; return; } apply(); });
     from.addEventListener("change", apply);
     to.addEventListener("change", apply);
+    for (const el of [from, to]) el.addEventListener("blur", () => { if (half().includes(el)) markHalf([el]); }); // sabab yoziş tugagaç aytiladi
     periodBar = h("div", { class: "dash-period print-hide" }, h("span", { class: "muted" }, t("dash.period")), pick, custom, h("span", { class: "muted small" }, rangeLabel(range)));
   }
   // BI-3: slayserlar va cross-filter (tanlov dashbord nomi böyiça sahifa xotirasida).
@@ -10265,6 +10320,7 @@ async function broadcastsCard(bots) {
   const send = h("button", { type: "button", class: "btn primary" }, t("tg.bc_send"));
   send.addEventListener("click", () => act(slot, [send], async () => {
     if (!text.value.trim()) throw new Error(t("tg.bc_text_empty"));
+    dateVal(at, t("tg.bc_at"));
     if (!confirm(t("tg.bc_send_q", { bot: bot.selectedOptions[0].textContent }))) return;
     const body = { bot: bot.value, kind: kind.value, text: text.value, to: "all" };
     if (at.value) body.at = new Date(at.value).toISOString().replace(/\.\d+Z$/, "Z");
@@ -11799,7 +11855,7 @@ function formSnapshot(root) {
     .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay, .stage-bar, [data-formula], .ref-text"))
     .map((e) => [e, inputState(e)]));
 }
-const inputState = (e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : e.value);
+const inputState = (e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : halfDate(e) ? "\u0003" : e.value); // çala sana ham özgariş
 const TOUCHED = "\u0002"; // suratgaça foydalanuvçi özgartirgan: heç qaysi qiymatga teng emas
 function watchDirty(root) {
   const g = { root, snap: null, typed: new Set() };
@@ -12695,6 +12751,7 @@ function liveScheduleRefresh() {
       liveScheduleRefresh(); // foydalanuvchi filtr yozyapti yoki oyna ochiq - keyinroq
       return;
     }
+    if (halfIn($main)) { liveScheduleRefresh(); return; } // çala sana qayta çizişda yöqolardi
     const y = window.scrollY;
     const my = $main.scrollTop;
     await render();
@@ -13120,10 +13177,10 @@ async function posView(name) {
   // headMissing - tepadagi böş majburiy maydonlar (masalan kassa) tölovdan OLDIN aytiladi: avval buni faqat server,
   // kassir pulni olgandan keyin aytardi.
   function headMissing() {
-    const bad = headInputs.filter(([f, i]) => !f.optional && !f.formula && f.type !== "bool" && [null, undefined, ""].includes(rawValueOf(f, i)));
+    const bad = headInputs.filter(([f, i]) => halfIn(i.el) || (!f.optional && !f.formula && f.type !== "bool" && [null, undefined, ""].includes(rawValueOf(f, i))));
     if (!bad.length) return false;
     clearFieldMarks();
-    setStatus(bad.map(([f]) => t("errmsg.required", { label: lbl(f) })).join(". "), "err");
+    setStatus(bad.map(([f, i]) => t(halfIn(i.el) ? "errmsg.datetime_partial" : "errmsg.required", { label: lbl(f) })).join(". "), "err");
     for (const [, i] of bad.slice(1)) flagField(i.el);
     markField(bad[0][1].el);
     return true;
@@ -13238,12 +13295,15 @@ async function posView(name) {
       if (pos.print) window.open(`${location.pathname}#/print/${enc(name)}/${enc(id)}/${enc(pos.print)}`, "_blank");
     } catch (err) {
       const actions = [];
-      const again = () => (JSON.stringify(content(payVals)) === sent ? pay(payVals, change) : payDialog()); // savat özgargan - tölov yangidan söraladi
+      const again = () => { // savat özgargan - tölov yangidan söraladi
+        if (headMissing()) return;
+        if (JSON.stringify(content(payVals)) === sent) pay(payVals, change); else payDialog();
+      };
       if (docId) actions.push(h("a", { class: "btn small", href: `#/document/${enc(name)}/${enc(docId)}` }, t("pos.open_doc")));
       if (err.code === "external_unknown" && docId) {
         const id = docId;
         actions.push(h("button", { type: "button", class: "btn small", onclick: async () => {
-          if (!window.confirm(t("pos.confirm_reset"))) return;
+          if (headMissing() || !window.confirm(t("pos.confirm_reset"))) return;
           try { await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/external/reset`, {}); again(); } catch (e) { setStatus(e, "err"); }
         } }, t("pos.reset_retry")));
       } else if (docId) {
