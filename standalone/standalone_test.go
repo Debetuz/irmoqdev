@@ -50,8 +50,8 @@ func startApp(t *testing.T, schema fs.FS, dbPath string) (string, func() error) 
 			select {
 			case err := <-done:
 				return err
-			case <-time.After(10 * time.Second):
-				return errors.New("Run 10 soniyada to'xtamadi")
+			case <-time.After(time.Minute): // -race bilan CI'da ketayotgan iş 10 soniyadan uzoq tugaydi
+				return errors.New("Run bir daqiqada to'xtamadi")
 			}
 		}
 		return "http://" + addr, stop

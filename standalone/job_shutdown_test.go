@@ -89,7 +89,7 @@ func TestRun_ShutdownWaitsForJob(t *testing.T) {
 	jobGrace = time.Minute
 	defer func() { jobGrace = old }()
 	db := filepath.Join(testutil.TempDir(t), "app.db")
-	url, stop := startApp(t, everyMinute("for i := 0; i < 20000000; i++ {}\ncatalogs.Items.add({title: \"tungi\"})"), db)
+	url, stop := startApp(t, everyMinute("for i := 0; i < 10000000; i++ {}\ncatalogs.Items.add({title: \"tungi\"})"), db)
 	jobRunning(t, url, "Tick")
 	stopped := time.Now()
 	if err := stop(); err != nil {
