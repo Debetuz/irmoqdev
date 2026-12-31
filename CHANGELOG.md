@@ -16,6 +16,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   reliz özgarmaydi, logda nima yetişmasligi va nima qiliş kerakligi aytiladi. Dasturning .exe siga taʼsiri yöq.
 - **Konfiguratorda «+ Yangi registr».** Jamğariş registri uçun menyu yöq edi: faylni konfiguratordan taşqarida yoziş kerak bölardi.
   Endi «Jamğariş registrlari» ustida öng tugma nom söraydi, bitta ölçov va bitta resursli faylni yozadi va muharrirda oçadi.
+- **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
+  körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
 
 ## 0.64.1 (2026-12-30)
 

@@ -2140,10 +2140,14 @@ function renderFieldsEditor() {
   $formDesigner.replaceChildren(...parts);
 }
 
+// Faqat bitta turga tegişli xossalar. Tur almaşganda qiymat muharrirda qoladi (qaytarilsa yöqolmaydi), saqlaşga yuborilmaydi.
+const FE_TYPE_KEYS = { length: "string", precision: "decimal", scale: "decimal", ref: "ref", values: "enum" };
+const feSaved = (f) => Object.fromEntries(Object.entries(f).filter(([k]) => !FE_TYPE_KEYS[k] || FE_TYPE_KEYS[k] === f.type));
+
 async function saveFieldsEditor() {
   try {
     const res = await api("PUT", `/api/v1/configurator/fields/${enc(fe.kind)}/${enc(fe.name)}` + (fe.section ? `?section=${enc(fe.section)}` : ""), {
-      fields: fe.fields,
+      fields: fe.fields.map(feSaved),
       ...(fe.inWin || fe.section ? {} : { synonyms: Object.fromEntries(Object.entries(fe.synonyms).filter(([, v]) => v)) }),
       ...(fe.kind === "processor" && !fe.scriptFile && fe.script !== null ? { script_inline: fe.script } : {}),
     });
