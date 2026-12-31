@@ -60,3 +60,19 @@ func TestBuildAndPDF(t *testing.T) {
 		_ = os.WriteFile(p, buf.Bytes(), 0o644)
 	}
 }
+
+// Yotiq varaqning PDF beti ham yotiq (2027-01-01, O108: fpdf ölçamni ikkinçi marta almaştirardi).
+func TestPDF_PageSize(t *testing.T) {
+	for _, c := range []struct {
+		w, h float64
+		want string
+	}{{297, 210, "/MediaBox [0 0 841.89 595.28]"}, {210, 297, "/MediaBox [0 0 595.28 841.89]"}, {80, 60, "/MediaBox [0 0 226.77 170.08]"}} {
+		var b bytes.Buffer
+		if err := PDF(&Sheet{Page: metadata.LayoutPage{Width: c.w, Height: c.h}, Columns: []float64{50}, FontSize: 9}, &b); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), c.want) {
+			t.Errorf("%vx%v: %q yöq", c.w, c.h, c.want)
+		}
+	}
+}

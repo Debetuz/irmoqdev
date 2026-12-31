@@ -265,6 +265,45 @@ func TestConfiguratorAsset(t *testing.T) {
 			t.Errorf("%s: %d %q (%d %q kutilgandi)", c.path, code, got, c.code, c.want)
 		}
 	}
+	// Blankdan maket: heç narsa yozilmaydi, natija sxema tekşiruvidan ötadi.
+	draft := func(kind, name, tpl string) (int, map[string]any) {
+		t.Helper()
+		resp, err := http.Post(ts.URL+"/api/v1/configurator/print-layout/"+kind+"/"+name, "application/json", strings.NewReader(`{"template":"`+tpl+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var m map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&m)
+		return resp.StatusCode, m
+	}
+	code, m := draft("document", "Bill", "templates/hisob.xlsx")
+	if code != 200 || m["layout"] == nil {
+		t.Fatalf("blankdan maket: %d %v", code, m)
+	}
+	o := reg.Documents["Bill"].PrintOwner()
+	if _, err := metadata.ParsePrintForm(reg, o, map[string]any{"name": "New", "layout": m["layout"]}, nil); err != nil {
+		t.Errorf("maket: %v", err)
+	}
+	for _, c := range []struct {
+		name, tpl string
+		code      int
+	}{{"Bill", "templates/yoq.xlsx", 404}, {"Bill", "../taşqari.xlsx", 400}, {"Bill", "templates/Logotip_rasmi.png", 400}, {"Yoq", "templates/hisob.xlsx", 404}} {
+		if code, m := draft("document", c.name, c.tpl); code != c.code {
+			t.Errorf("%s %s: %d %v", c.name, c.tpl, code, m)
+		}
+	}
+	for path, want := range map[string]int{"templates/hisob.xlsx": 200, "templates/yoq.xlsx": 404, "../a.xlsx": 400, "documents/bill.yaml": 400} {
+		resp, err := http.Get(ts.URL + "/api/v1/configurator/assets?path=" + url.QueryEscape(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != want || want == 200 && !bytes.Equal(data, blank) {
+			t.Errorf("%s: %d", path, resp.StatusCode)
+		}
+	}
 	if ents, _ := os.ReadDir(root); len(ents) != 1 {
 		t.Errorf("sxema papkasidan taşqarida fayl: %v", ents)
 	}

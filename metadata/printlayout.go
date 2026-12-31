@@ -42,7 +42,7 @@ import (
 //	    - cells: [{text: "dona"}, {text: "kg"}]                       # rowspan band qilgan ustun taşlab ketiladi (HTML kabi)
 //
 // `image` - sxema papkasidagi .png/.jpg fayl yoki `format: image` maydoni/konstantasining örinbosari. `{sum:rows.amount}` -
-// jadval qismi ustunining yig'indisi.
+// jadval qismi ustunining yig'indisi. `{today}` - çop etilgan kun.
 
 // LayoutDef — maket.
 type LayoutDef struct {
@@ -479,7 +479,7 @@ func checkLayoutDoc(reg *SchemaRegistry, o *PrintOwner, pf *PrintFormDef) []stri
 		return nil
 	}
 	var msgs []string
-	headerSet := map[string]bool{"number": o.Numbered, "date": o.Dated}
+	headerSet := map[string]bool{"number": o.Numbered, "date": o.Dated, "today": true}
 	for _, f := range o.Fields {
 		headerSet[f.Name] = true
 	}

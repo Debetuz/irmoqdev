@@ -52,6 +52,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yoki bazadagi rasm maydoni (tovar surati, korxona logotipi). Katak pastga ham birlaşadi, jadval şapkasi har sahifada takrorlanadi,
   ustun jamisi skriptsiz `{sum:rows.amount}` bilan çiqadi. Ekrandagi varaq, brauzerdan çop etiş va PDF bir xil: matn bir joydan köçadi,
   sahifalar soni teng.
+- **Excel blank Konfiguratordan yuklanadi va undan maket yasaladi (O109).** Bosma şakl turi «Excel blank» tanlansa fayl söraladi: uni sxema
+  papkasiga qölda qöyiş va YAML yoziş kerak emas. «Blankdan maket yasaş» matn, birlaştiriş, çegara, fon, ustun kengligi va sahifani köçirib, yoniga yangi
+  şakl qöşadi: u ekranda körinadi va PDF böladi. Köçmagani (formula, rasm, matn rangi va boşqalar) katak manzili bilan röyxatda aytiladi. Blank özi qoladi.
 - **Savdo tezlaşdi (O102).** «Narxlarni belgilaş» hujjatidagi «Barça tovarlar bilan töldiriş» 1000 ta tovarda 1,2 soniya örniga 0,02 soniya
   oladi. Kassa sotuvidagi qoldiq tekşiruvi va internet-dökon buyurtmasi ham har qatorga alohida sörov yubormaydi.
 - **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.
@@ -76,6 +79,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
   faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
 - **Bosma şakl PDF'i emoji bor nomda yiqilmaydi.** Tovar nomida 😀 kabi belgi bölsa, maketli şaklning PDF'i xato berardi. Endi örnida □ çiqadi.
+- **Yotiq (albom) sahifali maketning PDF'i töğri çiqadi.** Ekranda yotiq körinardi, PDF esa tik betda öng tomoni kesilib yuklanardi.
 - **Brauzerdan çop etişda ortiqça bet yöq.** Maketli şakl çop etilganda dasturning ogohlantiriş qatori alohida betga tuşib, oxirida böş bet çiqişi
   mumkin edi.
 - **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.

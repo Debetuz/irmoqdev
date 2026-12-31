@@ -62,7 +62,7 @@ func (s *Server) fieldTextFunc(r *http.Request, lang string) func(f metadata.Fie
 // qiymatlar; qatorlarda n). Yaşirin maydon - böş matn (kalit bor).
 func (s *Server) printValues(r *http.Request, src *printSource, lang string, extras []string) (map[string]string, map[string][]map[string]string) {
 	text := s.fieldTextFunc(r, lang)
-	hp := map[string]string{"number": src.number(), "date": ""}
+	hp := map[string]string{"number": src.number(), "date": "", "today": s.now().Format("02.01.2006")}
 	if t, ok := src.fields[metadata.DocumentDateColumn].(time.Time); ok {
 		hp["date"] = t.UTC().Format("02.01.2006")
 	}

@@ -6,19 +6,25 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"regexp"
 	"strings"
 
+	"github.com/Debetuz/irmoqdev/internal/printdoc"
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Bosma şaklning ikkilik fayllari: maket rasmi (.png, .jpg) va Excel blank (.xlsx) sxema papkasiga Konfiguratordan
 // yuklanadi (2027-01-01, O108, O109).
 //
 //	POST /api/v1/configurator/assets?path=templates/logo.png  (tana - fayl) -> {"path": "templates/logo.png"}
+//
+//	GET /api/v1/configurator/assets?path=templates/x.xlsx -> fayl (blankni yuklab olib tahrirlaş uçun)
+//	POST /api/v1/configurator/print-layout/{kind}/{name}  {"template": "templates/x.xlsx"} -> {"layout", "notes"}: blankdan maket
 //
 // Mavjud fayl hech qaçon almaştirilmaydi: mazmuni bir xil bölsa öşa yöl qaytadi, boşqa bölsa nomiga raqam qöşiladi.
 
@@ -43,6 +49,62 @@ func (s *Server) handleConfiguratorAsset(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": rel})
+}
+
+func (s *Server) handleConfiguratorAssetFile(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Query().Get("path")
+	types := map[string]string{".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+	ct := types[strings.ToLower(path.Ext(p))]
+	if ct == "" || !fs.ValidPath(p) {
+		badRequest(w, fmt.Sprintf("%q: faqat .xlsx, .png va .jpg fayl", p))
+		return
+	}
+	data, err := s.readSchemaFile(p)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			err = fmt.Errorf("%w: %s", storage.ErrNotFound, p)
+		}
+		writeError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(p)}))
+	_, _ = w.Write(data)
+}
+
+// handlePrintLayoutDraft - Excel blankdan maket (O109). Heç narsa yozilmaydi: maketni muharrir saqlaydi.
+func (s *Server) handlePrintLayoutDraft(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Template string `json:"template"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	o, err := s.printOwner(r.PathValue("kind"), r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !fs.ValidPath(body.Template) || !strings.EqualFold(path.Ext(body.Template), ".xlsx") {
+		badRequest(w, fmt.Sprintf("template %q - sxema ichidagi .xlsx yöl bölişi kerak", body.Template))
+		return
+	}
+	data, err := s.readSchemaFile(body.Template)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			err = fmt.Errorf("%w: %s", storage.ErrNotFound, body.Template)
+		}
+		writeError(w, err)
+		return
+	}
+	d, err := printdoc.FromBlank(data, o)
+	if err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
 }
 
 // saveAsset - faylni tekşirib sxemaga yozadi va yakuniy yölini qaytaradi.

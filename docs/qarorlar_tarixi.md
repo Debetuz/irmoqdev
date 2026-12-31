@@ -7157,4 +7157,11 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - **Rasm qayta kodlanadi** (300 dpi, PNG yoki JPEG): surat EXIF'dagi joy maʼlumoti varaqqa tuşmaydi, ikkala körinişda bir xil baytlar. Sxemadagi
   fayl sxema bilan birga öqiladi va tekşiriladi (5 MB). Konfigurator yuklagan fayl (`POST /configurator/assets`) bor faylni almaştirmaydi:
   mazmuni bir xil bölsa öşa yöl qaytadi, boşqa bölsa nomiga `_2` qöşiladi.
+- **Excel blankdan maket (O109) - boşlangiç nusxa, bir tomonlama.** `xlsx.ReadBlank` varaqni neytral körinişga keltiradi, `printdoc.FromBlank` undan
+  `layout` yasaydi. Yangi şakl blankning yoniga qöşiladi, blank va uning şakli qoladi: ikkalasi keyin alohida yaşaydi, qayta sinxronlaş yöq.
+- **Köçmagani jim yöqolmaydi**: har yöqotiş turi `Note.Code` bilan röyxatga tuşadi (kataklar manzili bilan) va muharrirda körsatiladi. Yangi tur qöşilsa
+  matni (`cfg.lx_<kod>`) bölişi şart (`TestFromBlank_NoteTexts`). Formula ataylab köçirilmaydi: `xlsx.Fill` ham qator qöşilganda formulani surmaydi.
+- **Tor ustunli blanklar** (TORG-12 kabi, 60 ta tor ustun): faqat katak boşlanadigan yoki tugaydigan çegaralar qoladi, aks holda 40 ustun çegarasiga
+  siğmasdi. Harf 0,85 barobar kiçrayadi: örnatilgan şrift (DejaVu) Calibri va Arial'dan keng.
+- **Yotiq varaq.** fpdf `L` da ölçamni özi almaştiradi, biz esa tayyor ölçam berardik: yotiq maketning PDF'i tik betda kesilib çiqardi (O108 Codex tekşiruvi).
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.

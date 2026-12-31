@@ -89,7 +89,9 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
 - Bosma şaklni köriş (2027-01-01, `print_preview.go`): `POST /configurator/print-preview/{kind}/{name}/{id}?lang=&format=view|pdf|xlsx` `{form, user?}` - saqlanmagan
   şakl haqiqiy yozuv bilan; `user` - öşa foydalanuvçining öqiş huquqi, `row_access` va yaşirin maydonlari bilan. Yozuvni hamma şakl turi `printSource` dan oladi.
 - Bosma şakl fayli (2027-01-01, `configurator_assets.go`): `POST /configurator/assets?path=templates/logo.png` - tana fayl mazmuni (.png, .jpg, .xlsx, 5 MB gaça),
-  javob `{path}`. Bor fayl almaştirilmaydi: nomi band, mazmuni boşqa bölsa `_2` qöşiladi.
+  javob `{path}`. Bor fayl almaştirilmaydi: nomi band, mazmuni boşqa bölsa `_2` qöşiladi. `GET` şu manzilda faylni qaytaradi.
+- Excel blankdan maket (2027-01-01): `POST /configurator/print-layout/{kind}/{name}` `{template}` - javob `{layout, notes: [{code, cells}]}`, heç narsa yozilmaydi
+  (`internal/xlsx/blank.go`, `internal/printdoc/fromblank.go`).
 - Obyekt amallari va qidiruv (2026-12-26, `ui/configurator_tools.js`, `configurator_refs.go`, `internal/schemarefs`):
   `GET .../objects/{kind}/{name}/usages`, `POST .../copy`, `POST .../rename`, `DELETE .../objects/{kind}/{name}`,
   `GET /configurator/files` (Ctrl+P), `GET /configurator/search` (Ctrl+Shift+F). Yozuvi bor obyekt nomi - 409 `has_data`.

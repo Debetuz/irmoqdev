@@ -3279,6 +3279,55 @@ function owTemplates(pane) {
       sel = list.length - 1;
       touch(); redraw();
     };
+    // Excel blank (O109): fayl templates/ ga yuklanadi, şakl unga ulanadi; blankdan yangi maketli şakl yasaş mumkin - blank özi qoladi.
+    const pickXlsx = (pf) => {
+      const input = el("input", { type: "file", accept: ".xlsx", onchange: () => { if (input.files[0]) loadXlsx(pf, input.files[0]); } });
+      input.click();
+    };
+    const loadXlsx = async (pf, file) => {
+      try {
+        const path = await uploadAsset(file);
+        if (!list.includes(pf)) return;
+        setPfKind(pf, "excel", fields);
+        pf.template = path;
+        touch(); redraw();
+      } catch (e) { setStatus(e.message, "err"); }
+    };
+    ow.loadXlsx = (file) => loadXlsx(list[sel], file);
+    const saveXlsx = async (path) => {
+      try {
+        const token = localStorage.getItem("irmoq_token");
+        const r = await fetch("/api/v1/configurator/assets?path=" + enc(path), { headers: token ? { Authorization: "Bearer " + token } : {} });
+        if (!r.ok) throw apiError(await r.json().catch(() => null), r.status);
+        const url = URL.createObjectURL(await r.blob());
+        el("a", { href: url, download: path.split("/").pop() }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (e) { setStatus(e.message, "err"); }
+    };
+    const xlsxToLayout = async (pf) => {
+      try {
+        const d = await api("POST", `/api/v1/configurator/print-layout/${enc(ow.kind)}/${enc(ow.name)}`, { template: pf.template });
+        if (!list.includes(pf)) return;
+        let name = pf.name + "Layout";
+        for (let n = 2; list.some((p) => p.name === name); n++) name = pf.name + "Layout" + n;
+        const made = { name, title: pf.title || pf.name, layout: d.layout };
+        const tr = Object.entries(pf.translations || {}).filter(([, v]) => v && v.title).map(([k, v]) => [k, { title: v.title }]);
+        if (tr.length) made.translations = Object.fromEntries(tr);
+        list.splice(list.indexOf(pf) + 1, 0, made);
+        lostNotes.set(made, d.notes || []);
+        sel = list.indexOf(made);
+        touch(); redraw();
+      } catch (e) { setStatus(e.message, "err"); }
+    };
+    const lostBox = (pf) => {
+      const notes = lostNotes.get(pf);
+      if (!notes) return null;
+      const cells = (c) => (c.length > 12 ? c.slice(0, 12).concat("+" + (c.length - 12)) : c).join(", ");
+      return el("div", { class: "pf-lost", "data-pf-xlsx": "notes" },
+        el("b", null, t(notes.length ? "cfg.lx_title" : "cfg.lx_all")),
+        notes.length ? el("ul", null, notes.map((n) => el("li", null, t("cfg.lx_" + n.code) + (n.cells && n.cells.length ? ": " + cells(n.cells) : "")))) : null,
+        el("button", { type: "button", class: "ow-del", title: t("cfg.lx_close"), onclick: () => { lostNotes.delete(pf); redraw(); } }, "✕"));
+    };
     const pick = (name) => {
       if (name === PF_NEW) { addForm(); return; }
       const at = list.findIndex((p) => p.name === name);
@@ -3302,8 +3351,10 @@ function owTemplates(pane) {
           return el("label", { class: "rd-check" }, cb, " " + n);
         }));
         const kind = pfKindOf(pf);
-        const kindSel = el("select", { disabled: kind === "excel", onchange: (ev) => { setPfKind(pf, ev.target.value, fields); touch(); redraw(); } },
-          ["simple", "layout", "html"].concat(kind === "excel" ? ["excel"] : []).map((k) => el("option", { value: k, selected: k === kind }, t("cfg.pf_kind_" + k))));
+        const kindSel = el("select", { "data-pf-kind": "1", onchange: (ev) => {
+          if (ev.target.value === "excel") { ev.target.value = kind; pickXlsx(pf); return; } // fayl tanlangaç almaşadi
+          setPfKind(pf, ev.target.value, fields); touch(); redraw();
+        } }, ["simple", "layout", "html", "excel"].map((k) => el("option", { value: k, selected: k === kind }, t("cfg.pf_kind_" + k))));
         const head = [
           el("h3", null, (pf.name || "?") + (pf.template ? " · Excel" : ""),
             el("button", { type: "button", class: "ow-del", title: t("cfg.tpl_delete"), onclick: () => { if (confirm(t("cfg.tpl_delete") + ": " + (pf.name || "?") + "?")) { list.splice(sel, 1); sel = Math.max(0, sel - 1); touch(); redraw(); } } }, "✕")),
@@ -3311,18 +3362,27 @@ function owTemplates(pane) {
           owRowEl(t("cfg.tpl_title"), txt("title")),
           owRowEl(t("cfg.pf_kind"), kindSel)];
         if (kind === "layout") {
-          return el("div", { class: "rd-block" }, head, layoutEditor(pf.layout, touch, layoutCtx()));
+          return el("div", { class: "rd-block" }, head, lostBox(pf), layoutEditor(pf.layout, touch, layoutCtx()));
         }
         if (kind === "html") {
           return el("div", { class: "rd-block" }, head, el("p", { class: "muted" }, t("cfg.pf_html_hint")),
             scriptBox(pf.html, (v) => { pf.html = v; touch(); }, 320, "plaintext")); // HTML tili tarqatmada yöq (monaco/README.md)
+        }
+        if (kind === "excel") {
+          return el("div", { class: "rd-block" }, head,
+            owRowEl(t("cfg.pf_kind_excel"), el("code", null, pf.template)),
+            el("div", { class: "lay-bar" },
+              el("button", { type: "button", "data-pf-xlsx": "layout", title: t("cfg.lx_make_hint"), onclick: () => xlsxToLayout(pf) }, t("cfg.lx_make")),
+              el("button", { type: "button", onclick: () => saveXlsx(pf.template) }, t("cfg.lx_download")),
+              el("button", { type: "button", onclick: () => pickXlsx(pf) }, t("cfg.lx_replace"))),
+            el("p", { class: "muted" }, t("cfg.lx_hint")),
+            pf.translations ? el("p", { class: "muted" }, t("cfg.tpl_kept")) : null);
         }
         return el("div", { class: "rd-block" }, ...head,
           owRowEl(t("cfg.tpl_heading"), txt("heading", "{number}")),
           owRowEl(t("cfg.tpl_fields"), checks("fields", fields)),
           sections.length ? owRowEl(t("cfg.n_tabular"), checks("sections", sections)) : null,
           owRowEl(t("cfg.tpl_footer"), el("textarea", { rows: "2", oninput: (ev) => { pf.footer = ev.target.value; if (!pf.footer) delete pf.footer; touch(); } }, pf.footer || "")),
-          pf.template ? el("p", { class: "muted" }, t("cfg.tpl_excel", { path: pf.template })) : null,
           pf.translations ? el("p", { class: "muted" }, t("cfg.tpl_kept")) : null);
       }));
     };
@@ -3440,8 +3500,11 @@ function pfKindOf(pf) {
   return "simple";
 }
 
+// lostNotes - blankdan yasalgan maketga köçmagan narsalar röyxati (şakl -> notes), foydalanuvçi yopgunça turadi.
+const lostNotes = new WeakMap();
+
 function setPfKind(pf, kind, fields) {
-  delete pf.layout; delete pf.html;
+  delete pf.layout; delete pf.html; delete pf.template;
   if (kind === "layout") {
     for (const k of ["heading", "fields", "sections", "footer"]) delete pf[k];
     pf.layout = { page: { size: "A4" }, columns: [100, 45, 45], areas: [
@@ -3449,6 +3512,8 @@ function setPfKind(pf, kind, fields) {
   } else if (kind === "html") {
     for (const k of ["heading", "fields", "sections", "footer"]) delete pf[k];
     pf.html = "<h1>{{.Title}} {{.Header.number}}</h1>\n<p>{{.Header.date}}</p>\n";
+  } else if (kind === "excel") {
+    for (const k of ["heading", "fields", "sections", "footer", "totals"]) delete pf[k];
   } else if (!pf.fields) {
     pf.fields = fields.slice(0, 3);
   }

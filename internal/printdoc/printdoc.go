@@ -121,11 +121,8 @@ func (s *Sheet) pages() [][]box {
 
 // PDF — varaqni PDF qilib yozadi. Joylaşuv Build'da tayyor: bu yerda faqat çiziladi (fon, çiziqlar, mazmun tartibida).
 func PDF(s *Sheet, w io.Writer) error {
-	orient := "P"
-	if s.Page.Width > s.Page.Height {
-		orient = "L"
-	}
-	pdf := fpdf.NewCustom(&fpdf.InitType{UnitStr: "mm", OrientationStr: orient, Size: fpdf.SizeType{Wd: s.Page.Width, Ht: s.Page.Height}})
+	// Ölçam yakuniy: "L" berilsa fpdf eni va böyini yana almaştirardi, yotiq varaq tik betda kesilib çiqardi.
+	pdf := fpdf.NewCustom(&fpdf.InitType{UnitStr: "mm", OrientationStr: "P", Size: fpdf.SizeType{Wd: s.Page.Width, Ht: s.Page.Height}})
 	pdf.SetCompression(true)
 	addFonts(pdf)
 	pdf.SetMargins(0, 0, 0)
