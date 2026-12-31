@@ -6798,7 +6798,11 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   yozuvlar sörovni buzmaydi.
 - **Xato alohida kod bilan (`entry_sides`)**: hisobni köpinça skript emas, foydalanuvçi hujjatda tanlaydi. Hisoblar rejasiga huquqi
   yöq foydalanuvçiga hisob kodlari aytilmaydi.
-- **Mapping (boşqa rejaga tarjima)** bir tomonli provodkani tarjima qilmaydi va uni sababi bilan röyxatda körsatadi.
+- **Belgini almaştiriş** mavjud provodkaga qarab hal qilinadi (`checkMarkedEntries`): almaşgaç bir tomoni balansda, ikkinçisi
+  taşqarida qoladigan yoki yolğiz balans hisobi bölib qoladigan provodka bölsa rad etiladi. «Provodkasi bor hisobga tegilmaydi»
+  degan qattiqroq qoida olinmadi: 001 va yordamçi hisobni birga belgilaş - odatiy ötiş yöli.
+- **Mapping (boşqa rejaga tarjima)** bir tomonli provodkani tarjima qilmaydi va uni sababi bilan röyxatda körsatadi. Tarjima
+  balans hisobini balansdan taşqari hisob bilan juftlasa, körik ham, yoziş ham rad etadi.
 - **Play (Konfigurator)** bu özgarişni ham migratsiyasiz qöllamaydi (AGENTS 15).
 
 ## Forma taymeri (2026-12-31)

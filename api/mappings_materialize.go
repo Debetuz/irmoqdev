@@ -228,6 +228,14 @@ func account(c *metadata.ChartOfAccountsDef, name string) *metadata.AccountDef {
 	return a
 }
 
+// mixedTarget - tarjima balans hisobini balansdan taşqari hisob bilan juftlaganmi (sababi); körik va yozişda bir xil.
+func mixedTarget(tgt *metadata.ChartOfAccountsDef, te businesslogic.TranslatedEntry) string {
+	if d, c := account(tgt, te.Debit), account(tgt, te.Credit); d != nil && c != nil && d.OffBalance != c.OffBalance {
+		return fmt.Sprintf("maqsad hisoblari %s va %s: biri balans hisobi, ikkinçisi balansdan taşqari", d.Code, c.Code)
+	}
+	return ""
+}
+
 func oneSided(rec storage.Record) bool {
 	return rec.Fields["debit_account"] == nil || rec.Fields["credit_account"] == nil
 }
@@ -262,8 +270,8 @@ func (j *mappingJob) translate(rec storage.Record) (translatedEntry, error) {
 		if reason == "" {
 			reason = missingSubconto(tgt.Account, te.Credit, te.SubcontoCt)
 		}
-		if d, c := account(tgt, te.Debit), account(tgt, te.Credit); reason == "" && d != nil && c != nil && d.OffBalance != c.OffBalance {
-			reason = fmt.Sprintf("maqsad hisoblari %s va %s: biri balans hisobi, ikkinçisi balansdan taşqari", d.Code, c.Code)
+		if reason == "" {
+			reason = mixedTarget(tgt, te)
 		}
 		if reason != "" {
 			return translatedEntry{reason: reason}, nil

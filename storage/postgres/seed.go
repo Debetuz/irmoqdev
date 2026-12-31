@@ -2,8 +2,11 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -92,8 +95,13 @@ func inheritOffBalance(ctx context.Context, conn execQuerier, chart *metadata.Ch
 		return nil
 	}
 	table := ChartTable(chart.Name)
-	q := fmt.Sprintf(`UPDATE %[1]s SET off_balance = NOT off_balance WHERE predefined = false AND EXISTS
-(SELECT 1 FROM %[1]s p WHERE p.id = %[1]s.parent_id AND p.off_balance <> %[1]s.off_balance)`, table)
+	// Sxemadagi hisoblar belgisini YAML beradi; YAML'dan olib taşlangan, lekin bazada qolgani - otasidan.
+	ids := []string{"''"}
+	for _, a := range chart.OrderedAccounts() {
+		ids = append(ids, "'"+chart.AccountID(a.Name).String()+"'")
+	}
+	q := fmt.Sprintf(`UPDATE %[1]s SET off_balance = NOT off_balance WHERE CAST(id AS TEXT) NOT IN (%[2]s) AND EXISTS
+(SELECT 1 FROM %[1]s p WHERE p.id = %[1]s.parent_id AND p.off_balance <> %[1]s.off_balance)`, table, strings.Join(ids, ", "))
 	for {
 		res, err := conn.ExecContext(ctx, q)
 		if err != nil {
@@ -191,10 +199,102 @@ func requiredSubcontoJSON(acc *metadata.AccountDef) (string, error) {
 // qiladi. `cmd/irmoqdemo`ning `ApplyDDL`dan KEYINGI qadami sifatida
 // mo'ljallangan.
 func SeedAllChartsOfAccounts(ctx context.Context, conn execQuerier, reg *metadata.SchemaRegistry) error {
-	for _, name := range sortedKeys2(reg.ChartsOfAccounts) {
-		if err := SeedChartOfAccounts(ctx, conn, reg.ChartsOfAccounts[name]); err != nil {
+	if db, ok := conn.(*sql.DB); ok && len(reg.ChartsOfAccounts) > 0 { // rad etilgan belgi yarim yozilgan rejani qoldirmasin
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("postgres: hisoblar rejasi: %w", translateError(err))
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := SeedAllChartsOfAccounts(ctx, tx, reg); err != nil {
 			return err
 		}
+		return tx.Commit()
+	}
+	for _, name := range sortedKeys2(reg.ChartsOfAccounts) {
+		chart := reg.ChartsOfAccounts[name]
+		was, err := offBalanceMarks(ctx, conn, chart)
+		if err != nil {
+			return err
+		}
+		if err := SeedChartOfAccounts(ctx, conn, chart); err != nil {
+			return err
+		}
+		if was == nil {
+			continue
+		}
+		if !chart.HasOffBalance() { // oxirgi belgi sxemadan olib taşlandi: ustun qoladi, belgi - yöq
+			if _, err := conn.ExecContext(ctx, "UPDATE "+ChartTable(name)+" SET off_balance = false WHERE off_balance"); err != nil {
+				return fmt.Errorf("postgres: ChartOfAccounts.%s: balansdan taşqari belgisi: %w", name, translateError(err))
+			}
+		}
+		now, err := offBalanceMarks(ctx, conn, chart)
+		if err != nil {
+			return err
+		}
+		for id, off := range was {
+			if now[id] != off {
+				if err := checkMarkedEntries(ctx, conn, reg, chart); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	return nil
+}
+
+// offBalanceMarks - bazadagi hisoblarning belgisi (id -> balansdan taşqari); ustun yöq bölsa nil.
+func offBalanceMarks(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef) (map[string]bool, error) {
+	table, n := ChartTable(chart.Name), 0
+	wrap := func(err error) error {
+		return fmt.Errorf("postgres: ChartOfAccounts.%s: balansdan taşqari belgisi: %w", chart.Name, translateError(err))
+	}
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = 'off_balance'", table).Scan(&n); err != nil {
+		return nil, wrap(err)
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	rows, err := conn.QueryContext(ctx, "SELECT id, off_balance FROM "+table)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var off bool
+		if err := rows.Scan(&id, &off); err != nil {
+			return nil, wrap(err)
+		}
+		out[id] = off
+	}
+	if err := rows.Err(); err != nil {
+		return nil, wrap(err)
+	}
+	return out, nil
+}
+
+// checkMarkedEntries - belgi almaşgaç eski provodka qoidaga mos qolişi şart: bir tomoni balansda, ikkinçisi balansdan
+// taşqarida bölsa yoki yolğiz tomon balans hisobi bölib qolsa, ötgan davr balansi teng çiqmaydi. Bunday almaştiriş rad etiladi.
+func checkMarkedEntries(ctx context.Context, conn execQuerier, reg *metadata.SchemaRegistry, chart *metadata.ChartOfAccountsDef) error {
+	for _, name := range sortedKeys2(reg.AccountingRegisters) {
+		if c := reg.AccountingRegisters[name].Chart(); c == nil || c.Name != chart.Name {
+			continue
+		}
+		var dt, ct string
+		err := conn.QueryRowContext(ctx, fmt.Sprintf(`SELECT COALESCE(d.code, '-'), COALESCE(c.code, '-') FROM %[1]s l
+LEFT JOIN %[2]s d ON d.id = l.debit_account LEFT JOIN %[2]s c ON c.id = l.credit_account
+WHERE d.off_balance <> c.off_balance OR (d.id IS NULL AND NOT c.off_balance) OR (c.id IS NULL AND NOT d.off_balance) LIMIT 1`,
+			LedgerTable(name), ChartTable(chart.Name))).Scan(&dt, &ct)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("postgres: AccountingRegister.%s: %w", name, translateError(err))
+		}
+		return fmt.Errorf("ChartOfAccounts.%s: off_balance belgisini almaştirib bölmaydi: AccountingRegister.%s da Dt %s Kt %s provodkasi bor, "+
+			"yangi belgi bilan u balansni buzadi. Belgini qaytaring yoki avval şu provodkalarning hujjatlarini bekor qiling", chart.Name, name, dt, ct)
 	}
 	return nil
 }

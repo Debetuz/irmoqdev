@@ -125,3 +125,93 @@ func TestMigrate_OffBalance(t *testing.T) {
 		t.Errorf("ikkinçi migratsiya: %+v", again)
 	}
 }
+
+// Belgi almaşişi eski provodkani buzsa rad etiladi va reja avvalgidek qoladi; buzmasa - yoziladi. Oxirgi belgi olib
+// taşlanganda bazada eski belgi qolmaydi; YAML'dan çiqarilgan hisob otasining belgisini oladi.
+func TestSeed_OffBalanceMarks(t *testing.T) {
+	ctx := context.Background()
+	load := func(accounts string) *metadata.SchemaRegistry {
+		t.Helper()
+		reg, err := metadata.LoadFS(fstest.MapFS{
+			"charts/main.yaml":                  {Data: []byte("kind: chart_of_accounts\nname: Main\naccounts:\n" + accounts)},
+			"accounting_registers/journal.yaml": {Data: []byte("kind: accounting_register\nname: Journal\nchart: Main\nresources:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n")},
+		}, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reg
+	}
+	const cash, capital = "  - {name: a50, code: \"5010\", title: K}\n", "  - {name: a85, code: \"8500\", title: S}\n"
+	const grp, child = "  - {name: grp, code: \"001\", title: G, is_group: true}\n", "  - {name: sub, code: \"001.1\", title: C, parent: grp}\n"
+	const other = "  - {name: other, code: \"009\", title: O, off_balance: true}\n"
+	off := func(s string) string { return strings.Replace(s, "}", ", off_balance: true}", 1) }
+	base := load(cash + capital + grp + child + other)
+
+	e := openMigTestEngine(t)
+	ddl, err := GenerateDDL(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyDDL(ctx, e.db, ddl.Statements()); err != nil {
+		t.Fatal(err)
+	}
+	seed := func(accounts string) error { return SeedAllChartsOfAccounts(ctx, e.db, load(accounts)) }
+	marks := func() string {
+		t.Helper()
+		recs, err := e.Find(ctx, storage.Query{Table: "chart_main", OrderBy: []string{"code"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s []string
+		for _, r := range recs {
+			if r.Fields["off_balance"] == true {
+				s = append(s, r.Fields["code"].(string))
+			}
+		}
+		return strings.Join(s, " ")
+	}
+	if err := seed(cash + capital + grp + child + other); err != nil {
+		t.Fatal(err)
+	}
+	chart := base.ChartsOfAccounts["Main"]
+	n := 0
+	post := func(dt, ct string) {
+		t.Helper()
+		n++
+		id := func(name string) any {
+			if name == "" {
+				return nil
+			}
+			return chart.AccountID(name).String()
+		}
+		if err := e.Insert(ctx, storage.Record{Table: "ledger_journal", ID: fmt.Sprintf("00000000-0000-0000-0000-%012d", n), Fields: map[string]any{
+			"recorder_id": fmt.Sprintf("00000000-0000-0000-0001-%012d", n), "recorder_type": "X", "line_no": int64(1), "period": time.Date(2026, 1, n, 0, 0, 0, 0, time.UTC),
+			"debit_account": id(dt), "credit_account": id(ct), "subconto_dt": "{}", "subconto_ct": "{}", "amount": "1.00"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post("a50", "a85")
+
+	if err := seed(off(cash) + capital + grp + child + other); err == nil || !strings.Contains(err.Error(), "Dt 5010 Kt 8500") {
+		t.Errorf("bir tomoni balansdan çiqadigan belgi: %v", err)
+	}
+	if got := marks(); got != "009" {
+		t.Errorf("rad etilgandan keyin belgilar: %q", got)
+	}
+	if err := seed(off(cash) + off(capital) + grp + child + other); err != nil || marks() != "009 5010 8500" {
+		t.Errorf("ikkala tomon birga: %v, %q", err, marks())
+	}
+	if err := seed(cash + capital + off(grp) + other); err != nil || marks() != "001 001.1 009" {
+		t.Errorf("YAML'dan çiqqan hisob: %v, %q", err, marks())
+	}
+	if err := seed(cash + capital + grp + child); err != nil || marks() != "" {
+		t.Errorf("oxirgi belgi olib taşlandi: %v, %q", err, marks())
+	}
+	if err := seed(cash + capital + grp + child + other); err != nil {
+		t.Fatal(err)
+	}
+	post("other", "")
+	if err := seed(cash + capital + grp + child); err == nil || !strings.Contains(err.Error(), "Dt 009 Kt -") || marks() != "009" {
+		t.Errorf("yolğiz provodkali hisobdan belgi olindi: %v, %q", err, marks())
+	}
+}

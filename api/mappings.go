@@ -168,6 +168,16 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": err.Error()})
 			continue
 		}
+		mixed := ""
+		for _, te := range translated {
+			if mixed = mixedTarget(tgt, te); mixed != "" {
+				break
+			}
+		}
+		if mixed != "" { // yozişda (materialize) ham rad etiladi
+			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": mixed})
+			continue
+		}
 		for _, te := range translated {
 			if aggregate {
 				key := te.Debit + "\x1f" + te.Credit
