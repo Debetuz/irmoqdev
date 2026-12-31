@@ -41,6 +41,7 @@ numbering: {prefix: "IN-", length: 4}
 header:
   - {name: place, type: ref, ref: Catalog.MoneyPlaces, synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash / account"}}
   - {name: amount, type: decimal, precision: 18, scale: 2, synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}}
+  - {name: basis, type: string, optional: true, synonyms: {ru: "Основание", uz-Cyrl: "Асос", uz-Latn: "Asos", en: "Basis"}}
 post_registers: [MoneyLedger]
 script_inline: |
   movements.MoneyLedger.add({movement_kind: "receipt", place: header.place, amount: decimal(header.amount)})
@@ -114,6 +115,7 @@ func TestUI_ErrorTexts(t *testing.T) {
 	over := out("76000600", "", "2026-03-03T10:00:00Z")
 	stop := out("1", "stop", "2026-03-03T10:00:00Z")
 	old := out("1", "", "2026-01-15T10:00:00Z")
+	a.create("/documents/CashIn", map[string]any{"header": map[string]any{"place": bank, "amount": "1", "date": "2026-03-04T10:00:00Z", "basis": strings.Repeat("a", 32768)}})
 	a.call("PUT", "/settings/lock-date", map[string]any{"date": "2026-01-31"}, nil)
 
 	head := map[string]any{"place": bank, "amount": "1"}
@@ -137,6 +139,7 @@ func TestUI_ErrorTexts(t *testing.T) {
 		{"keyingi hujjat", "POST", "/documents/CashIn/" + in + "/unpost", nil, "Бу ҳужжатга «Пул чиқими № OUT-2026-0001 02.03.2026 10:00» таянади. Аввал унинг ўтказилишини бекор қилинг", ""},
 		{"yopilgan davr", "POST", "/documents/CashOut/" + old + "/post", map[string]any{}, "Давр 31.01.2026 гача (шу кун ҳам) ёпилган, ҳужжат санаси 15.01.2026", ""},
 		{"sörov matni", "POST", "/query", map[string]any{"query": "SELECT x FROM"}, "Сўров матнида хато: 1-қатор", ""},
+		{"Excel katagi", "GET", "/documents/CashIn?format=xlsx&lang=uz-Cyrl", nil, "«Асос» устуни, варақнинг 3-қатори: матн Excel катагига сиғмайди (кўпи билан 32 767 та белги). Уни қисқартиринг", "32767"},
 		{"hisob kodi", "POST", "/charts/Main", map[string]any{"code": "4010", "name": "x", "title": "x", "account_type": "active"}, "4010 кодли ҳисоб аллақачон мавжуд", "4010"},
 		{"notögri sörov", "POST", "/documents/CashOut", map[string]any{"header": map[string]any{"yoq": "1"}}, "Амални бажариб бўлмади, сабаби «Батафсил» остида", "yoq"},
 		{"parol", "POST", "/users", map[string]any{"name": "x", "password": "123"}, "Парол 8 тадан 72 тагача белгидан иборат бўлиши керак", "72"},

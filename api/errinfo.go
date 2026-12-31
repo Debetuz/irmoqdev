@@ -11,6 +11,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -44,6 +45,7 @@ type errorInfo struct {
 	Number         string         `json:"number,omitempty"`        // ambiguous_number: ikki xil öqiladigan son
 	Line           int            `json:"line,omitempty"`          // sörov matnidagi joy
 	Column         int            `json:"column,omitempty"`
+	Cell           *cellInfo      `json:"cell,omitempty"`       // cell_too_long: matni Excel katagiga siğmagan katak
 	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
 	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Commit         string         `json:"commit,omitempty"`     // ötkazilgan hujjat tahriri: rolled_back - yozilmadi, takrorlaş xavfsiz; unknown - nomaʼlum
@@ -82,6 +84,13 @@ type fieldInfo struct {
 	Field   string `json:"field,omitempty"` // böş - maydon foydalanuvçidan yaşirilgan
 	Reason  string `json:"reason"`          // required | invalid | too_long | bad_ref | div_by_zero
 	Max     int    `json:"max,omitempty"`
+}
+
+type cellInfo struct {
+	Ref    string `json:"ref"`              // "C12"
+	Row    int    `json:"row"`              // varaqdagi qator
+	Column string `json:"column,omitempty"` // ustun sarlavhasi, foydalanuvçi tilida; çop şaklida böş
+	Max    int    `json:"max"`
 }
 
 type docRefInfo struct {
@@ -251,6 +260,10 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		out.Line, out.Column = sx.Pos.Line, sx.Pos.Col
 	} else if errors.As(err, &rx) {
 		out.Line, out.Column = rx.Pos.Line, rx.Pos.Col
+	}
+	var ce *xlsx.CellTextError
+	if errors.As(err, &ce) {
+		out.Cell = &cellInfo{Ref: ce.Ref, Row: ce.Row, Column: ce.Column, Max: xlsx.MaxCellText}
 	}
 	var de *deniedError
 	if errors.As(err, &de) {

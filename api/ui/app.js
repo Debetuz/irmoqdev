@@ -566,6 +566,7 @@ async function explainError(d, status) {
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
+  else if (info.cell) text = t(info.cell.column ? "errmsg.cell_column" : "errmsg.cell_ref", { ...info.cell, max: fmtDec(info.cell.max) });
   else if (info.line) text = t("errmsg.query_at", { line: info.line, column: info.column });
   else if (info.denied) text = t("errmsg.denied_" + info.denied);
   if (!text && d.code && d.code !== "invalid_request") {
