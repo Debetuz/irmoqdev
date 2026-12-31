@@ -58,7 +58,7 @@ columns:
 			p.open("/#/journal/Money")
 			p.until("qatorlar", `document.querySelectorAll("main .journal-grid tbody tr").length === 2`)
 			if font == "keng" {
-				p.until("keng şrift", `document.fonts.size === 2 && [...document.fonts].every((f) => f.status === "loaded")`)
+				p.until("keng şrift", `(() => { const f = [...document.fonts].filter((x) => x.family.includes("Segoe UI")); return f.length === 2 && f.every((x) => x.status === "loaded"); })()`)
 			}
 			if got, want := p.str(measure), `{"yon":0,"ostida":0,"kesilgan":0,"bölingan":0}`; got != want {
 				t.Errorf("%s şrift, %d px: %s, kutilgan %s", font, width, got, want)
