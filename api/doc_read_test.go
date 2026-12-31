@@ -17,9 +17,10 @@ import (
 type midStore struct {
 	storage.Engine
 	storage.SettingsStore
-	table, id string
-	on        atomic.Pointer[func(read func())]
-	reads     atomic.Int32
+	storage.ChangeLog // almaşuv importi uçraşgan tahrirni şu jurnaldan izlaydi
+	table, id         string
+	on                atomic.Pointer[func(read func())]
+	reads             atomic.Int32
 }
 
 func (f *midStore) Find(ctx context.Context, q storage.Query) (recs []storage.Record, err error) {
@@ -36,7 +37,7 @@ func (f *midStore) Find(ctx context.Context, q storage.Query) (recs []storage.Re
 }
 
 func (e *repostEnv) mid(table, id string, on func(read func())) *midStore {
-	fs := &midStore{Engine: e.srv.Store, SettingsStore: e.srv.Store.(storage.SettingsStore), table: table, id: id}
+	fs := &midStore{Engine: e.srv.Store, SettingsStore: e.srv.Store.(storage.SettingsStore), ChangeLog: e.srv.Store.(storage.ChangeLog), table: table, id: id}
 	fs.on.Store(&on)
 	e.srv.Store = fs
 	return fs

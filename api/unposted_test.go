@@ -409,6 +409,7 @@ func TestEditInterrupted_Approval(t *testing.T) {
 type flakyStore struct {
 	storage.Engine
 	storage.SettingsStore
+	storage.ChangeLog
 	down func() bool
 }
 

@@ -285,6 +285,9 @@ Platforma (IRMOQ):
   `commit: unknown`. Testdagi muhlat 1 soniya, holatni söraydigan yangi ulaniş 1,2 soniya keçiksa xato qaytariladi (2026-12-30).
   Işlab çiqarişda muhlat 5 soniya (`commitStatusWait`), kod özgarmaydi. Yeçim varianti: javobi aniq holatlarda (200, 503) testda
   ham 5 soniya, `took` çegarasi şunga qarab.
+- [ ] O80. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
+  baza javobini kutiş paytida ham uşlab turiladi, narigi baza esa şu qulfni kutadi. 5 daqiqalik sörov muddati tugagaç xato bilan
+  oçiladi, maʼlumot buzilmaydi (sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: tarmoq sörovi paytida qulf qöyib yuboriladi.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

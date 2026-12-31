@@ -36,7 +36,10 @@ type ChangeLog interface {
 	PurgeChanges(ctx context.Context, upto int64) error
 }
 
-type changeOriginKey struct{}
+type (
+	changeOriginKey struct{}
+	changeEchoKey   struct{}
+)
 
 // WithChangeOrigin — kontekstdagi yozuvlar boshqa tugundan kelgan (o'sha tugunga qayta yuborilmaydi).
 func WithChangeOrigin(ctx context.Context, node string) context.Context {
@@ -47,4 +50,18 @@ func WithChangeOrigin(ctx context.Context, node string) context.Context {
 func ChangeOrigin(ctx context.Context) string {
 	s, _ := ctx.Value(changeOriginKey{}).(string)
 	return s
+}
+
+// WithChangeEcho - şu obyektlar (id) manba tugundan kelgan bölsa ham unga qayta yuboriladi: kelgan mazmun manba hali
+// körmagan mahalliy tahrirni almaştirdi, manbada esa şu tahrir qolgan bölişi mumkin.
+func WithChangeEcho(ctx context.Context, ids map[string]bool) context.Context {
+	return context.WithValue(ctx, changeEchoKey{}, ids)
+}
+
+// ChangeOriginOf - bitta obyekt yozuviga qöyiladigan manba (WithChangeEcho hisobga olingan).
+func ChangeOriginOf(ctx context.Context, id string) string {
+	if ids, _ := ctx.Value(changeEchoKey{}).(map[string]bool); ids[id] {
+		return ""
+	}
+	return ChangeOrigin(ctx)
 }

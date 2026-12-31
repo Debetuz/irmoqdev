@@ -23,7 +23,7 @@ func TestRestoreInBackground_Busy(t *testing.T) {
 	flaky := func(e *repostEnv) (start func()) {
 		var until time.Time
 		real := e.srv.Store
-		e.srv.Store = &listedStore{flakyStore{Engine: real, SettingsStore: real.(storage.SettingsStore), down: func() bool { return time.Now().Before(until) }},
+		e.srv.Store = &listedStore{flakyStore{Engine: real, SettingsStore: real.(storage.SettingsStore), ChangeLog: real.(storage.ChangeLog), down: func() bool { return time.Now().Before(until) }},
 			real.(storage.SettingsLister)}
 		return func() { until = time.Now().Add(300 * time.Millisecond) }
 	}

@@ -529,7 +529,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    `irmoq_changes` in the SAME transaction by the storage layer (the
    `HistoryDirty` mechanism, `storage/changes.go`); a write applied from
    another node carries `storage.WithChangeOrigin` and is not sent back to
-   that node. `api/exchange.go` builds messages with the CURRENT full state
+   that node - except an object that was also changed locally and not yet
+   acknowledged: it is echoed to the sender (`storage.WithChangeEcho`),
+   otherwise crossed messages leave the two bases swapped. `api/exchange.go` builds messages with the CURRENT full state
    of changed objects (registers are never sent: documents are re-posted on
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change

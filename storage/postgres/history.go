@@ -33,10 +33,9 @@ func (e *Engine) ensureVersions(ctx context.Context) error {
 func (e *Engine) writeVersions(ctx context.Context, conn execQuerier, d *storage.HistoryDirty) error {
 	now := time.Now().UTC()
 	user := storage.AuditUser(ctx)
-	origin := storage.ChangeOrigin(ctx)
 	return d.Each(func(sp *storage.HistorySpec, id string) error {
 		if sp.Exchange {
-			if err := e.logChange(ctx, conn, sp, id, origin); err != nil {
+			if err := e.logChange(ctx, conn, sp, id, storage.ChangeOriginOf(ctx, id)); err != nil {
 				return err
 			}
 		}

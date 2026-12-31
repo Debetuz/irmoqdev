@@ -1118,6 +1118,11 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 		changed = append(changed, o)
 	}
+	echo, err := s.exchangeConflicts(ctx, node, msg, changed)
+	if err != nil {
+		return err
+	}
+	ctx = storage.WithChangeEcho(ctx, echo)
 	catalogs := exchangeCatalogOrder(reg, changed)
 	var docs []exObject
 	for _, o := range changed {
@@ -1368,6 +1373,39 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 	}
 	return nil
+}
+
+// exchangeConflicts - şu bazada ham özgartirilgan, lekin manba buni xabarni tuzayotganda hali olmagan obyektlar (id). Kelgan
+// mazmun baribir yoziladi (oxirgi qöllangan xabar yutadi), lekin manbaga qayta yuboriladi. Avval yuborilmasdi: xabarlar ikki
+// marta kesişsa, har tomon ikkinçisining mazmuni bilan qolar, tasdiqlangani uçun bazalar boşqa tenglaşmasdi.
+func (s *Server) exchangeConflicts(ctx context.Context, node *exNode, msg *exMessage, changed []exObject) (map[string]bool, error) {
+	if len(changed) == 0 {
+		return nil, nil
+	}
+	cl, err := s.changeLog()
+	if err != nil {
+		return nil, err
+	}
+	came := make(map[string]bool, len(changed))
+	for _, o := range changed {
+		came[o.ID] = true
+	}
+	out := map[string]bool{}
+	for after := max(node.AckedUpto, msg.Received); ; {
+		chs, err := cl.ChangesAfter(ctx, after, exchangeBatchLimit)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range chs {
+			if c.Origin != node.Code && came[c.ObjectID] {
+				out[c.ObjectID] = true
+			}
+		}
+		if len(chs) < exchangeBatchLimit {
+			return out, nil
+		}
+		after = chs[len(chs)-1].Seq
+	}
 }
 
 // exchangeSame — kelgan obyekt shu bazadagi holat bilan bir xilmi (updated_at hisobga olinmaydi). version - bir xil bölsa,

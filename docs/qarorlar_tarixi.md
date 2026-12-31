@@ -6773,3 +6773,15 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   (`restricted()`): u yumşatilsa, bu yer ham qayta köriladi.
 - **Rad etilgan**: javob örniga tur, nom va `id` ni saqlab, oddiy öqiş javobini qaytariş. Jadvalga ustun kerak, faqat `write` bor
   hisob öqişda 403 oladi, javob şakli ham özgaradi.
+
+## Uç baza almaşuvi: uçraşgan xabarlar (2026-12-31)
+
+- **Hodisa.** Uç bazali test (markaz va ikki filial) körsatdi: ikki baza bir obyektni özgartirib, xabarlari yölda uçraşsa, har biri
+  narigisinikini qöllaydi va qiymatlar almaşib qoladi. Kelgan yozuv `WithChangeOrigin` bilan yozilgani uçun yuborgan bazaga
+  qaytmasdi, şuning uçun farq keyingi almaşuvlarda ham tuzalmasdi va xato çiqmasdi. Qoldiq ham har xil edi.
+- **Qaror.** Kelgan obyekt şu bazada ham özgargan va özgarişi hali tasdiqlanmagan bölsa, u avvalgidek ustidan yoziladi, lekin
+  mahalliy özgariş sifatida qayd etiladi (`storage.WithChangeEcho`) va yuborgan bazaga qaytadi. «Oxirgi qöllangan xabar yutadi»
+  saqlanadi, natija hamma bazada bir xil.
+- **Tekşiruv.** `api/exchange_three_test.go`: uçraşişlarning hamma tartibi (1-3 marta) va tasodifiy yurişlar.
+- **Rad etilgan**: vaqt tamğasi böyiça tanlaş - bazalar soati har xil, va mavjud qoida özgarardi.
+- **Oçiq qoldi (O80)**: ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi.
