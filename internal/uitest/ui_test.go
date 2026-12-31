@@ -1010,6 +1010,8 @@ func TestUI_ConfiguratorViewAndQuery(t *testing.T) {
 	// Hisobot: konstruktordagi tanlov sörov matni örniga tuşadi.
 	p.until("hisobot", `openReportDesigner("QueryTest").then(() => !!rd && !!rdQueryEditor)`)
 	p.click("konstruktor", `document.querySelector("[data-qc-open]")`)
+	p.until("mavjud sörov oçildi", `document.querySelector("[data-qc-sql]")?.textContent.includes("i.title AS title")`)
+	p.click("tozalaş", `document.querySelector("[data-qc-clear]")`)
 	p.click("qoldiq jadvali", `document.querySelector('[data-qc-table="Register.Stock.Balance"]')`)
 	p.click("tovar", `document.querySelector('[data-qc-col="s.item"]')`)
 	p.click("miqdor", `document.querySelector('[data-qc-col="s.quantity_balance"]')`)

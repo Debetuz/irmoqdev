@@ -6930,3 +6930,29 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
   işni vaqt çegarasi töxtatadi (fon işlovida `timeout`, odatda 1 soat).
 - Dataset nusxasini yangilaş (jadval böyiça ham, qölda ham) şu röyxatda (`dataset:<Nom>`). Brauzer rejimida iş ketayotganda dastur özi yopilmaydi (`IdleFor`).
 - Test: `api/shutdown_test.go` (SQLite + PostgreSQL), `standalone/job_shutdown_test.go`, `internal/winsvc/service_windows_test.go`.
+
+## Kodni tekislaş va namunalar (2026-12-31)
+
+- **Tekislaş faqat qator boşi va oxiridagi boşliqni özgartiradi.** Tengo'ning öz formatlovçisi yöq; matnni AST'dan qayta yoziş
+  izohlarni va foydalanuvçining qator böliniş usulini yöqotardi. Natijadagi tokenlar asl bilan solişturiladi, farq bölsa rad
+  etiladi. Skript tahlil qilinmasa heç narsa özgarmaydi.
+- **Namunalar - Go'dagi bitta röyxat**, nomlari 4 tildagi katalogda. Testi har namunaning tahlil qilinişini va undagi nomlar
+  öz kontekstida borligini tekşiradi.
+
+## Tezlik ölçovi (2026-12-31)
+
+- **Ölçov debugger ustida, alohida asbobsiz.** Matn allaqaçon har qatordan oldin chaqiruv oladi; ölçov rejimida özgaruvçilar
+  uzatilmaydi, şuning uçun yuk kiçik va qatorlarga teng. Vaqt - qatorning öziniki: funksiya içidagi qatorlar alohida, tayyor
+  funksiya (`query.run`) vaqti çaqirilgan qatorda qoladi.
+- **Soat.** Windows'da `time.Now` qadami 0,5 ms va undan yirik ekani ölçab körildi: mikrosekundlik qatorlar 0 çiqardi. Windows'da
+  `QueryPerformanceCounter` (CGO'siz, `syscall`), boşqa tizimlarda Go soati.
+
+## Mavjud sörovni konstruktorda oçiş (2026-12-31)
+
+- **Matnni server öqiydi**, JS'da ikkinçi parser yöq: til özgarsa konstruktor orqada qolmaydi.
+- **Yöqotiş tekşiriladi, vaʼda qilinmaydi.** Konstruktor holatidan yasalgan matn qayta öqiladi va AST asli bilan solişturiladi
+  (`query.Same`, refleksiya bilan: AST'ga yangi maydon qöşilsa u ham özi solişturiladi). Farq bölsa sörov oçilmaydi.
+- **Ifodalab bölmagan qism taşlanmaydi**, matn maydoni bölib turadi: murakkab ifoda, HAVING, TOTALS, OFFSET, virtual jadval şarti, içki sörov.
+- **Özgartirilmagan sörov harfma-harf qaytadi**; özgartirilgani konstruktor uslubida yoziladi, izohlar boşiga köçadi.
+- **`ORDER BY 2`** ustunlar olinganda yoki siljiganda nomga almaştiriladi, aks holda tartib jimgina boşqa ustunga ötardi.
+- **Rad etilgan**: UNION'ning birinçi qismini oçiş va `+` bilan qöşilgan matnning bitta bölagini oçiş - ikkalasida qolgan qism körinmay qolardi.

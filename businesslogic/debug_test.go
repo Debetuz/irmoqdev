@@ -85,7 +85,7 @@ func TestDebug_InstrumentedRun(t *testing.T) {
 	d := &recDebugger{}
 	dbg, err := Run(reg, debugScript, debugCtx(d))
 	if err != nil {
-		t.Fatalf("otladka ijrosi: %v\n%s", err, instrumentDebug("", debugScript, []string{"header", "rows"}, false).text)
+		t.Fatalf("otladka ijrosi: %v\n%s", err, instrumentDebug("", debugScript, []string{"header", "rows"}, false, false).text)
 	}
 	if len(dbg.Movements) != len(plain.Movements) || dbg.Movements[1].Fields["quantity"] != plain.Movements[1].Fields["quantity"] {
 		t.Fatalf("natija farq qildi: %v / %v", dbg.Movements, plain.Movements)
@@ -131,14 +131,14 @@ func TestDebug_StopAborts(t *testing.T) {
 // Asboblash qator raqamlarini o'zgartirmaydi: xato asl qatorni ko'rsatadi.
 func TestDebug_LinesPreserved(t *testing.T) {
 	src := "a := 1\nb := a +\n  2\nc := undefined_name\n"
-	d := instrumentDebug("", src, nil, false)
+	d := instrumentDebug("", src, nil, false, false)
 	if strings.Count(d.text, "\n") != strings.Count(src, "\n") {
 		t.Fatalf("qatorlar soni o'zgardi:\n%s", d.text)
 	}
 	if got := fmt.Sprint(d.lines()); got != "[1 2 4]" {
 		t.Errorf("töxtaş mumkin bölgan qatorlar: %s", got)
 	}
-	bad := instrumentDebug("", "a := (", nil, false)
+	bad := instrumentDebug("", "a := (", nil, false, false)
 	if bad.text != "a := (" || len(bad.lines()) != 0 {
 		t.Fatal("tahlil qilinmagan matn o'zgarmasligi kerak")
 	}
@@ -338,7 +338,7 @@ func TestDebug_InstrumentKeepsProgram(t *testing.T) {
 	}
 	for _, src := range srcs {
 		for _, module := range []bool{false, true} {
-			d := instrumentDebug("x", src, []string{"header"}, module)
+			d := instrumentDebug("x", src, []string{"header"}, module, false)
 			if len(d.sites) == 0 {
 				t.Errorf("asboblanmadi:\n%s", src)
 				continue

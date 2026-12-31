@@ -7,6 +7,28 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi reliz
 
+**Yangi**
+
+- **Tezlik ölçovi (O89).** Debugger oynasidagi «⏱ Ölçaş» skriptni töxtamay bajaradi va jadval körsatadi: qaysi qator neça marta
+  işladi, qança vaqt oldi va jami vaqtning qaysi ulushi. Modul va kengaytma qatorlari ham kiradi, qatorga bosilsa manbada
+  körsatiladi. Bajariş sinov tariqasida: bazaga heç narsa yozilmaydi.
+- **Kodni tekislaş va tayyor namunalar (O90).** Skript muharririda Shift+Alt+F qator boşidagi boşliqni töğrilaydi (YAML içidagi
+  skript blokida ham), bitta bekor qiliş bilan qaytadi; matnning özi özgarmaydi. Qator boşida yozilsa yoki «Kod namunasi qöyiş»
+  orqali şart, tsikl, harakat, provodka, sörov va boşqa tayyor bölaklar qöyiladi - faqat şu skriptda işlaydiganlari.
+- **Mavjud sörov konstruktorda oçiladi (O91).** Avval konstruktor faqat yangi sörov yasardi. Endi hisobotdagi sörov, YAML'dagi
+  `query:` bloki va skriptda kursor turgan sörov oçiladi, tahrirlanadi va öz joyiga qaytadi. Murakkab ifoda, HAVING, TOTALS va içki
+  sörov öz matni bilan turadi. Oçilgan sörov asli bilan solişturiladi: biror qismi yöqoladigan bölsa, oçilmaydi va matnga
+  tegilmaydi. UNION va bölaklardan (`+`) qöşilgan matn oçilmaydi. Özgartirilgan sörovda qatorlar böliniş boşqaça böladi, izohlar
+  boşiga köçadi.
+
+**Tuzatildi**
+
+- YAML fayldagi `before_write`, `before_delete`, `before_unpost`, `post_question`, `on_open` va `on_change` bloklarida
+  avtotöldiriş va izoh oynasi endi işlaydi: avval faqat nomida `script` bor kalitlar taniqli edi.
+- Sörov konstruktori nomi til sözi bilan bir xil jadval yoki maydonni (`Order`) endi qöştirnoqda yozadi: avval buzuq matn çiqardi.
+- Sekin tarmoqda kassa, tovar yoki boşqa qiymat tanlangandan (yoki Tab bilan keyingi maydonga ötilgandan) keyin tanlov röyxati
+  özi qayta oçilib, pastdagi maydonni tösib qolardi. Endi yopilgan röyxat keçikkan qidiruv javobidan oçilmaydi, Esc bosilsa ham
+  (O83).
 - **Çala kiritilgan sana endi jimgina yöqolmaydi (O79).** Sananing bir qismi (masalan soati) töldirilmasa, brauzer böş qiymat beradi va
   dastur maydonni böş deb olardi: ixtiyoriy sana saqlanmay qolar, taqiqlaş sanasi olib taşlanar, qoralamalarni ötkaziş va qayta
   ötkazişda davr çegarasi tuşib qolar, Telegram xabarnomasi darhol ketardi. Endi amal bajarilmaydi, maydon belgilanadi va nima
@@ -14,8 +36,6 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Forma buyrug'i, `on_change` yoki röyxatning jonli yangilanişi javobi kelguniça yozila boşlagan sana ham öçib ketmaydi.
 - Qayta ötkaziş, qoralamalarni ötkaziş va hisobot boşlangan paytdagi davr bilan işlaydi: javob kelguniça özgartirilgan sana aralaşmaydi.
 - Konfigurator sörov konstruktorida parametr sanasi böş bölsa, «Sinaş» jim qolmaydi, sababi aytiladi.
-- Maʼlumotnoma maydonida element tanlangaç, sekin tarmoqda röyxat özidan-özi qayta oçilib, keyingi maydonni yopib qöymaydi (O83). Esc
-  bosilsa ham şunday.
 - **Dastur yopilganda ketayotgan reglament işi yöqolmaydi (O80).** Avval iş uzilar, tarixda izi qolmas va keyingi jadval vaqtigaça
   qayta bajarilmasdi; jadval böyiça boşlangan qayta ötkaziş paytida baza yopilib qolişi mumkin edi. Endi iş tugaşi 10 soniyagaça
   kutiladi, ulgurmasa töxtatiladi: natijasi yozilmaydi, sababi iş tarixida körinadi. Yozayotgan iş va qayta ötkaziş

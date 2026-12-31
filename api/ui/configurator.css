@@ -169,6 +169,12 @@ body {
 
 /* Veb-otladchik (B53) */
 .dbg-modal { width: min(1200px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.dbg-prof { overflow: auto; flex: 1 0 40%; min-height: 0; border-top: 1px solid var(--border); font-size: 12px; padding: 4px; }
+.dbg-prof tbody tr { cursor: pointer; }
+.snip-box { width: min(720px, 94vw); max-height: 85vh; display: flex; flex-direction: column; }
+.snip-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; padding: 0 12px 12px; }
+.snip-list button { display: block; flex-shrink: 0; text-align: left; }
+.snip-list pre { margin: 4px 0 0; font-size: 12px; white-space: pre-wrap; }
 .dbg-body { display: flex; gap: 12px; min-height: 0; flex: 1; padding: 0 12px 12px; }
 .dbg-left { flex: 3; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); max-height: 70vh; }
 .dbg-text { overflow: auto; min-height: 0; }
@@ -493,6 +499,7 @@ body {
 .qc-tbhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 4px; }
 .qc-tbhead > button { margin-left: auto; }
 .qc-on { flex: 1; }
+.qc-sub { width: 100%; font: 12px/1.45 Consolas, monospace; }
 .qc-col { display: flex; align-items: center; gap: 6px; }
 .qc-col .tw { width: 14px; text-align: center; cursor: pointer; color: var(--muted); }
 .qc-col .muted { font-size: 11px; margin-left: auto; }

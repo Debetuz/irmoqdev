@@ -556,3 +556,145 @@ function registerYamlLanguage() {
     onEnterRules: [{ beforeText: /\{\s*$/, afterText: /^\s*\}/, action: { indentAction: monaco.languages.IndentAction.IndentOutdent } }, { beforeText: /\{\s*$/, action: { indentAction: monaco.languages.IndentAction.Indent } }],
   });
 }
+
+// ---------------------------------------------------------------------------
+// Kodni tekislaş va tayyor namunalar (O90): skript muharrirlarida, YAML ichidagi skript blokida ham.
+// ---------------------------------------------------------------------------
+
+const SCRIPT_HOOKS = ["before_write", "post_question", "before_delete", "before_unpost", "on_open"];
+
+// scriptBlock - YAML'da kursor turgan skript bloki: {key, parents, from, to, indent, literal} yoki null. from-to - blok
+// matni qatorlari (1 dan), indent - ularning umumiy boşlig'i; literal - `|` (tekislaş mumkin; `>` qatorlarni birlaştiradi).
+function scriptBlock(model, lineNo) {
+  return literalBlock(model, lineNo, (key, parents) => /script/.test(key) || SCRIPT_HOOKS.includes(key) || parents.includes("on_change"));
+}
+
+function literalBlock(model, lineNo, accept) {
+  const ind = (s) => s.length - s.trimStart().length;
+  const cur = model.getLineContent(lineNo);
+  let curInd = cur.trim() ? ind(cur) : Infinity;
+  for (let i = lineNo - 1; i >= 1; i--) {
+    const l = model.getLineContent(i);
+    if (!l.trim() || ind(l) >= curInd) continue;
+    curInd = ind(l);
+    const m = /^\s*(?:-\s+)?([\w.]+)\s*:\s*([|>])[-+]?\d*\s*$/.exec(l);
+    if (m) {
+      const parents = [];
+      let top = curInd;
+      for (let j = i - 1; j >= 1 && top > 0; j--) {
+        const p = model.getLineContent(j);
+        const k = /^\s*(?:-\s+)?([\w.]+)\s*:/.exec(p);
+        if (k && ind(p) < top) { parents.unshift(k[1]); top = ind(p); }
+      }
+      const key = m[1];
+      if (accept(key, parents)) {
+        let to = i, width = 0;
+        for (let j = i + 1; j <= model.getLineCount(); j++) {
+          const s = model.getLineContent(j);
+          if (!s.trim()) continue;
+          if (ind(s) <= curInd) break;
+          width = width || ind(s);
+          to = j;
+        }
+        return to > i ? { key, parents, from: i + 1, to, indent: " ".repeat(width), literal: m[2] === "|" }
+          : { key, parents, from: i + 1, to: i + 1, indent: "", literal: false };
+      }
+    }
+    if (curInd === 0) break;
+  }
+  return null;
+}
+
+// scriptContexts - kursordagi skript qaysi kontekstda (businesslogic.LangRef); null - noma'lum, hammasi.
+// Xossalar oynasi muharriri kontekstni modelning o'zida olib yuradi (scriptBox).
+function scriptContexts(model, lineNo) {
+  if (model.irmoqContexts) return model.irmoqContexts;
+  if (model.getLanguageId() !== YAML_LANG) return tengoContexts(model.getValue());
+  const b = scriptBlock(model, lineNo);
+  if (!b) return tengoContexts(model.getValue());
+  return hookContexts(b.key, b.parents) || tengoContexts(model.getValue());
+}
+
+function hookContexts(key, parents) {
+  if (parents.includes("on_change") || parents.includes("form_commands")) return ["on_change"];
+  if (parents.includes("based_on")) return ["fill"];
+  if (parents.includes("print_forms") || parents.includes("layout")) return ["print"];
+  if (parents.includes("post_external")) return ["post_external"];
+  if (SCRIPT_HOOKS.includes(key)) return [key];
+  if (key === "script_inline") return ["posting"];
+  return null;
+}
+
+// formatScript - .tengo matnini yoki YAML'dagi kursor turgan skript blokini tekislaydi (server: FormatScript).
+// Bitta bekor qiliş qadami bölib qöyiladi.
+async function formatScript(ed) {
+  const model = ed.getModel();
+  const lang = model.getLanguageId();
+  let from = 1, to = model.getLineCount(), indent = "";
+  if (lang === YAML_LANG) {
+    const b = scriptBlock(model, ed.getPosition().lineNumber);
+    if (!b || !b.literal) { setStatus(t("cfg.format_no_script"), "err"); return; }
+    ({ from, to, indent } = b);
+  } else if (lang !== "tengo") {
+    setStatus(t("cfg.format_no_script"), "err");
+    return;
+  }
+  const lines = [];
+  for (let i = from; i <= to; i++) {
+    const l = model.getLineContent(i);
+    lines.push(l.startsWith(indent) ? l.slice(indent.length) : l.trimStart());
+  }
+  const text = lines.join("\n"), version = model.getVersionId();
+  let res;
+  try {
+    res = await api("POST", "/api/v1/configurator/format", { text });
+  } catch (err) { setStatus(err.message, "err"); alert(err.message); return; }
+  if (model.isDisposed() || model.getVersionId() !== version) { setStatus(t("cfg.format_changed"), "err"); return; }
+  if (res.text === text) { setStatus(t("cfg.format_same"), "ok"); return; }
+  const out = res.text.split("\n").map((l) => (l === "" ? "" : indent + l)).join(model.getEOL());
+  ed.pushUndoStop();
+  ed.executeEdits("irmoq.format", [{ range: new monaco.Range(from, 1, to, model.getLineMaxColumn(to)), text: out }]);
+  ed.pushUndoStop();
+  setStatus(t("cfg.format_done"), "ok");
+}
+
+// openSnippets - namunalar röyxati (avtotöldirişni bilmaydigan uchun); tanlangani kursor joyiga qöyiladi.
+async function openSnippets(ed) {
+  const model = ed.getModel();
+  const pos = ed.getPosition();
+  if (model.getLanguageId() === YAML_LANG && !scriptBlock(model, pos.lineNumber)) { setStatus(t("cfg.format_no_script"), "err"); return; }
+  const ref = await loadLangRef();
+  const ctx = scriptContexts(model, pos.lineNumber);
+  const list = el("div", { class: "snip-list" });
+  const dlg = modalBox(t("cfg.snip_insert"), list, "snip-box");
+  for (const s of (ref.snippets || []).filter((x) => !ctx || x.contexts.some((c) => ctx.includes(c)))) {
+    list.append(el("button", {
+      type: "button", "data-snip": s.id,
+      onclick: () => {
+        dlg.close();
+        ed.focus();
+        if (model.getLineContent(pos.lineNumber).slice(0, pos.column - 1).trim()) ed.trigger("irmoq", "editor.action.insertLineAfter", null);
+        ed.getContribution("snippetController2").insert(s.body);
+      },
+    }, el("b", null, t("cfg.snip_" + s.id)), el("pre", null, snippetPreview(s.body))));
+  }
+}
+
+// snippetPreview - namuna matni: ${1:nom} -> nom, $0 - yo'q.
+function snippetPreview(body) { return body.replace(/\$\{\d+(?::([^}]*))?\}|\$\d+/g, (m, def) => def || ""); }
+
+// snippetItems - avtotöldirişdagi namunalar: faqat bayonot boşida.
+function snippetItems(ref, ctx, range) {
+  return (ref.snippets || []).filter((s) => !ctx || s.contexts.some((c) => ctx.includes(c))).map((s) => ({
+    label: t("cfg.snip_" + s.id), kind: monaco.languages.CompletionItemKind.Snippet, detail: s.id, filterText: s.id,
+    sortText: "~" + s.id, insertText: s.body, insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+    documentation: { value: "```\n" + snippetPreview(s.body) + "\n```" }, range,
+  }));
+}
+
+// addScriptActions - skript muharririning kontekst menyusi: tekislaş (Shift+Alt+F) va namuna qöyiş.
+function addScriptActions(ed) {
+  ed.addAction({ id: "irmoq.format", label: t("cfg.format"), keybindings: [monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF],
+    contextMenuGroupId: "1_modification", run: formatScript });
+  ed.addAction({ id: "irmoq.snippet", label: t("cfg.snip_insert"), contextMenuGroupId: "1_modification", run: openSnippets });
+}
