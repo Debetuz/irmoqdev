@@ -495,7 +495,7 @@ async function openDebugger(kind, name, obj) {
   const box = el("div", { class: "cfg-modal dbg-modal" });
   overlay.append(box);
   // now - sessiyaning oxirgi maʼlum holati ("" - yöq). Aloqa uzilsa ham özgarmaydi: skript serverda yuraveradi.
-  let alive = true, sid = null, now = "", live = false, starting = false, hotkeys = null;
+  let alive = true, sid = null, now = "", live = false, starting = false, hotkeys = null, measuring = false;
   const stop = (id) => api("POST", `${base}/${id}/command`, { op: "stop" }).catch(() => {});
   const close = () => {
     alive = false;
@@ -640,6 +640,7 @@ async function openDebugger(kind, name, obj) {
   };
   const btn = (label, op) => el("button", { type: "button", "data-op": op, onclick: () => command(op) }, t(label));
   const startBtn = el("button", { type: "button", class: "play" }, t("cfg.debug_start"));
+  const measureBtn = el("button", { type: "button", "data-dbg": "measure", title: t("cfg.debug_measure_hint") }, t("cfg.debug_measure"));
   const pausedBtns = [btn("cfg.debug_continue", "continue"), btn("cfg.debug_over", "step_over"), btn("cfg.debug_step", "step"), btn("cfg.debug_out", "step_out")];
   const pauseBtn = btn("cfg.debug_pause", "pause"), stopBtn = btn("cfg.debug_stop", "stop");
   let level = 0;
@@ -647,9 +648,9 @@ async function openDebugger(kind, name, obj) {
     now = st;
     live = st === "paused" || st === "running";
     scriptSel.disabled = live || starting;
-    startBtn.disabled = live || starting || asked !== loaded || !files.length;
+    startBtn.disabled = measureBtn.disabled = live || starting || asked !== loaded || !files.length;
     for (const b of pausedBtns) b.disabled = st !== "paused";
-    pauseBtn.disabled = st !== "running";
+    pauseBtn.disabled = st !== "running" || measuring;
     stopBtn.disabled = !live;
     evalIn.disabled = st !== "paused" && st !== "error";
   };
@@ -674,6 +675,21 @@ async function openDebugger(kind, name, obj) {
     }, (c.func ? c.func + "() · " : "") + fileName(c.file) + ":" + c.line)));
     if (st.depth > calls.length) stack.append(el("span", { class: "muted" }, "… " + st.depth));
   };
+  // Tezlik ölçovi: qatorlar vaqt böyiça, qatorga bosilsa manbada körsatiladi.
+  const prof = el("div", { class: "dbg-prof", hidden: true });
+  const millis = (us) => (us / 1000).toFixed(us < 100000 ? 2 : 0);
+  const showProfile = (p) => {
+    prof.hidden = !p;
+    prof.replaceChildren(...(p ? [
+      el("div", { class: "muted" }, t("cfg.debug_prof_total", { ms: millis(p.us) })),
+      el("table", { class: "cfg-table" },
+        el("thead", null, el("tr", null, ["line", "count", "ms", "share", "code"].map((c) => el("th", null, t("cfg.debug_prof_" + c))))),
+        el("tbody", null, p.lines.map((r) => el("tr", { onclick: () => mark(r.file, r.line, "dbg-caller") },
+          el("td", { class: "k" }, (r.file ? fileName(r.file) + " : " : "") + r.line), el("td", { class: "num" }, String(r.count)),
+          el("td", { class: "num" }, millis(r.us)), el("td", { class: "num" }, p.us ? Math.round((100 * r.us) / p.us) + "%" : ""),
+          el("td", { class: "dbg-val" }, r.text))))),
+    ] : []));
+  };
   let seen = 0; // körsatilgan holat versiyasi
   const render = (st) => {
     if (st.version < seen) return;
@@ -687,6 +703,7 @@ async function openDebugger(kind, name, obj) {
     mark(st.file, st.line, st.status === "error" ? "dbg-bad" : "dbg-cur");
     showStack(st);
     showVars(st.vars);
+    showProfile(st.profile);
     if (st.status === "error") result.textContent = st.error || "";
     else if (st.status === "done") result.textContent = t("cfg.debug_result") + "\n" + JSON.stringify(st.result, null, 2);
     else if (st.status === "stopped") result.textContent = "";
@@ -710,9 +727,9 @@ async function openDebugger(kind, name, obj) {
       if (alive && sid === id) render(st);
     }
   };
-  startBtn.addEventListener("click", async () => {
+  const start = async (measure) => {
     if (startBtn.disabled) return;
-    const body = { kind, name, script, breakpoints: bpList(), stop_on_entry: onEntry.checked };
+    const body = { kind, name, script, breakpoints: bpList(), stop_on_entry: onEntry.checked, measure };
     let id;
     try {
       if (kind === "processor") body.params = JSON.parse(input.value || "{}");
@@ -721,7 +738,7 @@ async function openDebugger(kind, name, obj) {
         if (needsInput()) body.input = JSON.parse(input.value || "{}");
         else if (!body.id) return;
       }
-      result.textContent = ""; evalOut.textContent = "";
+      result.textContent = ""; evalOut.textContent = ""; showProfile(null); measuring = measure;
       starting = true; setButtons("");
       id = (await api("POST", base, body)).id;
     } catch (err) { starting = false; setButtons(""); fail(err); return; }
@@ -730,7 +747,9 @@ async function openDebugger(kind, name, obj) {
     setButtons("running");
     if (JSON.stringify(bpList()) !== JSON.stringify(body.breakpoints)) sendBps(); // javobgaça nuqta özgardi
     poll(id);
-  });
+  };
+  startBtn.addEventListener("click", () => start(false));
+  measureBtn.addEventListener("click", () => start(true));
   let evals = 0;
   evalIn.addEventListener("keydown", async (e) => {
     if (e.key !== "Enter" || !sid) return;
@@ -775,10 +794,10 @@ async function openDebugger(kind, name, obj) {
     el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.debug") + ": " + name), el("button", { type: "button", onclick: close }, "✕")),
     el("p", { class: "muted pad" }, t("cfg.debug_hint") + (kind === "processor" ? " " + t("cfg.debug_hint_proc") : "")),
     el("div", { class: "dbg-body" },
-      el("div", { class: "dbg-left" }, tabs, el("div", { class: "dbg-text" }, srcTable)),
+      el("div", { class: "dbg-left" }, tabs, el("div", { class: "dbg-text" }, srcTable), prof),
       el("div", { class: "dbg-right" }, entry,
         el("label", { class: "dbg-check" }, onEntry, " ", t("cfg.debug_on_entry")),
-        el("div", { class: "dbg-btns" }, startBtn, pausedBtns, pauseBtn, stopBtn),
+        el("div", { class: "dbg-btns" }, startBtn, measureBtn, pausedBtns, pauseBtn, stopBtn),
         status, result,
         el("h4", null, t("cfg.debug_stack")), stack,
         el("h4", null, t("cfg.debug_vars")), vars,

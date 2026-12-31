@@ -226,6 +226,7 @@ type debugStartRequest struct {
 	Input       *debugInput       `json:"input"`
 	Breakpoints []debugBreakpoint `json:"breakpoints"`
 	StopOnEntry bool              `json:"stop_on_entry"`
+	Measure     bool              `json:"measure"`
 }
 
 // debugRun - skriptni otladçik bilan bajaradi; r konteksti - sessiyaniki.

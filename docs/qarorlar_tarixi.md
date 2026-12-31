@@ -6891,3 +6891,11 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   etiladi. Skript tahlil qilinmasa heç narsa özgarmaydi.
 - **Namunalar - Go'dagi bitta röyxat**, nomlari 4 tildagi katalogda. Testi har namunaning tahlil qilinişini va undagi nomlar
   öz kontekstida borligini tekşiradi.
+
+## Tezlik ölçovi (2026-12-31)
+
+- **Ölçov debugger ustida, alohida asbobsiz.** Matn allaqaçon har qatordan oldin chaqiruv oladi; ölçov rejimida özgaruvçilar
+  uzatilmaydi, şuning uçun yuk kiçik va qatorlarga teng. Vaqt - qatorning öziniki: funksiya içidagi qatorlar alohida, tayyor
+  funksiya (`query.run`) vaqti çaqirilgan qatorda qoladi.
+- **Soat.** Windows'da `time.Now` qadami 0,5 ms va undan yirik ekani ölçab körildi: mikrosekundlik qatorlar 0 çiqardi. Windows'da
+  `QueryPerformanceCounter` (CGO'siz, `syscall`), boşqa tizimlarda Go soati.

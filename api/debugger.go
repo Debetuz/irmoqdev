@@ -8,7 +8,8 @@ package api
 //	     yozişdan oldingi va forma skripti uçun boşlanğiç maʼlumot (id böş - yangi yozuv)
 //	POST /api/v1/configurator/debug                  {kind: "document"|"catalog"|"processor", name, script, id, period, params,
 //	                                                  input: {header, sections, row}, breakpoints: [{file, line, condition}],
-//	                                                  stop_on_entry}
+//	                                                  stop_on_entry, measure}
+//	     measure - tezlik ölçovi (O89): töxtaş nuqtalarisiz oxirigaça, holatda "profile"
 //	GET  /api/v1/configurator/debug/{sid}?since=N    holat (N dan yangi holat bo'lguncha 20 soniyagacha kutadi)
 //	POST /api/v1/configurator/debug/{sid}/command    {op: "continue"|"step"|"step_over"|"step_out"|"pause"|"stop"|"breakpoints",
 //	                                                  breakpoints}
@@ -98,6 +99,7 @@ type debugSession struct {
 	pauses   int                       // neçançi töxtaş
 	from     *businesslogic.DebugFrame // qadam boşlangan joy (nil - sessiya boşi)
 	last     *businesslogic.DebugFrame // oxirgi bayonot (xatodan keyin ham körinadi)
+	profile  *businesslogic.Profile    // ölçov rejimi; natijasi ijro tugagaç öqiladi
 	view     *debugView
 	stopped  bool
 	seen     time.Time
@@ -147,6 +149,23 @@ func (d *debugSession) arrived(f businesslogic.DebugFrame) bool {
 		return from != nil && f.Depth < from.Depth
 	}
 	return false
+}
+
+// measureRun - ölçov rejimidagi Debugger (businesslogic.Meter): töxtamaydi, faqat «Töxtatiş»ga boyşunadi.
+type measureRun struct {
+	*businesslogic.Profile
+	d *debugSession
+}
+
+func (m measureRun) Hit(f businesslogic.DebugFrame) error {
+	m.d.mu.Lock()
+	m.d.last = &f
+	stopped := m.d.stopped
+	m.d.mu.Unlock()
+	if stopped {
+		return errDebugStopped
+	}
+	return m.Profile.Hit(f)
 }
 
 // Hit - businesslogic.Debugger: to'xtash kerakmi, kerak bo'lsa buyruq kelguncha kutadi.
@@ -295,6 +314,9 @@ func (d *debugSession) snapshot() map[string]any {
 	if d.errMsg != "" {
 		out["error"] = d.errMsg
 	}
+	if d.profile != nil && !d.finished.IsZero() {
+		out["profile"] = d.profile.Report()
+	}
 	if d.result != nil {
 		out["result"] = d.result
 	}
@@ -398,10 +420,14 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), businesslogic.DebugTimeout)
 	d := &debugSession{id: id.String(), cmds: make(chan debugCmd), cancel: cancel, ctx: ctx,
 		changed: make(chan struct{}), status: "running", seen: time.Now()}
-	if req.StopOnEntry {
-		d.step = stepInto
+	if req.Measure {
+		d.profile = businesslogic.NewProfile()
+	} else {
+		if req.StopOnEntry {
+			d.step = stepInto
+		}
+		d.setBreakpoints(req.Breakpoints)
 	}
-	d.setBreakpoints(req.Breakpoints)
 	if err := s.debug.add(d); err != nil {
 		cancel()
 		writeError(w, err)
@@ -416,7 +442,15 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 				d.finish(nil, fmt.Errorf("ichki xato: %v", p))
 			}
 		}()
-		res, err := run(r, d)
+		var dbg businesslogic.Debugger = d
+		if d.profile != nil {
+			m := measureRun{d.profile, d}
+			dbg = m
+		}
+		res, err := run(r, dbg)
+		if d.profile != nil {
+			d.profile.End() // keyingi vaqt skriptniki emas
+		}
 		d.finish(res, err)
 	}()
 	writeJSON(w, http.StatusOK, map[string]any{"id": d.id, "source": o.script.src})

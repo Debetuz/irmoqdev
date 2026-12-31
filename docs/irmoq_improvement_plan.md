@@ -329,6 +329,7 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   F2 dan oldin çiqib ulgursa tölov oynasi töğri oçiladi. Öşa qadamdan oldin `p.slowPos("/catalogs/Items", 700)` qöyilsa, test ötadi.
 
 Konfigurator va til (2026-12-31):
+- [x] O89. Tezlik ölçovi: Debugger oynasida «Ölçaş», qator böyiça marta va vaqt (`businesslogic/profile.go`).
 - [x] O90. Skript muharririda tekislaş (Shift+Alt+F) va tayyor namunalar (`businesslogic/format.go`, `snippets.go`).
 
 Savdo konfiguratsiyasi:

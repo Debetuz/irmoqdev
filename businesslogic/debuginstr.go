@@ -30,6 +30,7 @@ type debugSite struct {
 	line, fn int
 	first    bool // qatorda şu funksiyaning birinçi bayonoti
 	names    []string
+	text     string // ölçov hisoboti uçun bayonot matni
 }
 
 type debugFunc struct {
@@ -42,6 +43,7 @@ type debugSource struct {
 	file   string
 	text   string
 	module bool
+	meter  bool // ölçov: özgaruvçilar uzatilmaydi
 	sites  []debugSite
 	funcs  []debugFunc
 }
@@ -83,9 +85,9 @@ func (in insertions) apply(src string) string {
 
 // instrumentDebug - globals: skriptga taşqaridan beriladigan, körsatiladigan maʼlumot nomlari. Tahlil bölmaydigan matn
 // özgarmaydi (kompilyator aniq xato beradi). CRLF - LF ga: kökuv nişonli qator içida CR bölsa, parser joylarni suradi.
-func instrumentDebug(file, src string, globals []string, module bool) *debugSource {
+func instrumentDebug(file, src string, globals []string, module, meter bool) *debugSource {
 	src = strings.ReplaceAll(src, "\r\n", "\n")
-	d := &debugSource{file: file, text: src, module: module, funcs: []debugFunc{{line: 1}}}
+	d := &debugSource{file: file, text: src, module: module, meter: meter, funcs: []debugFunc{{line: 1}}}
 	f, sf, err := parseTengo(src)
 	if err != nil {
 		return d
@@ -101,6 +103,8 @@ func instrumentDebug(file, src string, globals []string, module bool) *debugSour
 	in.stmts(f.Stmts)
 	if module {
 		in.ins.add(len(src), "\n"+in.ref+"leave()")
+	} else if meter {
+		in.ins.add(len(src), "\n"+in.ref+"end()")
 	}
 	if out := in.ins.apply(src); parsesTengo(out) {
 		d.text = out
@@ -163,16 +167,50 @@ func (in *instrumenter) hit(s parser.Stmt) {
 	if e, ok := s.(*parser.ExprStmt); ok {
 		pos = startPos(e.Expr)
 	}
-	names := in.visible()
+	var names []string
+	if !in.meter {
+		names = in.visible()
+	}
 	text := in.ref + "hit(" + strconv.Itoa(len(in.sites))
 	for _, n := range names {
 		text += ", " + n
 	}
 	line := in.line(pos)
 	same := slices.ContainsFunc(in.sites, func(s debugSite) bool { return s.line == line && s.fn == in.fn })
-	in.sites = append(in.sites, debugSite{line: line, fn: in.fn, first: !same, names: names})
+	site := debugSite{line: line, fn: in.fn, first: !same, names: names}
+	if in.meter {
+		site.text = in.statementText(s, pos)
+	}
+	in.sites = append(in.sites, site)
 	in.ins.add(in.sf.Offset(pos), text+"); ")
 }
+
+// statementText - hisobotdagi bayonot matni: oddiy bayonot bir qatorga yiğiladi (köp qatorli sörov ham), blokli
+// (if, for) va funksiya eʼloni uçun birinçi qatori.
+func (in *instrumenter) statementText(s parser.Stmt, pos parser.Pos) string {
+	from := in.sf.Offset(pos)
+	to := len(in.src)
+	switch x := s.(type) {
+	case *parser.AssignStmt:
+		to = in.end(x.RHS[len(x.RHS)-1])
+	case *parser.ExprStmt:
+		to = in.end(x.Expr)
+	case *parser.ReturnStmt, *parser.IncDecStmt, *parser.ExportStmt, *parser.BranchStmt:
+		to = in.sf.Offset(x.End())
+	}
+	text := in.src[from:max(from, min(to, len(in.src)))]
+	if to == len(in.src) || strings.Contains(text, "func(") {
+		text, _, _ = strings.Cut(in.src[from:], "\n")
+	}
+	text = strings.Join(strings.Fields(text), " ")
+	if r := []rune(text); len(r) > profileText {
+		text = string(r[:profileText]) + "…"
+	}
+	return text
+}
+
+// profileText - hisobotdagi bayonot matnining eng uzuni.
+const profileText = 200
 
 func (in *instrumenter) stmts(list []parser.Stmt) {
 	for _, s := range list {

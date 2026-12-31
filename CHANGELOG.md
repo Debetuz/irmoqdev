@@ -9,6 +9,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Yangi**
 
+- **Tezlik ölçovi (O89).** Debugger oynasidagi «⏱ Ölçaş» skriptni töxtamay bajaradi va jadval körsatadi: qaysi qator neça marta
+  işladi, qança vaqt oldi va jami vaqtning qaysi ulushi. Modul va kengaytma qatorlari ham kiradi, qatorga bosilsa manbada
+  körsatiladi. Bajariş sinov tariqasida: bazaga heç narsa yozilmaydi.
 - **Kodni tekislaş va tayyor namunalar (O90).** Skript muharririda Shift+Alt+F qator boşidagi boşliqni töğrilaydi (YAML içidagi
   skript blokida ham), bitta bekor qiliş bilan qaytadi; matnning özi özgarmaydi. Qator boşida yozilsa yoki «Kod namunasi qöyiş»
   orqali şart, tsikl, harakat, provodka, sörov va boşqa tayyor bölaklar qöyiladi - faqat şu skriptda işlaydiganlari.
