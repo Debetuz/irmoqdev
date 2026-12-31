@@ -6903,6 +6903,21 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   tuşmay qolardi. `query.account` ham tekşiradi.
 - **Maʼlumotnomalar röyxatiga tegilmadi**: u yerda bitta bosiş hali ham oçadi.
 
+**Codex tekşiruvidan keyin (şu kun).** Asosiy xato sinfi: ekranda yonib turgan qator bilan tugma işlaydigan hujjat boşqa-boşqa bölişi mumkin edi.
+
+- **Tanlov kutişlardan keyin öqiladi**: jurnal yangilanayotganda eski jadvalda bosilgan qator yöqolib, eskisi yonardi, tugma esa yangisiga
+  işlardi. Jurnalda tanlov kaliti - (hujjat turi, ID): ID turlar orasida takrorlanişi mumkin.
+- **Belgi qöyilgan qator tanlanadi ham**: Delete, "Öçirişga belgilaş", oçiş va Дт/Кт bitta qatorga işlaydi. Ikki va undan köp belgida bitta
+  hujjatlik amallar yöq.
+- **`rowBusy`**: amali ketayotgan hujjatga ikkinçi amal (tugma, menyu, Delete) boşlanmaydi. Tugmani öçirib qöyiş yetmasdi: qator qayta
+  tanlansa u yana yonardi.
+- **Belgilaş sörovida `posted`**: mijoz qoralama deb körib turgan hujjatni boşqa odam ötkazib qöygan bölsa, 409 `stale_state`. Avval ötkaziş
+  bildirmay bekor bölardi. Maydon ixtiyoriy, eski mijozlar uçun özgariş yöq.
+- **Bitta tanlangan qatorni ötkaziş `group` siz ketadi**: aks holda töxtagan navbatdagi hujjat rad etilardi (60-qoida).
+- **Otbor maydonida hisob çeklovi yöq** (`anyAccount`): jurnal va hisobotda oldin yozilgan hisoblar ham tanlanadi.
+- **Rad etilgani**: tugmani qator darajasidagi huquq va `_blanks` böyiça oldindan öçiriş (server sababini aytadi, öçiq tugma aytmaydi); Дт/Кт
+  yozuvini qatorga qarab almaştiriş (tugma sakrardi); qatordagi yagona maydon tozalansa qator yozilmasligi (hamma turdagi maydonda avvaldan şunday).
+
 ## Tabel qismida tor ustunlar (2026-12-31)
 
 Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval 4000 px dan keng çiqardi.

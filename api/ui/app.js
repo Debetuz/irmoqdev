@@ -1560,6 +1560,7 @@ function chooseAccount(f, current) {
     let picks = []; // [{a, tr}] - tanlanadigan qatorlar, körinişdagi tartibda
     let active = -1;
     const close = (res) => {
+      if (!overlay.isConnected) return; // keçikkan javob ikkinçi marta yopib, fokusni olib qöymasin
       overlay.remove();
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("hashchange", cancel);
@@ -1570,15 +1571,22 @@ function chooseAccount(f, current) {
     const setActive = (i) => {
       if (!picks.length) { active = -1; return; }
       active = Math.max(0, Math.min(picks.length - 1, i));
-      picks.forEach((p, k) => p.tr.classList.toggle("selected", k === active));
+      picks.forEach((p, k) => { p.tr.classList.toggle("selected", k === active); p.tr.setAttribute("aria-selected", String(k === active)); });
       picks[active].tr.scrollIntoView({ block: "nearest" });
     };
-    // Klaviş oynaniki: ostidagi forma va boşqa oynaga ötmaydi.
+    // Klaviş oynaniki: ostidagi forma va boşqa oynaga ötmaydi, Tab ham oyna içida aylanadi.
     const onKey = (e) => {
-      if (!isTopOverlay(overlay)) return;
+      if (!isTopOverlay(overlay) || e.isComposing) return;
+      if (e.key === "Tab") {
+        const els = [search, ...overlay.querySelectorAll("button")];
+        const i = els.indexOf(document.activeElement);
+        els[(i + (e.shiftKey ? els.length - 1 : 1)) % els.length].focus();
+        e.preventDefault();
+        return;
+      }
       if (e.key === "Escape") cancel();
       else if (e.key === "ArrowDown" || e.key === "ArrowUp") setActive(active + (e.key === "ArrowDown" ? 1 : -1));
-      else if (e.key === "Enter" && e.target === search) { if (picks[active]) close(picks[active].a); }
+      else if (e.key === "Enter" && e.target === search && !e.ctrlKey && !e.metaKey && !e.altKey) { if (picks[active]) close(picks[active].a); }
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -1910,10 +1918,10 @@ function buildInput(f, value, opts) {
     }).catch((err) => toast(err, "err"));
     const choose = async () => {
       const a = await chooseAccount(f, el.value);
-      if (a === null || (a ? a.id : "") === el.value) return;
+      if (a === null || !el.isConnected || el.disabled || (a ? a.id : "") === el.value) return; // oyna oçiqligida skript maydonni yopgan bölişi mumkin
       if (a && ![...el.options].some((o) => o.value === a.id)) el.append(h("option", { value: a.id }, `${a.code} ${a.title}`));
       el.value = a ? a.id : "";
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.dispatchEvent(new CustomEvent("change", { bubbles: true, detail: "picked" }));
     };
     const opens = (e) => (e.type === "mousedown" ? e.button === 0 : e.key === "F4" || e.key === " " || (e.altKey && e.key === "ArrowDown"));
     for (const ev of ["mousedown", "keydown"]) el.addEventListener(ev, (e) => {
@@ -2645,7 +2653,7 @@ function table(columns, rows, opts = {}) {
     return th;
   }));
   const body = rows.map((r) => {
-    const cls = [opts.onClick ? "clickable" : "", r.deleted ? "deleted" : "", opts.selected && r.id === opts.selected ? "selected" : ""].join(" ").trim();
+    const cls = [opts.onClick ? "clickable" : "", r.deleted ? "deleted" : "", opts.selected && (r === opts.selected || r.id === opts.selected) ? "selected" : ""].join(" ").trim();
     // Şartli rang (2026-12-07, list_format): qator yoki bitta ustun uslubi.
     const fmtHit = opts.format ? (opts.format.rules || []).filter((x) => condsMet(x.when, r, opts.format.fields)) : [];
     const rowCls = fmtHit.filter((x) => !x.field).map((x) => "lf-" + x.style);
@@ -2656,7 +2664,7 @@ function table(columns, rows, opts = {}) {
     if (opts.onClick) {
       tr.addEventListener("click", (ev) => {
         if (ev.target.closest("a, input, label, button")) return;
-        if (opts.touchOpen && ev.pointerType === "touch") opts.onOpen(r); // barmoqda ikki marta bosiş noqulay
+        if (opts.touchOpen && (ev.pointerType || lastPointer) === "touch") opts.onOpen(r); // barmoqda ikki marta bosiş noqulay
         else opts.onClick(r, tr);
       });
     }
@@ -2665,7 +2673,7 @@ function table(columns, rows, opts = {}) {
       tr.addEventListener("contextmenu", (ev) => {
         if (ev.target.closest("a, input, button")) return;
         ev.preventDefault();
-        opts.onContext(r, ev.clientX, ev.clientY);
+        opts.onContext(r, ev.clientX, ev.clientY, tr);
       });
     }
     // B79: yon panel yoqilganda bitta bosish - tanlash, ikki marta - ochish.
@@ -2686,6 +2694,10 @@ function table(columns, rows, opts = {}) {
   return h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, head), h("tbody", null, body), foot));
 }
 
+// lastPointer - ayrim brauzerlarda click da pointerType yöq (oddiy MouseEvent): bosiş nima bilan ekanini pointerdown aytadi.
+let lastPointer = "";
+document.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
+
 // selectRow - röyxatda bitta tanlangan qator (fon rangi bilan).
 function selectRow(tr) {
   tr.parentElement.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
@@ -2700,6 +2712,7 @@ function gridKeys(wrap, key, rows, { pick, open, mark }) {
   wrap.tabIndex = 0;
   wrap.dataset.grid = key;
   wrap.addEventListener("keydown", (e) => {
+    if (document.querySelector(".overlay, .search-overlay")) return; // ustida oyna oçiq
     if (e.target !== wrap || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const i = trs.findIndex((x) => x.classList.contains("selected"));
     const to = { ArrowDown: Math.min(i + 1, rows.length - 1), ArrowUp: Math.max(i - 1, 0), Home: 0, End: rows.length - 1 }[e.key];
@@ -2712,6 +2725,10 @@ function gridKeys(wrap, key, rows, { pick, open, mark }) {
   return wrap;
 }
 
+// rowBusy - amali ketayotgan hujjatlar (id): qator qayta tanlansa yoki röyxat yangilansa ham şu hujjatga ikkinçi amal
+// (tugma, menyu, Delete) boşlanmaydi.
+const rowBusy = new Set();
+
 // rowCommands (0.66) - tanlangan qator tugmalari: amallar qator menyusidagi bilan bir xil (docRowItems). pick() - {doc, r}
 // yoki null; sync() tanlov özgarganda çaqiriladi. slim - buyruqlar qatori tor (hujjatlar röyxati): "Öçirişga belgilaş" belgi bilan,
 // yozuvda u "Выбрано: N" çiqqanda ikkinçi qatorga tuşib, jadvalni surardi.
@@ -2723,16 +2740,18 @@ function rowCommands(keys, pick, led, slim) {
     onclick: async () => {
       const it = find(key);
       if (!it) return;
-      btns.forEach((b) => { b.disabled = true; }); // tez ikki marta bosilsa amal ikki marta ketmasin
-      try { await it.onClick(); } finally { sync(); }
+      const done = it.onClick(); // rowBusy şu yerda qöyiladi
+      sync();
+      try { await done; } finally { sync(); }
     } },
     key === "mark" && slim ? markIcon() : key !== "moves" ? t(names[key]) : led ? [h("span", { class: "dt" }, t("doc.dt")), h("span", { class: "kt" }, t("doc.kt"))] : t("reg.movements")));
   const sync = () => {
+    const x = pick();
     const list = items();
     for (const b of btns) {
       const key = b.dataset.rowCmd;
       const it = list.find((x) => x.key === key || (key === "mark" && x.key === "unmark"));
-      b.disabled = !it;
+      b.disabled = !it || rowBusy.has(x.r.id);
       b.title = !list.length ? t("doc.row_hint") : key === "moves" ? t(names[key]) : "";
       if (key !== "mark") continue;
       const label = it ? it.label : t(names.mark);
@@ -4580,6 +4599,7 @@ async function documentList(name) {
     h("p", { class: "muted small" }, t("doc.col_created"), ": ", localTime(r.created_at)),
     h("div", { class: "form-actions" }, h("a", { class: "btn primary", href: `#/document/${enc(name)}/${enc(r.id)}` }, t("view.open"))),
   ]) : null;
+  const fixedBar = await fixedFilterBar(doc.header, fx); // tanlov kutişdan keyin öqiladi: eski jadvalda bosilgan qator yöqolmasin
   const selId = state.panelSel.get(pkey);
 
   // Guruhlab o'tkazish/bekor qilish (2026-12-01, 1C "Групповое перепроведение"): belgilangan hujjatlar ketma-ket,
@@ -4591,14 +4611,22 @@ async function documentList(name) {
   const bar = h("span", { class: "group-bar", role: "group" });
   // Belgi qöyilmagan bölsa tugmalar tanlangan qatorga işlaydi (0.66).
   const curRow = () => rows.find((r) => r.id === state.panelSel.get(pkey));
-  const oneRow = () => (sel.size === 1 ? rows.find((r) => sel.has(r.id)) : sel.size ? null : curRow());
-  const targets = () => (sel.size ? rows.filter((x) => sel.has(x.id)) : [curRow()].filter(Boolean));
+  // Bitta hujjatlik amallar - yoniq qatorga; bir neçta belgi qöyilgan bölsa qaysi biri ekani noaniq, amal yöq.
+  const oneRow = () => (sel.size > 1 ? null : curRow());
   const runAll = (action) => async () => {
-    const btns = [...bar.querySelectorAll("button")];
-    btns.forEach((b) => { b.disabled = true; });
+    if (!sel.size) { // bitta tanlangan qator - oddiy ötkaziş: menyu va jurnaldagidek, `group` siz
+      const it = curRow() && docRowItems(doc, name, curRow()).find((x) => x.key === action);
+      if (!it) return;
+      const done = it.onClick();
+      syncBar();
+      try { await done; } finally { syncBar(); }
+      return;
+    }
     const post = action === "post";
     const res = { ok: 0, skipped: 0, cancelled: 0, marked: [], failed: [], past: [] };
-    const queue = groupOrder(targets(), action);
+    const queue = groupOrder(rows.filter((x) => sel.has(x.id) && !rowBusy.has(x.id)), action);
+    queue.forEach((r) => rowBusy.add(r.id));
+    syncBar();
     const again = new Set(); // yana uriniş kerak bölganlar
     for (const [i, r] of queue.entries()) {
       if (r.deleted && !r.posted && post) { res.marked.push({ r }); continue; }
@@ -4620,6 +4648,7 @@ async function documentList(name) {
         }
       }
     }
+    queue.forEach((r) => rowBusy.delete(r.id));
     const bad = res.failed.length || res.marked.length || res.past.length;
     const here = routeParts().slice(0, 2).join("/") === pkey && !routeParts()[2];
     state.groupResult = bad ? { key: pkey, action, res, sel: again, node: null } : null;
@@ -4642,7 +4671,7 @@ async function documentList(name) {
     count.textContent = sel.size ? t("doc.group_selected", { n: sel.size }) : "";
     const cur = sel.size ? null : curRow();
     bar.querySelectorAll("button").forEach((b) => {
-      b.disabled = !sel.size && (!cur || (b.dataset.act === "post" ? cur.posted || cur.deleted : !cur.posted));
+      b.disabled = sel.size ? [...sel].some((id) => rowBusy.has(id)) : !cur || rowBusy.has(cur.id) || (b.dataset.act === "post" ? cur.posted || cur.deleted : !cur.posted);
       b.title = sel.size || cur ? "" : t("doc.group_hint");
     });
     if (movesBtn) { movesBtn.disabled = !oneRow(); movesBtn.title = movesBtn.disabled ? t("doc.moves_hint") : t("doc.effects"); }
@@ -4664,7 +4693,11 @@ async function documentList(name) {
         const cb = h("input", { type: "checkbox", "aria-label": `${lbl(doc)} ${r.number || wall(r.date)}` });
         cb.checked = sel.has(r.id);
         boxes.set(r.id, cb);
-        cb.addEventListener("change", () => { if (cb.checked) sel.add(r.id); else sel.delete(r.id); syncBar(); });
+        cb.addEventListener("change", () => { // yoniq qator belgiga ergaşadi: Delete, tugmalar va yon panel bir hujjatga işlaydi
+          if (cb.checked) sel.add(r.id); else sel.delete(r.id);
+          const on = cb.checked ? r : sel.size === 1 ? rows.find((x) => sel.has(x.id)) : null;
+          if (on) pick(on, boxes.get(on.id).closest("tr")); else syncBar();
+        });
         return cb;
       },
     });
@@ -4678,10 +4711,11 @@ async function documentList(name) {
   };
   const openDoc = (r) => { state.panelSel.set(pkey, r.id); go(`document/${name}/${r.id}`); };
   // Qator amallari (2026-12-08): o'ngda qotirilgan "⋯" ustuni va o'ng tugma - bir xil menyu.
-  tcols.push(rowActCol((r, x, y) => docRowMenu(doc, name, r, x, y)));
+  const menu = (r, x, y, tr) => { pick(r, tr); docRowMenu(doc, name, r, x, y); };
+  tcols.push(rowActCol(menu));
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
-      gridKeys(table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, touchOpen: !panel, rowCls: (r) => (failedIds.has(r.id) ? "post-failed" : ""), onContext: (r, x, y) => docRowMenu(doc, name, r, x, y), onOpen: openDoc, selected: selId, empty: listEmpty(t("doc.empty_hint"), listQExtra(pkey), docListExtra(doc, pkey), fx), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") }), pkey, rows, { pick, open: openDoc, mark: (r) => markByKey(doc, r) })),
+      gridKeys(table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, touchOpen: !panel, rowCls: (r) => (failedIds.has(r.id) ? "post-failed" : ""), onContext: menu, onOpen: openDoc, selected: selId, empty: listEmpty(t("doc.empty_hint"), listQExtra(pkey), docListExtra(doc, pkey), fx), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") }), pkey, rows, { pick, open: openDoc, mark: () => { const r = oneRow(); if (r) markByKey(doc, r); } })),
     pagerEl(pkey, all));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
@@ -4702,7 +4736,7 @@ async function documentList(name) {
         onecDocSyncButton(doc), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(true), trashLink((counts && counts.deleted > 0) || (state.listF.get(pkey) || {}).only_deleted),
       ],
     }),
-    await fixedFilterBar(doc.header, fx),
+    fixedBar,
     docListFilter(doc, pkey, counts),
     content,
     gr ? gr.node : null);
@@ -4737,6 +4771,9 @@ async function journalWhere(j, docs) {
   }
   return out;
 }
+
+// anyAccount - otbor maydoni: kiritişdagi hisob çeklovi (in_hierarchy, except) oldingi yozuvlarni yaşirmaydi.
+const anyAccount = (f) => (f.ref_kind === "chart" ? { ...f, choice_filter: null } : f);
 
 // withWhereChoice — maydon tanlovi jurnal sharti bilan toraytiriladi (choice_filter'ga qo'shiladi).
 function withWhereChoice(f, conds) {
@@ -4789,7 +4826,7 @@ async function journalView(name) {
   const slice = merged.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE + 1);
   if (!slice.length && page > 0) { state.pages.delete(jkey); return journalView(name); }
   const rows = pageRows(slice);
-  const filterFields = (j.filters || []).map(fieldFor).filter(Boolean).map((f) => withWhereChoice(f, where.get(f.name) && where.get(f.name).conds));
+  const filterFields = (j.filters || []).map(fieldFor).filter(Boolean).map(anyAccount).map((f) => withWhereChoice(f, where.get(f.name) && where.get(f.name).conds));
   // Filtr qiymati tanlangan umumiy ustun (2026-12-08) jadvalda takrorlanmaydi: qiymati hamma qatorda bir xil.
   const filtered = new Set(active.map(([fld]) => fld));
   const visCols = colDefs.filter(({ c }) => c.from || !filtered.has(c.name));
@@ -4803,15 +4840,18 @@ async function journalView(name) {
       value: (r) => { const fld = of(r.__doc); return fld ? fmt(headerOf(r.__doc, fld) || f, r[fld], refs) : ""; } })),
   ];
   // Hujjat röyxatidagi qator menyusi (2026-12-28): öng tugma va "⋯", amallar qatorning öz hujjat turi böyiça.
-  cols.push(rowActCol((r, x, y) => docRowMenu(r.__doc, r.__doc.name, r, x, y)));
+  const menu = (r, x, y, tr) => { pick(r, tr); docRowMenu(r.__doc, r.__doc.name, r, x, y); };
+  cols.push(rowActCol(menu));
+  const summary = await journalSummary(j, jf, where); // tanlov kutişdan keyin öqiladi: eski jadvalda bosilgan qator yöqolmasin
   // 1C "Банковские выписки" kabi (0.66): bosiş qatorni tanlaydi, tugmalar tanlangan qatorga işlaydi, ikki marta bosiş oçadi.
-  const curRow = () => rows.find((r) => r.id === state.panelSel.get(jkey));
+  const rowKey = (r) => `${r.__doc.name}/${r.id}`; // almaşinuvdan kelgan hujjatlarda ID turlar orasida takrorlanişi mumkin
+  const curRow = () => rows.find((r) => rowKey(r) === state.panelSel.get(jkey));
   const writes = docs.some((d) => d.can_write !== false);
-  const cmds = rowCommands(["open", writes ? "copy" : "", docs.some((d) => d.can_post !== false) ? "post" : "", docs.some((d) => d.can_unpost !== false) ? "unpost" : "",
+  const cmds = rowCommands(["open", writes ? "copy" : "", docs.some((d) => d.can_post !== false) ? "post" : "", docs.some((d) => d.can_unpost !== false && d.postable !== false) || rows.some((r) => r.posted && r.__doc.can_unpost !== false) ? "unpost" : "",
     docs.some(hasMovements) ? "moves" : "", writes ? "mark" : ""].filter(Boolean), () => { const r = curRow(); return r ? { doc: r.__doc, r } : null; }, docs.some((d) => movementTargets(d).ledgers.length));
-  const pick = (r, tr) => { selectRow(tr); state.panelSel.set(jkey, r.id); cmds.sync(); };
-  const openDoc = (r) => { state.panelSel.set(jkey, r.id); go(`document/${r.__doc.name}/${r.id}`); };
-  const grid = gridKeys(table(cols, rows, { onClick: pick, onOpen: openDoc, touchOpen: true, selected: state.panelSel.get(jkey), onContext: (r, x, y) => docRowMenu(r.__doc, r.__doc.name, r, x, y), empty: t("doc.empty_hint") }),
+  const pick = (r, tr) => { selectRow(tr); state.panelSel.set(jkey, rowKey(r)); cmds.sync(); };
+  const openDoc = (r) => { state.panelSel.set(jkey, rowKey(r)); go(`document/${r.__doc.name}/${r.id}`); };
+  const grid = gridKeys(table(cols, rows, { onClick: pick, onOpen: openDoc, touchOpen: true, selected: curRow(), onContext: menu, empty: t("doc.empty_hint") }),
     jkey, rows, { pick, open: openDoc, mark: (r) => markByKey(r.__doc, r) });
   grid.classList.add("journal-grid");
   return h("div", null,
@@ -4819,7 +4859,7 @@ async function journalView(name) {
     journalFilterBar(j, jkey, jf, filterFields),
     h("section", { class: "card flush" }, rows.length ? h("div", { class: "row-cmds", role: "group" }, cmds.btns) : null, grid),
     pagerEl(jkey, slice),
-    await journalSummary(j, jf, where));
+    summary);
 }
 
 // journalCreate — asboblar panelida har hujjat turi uchun "yaratish" tugmasi (1C "Поступление", "Списание");
@@ -6515,8 +6555,9 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   }).filter((k) => k >= 0));
   // Qisqa matn (0.66; length 4 gaça: tabel kunlari "8", "ОТ") - tor ustun. Şundaylar köp bölsa jadval eniga suriladi, raqam va
   // birinçi ustun (xodim) joyida qoladi.
-  const slim = fields.map((f) => f.type === "string" && f.length > 0 && f.length <= 4);
+  const slim = fields.map((f) => f.type === "string" && f.length > 0 && f.length <= 4 && !f.multiline);
   const pinned = slim.filter(Boolean).length >= 8;
+  const pinK = pinned ? fields.findIndex((f, k) => !hideK.has(k)) : -1; // qotiriladigan birinçi körinadigan ustun
   const entries = [];
   const tbody = h("tbody");
   const wKey = (hooks.docName || "") + "." + sec.name;
@@ -6526,7 +6567,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   // Narx, kurs va foiz ustunlari yig'ilmaydi (1C'dagidek — ularning yig'indisi ma'nosiz).
   const noTotal = /price|rate|percent|pct|narx|kurs/i;
   const numIdx = fields.map((f, k) => ((f.type === "decimal" || f.type === "int") && !noTotal.test(f.name) ? k : -1)).filter((k) => k >= 0);
-  const footCells = new Map(numIdx.map((k) => [k, h("td", { class: "num" })]));
+  const footCells = new Map(numIdx.map((k) => [k, h("td", { class: "num" + (k === pinK ? " pin" : "") })]));
   const recalc = () => {
     for (const k of numIdx) {
       const f = fields[k];
@@ -6575,7 +6616,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         if (hooks.watch && hooks.watch.has(f.name)) inputs[k].el.addEventListener("change", () => hooks.onChange(f.name, fields, rowMap));
       });
     }
-    const tr = h("tr", null, no, inputs.map((i, k) => h("td", { hidden: hideK.has(k), class: slim[k] ? "slim" : null }, i.el)));
+    const tr = h("tr", null, no, inputs.map((i, k) => h("td", { hidden: hideK.has(k), class: [slim[k] ? "slim" : "", k === pinK ? "pin" : ""].join(" ").trim() || null }, i.el)));
     fields.forEach((f, k) => { if (widths[f.name]) setCellWidth(inputs[k].el, widths[f.name]); });
     const entry = { no, inputs, tr, rowMap };
     if (!disabled) {
@@ -6768,7 +6809,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         h("thead", null, h("tr", null,
           h("th", { class: "num" }, "№"),
           fields.map((f, k) => {
-            const th = h("th", { class: (isNum(f) ? "num " : slim[k] ? "slim " : "") + "col-rs", hidden: hideK.has(k) }, lbl(f));
+            const th = h("th", { class: (isNum(f) ? "num " : slim[k] ? "slim " : "") + (k === pinK ? "pin " : "") + "col-rs", hidden: hideK.has(k) }, lbl(f));
             if (widths[f.name]) th.style.width = widths[f.name] + "px";
             if (!disabled) th.append(colResizer(th, (w) => {
               if (w) widths[f.name] = w; else delete widths[f.name];
@@ -6781,7 +6822,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         tbody,
         numIdx.length ? h("tfoot", null, h("tr", { class: "sec-total" },
           h("td", { class: "muted" }, t("common.total")),
-          fields.map((f, k) => footCells.get(k) || h("td", { hidden: hideK.has(k) })),
+          fields.map((f, k) => footCells.get(k) || h("td", { hidden: hideK.has(k), class: k === pinK ? "pin" : null })),
           disabled ? null : h("td"))) : null)));
   recalc();
 
@@ -7053,45 +7094,61 @@ async function showStructure(name, id) {
       n.current ? h("strong", { "aria-current": "true" }, label(n)) : h("a", { href: `#/document/${enc(n.document)}/${enc(n.id)}`, onclick: close }, label(n)),
       n.repeated ? h("span", { class: "muted" }, t("structure.repeated")) : null),
     n.children.length ? branch(n.children) : null)));
+  const x = h("button", { type: "button", class: "icon-btn", "aria-label": t("common.close"), onclick: close }, "✕");
   const alone = res.roots.length === 1 && !res.roots[0].children.length;
   const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
     h("div", { class: "card choose-list", role: "dialog", "aria-label": t("structure.title") },
-      h("div", { class: "card-head" }, h("h2", null, t("structure.title")), h("button", { type: "button", class: "icon-btn", "aria-label": t("common.close"), onclick: close }, "✕")),
+      h("div", { class: "card-head" }, h("h2", null, t("structure.title")), x),
       res.truncated ? h("div", { class: "alert info" }, t("structure.truncated")) : null,
       h("div", { class: "table-wrap" }, branch(res.roots)),
       alone ? h("p", { class: "muted" }, t("structure.empty")) : null));
   document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", close);
   document.body.append(overlay);
+  x.focus(); // aks holda klavişlar ortdagi jadvalga ketardi
 }
 
-// rowActCol - öngda qotirilgan "⋯" ustuni: open(r, x, y) menyuni oçadi.
+// rowActCol - öngda qotirilgan "⋯" ustuni: open(r, x, y, tr) menyuni oçadi.
 function rowActCol(open) {
   return { cls: "row-act", label: "", value: (r) => h("button", {
     type: "button", class: "row-act-btn", title: t("doc.row_actions"), "aria-label": t("doc.row_actions"), "aria-haspopup": "menu",
-    onclick: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); open(r, b.right - 220, b.bottom + 4); },
+    onclick: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); open(r, b.right - 220, b.bottom + 4, ev.currentTarget.closest("tr")); },
   }, "⋯") };
 }
 
 function docRowMenu(doc, name, r, x, y) { rowMenu(x, y, docRowItems(doc, name, r)); }
 
 // docRowItems - bitta hujjat amallari: qator menyusi va tanlangan qator tugmalari (rowCommands) uçun, `key` - tugma nomi.
+const STALE_ROW = new Set(["already_posted", "not_posted", "marked_for_deletion", "not_found", "stale_state"]); // qator ekrandagidan boşqa holatda
 function docRowItems(doc, name, r) {
   const base = `/api/v1/documents/${enc(name)}/${enc(r.id)}`;
-  const run = (fn, okText) => async () => {
+  const run = (fn, okText, now) => async () => { // now - amaldan keyingi holat: röyxat yangilangunça qator eski holatda qolmasin
+    if (rowBusy.has(r.id)) return;
+    rowBusy.add(r.id);
     try {
       await fn();
+      Object.assign(r, now);
       if (okText) toast(okText);
-      render();
       if (state.repostStopped) showRepostNotice(); // manzil özgarmaydi: navbatdagi hujjat şu yerda hal bölsa, eslatma eskirib qolardi
-    } catch (err) { if (!err.cancelled) toast(err, "err"); }
+    } catch (err) {
+      if (err.cancelled) return;
+      toast(err, "err");
+      if (!STALE_ROW.has(err.code)) return; // boşqa xatoda holat özgarmagan
+    } finally { rowBusy.delete(r.id); }
+    await render();
   };
   // run emas: nusxa özi yangi formaga ötadi, ikkinçi render töldirilgan qiymatni (state.prefill) yöqotardi.
-  const copy = async () => { try { copyDocument(doc, name, await api("GET", base)); } catch (err) { toast(err, "err"); } };
+  const copy = async () => {
+    const at = location.hash;
+    try {
+      const data = await api("GET", base);
+      if (location.hash === at) copyDocument(doc, name, data); // javob keçiksa, oçilgan boşqa sahifani bosib ötmaydi
+    } catch (err) { toast(err, "err"); }
+  };
   const items = [{ key: "open", label: t("view.open"), onClick: () => go(`document/${name}/${r.id}`) }];
   if (!r.deleted) {
-    if (r.posted && doc.can_unpost !== false) items.push({ key: "unpost", label: t("doc.unpost"), onClick: run(async () => warnPastShort(name, r.id, await api("POST", base + "/unpost")), t("doc.unposted_toast")) });
-    if (!r.posted && doc.can_post !== false) items.push({ key: "post", label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast")) });
+    if (r.posted && doc.can_unpost !== false) items.push({ key: "unpost", label: t("doc.unpost"), onClick: run(async () => warnPastShort(name, r.id, await api("POST", base + "/unpost")), t("doc.unposted_toast"), { posted: false }) });
+    if (!r.posted && doc.can_post !== false) items.push({ key: "post", label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast"), { posted: true }) });
     if (doc.can_write !== false && doc.can_create !== false) items.push({ key: "copy", label: t("doc.copy"), onClick: copy });
   }
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
@@ -7102,8 +7159,8 @@ function docRowItems(doc, name, r) {
   items.push({ label: t("history.title"), onClick: () => historyButton("document", name, r.id).click() });
   if (doc.can_write !== false && (!r.posted || doc.can_unpost !== false)) { // ötkazilganni belgilaş uni bekor qiladi
     items.push("-", r.deleted
-      ? { key: "unmark", label: t("deletion.unmark"), onClick: run(() => api("POST", base + "/deletion-mark", { deleted: false }), t("deletion.unmarked_toast")) }
-      : { key: "mark", label: t("deletion.mark"), danger: true, onClick: run(async () => warnPastShort(name, r.id, await api("POST", base + "/deletion-mark", { deleted: true })), markedText(r.posted)) });
+      ? { key: "unmark", label: t("deletion.unmark"), onClick: run(() => api("POST", base + "/deletion-mark", { deleted: false }), t("deletion.unmarked_toast"), { deleted: false }) }
+      : { key: "mark", label: t("deletion.mark"), danger: true, onClick: run(async () => warnPastShort(name, r.id, await api("POST", base + "/deletion-mark", { deleted: true, posted: !!r.posted })), markedText(r.posted), { deleted: true, posted: false }) });
   }
   return items;
 }
@@ -8601,7 +8658,7 @@ async function reportView(name) {
   const ff = rep.filter_form || {};
   const ffHidden = new Set(ff.hidden || []);
   const ffRank = (n) => { const i = (ff.order || []).indexOf(n); return i < 0 ? 1e6 : i; };
-  const filters = (rep.filters || []).filter((f) => rep.query || f.type !== "bool")
+  const filters = (rep.filters || []).map(anyAccount).filter((f) => rep.query || f.type !== "bool")
     .filter((f) => !ffHidden.has(f.name) || (rep.query && !f.default))
     .map((f, i) => [f, i]).sort((x, y) => ffRank(x[0].name) - ffRank(y[0].name) || x[1] - y[1]).map((x) => x[0]);
   const entries = [];
@@ -12075,8 +12132,8 @@ let editingTimer = 0;
 for (const type of ["input", "change", "click"]) {
   $main.addEventListener(type, (e) => {
     const g = dirtyGuard;
-    // Surat olinguncha yozib ulgurdi; havola tanlovi yaşirin maydonning "change" i bölib keladi (refCombo, setVal).
-    if (g && g.snap === null && (type === "input" ? e.isTrusted : type === "change" && e.target.type === "hidden")) g.typed.add(e.target);
+    // Surat olinguncha yozib ulgurdi; havola tanlovi yaşirin maydonning "change" i bölib keladi (refCombo, setVal), hisob oynasiniki - "picked" belgisi bilan.
+    if (g && g.snap === null && (type === "input" ? e.isTrusted : type === "change" && (e.target.type === "hidden" || e.detail === "picked"))) g.typed.add(e.target);
     if (!editing.id) return;
     clearTimeout(editingTimer);
     editingTimer = setTimeout(() => {

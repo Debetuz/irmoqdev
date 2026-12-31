@@ -44,4 +44,13 @@ func TestUI_SlimColumnsPinned(t *testing.T) {
 		t.Errorf("birinçi ustun surildi: %s -> %s", was, got)
 	}
 	p.screenshot("pinned")
+
+	// Yaşirin (auto_single) birinçi ustun: körinadigan birinçisi qotiriladi. Köp qatorli matn tor emas.
+	p.until("yaşirin birinçi", `(() => {
+	  const f = (name, x) => ({ name, synonyms: {}, type: "string", length: 4, optional: true, ...x });
+	  const sec = { name: "z", synonyms: {}, fields: [f("a", { length: 20 }), f("b", { length: 20 }), f("m", { multiline: true }), ...[..."12345678"].map((n) => f("d" + n))] };
+	  const ed = sectionEditor(sec, [{ a: "x", b: "y" }], false, null, { single: new Map([["a", "x"]]) });
+	  document.querySelector("main").append(ed.el);
+	  const td = [...ed.el.querySelectorAll("tbody td")];
+	  return td[1].hidden && getComputedStyle(td[2]).position === "sticky" && getComputedStyle(td[2]).left === "36px" && getComputedStyle(td[4]).position !== "sticky" && !td[3].classList.contains("slim"); })()`)
 }

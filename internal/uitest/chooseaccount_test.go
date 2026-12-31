@@ -29,6 +29,7 @@ tabular_sections:
 		}
 	})
 	p := newPage(t, a.url)
+	a.create("/documents/Policy", map[string]any{"header": map[string]any{"note": "n", "date": "2026-01-10T09:00:00Z"}, "sections": map[string]any{"rows": []any{}}})
 	p.open("/#/document/Policy/new")
 	acc := `(() => { const l = [...document.querySelectorAll("main label")].find((e) => e.textContent.trim().startsWith(lbl(metaOf("documents", "Policy").header.find((f) => f.name === "account")))); return l && (l.querySelector("select") || l.nextElementSibling?.matches("select") && l.nextElementSibling || l.nextElementSibling?.querySelector("select")); })()`
 	const dlg = `document.querySelector(".overlay .choose-account")`
@@ -69,4 +70,25 @@ tabular_sections:
 	p.until("topildi", codes+`.endsWith("9420") && `+dlg+`.querySelectorAll("tbody tr.clickable").length === 1`)
 	p.until("Enter", keyExpr("Enter", ""))
 	p.until("tanlandi", `!`+dlg+` && `+cellSel+`.selectedOptions[0].textContent.startsWith("9420 ")`)
+
+	// Tab oynadan çiqmaydi; Ctrl+Enter tanlamaydi; maydon oyna ortida yopilib qolsa, tanlov yozilmaydi.
+	p.until("bosildi", press(acc))
+	p.until("röyxat", `!!`+dlg+`?.querySelector("tbody tr.clickable")`)
+	p.until("Ctrl+Enter", `(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true })), true)`)
+	p.until("oyna joyida, Shift+Tab", `!!`+dlg+` && !document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }))`)
+	p.until("oxirgi tugmada, Tab", `document.activeElement === [...`+dlg+`.querySelectorAll("button")].pop() && !document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }))`)
+	p.until("qidiruvda", `document.activeElement === `+dlg+`.querySelector("input")`)
+	p.until("maydon yopildi", `(`+acc+`.disabled = true)`)
+	p.click("9410", dlg+`.querySelector("tbody tr.clickable td")`)
+	p.until("özgarmadi", `!`+dlg+` && `+acc+`.value === ""`)
+
+	// Forma endi oçilganda (surat hali olinmagan) tanlangan hisob ham saqlanmagan özgariş hisoblanadi.
+	p.until("röyxatga", `(dirtyGuard = null, location.hash = "#/document/Policy", true)`)
+	p.until("ikki marta", dbl(`document.querySelector("main .doc-list tbody tr[data-id]")?.cells[2]`))
+	p.until("forma", `/Policy\/0/.test(location.hash) && `+acc+`?.options.length > 1`)
+	p.until("surat hali yöq", `(dirtyGuard.snap = null, dirtyGuard.typed.clear(), true)`)
+	p.until("bosildi", press(acc))
+	p.click("9410", dlg+`.querySelector("tbody tr.clickable td")`)
+	p.until("özgargan", `!`+dlg+` && dirtyGuard.typed.size === 1`)
+	p.until("tozalandi", `(dirtyGuard = null, true)`)
 }

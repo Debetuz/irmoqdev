@@ -4631,7 +4631,7 @@ function cpKnown(kind, name) {
     const docs = (state.meta && state.meta.documents) || [];
     const d = docs.find((x) => x.name === name) || {};
     for (const c of d.form_commands || []) out.push({ key: "cmd:" + c.name, label: syn(c) });
-    for (const pf of d.print_forms || []) out.push({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (pf.title || pf.name) });
+    for (const pf of d.print_forms || []) out.push({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (((pf.translations || {})[i18n.lang] || {}).title || pf.title || pf.name) });
     for (const tg of docs.filter((x) => (x.based_on || []).includes(name))) out.push({ key: "based_on:" + tg.name, label: t("cfg.cp.based_on") + ": " + syn(tg) });
   }
   return out;

@@ -194,10 +194,10 @@ table.grid { width: 100%; border-collapse: collapse; }
 /* Tor ustunlar (0.66): qisqa matn; köp bölsa raqam va birinçi ustun surilmaydi. */
 .grid.edit td.slim, .grid.edit th.slim { padding-left: 1px; padding-right: 1px; text-align: center; }
 .grid.edit td.slim input { min-width: 0; width: 38px; padding-left: 2px; padding-right: 2px; text-align: center; }
-.grid.edit.pinned :is(th, td):nth-child(-n+2) { position: sticky; left: 0; z-index: 1; background: var(--panel); }
+.grid.edit.pinned :is(th, td):is(:first-child, .pin) { position: sticky; left: 0; z-index: 1; background: var(--panel); }
 .grid.edit.pinned :is(th, td):first-child { min-width: 36px; max-width: 36px; }
-.grid.edit.pinned :is(th, td):nth-child(2) { left: 36px; }
-.grid.edit.pinned td:nth-child(2) input { min-width: 210px; }
+.grid.edit.pinned :is(th, td).pin { left: 36px; }
+.grid.edit.pinned td.pin:not(.slim) input { min-width: 210px; }
 .grid.edit.pinned tfoot td:first-child { z-index: 2; overflow: visible; background: none; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
@@ -793,6 +793,7 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .img-panel { max-width: 100%; max-height: 220px; border-radius: 8px; object-fit: contain; }
 .grid tr.selected td { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); }
 .grid tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.grid tr.selected.post-failed td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .table-wrap[data-grid]:focus:not(:focus-visible) { outline: none; }
 .table-wrap[data-grid]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* Tanlangan qator tugmalari (0.66): jurnal jadvali ustida. */
@@ -1047,6 +1048,7 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger, #dc2626); }
 /* Şartli rang (2026-12-07, list_format) */
 .grid tr.lf-danger > td, .grid td.lf-danger { color: var(--danger, #dc2626); }
 .grid tr.lf-warn > td, .grid td.lf-warn { background: color-mix(in srgb, #f59e0b 14%, transparent); }
+.grid.edit.pinned tr.lf-warn > td:is(:first-child, .pin), .grid.edit.pinned td.pin.lf-warn { background: color-mix(in srgb, #f59e0b 14%, var(--panel)); }
 .grid tr.lf-ok > td, .grid td.lf-ok { color: var(--ok, #15803d); }
 .grid tr.lf-muted > td, .grid td.lf-muted { color: var(--muted, #6b7280); }
 .grid tr.lf-bold > td, .grid td.lf-bold { font-weight: 600; }

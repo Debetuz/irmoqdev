@@ -3259,7 +3259,8 @@ func checkChoiceFilter(el errorList, obj, path string, group []FieldDef, idx int
 				el.addf(cp, "%s: hisoblar rejasiga havolada choice_filter faqat in_hierarchy bilan (maydon %s)", obj, f.Name)
 				continue
 			}
-			for key, names := range map[string][]string{"in_hierarchy": c.InHierarchy, "except": c.Except} {
+			for i, names := range [][]string{c.InHierarchy, c.Except} {
+				key := []string{"in_hierarchy", "except"}[i]
 				for k, n := range names {
 					a, ok := chart.Account(n)
 					if !ok {

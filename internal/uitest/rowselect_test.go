@@ -101,6 +101,7 @@ func TestUI_RowSelectDocumentList(t *testing.T) {
 	p.click("ikkinçisini belgilaş", `document.querySelector('main tbody tr:not([data-id="`+first+`"]) input[type=checkbox]')`)
 	p.until("tugma belgilanganga", `!`+group("doc.group_post")+`.disabled && !`+btn("open")+`.disabled`)
 	p.click("belgini oliş", `document.querySelector('main tbody tr:not([data-id="`+first+`"]) input[type=checkbox]')`)
+	p.click("birinçi qator", tr+`.cells[2]`)
 	p.click("oçiş", btn("open"))
 	p.until("oçildi", `location.hash === "#/document/Receipt/`+first+`"`)
 }
