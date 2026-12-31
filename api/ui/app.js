@@ -6513,6 +6513,10 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     const ok = id && rows.every((r) => r[f.name] === id || (hooks.isNew && (r[f.name] == null || r[f.name] === "")));
     return ok ? k : -1;
   }).filter((k) => k >= 0));
+  // Qisqa matn (0.66; length 4 gaça: tabel kunlari "8", "ОТ") - tor ustun. Şundaylar köp bölsa jadval eniga suriladi, raqam va
+  // birinçi ustun (xodim) joyida qoladi.
+  const slim = fields.map((f) => f.type === "string" && f.length > 0 && f.length <= 4);
+  const pinned = slim.filter(Boolean).length >= 8;
   const entries = [];
   const tbody = h("tbody");
   const wKey = (hooks.docName || "") + "." + sec.name;
@@ -6571,7 +6575,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         if (hooks.watch && hooks.watch.has(f.name)) inputs[k].el.addEventListener("change", () => hooks.onChange(f.name, fields, rowMap));
       });
     }
-    const tr = h("tr", null, no, inputs.map((i, k) => h("td", { hidden: hideK.has(k) }, i.el)));
+    const tr = h("tr", null, no, inputs.map((i, k) => h("td", { hidden: hideK.has(k), class: slim[k] ? "slim" : null }, i.el)));
     fields.forEach((f, k) => { if (widths[f.name]) setCellWidth(inputs[k].el, widths[f.name]); });
     const entry = { no, inputs, tr, rowMap };
     if (!disabled) {
@@ -6760,11 +6764,11 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, pickBtn, pasteBtn, xlsBtn, clearBtn, addBtn)),
     pasteSlot,
     h("div", { class: "table-wrap" },
-      h("table", { class: "grid edit" },
+      h("table", { class: "grid edit" + (pinned ? " pinned" : "") },
         h("thead", null, h("tr", null,
           h("th", { class: "num" }, "№"),
           fields.map((f, k) => {
-            const th = h("th", { class: (isNum(f) ? "num " : "") + "col-rs", hidden: hideK.has(k) }, lbl(f));
+            const th = h("th", { class: (isNum(f) ? "num " : slim[k] ? "slim " : "") + "col-rs", hidden: hideK.has(k) }, lbl(f));
             if (widths[f.name]) th.style.width = widths[f.name] + "px";
             if (!disabled) th.append(colResizer(th, (w) => {
               if (w) widths[f.name] = w; else delete widths[f.name];

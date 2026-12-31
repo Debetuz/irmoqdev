@@ -645,6 +645,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     (joriy qatorlar), `set_rows("rows", [...])`, `add_row("rows", {...})`, `clear_rows("rows")`. Formada tugma -
     `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
+    qisqa matn ustuni (`length: 4` gaça, masalan tabel kunlari) tor çiqadi (0.66), şundaylar 8 tadan köp bölsa birinçi ustun surilmaydi;
     şartli rang - `list_format:`, "Перейти" tugmasi (kontragentning sotuvlari) -
     `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}` (valyuta bilan: `{words:total:USD}`; kod havoladan: `{words:amount:cash_account.currency.code}`).
     Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.

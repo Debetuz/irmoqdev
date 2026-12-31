@@ -6902,3 +6902,12 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **`except`** (`in_hierarchy` yonida): guruh örniga hisoblarni bittalab sanaş rad etildi, buxgalter guruhga qöşgan yangi hisob röyxatga
   tuşmay qolardi. `query.account` ham tekşiradi.
 - **Maʼlumotnomalar röyxatiga tegilmadi**: u yerda bitta bosiş hali ham oçadi.
+
+## Tabel qismida tor ustunlar (2026-12-31)
+
+Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval 4000 px dan keng çiqardi.
+
+- Yangi YAML kaliti yöq: `type: string`, `length` 1..4 bölgan ustun özi tor (38 px) va örtaga tekislangan. Valyuta kodi kabi
+  ustunlar ham şunday çiqadi.
+- Şunday ustun 8 ta va undan köp bölsa qator raqami va birinçi ustun (xodim) gorizontal suriganda joyida qoladi.
+- `list_format` ning `ok` va `muted` uslubi endi kiritiş katagidagi matnga ham taʼsir qiladi (avval faqat `danger`).
