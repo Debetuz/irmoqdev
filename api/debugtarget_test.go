@@ -127,8 +127,28 @@ func (e debugEnv) cmd(sid, op string, st map[string]any) map[string]any {
 	return e.wait(sid, ver(st))
 }
 
+// pauseAt - «Pauza», skript want joyiga yetgunça. Pauza skript boşlanmasdan ham yetib borişi mumkin: u holda birinçi qatorda
+// töxtaydi, bu ham töğri.
+func (e debugEnv) pauseAt(sid string, st map[string]any, want string) map[string]any {
+	e.t.Helper()
+	for range 50 {
+		if st = e.cmd(sid, "pause", st); st["status"] != "paused" || debugAt(st) == want {
+			break
+		}
+		e.ok("continue", http.MethodPost, "configurator/debug/"+sid+"/command", map[string]any{"op": "continue"})
+	}
+	return st
+}
+
 func (e debugEnv) expect(what string, st map[string]any, want string) {
 	e.t.Helper()
+	if got := debugAt(st); got != want {
+		e.t.Fatalf("%s: %s, kutilgan %s\n%v", what, got, want, st)
+	}
+}
+
+// debugAt - holat, joy va çaqiruvlar steki: "paused module:calc:3 < :1".
+func debugAt(st map[string]any) string {
 	got := fmt.Sprint(st["status"])
 	if st["line"] != nil {
 		got += fmt.Sprintf(" %v:%v", st["file"], st["line"])
@@ -137,9 +157,7 @@ func (e debugEnv) expect(what string, st map[string]any, want string) {
 			got += fmt.Sprintf(" < %v:%v", c["file"], c["line"])
 		}
 	}
-	if got != want {
-		e.t.Fatalf("%s: %s, kutilgan %s\n%v", what, got, want, st)
-	}
+	return got
 }
 
 func (e debugEnv) run(body map[string]any) (map[string]any, string) {
@@ -482,18 +500,15 @@ func TestDebugTarget_Runaway(t *testing.T) {
 			t.Errorf("töxtatiş: %v, %s", st, time.Since(from))
 		}
 		sid, st = begin("command:busy")
-		st = e.cmd(sid, "pause", st)
-		if st["status"] != "paused" || st["line"] != float64(3) {
-			t.Errorf("töxtatib qaraş: %v", st)
-		}
+		st = e.pauseAt(sid, st, "paused :3")
+		e.expect("töxtatib qaraş", st, "paused :3")
 		e.cmd(sid, "stop", st)
 
 		// Modul yuklanişida (import qatorida) aylanib qolgan skriptda ham «Pauza» işlaydi.
 		b, _ := e.ok("start", http.MethodPost, "configurator/debug", map[string]any{"kind": "document", "name": "Pure", "script": "command:spin"})
 		sid = b["id"].(string)
 		st = waitDebug(t, e.ts, sid, -1)
-		e.ok("pause", http.MethodPost, "configurator/debug/"+sid+"/command", map[string]any{"op": "pause"})
-		e.expect("modul içida pauza", waitDebug(t, e.ts, sid, ver(st)), "paused module:spin:3 < :1")
+		e.expect("modul içida pauza", e.pauseAt(sid, st, "paused module:spin:3 < :1"), "paused module:spin:3 < :1")
 		e.ok("stop", http.MethodPost, "configurator/debug/"+sid+"/command", map[string]any{"op": "stop"})
 
 		srv.debug.abandoned = 200 * time.Millisecond
