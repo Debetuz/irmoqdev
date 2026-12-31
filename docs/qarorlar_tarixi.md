@@ -6883,3 +6883,22 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   etildi: katta röyxatda har töxtaşda qimmat, funksiya esa baribir çaqirilardi.
 - **Xato emas deb topilgani**: `on_open: false` metadata'da (yangi kalit har relizda qöşiladi); versiya 0.64.1 ekani (0.65.0 ni reliz qöyadi);
   API orqali `header.number` yuboriş (standart forma yubormaydi); Go'dagi otladçik funksiyalari nomi (içki API).
+
+## Qator tanlaş va hisoblar rejasi oynasi (2026-12-31)
+
+- **Hodisa.** Ibrohim GishtZavod'da "Bank va kassa" jurnalini oçdi: qatorga bitta bosiş hujjatni oçib yubordi, öçirişga belgilaş yoki
+  bekor qiliş uçun "⋯" ni bilişi kerak edi. Hisob siyosatida esa hisob brauzerning oddiy röyxatidan tanlanardi, 1C da - "План счетов" dan.
+- **Qaror: hujjatlar röyxati va jurnalda bitta bosiş tanlaydi, ikki marta bosiş oçadi** (1C kabi). Tanlov `state.panelSel` da (yon panel
+  bilan bitta joy), amaldan va hujjatdan qaytgandan keyin ham qoladi. Klaviatura: ↑↓ Home End, Enter/F2, Delete.
+- **Tugmalar qator menyusidagi amallardan olinadi** (`docRowItems`, `key`): huquq va holat şartlari ikki joyda yozilmaydi.
+- **Belgi qöyilgan qatorlar tanlovdan ustun**: belgi bor bölsa guruh tugmalari faqat ularga işlaydi, avvalgidek.
+- **Delete söraydi, tugma va menyu söramaydi**: klaviş tasodifan bosiladi, ötkazilgan hujjatni belgilaş esa uni bekor qiladi. Tugmadagi
+  savolsizlik 0.60.1 qarori, özgarmadi.
+- **Barmoq bilan bosiş avvalgidek darhol oçadi** (`pointerType: touch`): sensorli ekranda ikki marta bosiş noqulay, "⋯" bor.
+- **Hisob maydoni `<select>` bölib qoldi**, faqat bosiş, F4, Probel va Alt+↓ brauzer röyxati örniga `chooseAccount` oynasini oçadi.
+  Şunda formadagi qiymat öqiş, `on_change`, qator klaviaturasi va kod yozib tanlaş özgarmadi.
+- **Oynada faqat ruxsat etilgan hisoblar, ota guruhlari bilan**; çeklov bölsa pastida aytiladi. Hammasini körsatib, tanlaganda rad etiş
+  rad etildi: 9433 röyxatda turardi, ötkazişda esa xato çiqardi.
+- **`except`** (`in_hierarchy` yonida): guruh örniga hisoblarni bittalab sanaş rad etildi, buxgalter guruhga qöşgan yangi hisob röyxatga
+  tuşmay qolardi. `query.account` ham tekşiradi.
+- **Maʼlumotnomalar röyxatiga tegilmadi**: u yerda bitta bosiş hali ham oçadi.

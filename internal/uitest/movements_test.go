@@ -151,7 +151,7 @@ func TestUI_MovementsWindowSafe(t *testing.T) {
 	p.open("/#/document/Receipt")
 	p.until("panelsiz faol emas", btn+`?.disabled && `+btn+`.title === t("doc.moves_hint")`)
 	p.until("yon panel", `(setListView("document/Receipt", { panel: true }), true)`)
-	p.until("izoh", btn+`?.disabled && `+btn+`.title === t("doc.moves_hint_panel")`)
+	p.until("izoh", btn+`?.disabled && `+btn+`.title === t("doc.moves_hint")`)
 	p.click("qator", `document.querySelector("main tbody tr").children[2]`)
 	p.until("faol", `location.hash === "#/document/Receipt" && !`+btn+`.disabled`)
 	p.click("Дт/Кт", btn)

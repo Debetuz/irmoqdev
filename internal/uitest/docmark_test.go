@@ -54,7 +54,7 @@ func TestUI_DocumentMark(t *testing.T) {
 
 	// Hujjat formasida ham savolsiz.
 	p.open("/#/document/Receipt")
-	p.click("ikkinçi hujjat", `document.querySelector("main tbody tr td:nth-child(2)")`)
+	p.until("ikkinçi hujjat", dbl(`document.querySelector("main tbody tr td:nth-child(2)")`))
 	mark := byText("main button", `t("deletion.mark")`)
 	p.until("forma", mark)
 	p.click("formada belgilaş", mark)
