@@ -122,6 +122,18 @@ type RunResult struct {
 	Outbox []OutboxMessage
 }
 
+// Append - hujjat kengaytmasi natijasini asos skript natijasiga qöşadi. Hamma maydon şu yerda: RunResult'ga yangi
+// maydon qöşilsa, ötkaziş (posting.Post) ham, otladka (posting.DebugRun) ham uni yöqotmaydi.
+func (r *RunResult) Append(x *RunResult) {
+	r.Movements = append(r.Movements, x.Movements...)
+	r.Entries = append(r.Entries, x.Entries...)
+	r.Records = append(r.Records, x.Records...)
+	r.Calcs = append(r.Calcs, x.Calcs...)
+	r.Notifications = append(r.Notifications, x.Notifications...)
+	r.Messages = append(r.Messages, x.Messages...)
+	r.Outbox = append(r.Outbox, x.Outbox...)
+}
+
 // Engine — skript motorini (hozircha faqat Tengo) chaqiruvchidan (masalan
 // kelajakdagi PostDocument orkestratsiyasi) BUTUNLAY YASHIRADIGAN interfeys
 // (Bridge/Adapter pattern, 2026-09-05 qarori). Agar kelajakda Tengo boshqa

@@ -38,10 +38,7 @@ func DebugRun(ctx context.Context, reg *metadata.SchemaRegistry, store storage.E
 		if err != nil {
 			return nil, fmt.Errorf("kengaytma %s: %w", ext.Name, err)
 		}
-		res.Movements = append(res.Movements, xres.Movements...)
-		res.Entries = append(res.Entries, xres.Entries...)
-		res.Records = append(res.Records, xres.Records...)
-		res.Calcs = append(res.Calcs, xres.Calcs...)
+		res.Append(xres)
 	}
 	return res, nil
 }

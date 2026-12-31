@@ -274,10 +274,7 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 			err = fmt.Errorf("kengaytma %s: %w", ext.Name, err)
 			break
 		}
-		res.Movements = append(res.Movements, xres.Movements...)
-		res.Entries = append(res.Entries, xres.Entries...)
-		res.Records = append(res.Records, xres.Records...)
-		res.Calcs = append(res.Calcs, xres.Calcs...)
+		res.Append(xres)
 	}
 	if err != nil {
 		// Skript xatosi — bu HAR DOIM DARHOL to'xtatiladi, retry qilinmaydi

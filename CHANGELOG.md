@@ -5,6 +5,12 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Hujjat kengaytmasidagi xabarlar yetib boradi.** `document_extension` skriptidagi `user_message(...)`, `notify(...)` va
+  `outbox.send(...)` xatosiz yöqolardi: ötkazişda faqat asos skriptniki olinardi. Endi hammasi olinadi, tartibi - asos skript,
+  keyin kengaytmalar nom böyiça. Kengaytmasida `outbox.send` bor konfiguratsiyada taşqi tizimga xabarlar endi keta boşlaydi.
+
 ## 0.64.1 (2026-12-30)
 
 - **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida
