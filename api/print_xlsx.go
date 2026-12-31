@@ -47,6 +47,9 @@ func (s *Server) writePrintXLSX(w http.ResponseWriter, r *http.Request, src *pri
 				return xlsx.Value{Text: pickSyn(syn, lang, fmt.Sprint(v))}
 			}
 		case metadata.TypeRef:
+			if ch, ok := f.RefChartOfCharacteristics(); ok {
+				return xlsx.Value{Text: s.charsText(r.Context(), ch, v, lang, labels)}
+			}
 			if kind, name := refTarget(f); kind != "" {
 				key := kind + "/" + name
 				if labels[key] == nil {
@@ -100,7 +103,7 @@ func (s *Server) writePrintXLSX(w http.ResponseWriter, r *http.Request, src *pri
 			data.Scalars["const:"+c.Field.Name] = xlsx.Value{Text: text}
 		}
 	}
-	if d, ok := src.fields[metadata.DocumentDateColumn].(time.Time); ok { // hujjat sanasi (2026-12-06)
+	if d, ok := src.fields[metadata.DocumentDateColumn].(time.Time); ok && src.owner.Dated { // hujjat sanasi (2026-12-06)
 		data.Scalars[metadata.DocumentDateColumn] = xlsx.Value{Text: d.Format("02.01.2006")}
 	}
 	for sec, fields := range src.owner.Sections {

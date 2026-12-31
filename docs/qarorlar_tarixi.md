@@ -7178,6 +7178,10 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
   (narxnomalar varağı) kirmadi: buni hozir işlov va `print.pdf` yoki hujjat bosma şakli qiladi. Maʼlumotnoma kengaytmasi (`catalog_extension`) yöq.
 - **Skriptdagi `print.pdf` qator doirasini tekşirmaydi** (0.30 qarori): O107 da umumiy `printSource` ga qöşilgan tekşiruv uni ham çeklab qöygan edi,
   O110 da qaytarildi (`readPrintSource`). Yaşirin maydonlar avvalgidek çiqmaydi.
+- **Mustaqil tekşiruvdan keyin (O108-O110).** `number` va `date` tizim nomi faqat raqamlanadigan va sanali egada (`Numbered`, `Dated`), aks holda
+  egasining öz maydoni. Blank maketi har doim saqlanadigan bölişi kerak (`TestFromBlank_AlwaysValid`, tasodifiy blanklar): tor ustunlar uçun joy
+  eng kengidan olinadi, kiçik qoğozda hoşiyalar kiçrayadi. Yopiq naşrda blank fayli va undan yasalgan maket berilmaydi (`openSchemaFile`),
+  çop etiş va köriş esa blankni avvalgidek öqiydi.
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.
 
 ## Qator tanlaş va hisoblar rejasi oynasi (2026-12-31)

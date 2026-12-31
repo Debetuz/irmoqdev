@@ -39,6 +39,7 @@ const (
 	blankFont       = 0.85
 	blankMaxCells   = 2000
 	blankMaxColumns = 40
+	blankMinSide    = 35 // mm: hoşiyalardan keyin qoladigan joy
 )
 
 var blankPlaceholder = regexp.MustCompile(`\{([A-Za-z0-9_#:.]+)\}`)
@@ -58,12 +59,23 @@ type fromBlank struct {
 	cols  []int       // körinadigan ustunlar
 	colAt map[int]int // blank ustuni -> cols indeksi
 	notes []xlsx.Note
+	noted map[string]bool // "kod katak": takrori yozilmaydi
 }
 
 func (f *fromBlank) note(code, cell string) {
+	if f.noted == nil {
+		f.noted = map[string]bool{}
+		for _, n := range f.notes {
+			for _, c := range n.Cells {
+				f.noted[n.Code+" "+c] = true
+			}
+		}
+	}
+	seen := f.noted[code+" "+cell]
+	f.noted[code+" "+cell] = true
 	for i := range f.notes {
 		if f.notes[i].Code == code {
-			if cell != "" && !slices.Contains(f.notes[i].Cells, cell) {
+			if cell != "" && !seen {
 				f.notes[i].Cells = append(f.notes[i].Cells, cell)
 			}
 			return
@@ -157,6 +169,7 @@ func FromBlank(data []byte, o *metadata.PrintOwner) (*Draft, error) {
 			at[i]++
 		}
 	}
+	fitColumns(d.Layout.Columns, metadata.PageSizes[page.Size], page)
 	if n := len(d.Layout.Columns); n > blankMaxColumns {
 		return nil, fmt.Errorf("blankda %d ta ustun kerak, maketda köpi bilan %d ta: kataklarni birlaştiring yoki blankni özini işlating", n, blankMaxColumns)
 	}
@@ -203,6 +216,26 @@ func FromBlank(data []byte, o *metadata.PrintOwner) (*Draft, error) {
 	}
 	d.Notes = f.notes
 	return d, nil
+}
+
+// pageSide - varaqning eni (0) yoki böyi (1) yotiqligi hisobga olinib.
+func pageSide(size [2]float64, landscape bool, i int) float64 {
+	if landscape {
+		return size[1-i]
+	}
+	return size[i]
+}
+
+// fitColumns - 0,1 mm gaça kattalaştirilgan tor ustunlar uçun joy eng kengidan olinadi: jami varaqqa siğişi şart.
+func fitColumns(columns []float64, size [2]float64, page DraftPage) {
+	over := -int(math.Floor((pageSide(size, page.Landscape, 0)-page.Margins[1]-page.Margins[3])*10 + 1e-6))
+	for _, c := range columns {
+		over += int(math.Round(c * 10))
+	}
+	for ; over > 0; over-- {
+		i := slices.Index(columns, slices.Max(columns))
+		columns[i] = math.Round(columns[i]*10-1) / 10
+	}
 }
 
 func (f *fromBlank) width(i int) float64 {
@@ -274,10 +307,14 @@ func (f *fromBlank) page() (DraftPage, float64) {
 	for _, m := range p.Margins {
 		out.Margins = append(out.Margins, math.Round(math.Max(0, math.Min(m, 50))*10)/10)
 	}
+	// Kiçik qoğozda keng hoşiya matnga joy qoldirmasligi mumkin: hoşiyalar teng kiçrayadi.
 	size := metadata.PageSizes[p.Size]
-	w := size[0]
-	if p.Landscape {
-		w = size[1]
+	w := pageSide(size, p.Landscape, 0)
+	for i, side := range []float64{pageSide(size, p.Landscape, 1), w} {
+		if a, b := &out.Margins[i], &out.Margins[i+2]; side-*a-*b < blankMinSide {
+			k := (side - blankMinSide) / (*a + *b)
+			*a, *b = math.Floor(*a*k*10)/10, math.Floor(*b*k*10)/10
+		}
 	}
 	avail, total := w-out.Margins[1]-out.Margins[3], 0.0
 	for i := range f.cols {
@@ -372,7 +409,9 @@ func (f *fromBlank) cells(rows []int, each string) []placed {
 				cs = append(cs, c)
 			}
 		}
-		if len(rs) == 0 || len(cs) == 0 || busy[[2]int{index[rs[0]], f.colAt[cs[0]]}] {
+		if len(rs) == 0 || len(cs) == 0 || slices.ContainsFunc(rs, func(r int) bool { // ustma-ust tuşgani - buzuq faylda
+			return slices.ContainsFunc(cs, func(c int) bool { return busy[[2]int{index[r], f.colAt[c]}] })
+		}) {
 			continue
 		}
 		src := &xlsx.BlankCell{Style: xlsx.BlankStyle{Size: 11}}
@@ -504,6 +543,9 @@ func (f *fromBlank) text(c *xlsx.BlankCell, each, ref string) (string, bool) {
 			for _, d := range f.o.Sections[sec] {
 				if d.Name == col {
 					number(d)
+					if col == "n" { // maketda {n} - doim qator raqami
+						f.note("name_clash", ref+" "+m)
+					}
 				}
 			}
 			return "{" + col + "}"

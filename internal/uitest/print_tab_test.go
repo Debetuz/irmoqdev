@@ -1,6 +1,7 @@
 package uitest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,6 +118,13 @@ func TestUI_PrintCatalog(t *testing.T) {
 	p.until("köriş", view+`.includes("Narxnoma: Qora non")`)
 	p.click("saqlaş", `document.querySelector(".ow-save")`)
 	p.until("saqlandi", `!ow.mainDirty && document.querySelector(".ow-save")?.disabled`)
+	// Yangi maket va HTML namunasi maʼlumotnomaning öz maydoni bilan: raqam va sana unda yöq, saqlaş rad etilardi.
+	for i, kind := range []string{"layout", "html"} {
+		p.do(`(window.prompt = () => "K` + fmt.Sprint(i) + `", document.querySelector("[data-pf-add]").click())`)
+		p.until("yangi "+kind, `((s) => s && ow.edit.print_forms.length === `+fmt.Sprint(i+2)+` && (s.value = "`+kind+`", s.dispatchEvent(new Event("change")), true))(document.querySelector("[data-pf-kind]"))`)
+		p.click("saqlaş "+kind, `document.querySelector(".ow-save")`)
+		p.until("saqlandi "+kind, `!ow.mainDirty && document.querySelector(".ow-save")?.disabled && ow.edit.print_forms.length === `+fmt.Sprint(i+2))
+	}
 	a.call("POST", "/configurator/reload", map[string]any{}, nil)
 	p.open("/configurator")
 	p.until("daraxt tuguni", `!!state.meta && objChildren("catalog", "Items").find((n) => n.key === "cfg.n_templates")?.items.some((i) => i.section === "Tag")`)

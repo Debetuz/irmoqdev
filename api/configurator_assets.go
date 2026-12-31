@@ -66,7 +66,7 @@ func (s *Server) handleConfiguratorAssetFile(w http.ResponseWriter, r *http.Requ
 		badRequest(w, fmt.Sprintf("%q: faqat .xlsx, .png va .jpg fayl", p))
 		return
 	}
-	data, err := s.readSchemaFile(p)
+	data, err := s.openSchemaFile(p)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			err = fmt.Errorf("%w: %s", storage.ErrNotFound, p)
@@ -98,7 +98,7 @@ func (s *Server) handlePrintLayoutDraft(w http.ResponseWriter, r *http.Request) 
 		badRequest(w, fmt.Sprintf("template %q - sxema ichidagi .xlsx yöl bölişi kerak", body.Template))
 		return
 	}
-	data, err := s.readSchemaFile(body.Template)
+	data, err := s.openSchemaFile(body.Template)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			err = fmt.Errorf("%w: %s", storage.ErrNotFound, body.Template)

@@ -179,3 +179,52 @@ func TestPrintCatalog_SchemaErrors(t *testing.T) {
 		}
 	}
 }
+
+// Maʼlumotnomaning özida `number` va `date` nomli maydon bölişi mumkin; xususiyatlar esa JSON emas, "nom: qiymat" bölib çiqadi.
+func TestPrintCatalog_OwnNames(t *testing.T) {
+	f := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	var tpl bytes.Buffer
+	if err := xlsx.Write(&tpl, "Blank", []string{"{number}"}, [][]xlsx.Cell{{{Text: "{date}"}}, {{Text: "{props}"}}}); err != nil {
+		t.Fatal(err)
+	}
+	fs := fstest.MapFS{
+		"t/c.xlsx": &fstest.MapFile{Data: tpl.Bytes()},
+		"charts_of_characteristics/props.yaml": f("kind: chart_of_characteristics\nname: Props\ncharacteristics:\n" +
+			"  - {name: weight, type: decimal, precision: 10, scale: 1, synonyms: {ru: Вес}}\n  - {name: color, type: string, length: 20}\n"),
+		"catalogs/contracts.yaml": f(`kind: catalog
+name: Contracts
+attributes:
+  - {name: title, type: string, length: 50}
+  - {name: number, type: string, length: 20}
+  - {name: date, type: timestamp}
+  - {name: props, type: ref, ref: ChartOfCharacteristics.Props}
+print_forms:
+  - {name: X, template: t/c.xlsx}
+  - name: L
+    layout:
+      columns: [80]
+      areas: [{name: a, rows: [{cells: [{text: "{number} [{props}]"}]}]}]
+`),
+	}
+	onServers(t, fs, false, func(t *testing.T, ts *httptest.Server, _ *Server) {
+		base := ts.URL + "/api/v1/catalogs/Contracts"
+		for want, props := range map[string]any{"Вес: 1,5, color: qizil": map[string]any{"color": "qizil", "weight": "1.5"}, "": map[string]any{}} {
+			_, c := doJSON(t, http.MethodPost, base, map[string]any{"title": "A", "number": "Ş-7", "date": "2026-05-06T14:35:00Z", "props": props})
+			at := fmt.Sprintf("%s/%v/", base, c["id"])
+			resp, err := http.Get(at + "print/X.xlsx?lang=ru")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			got, err := xlsx.Read(b, 10)
+			if err != nil || got[0][0] != "Ş-7" || got[1][0] != "06.05.2026 14:35" || want != "" && (len(got) < 3 || got[2][0] != want) || want == "" && len(got) > 2 {
+				t.Errorf("Excel: %q %v", got, err)
+			}
+			_, m := doJSON(t, http.MethodGet, at+"print-sheet?form=L&lang=ru", nil)
+			if text := m["rows"].([]any)[0].(map[string]any)["cells"].([]any)[0].(map[string]any)["text"]; text != "Ş-7 ["+want+"]" {
+				t.Errorf("maket: %v", text)
+			}
+		}
+	})
+}

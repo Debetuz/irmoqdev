@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -197,6 +199,9 @@ func (s *Server) printText(ctx context.Context, f metadata.FieldDef, v any, lang
 			return pickSyn(syn, lang, fmt.Sprint(v))
 		}
 	case metadata.TypeRef:
+		if ch, ok := f.RefChartOfCharacteristics(); ok {
+			return s.charsText(ctx, ch, v, lang, labels)
+		}
 		if kind, name := refTarget(f); kind != "" {
 			key := kind + "/" + name
 			if labels[key] == nil {
@@ -217,4 +222,35 @@ func (s *Server) printText(ctx context.Context, f metadata.FieldDef, v any, lang
 		return t.UTC().Format("02.01.2006")
 	}
 	return fmt.Sprint(v)
+}
+
+// charsText - xususiyatlar matni: "Rangi: qizil, Vazni: 1,5" (brauzerdagi fmt bilan bir xil tartib va körinişda).
+func (s *Server) charsText(ctx context.Context, ch *metadata.ChartOfCharacteristicsDef, v any, lang string, labels map[string]map[string]string) string {
+	values, ok := v.(map[string]any)
+	if !ok {
+		raw, isBytes := v.([]byte)
+		if !isBytes {
+			raw = []byte(fmt.Sprint(v))
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if dec.Decode(&values) != nil {
+			return string(raw)
+		}
+	}
+	var parts []string
+	for _, f := range ch.Characteristics {
+		x := values[f.Name]
+		if x == nil {
+			continue
+		}
+		text := s.printText(ctx, f, x, lang, labels)
+		if f.Type.IsNumeric() {
+			if d, err := decimal.NewFromString(text); err == nil {
+				text = printNumber(f, d, lang)
+			}
+		}
+		parts = append(parts, pickSyn(f.Synonyms, lang, f.Name)+": "+text)
+	}
+	return strings.Join(parts, ", ")
 }

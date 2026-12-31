@@ -3311,25 +3311,26 @@ function owTemplates(pane) {
       try {
         const d = await api("POST", `/api/v1/configurator/print-layout/${enc(ow.kind)}/${enc(ow.name)}`, { template: pf.template });
         if (!list.includes(pf)) return;
-        let name = pf.name + "Layout";
-        for (let n = 2; list.some((p) => p.name === name); n++) name = pf.name + "Layout" + n;
+        const base = pf.name.slice(0, 36) + "Layout"; // nom köpi bilan 48 belgi
+        let name = base;
+        for (let n = 2; list.some((p) => p.name === name); n++) name = base + n;
         const made = { name, title: pf.title || pf.name, layout: d.layout };
         const tr = Object.entries(pf.translations || {}).filter(([, v]) => v && v.title).map(([k, v]) => [k, { title: v.title }]);
         if (tr.length) made.translations = Object.fromEntries(tr);
         list.splice(list.indexOf(pf) + 1, 0, made);
-        lostNotes.set(made, d.notes || []);
+        lostNotes.set(lostKey(made), d.notes || []);
         sel = list.indexOf(made);
         touch(); redraw();
       } catch (e) { setStatus(e.message, "err"); }
     };
     const lostBox = (pf) => {
-      const notes = lostNotes.get(pf);
+      const notes = lostNotes.get(lostKey(pf));
       if (!notes) return null;
       const cells = (c) => (c.length > 12 ? c.slice(0, 12).concat("+" + (c.length - 12)) : c).join(", ");
       return el("div", { class: "pf-lost", "data-pf-xlsx": "notes" },
         el("b", null, t(notes.length ? "cfg.lx_title" : "cfg.lx_all")),
         notes.length ? el("ul", null, notes.map((n) => el("li", null, t("cfg.lx_" + n.code) + (n.cells && n.cells.length ? ": " + cells(n.cells) : "")))) : null,
-        el("button", { type: "button", class: "ow-del", title: t("cfg.lx_close"), onclick: () => { lostNotes.delete(pf); redraw(); } }, "✕"));
+        el("button", { type: "button", class: "ow-del", title: t("cfg.lx_close"), onclick: () => { lostNotes.delete(lostKey(pf)); redraw(); } }, "✕"));
     };
     const pick = (name) => {
       if (name === PF_NEW) { addForm(); return; }
@@ -3341,7 +3342,13 @@ function owTemplates(pane) {
       disposeOwEditors(); // oldingi şaklning Monaco muharrirlari
       drawStrip();
       box.replaceChildren(...list.slice(sel, sel + 1).map((pf) => {
-        const txt = (k, ph) => el("input", { type: "text", value: pf[k] || "", placeholder: ph || "", oninput: (ev) => { pf[k] = ev.target.value; if (!pf[k]) delete pf[k]; touch(); if (k === "name") drawStrip(); } });
+        const txt = (k, ph) => el("input", { type: "text", value: pf[k] || "", placeholder: ph || "", oninput: (ev) => {
+          const notes = k === "name" && lostNotes.get(lostKey(pf));
+          if (notes) lostNotes.delete(lostKey(pf));
+          pf[k] = ev.target.value; if (!pf[k]) delete pf[k];
+          if (notes) lostNotes.set(lostKey(pf), notes);
+          touch(); if (k === "name") drawStrip();
+        } });
         const checks = (key, all) => el("div", { class: "ow-checks" }, all.map((n) => {
           const cb = el("input", { type: "checkbox", checked: (pf[key] || []).includes(n) });
           cb.addEventListener("change", () => {
@@ -3378,11 +3385,11 @@ function owTemplates(pane) {
               el("button", { type: "button", "data-pf-xlsx": "layout", title: t("cfg.lx_make_hint"), onclick: () => xlsxToLayout(pf) }, t("cfg.lx_make")),
               el("button", { type: "button", onclick: () => saveXlsx(pf.template) }, t("cfg.lx_download")),
               el("button", { type: "button", onclick: () => pickXlsx(pf) }, t("cfg.lx_replace"))),
-            el("p", { class: "muted" }, t("cfg.lx_hint")),
+            el("p", { class: "muted" }, t(ow.kind === "catalog" ? "cfg.lx_hint_catalog" : "cfg.lx_hint")),
             pf.translations ? el("p", { class: "muted" }, t("cfg.tpl_kept")) : null);
         }
         return el("div", { class: "rd-block" }, ...head,
-          owRowEl(t("cfg.tpl_heading"), txt("heading", "{number}")),
+          owRowEl(t("cfg.tpl_heading"), txt("heading", pfSample().map((n) => `{${n}}`).join(" "))),
           owRowEl(t("cfg.tpl_fields"), checks("fields", fields)),
           sections.length ? owRowEl(t("cfg.n_tabular"), checks("sections", sections)) : null,
           owRowEl(t("cfg.tpl_footer"), el("textarea", { rows: "2", oninput: (ev) => { pf.footer = ev.target.value; if (!pf.footer) delete pf.footer; touch(); } }, pf.footer || "")),
@@ -3408,7 +3415,7 @@ function printPreview(current) {
   const err = el("p", { class: "err" }), body = el("div");
   const url = (format) => `/api/v1/configurator/print-preview/${enc(kind)}/${enc(name)}/${enc(st.id)}?lang=${enc(i18n.lang)}&format=${format}`;
   const payload = () => ({ form: current(), user: st.user });
-  const send = () => { if (ready && last && frame) frame.contentWindow.postMessage(Object.assign({ type: "irmoq-print" }, last), location.origin); };
+  const send = () => { if (ready && last && frame && frame.contentWindow) frame.contentWindow.postMessage(Object.assign({ type: "irmoq-print" }, last), location.origin); };
   const onMsg = (e) => {
     if (!root.isConnected) { window.removeEventListener("message", onMsg); return; }
     if (e.origin === location.origin && frame && e.source === frame.contentWindow && e.data && e.data.type === "irmoq-form-ready") { ready = true; send(); }
@@ -3450,7 +3457,7 @@ function printPreview(current) {
     const my = ++opened;
     body.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
     let rows = [], users = [];
-    try { rows = await api("GET", `/api/v1/${group}/${enc(name)}?limit=50&order=desc`) || []; } catch (e) { if (my === opened) body.replaceChildren(el("p", { class: "err" }, e.message)); return; }
+    try { rows = await api("GET", `/api/v1/${group}/${enc(name)}?limit=50&order=desc${(metaObj(kind, name) || {}).hierarchical ? "&is_group=false" : ""}`) || []; } catch (e) { if (my === opened) body.replaceChildren(el("p", { class: "err" }, e.message)); return; }
     try { users = (await api("GET", "/api/v1/users") || []).filter((u) => !u.disabled); } catch (_) { /* huquqlar yoqilmagan */ }
     if (my !== opened) return; // panel yopilgan
     if (!rows.length) { body.replaceChildren(el("p", { class: "muted" }, t("cfg.pv_empty"))); return; }
@@ -3504,17 +3511,25 @@ function pfKindOf(pf) {
 }
 
 // lostNotes - blankdan yasalgan maketga köçmagan narsalar röyxati (şakl -> notes), foydalanuvçi yopgunça turadi.
-const lostNotes = new WeakMap();
+// Kaliti - nomi: saqlangandan keyin ow.edit qaytadan öqiladi, şakl obyekti almaşadi.
+const lostNotes = new Map();
+const lostKey = (pf) => [ow.kind, ow.name, pf.name].join("/");
+
+// pfSample - yangi maket va HTML uçun namuna maydonlar: hujjatda raqam va sana, boşqasida nomi yoki birinçi maydon.
+function pfSample() {
+  const all = layoutCtx().header, main = ["number", "date"].filter((n) => all.includes(n));
+  return main.length ? main : [all.includes("title") ? "title" : all[0]].filter(Boolean);
+}
 
 function setPfKind(pf, kind, fields) {
   delete pf.layout; delete pf.html; delete pf.template;
   if (kind === "layout") {
     for (const k of ["heading", "fields", "sections", "footer"]) delete pf[k];
     pf.layout = { page: { size: "A4" }, columns: [100, 45, 45], areas: [
-      { name: "header", rows: [{ cells: [{ text: "{number} {date}", span: 3, bold: true, size: 12 }] }] }] };
+      { name: "header", rows: [{ cells: [{ text: pfSample().map((n) => `{${n}}`).join(" ") || "...", span: 3, bold: true, size: 12 }] }] }] };
   } else if (kind === "html") {
     for (const k of ["heading", "fields", "sections", "footer"]) delete pf[k];
-    pf.html = "<h1>{{.Title}} {{.Header.number}}</h1>\n<p>{{.Header.date}}</p>\n";
+    pf.html = "<h1>{{.Title}}</h1>\n" + pfSample().map((n) => `<p>{{.Header.${n}}}</p>\n`).join("");
   } else if (kind === "excel") {
     for (const k of ["heading", "fields", "sections", "footer", "totals"]) delete pf[k];
   } else if (!pf.fields) {

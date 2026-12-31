@@ -215,10 +215,7 @@ func checkTemplatePlaceholder(o *PrintOwner, ph string) string {
 	switch {
 	case ph == "today", o.Dated && ph == DocumentDateColumn: // {date} - hujjat sanasi (2026-12-06)
 		return ""
-	case ph == "number":
-		if !o.Numbered {
-			return "raqamlash yo'q"
-		}
+	case ph == "number" && o.Numbered:
 		return ""
 	case strings.HasPrefix(ph, "sum:"):
 		sec, f, ok := strings.Cut(strings.TrimPrefix(ph, "sum:"), ".")
@@ -247,6 +244,9 @@ func checkTemplatePlaceholder(o *PrintOwner, ph string) string {
 		return ""
 	}
 	if _, ok := findField(o.Fields, ph); !ok {
+		if ph == "number" {
+			return "raqamlash yo'q"
+		}
 		return "bunday sarlavha maydoni yo'q"
 	}
 	return ""

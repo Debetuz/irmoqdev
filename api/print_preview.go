@@ -120,6 +120,17 @@ func (s *Server) readSchemaFile(p string) ([]byte, error) {
 	return fs.ReadFile(fsys, path.Clean(p))
 }
 
+// openSchemaFile - readSchemaFile, lekin faylning özi (yoki undan yasalgan maket) çaqiruvçiga beriladigan joy uçun: yopiq naşrda
+// yetkazuvçining fayli berilmaydi.
+func (s *Server) openSchemaFile(p string) ([]byte, error) {
+	if sf, err := s.schemaFiles(); err != nil {
+		return nil, err
+	} else if l, ok := sf.(layerFiles); ok {
+		return l.Read(path.Clean(p))
+	}
+	return s.readSchemaFile(p)
+}
+
 // printRefs - oddiy şakldagi havolalar nomi sörovdagi foydalanuvçi huquqi bilan: brauzer ularni administrator nomidan
 // yuklab olmasin. Kalitlar app.js preloadRefs'dagidek; yopiq nom yuborilmaydi (qisqa ID çiqadi).
 func (s *Server) printRefs(r *http.Request, o *metadata.PrintOwner, record map[string]any) map[string]map[string]string {

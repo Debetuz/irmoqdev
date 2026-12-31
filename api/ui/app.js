@@ -9804,10 +9804,10 @@ function printMenu(group, meta, id, blanks) {
   ]);
 }
 
-// printMeta - simplePrintPage kutgan tuzilma. Maʼlumotnomada jadval qismlari yöq, guruh belgisi qoğozga kerak emas.
+// printMeta - simplePrintPage kutgan tuzilma. Maʼlumotnomada jadval qismlari yöq.
 function printMeta(group, name) {
   const o = metaOf(group, name);
-  return group === "catalogs" ? { name: o.name, header: o.fields.filter((f) => f.name !== "is_group"), sections: [], print_forms: o.print_forms } : o;
+  return group === "catalogs" ? { name: o.name, header: o.fields, sections: [], print_forms: o.print_forms } : o;
 }
 
 async function printView(group, docName, id, formName) {
@@ -9856,7 +9856,7 @@ async function printView(group, docName, id, formName) {
 // simplePrintPage - maketsiz bosma şakl: sarlavha, maydonlar, jadval qismlari, quyi matn. extra - serverdan kelgan
 // kengaytirilgan örinbosarlar. Konfiguratordagi «Köriş» ham şu yerdan çizadi: u havola nomlarini (refs) özi beradi.
 async function simplePrintPage(doc, pf, data, extra, given) {
-  const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header;
+  const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header.filter((f) => f.name !== "is_group"); // guruh belgisi söralmasa kerak emas
   const order = pf.fields.length ? pf.fields : headerFields.map((f) => f.name);
   const ordered = order.map((n) => headerFields.find((f) => f.name === n)).filter(Boolean);
   const sections = pf.sections.length ? doc.sections.filter((s) => pf.sections.includes(s.name)) : doc.sections;
@@ -9864,10 +9864,10 @@ async function simplePrintPage(doc, pf, data, extra, given) {
   const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
   const fill = (text) => text.replace(/\{([^{}]*)\}/g, (_, n) => {
     if (n in extra) return extra[n];
+    const f = doc.header.find((x) => x.name === n); // maʼlumotnomaning öz maydoni `number` yoki `date` bölişi mumkin
+    if (f) return plain(fmt(f, data.header[n], refs));
     if (n === "number") return String(data.header.number ?? "");
-    if (n === "date") return wall(data.header.date).split(" ")[0]; // hujjat sanasi (2026-12-06), faqat kun
-    const f = doc.header.find((x) => x.name === n);
-    return f ? plain(fmt(f, data.header[n], refs)) : "";
+    return n === "date" ? wall(data.header.date).split(" ")[0] : ""; // hujjat sanasi (2026-12-06), faqat kun
   });
   // Tillar bo'yicha matn (2026-12-01): joriy til tarjimasi, bo'lmasa asosiy matn (u sxema muallifi tanlagan til).
   const tr = (pf.translations && pf.translations[i18n.lang]) || {};

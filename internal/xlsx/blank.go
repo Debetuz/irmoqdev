@@ -63,6 +63,7 @@ type BlankStyle struct {
 	Border             string // "TRBL" dan
 	Fill               string // #rrggbb
 	NumFmt             string // "" - umumiy
+	bottom             bool   // pastga tekislangan (Excel'ning odatdagisi)
 	date               bool
 	lost               []string // köçmaydigan bezak (Note.Code)
 }
@@ -76,6 +77,7 @@ func CellRef(row, col int) string { return colName(col) + strconv.Itoa(row) }
 const (
 	maxBlankRow = 1 << 20
 	maxBlankCol = 16384
+	maxMerges   = 20000
 	ptMM        = 25.4 / 72
 )
 
@@ -100,6 +102,22 @@ func parseRange(s string) (BlankRange, bool) {
 		r.R2, _ = strconv.Atoi(m[4])
 	}
 	return r, r.R1 >= 1 && r.R2 >= r.R1 && r.C2 >= r.C1 && r.R2 <= maxBlankRow && r.C2 < maxBlankCol
+}
+
+// xlNum - atributdagi son: NaN, çeksiz va aqlga siğmaydigan qiymat yozilmagan deb olinadi.
+type xlNum float64
+
+func (n *xlNum) UnmarshalXMLAttr(a xml.Attr) error {
+	f, _ := parseNum(a.Value)
+	*n = xlNum(f)
+	return nil
+}
+
+func parseNum(s string) (float64, bool) {
+	if f, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil && math.Abs(f) <= 1e6 {
+		return f, true
+	}
+	return 0, false
 }
 
 type xlRun struct {
@@ -134,19 +152,19 @@ type xlSheet struct {
 		} `xml:"pageSetUpPr"`
 	} `xml:"sheetPr"`
 	Format struct {
-		Width float64 `xml:"defaultColWidth,attr"`
+		Width xlNum `xml:"defaultColWidth,attr"`
 	} `xml:"sheetFormatPr"`
 	Cols []struct {
-		Min    int     `xml:"min,attr"`
-		Max    int     `xml:"max,attr"`
-		Width  float64 `xml:"width,attr"`
-		Hidden string  `xml:"hidden,attr"`
+		Min    int    `xml:"min,attr"`
+		Max    int    `xml:"max,attr"`
+		Width  xlNum  `xml:"width,attr"`
+		Hidden string `xml:"hidden,attr"`
 	} `xml:"cols>col"`
 	Rows []struct {
-		R      int     `xml:"r,attr"`
-		Ht     float64 `xml:"ht,attr"`
-		Custom string  `xml:"customHeight,attr"`
-		Hidden string  `xml:"hidden,attr"`
+		R      int    `xml:"r,attr"`
+		Ht     string `xml:"ht,attr"`
+		Custom string `xml:"customHeight,attr"`
+		Hidden string `xml:"hidden,attr"`
 		Cells  []struct {
 			R  string  `xml:"r,attr"`
 			S  int     `xml:"s,attr"`
@@ -163,16 +181,16 @@ type xlSheet struct {
 		Ref string `xml:"sqref,attr"`
 	} `xml:"conditionalFormatting"`
 	Margins *struct {
-		L float64 `xml:"left,attr"`
-		R float64 `xml:"right,attr"`
-		T float64 `xml:"top,attr"`
-		B float64 `xml:"bottom,attr"`
+		L xlNum `xml:"left,attr"`
+		R xlNum `xml:"right,attr"`
+		T xlNum `xml:"top,attr"`
+		B xlNum `xml:"bottom,attr"`
 	} `xml:"pageMargins"`
 	Setup struct {
-		Paper  int     `xml:"paperSize,attr"`
-		Scale  float64 `xml:"scale,attr"`
-		Orient string  `xml:"orientation,attr"`
-		FitW   string  `xml:"fitToWidth,attr"`
+		Paper  int    `xml:"paperSize,attr"`
+		Scale  xlNum  `xml:"scale,attr"`
+		Orient string `xml:"orientation,attr"`
+		FitW   string `xml:"fitToWidth,attr"`
 	} `xml:"pageSetup"`
 	HeadFoot struct {
 		XML string `xml:",innerxml"`
@@ -183,8 +201,9 @@ type xlSheet struct {
 	ColBreaks []struct {
 		ID int `xml:"id,attr"`
 	} `xml:"colBreaks>brk"`
-	Drawing *struct{} `xml:"drawing"`
-	Legacy  *struct{} `xml:"legacyDrawing"`
+	Back   *struct{} `xml:"picture"` // varaq foni
+	Tables []struct {
+	} `xml:"tableParts>tablePart"`
 }
 
 func xlTrue(s string) bool { return s == "1" || strings.EqualFold(s, "true") }
@@ -215,7 +234,7 @@ func ReadBlank(data []byte) (*Blank, error) {
 		if i >= 0 && i < len(styles) {
 			return styles[i]
 		}
-		return BlankStyle{Size: 11}
+		return BlankStyle{Size: 11, bottom: true}
 	}
 
 	out := &Blank{Rows: map[int]*BlankRow{}, DefaultCol: colMM(9.14)}
@@ -229,13 +248,21 @@ func ReadBlank(data []byte) (*Blank, error) {
 		}
 	}
 	if sh.Format.Width > 0 {
-		out.DefaultCol = colMM(sh.Format.Width)
+		out.DefaultCol = colMM(float64(sh.Format.Width))
 	}
+	if len(sh.Merges) > maxMerges {
+		return nil, fmt.Errorf("xlsx blank: %d ta birlaştirilgan katak, köpi bilan %d ta", len(sh.Merges), maxMerges)
+	}
+	span := 0
 	for _, c := range sh.Cols {
 		if c.Min < 1 || c.Max < c.Min {
 			continue
 		}
-		for i := c.Min; i <= min(c.Max, maxBlankCol); i++ {
+		last := min(c.Max, maxBlankCol)
+		if span += max(last-c.Min+1, 1); span > 2*maxBlankCol { // töğri faylda ustunlar takrorlanmaydi
+			return nil, fmt.Errorf("xlsx blank: ustunlar tavsifi (cols) buzuq")
+		}
+		for i := c.Min; i <= last; i++ {
 			for len(out.Cols) < i {
 				out.Cols = append(out.Cols, out.DefaultCol)
 			}
@@ -243,7 +270,7 @@ func ReadBlank(data []byte) (*Blank, error) {
 			case xlTrue(c.Hidden):
 				out.Cols[i-1] = 0
 			case c.Width > 0:
-				out.Cols[i-1] = colMM(c.Width)
+				out.Cols[i-1] = colMM(float64(c.Width))
 			}
 		}
 	}
@@ -257,8 +284,11 @@ func ReadBlank(data []byte) (*Blank, error) {
 		}
 		next = r.R + 1
 		row := &BlankRow{Hidden: xlTrue(r.Hidden), Cells: map[int]*BlankCell{}}
-		if xlTrue(r.Custom) {
-			row.Height = r.Ht * ptMM
+		ht := 0.0
+		if n, ok := parseNum(r.Ht); ok && xlTrue(r.Custom) {
+			ht = n
+			row.Height = ht * ptMM
+			row.Hidden = row.Hidden || ht == 0
 		}
 		col := -1
 		for _, c := range r.Cells {
@@ -303,6 +333,9 @@ func ReadBlank(data []byte) (*Blank, error) {
 				if mixed {
 					note("rich_text", ref)
 				}
+				if cell.Text != "" && cell.Style.bottom && !cell.Style.Wrap && ht >= 2.5*cell.Style.Size {
+					note("valign", ref) // baland qatorda matn Excel'da pastda, maketda tepada turadi
+				}
 				for _, code := range cell.Style.lost {
 					if cell.Text != "" || code == "border_style" || code == "fill_pattern" {
 						note(code, ref)
@@ -331,6 +364,12 @@ func ReadBlank(data []byte) (*Blank, error) {
 	for _, r := range sh.ColBreaks {
 		note("page_break", CellRef(1, r.ID))
 	}
+	if sh.Back != nil {
+		note("picture", "")
+	}
+	if len(sh.Tables) > 0 {
+		note("table_style", "")
+	}
 	b.pictures(note)
 	b.definedNames(out, note)
 
@@ -340,10 +379,10 @@ func ReadBlank(data []byte) (*Blank, error) {
 		out.Page.Size = papers[sh.Setup.Paper]
 	}
 	if m := sh.Margins; m != nil {
-		out.Page.Margins = [4]float64{m.T * 25.4, m.R * 25.4, m.B * 25.4, m.L * 25.4}
+		out.Page.Margins = [4]float64{float64(m.T) * 25.4, float64(m.R) * 25.4, float64(m.B) * 25.4, float64(m.L) * 25.4}
 	}
 	if s := sh.Setup.Scale; s >= 10 && s <= 400 && !xlTrue(sh.Pr.Setup.Fit) {
-		out.Page.Scale = s / 100
+		out.Page.Scale = float64(s) / 100
 	}
 	for _, code := range sortedNotes(notes) {
 		out.Notes = append(out.Notes, Note{Code: code, Cells: notes[code]})
@@ -397,7 +436,7 @@ func (b *tplBook) definedNames(out *Blank, note func(code, cell string)) {
 		if n.Sheet != "0" {
 			continue
 		}
-		for _, part := range strings.Split(n.Ref, ",") {
+		for _, part := range splitRefs(n.Ref) {
 			part = part[strings.LastIndexByte(part, '!')+1:]
 			switch n.Name {
 			case "_xlnm.Print_Area":
@@ -416,6 +455,17 @@ func (b *tplBook) definedNames(out *Blank, note func(code, cell string)) {
 			}
 		}
 	}
+}
+
+// splitRefs - vergul bilan ajratilgan oraliqlar; varaq nomidagi vergul (`'B, C'!$A$1`) ajratmaydi.
+func splitRefs(s string) []string {
+	quoted := false
+	return strings.FieldsFunc(s, func(r rune) bool {
+		if r == '\'' {
+			quoted = !quoted
+		}
+		return r == ',' && !quoted
+	})
 }
 
 // pictures - rasm, diagramma va izohlar joyi.
@@ -455,16 +505,26 @@ func (b *tplBook) pictures(note func(code, cell string)) {
 				} `xml:"from"`
 				Pic *struct{} `xml:"pic"`
 			}
-			var d struct {
+			type anchors struct {
 				Two []anchor `xml:"twoCellAnchor"`
 				One []anchor `xml:"oneCellAnchor"`
 				Abs []anchor `xml:"absoluteAnchor"`
+			}
+			var d struct {
+				anchors
+				Alt []struct {
+					Choice anchors `xml:"Choice"`
+				} `xml:"AlternateContent"`
 			}
 			if xml.Unmarshal(b.files[target], &d) != nil {
 				note("picture", "")
 				continue
 			}
-			for _, a := range append(append(d.Two, d.One...), d.Abs...) {
+			all := append(append(d.Two, d.One...), d.Abs...)
+			for _, x := range d.Alt {
+				all = append(append(append(all, x.Choice.Two...), x.Choice.One...), x.Choice.Abs...)
+			}
+			for _, a := range all {
 				code := "drawing"
 				if a.Pic != nil {
 					code = "picture"
@@ -476,10 +536,10 @@ func (b *tplBook) pictures(note func(code, cell string)) {
 }
 
 type xlColor struct {
-	RGB     string  `xml:"rgb,attr"`
-	Theme   *int    `xml:"theme,attr"`
-	Indexed *int    `xml:"indexed,attr"`
-	Tint    float64 `xml:"tint,attr"`
+	RGB     string `xml:"rgb,attr"`
+	Theme   *int   `xml:"theme,attr"`
+	Indexed *int   `xml:"indexed,attr"`
+	Tint    xlNum  `xml:"tint,attr"`
 }
 
 type xlLine struct {
@@ -524,7 +584,7 @@ func (c *xlColor) hex(theme []string) string {
 	}
 	ch := [3]float64{float64(n >> 16), float64(n >> 8 & 255), float64(n & 255)}
 	for i, v := range ch {
-		if t := math.Max(-1, math.Min(1, c.Tint)); t < 0 {
+		if t := math.Max(-1, math.Min(1, float64(c.Tint))); t < 0 {
 			ch[i] = v * (1 + t)
 		} else {
 			ch[i] = v + (255-v)*t
@@ -582,7 +642,7 @@ func readStyles(raw []byte, theme []string) []BlankStyle {
 			U      *xlVal `xml:"u"`
 			Strike *xlVal `xml:"strike"`
 			Sz     struct {
-				Val float64 `xml:"val,attr"`
+				Val xlNum `xml:"val,attr"`
 			} `xml:"sz"`
 			Color *xlColor `xml:"color"`
 			Vert  struct {
@@ -629,7 +689,7 @@ func readStyles(raw []byte, theme []string) []BlankStyle {
 	}
 	out := make([]BlankStyle, len(st.Xfs))
 	for i, x := range st.Xfs {
-		s := BlankStyle{Size: 11, date: dates[i], Wrap: xlTrue(x.Align.Wrap)}
+		s := BlankStyle{Size: 11, date: dates[i], Wrap: xlTrue(x.Align.Wrap), bottom: x.Align.V == "" || x.Align.V == "bottom"}
 		if code, ok := custom[x.NumFmt]; ok && !strings.EqualFold(code, "general") && code != "@" {
 			s.NumFmt = code
 		} else if !ok {
@@ -644,7 +704,7 @@ func readStyles(raw []byte, theme []string) []BlankStyle {
 			f := st.Fonts[x.Font]
 			s.Bold, s.Italic = f.B.on(), f.I.on()
 			if f.Sz.Val > 0 {
-				s.Size = f.Sz.Val
+				s.Size = float64(f.Sz.Val)
 			}
 			lose(f.U != nil && (f.U.Val == nil || *f.U.Val != "none") || f.Strike.on() || f.Vert.Val == "superscript" || f.Vert.Val == "subscript", "font_effect")
 			if c := f.Color.hex(theme); c != "" && c != "#000000" {

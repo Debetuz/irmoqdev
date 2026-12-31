@@ -121,8 +121,13 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 			}
 		}
 	case "catalog":
+		system := []string{"id", "version", "deleted", "created_at", "updated_at"}
 		if cat, ok := fc.reg.Catalog(w.Name); ok && w.Parent == "" && (w.Key == "before_write" || w.Key == "before_delete") {
-			vars("object", formFields("Catalog."+cat.Name, cat.Attributes, "", []string{"id", "version", "deleted", "created_at", "updated_at"}))
+			vars("object", formFields("Catalog."+cat.Name, cat.Attributes, "", system))
+		} else if ok && w.Parent == "layout" { // bosma şakl: saqlangan yozuvning hamma ustuni
+			head := formFields("Catalog."+cat.Name, cat.Attributes, "", nil)
+			head.Names = append(head.Names, system...)
+			vars("header", head)
 		}
 	case "processor":
 		if p, ok := fc.reg.Processor(w.Name); ok {

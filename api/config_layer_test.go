@@ -140,6 +140,12 @@ func runConfigLayer(t *testing.T, ts *httptest.Server, base string, store *stora
 // Qulflangan (pullik) nashr: asos fayllari ochilmaydi va o'zgartirilmaydi, yangi obyekt qo'shiladi.
 func TestSQLite_ConfigLayerLocked(t *testing.T) {
 	base := copySchemaToTemp(t)
+	if err := os.MkdirAll(filepath.Join(base, "templates"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(base, "templates", "v.xlsx"), []byte("PK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	reg := mustLoad(t, base)
 	var store storage.Engine
 	ts := testServerSQLiteReg(t, reg, nil, func(s *Server) { s.LayerBase = os.DirFS(base); s.LayerLocked = true; store = s.Store })
@@ -155,6 +161,13 @@ func TestSQLite_ConfigLayerLocked(t *testing.T) {
 	}
 	if _, b := doJSON(t, http.MethodGet, cfg+"/file?path=catalogs/Brands.yaml", nil); !strings.Contains(b["content"].(string), "Brands") {
 		t.Fatalf("o'z fayli o'qiladi: %v", b)
+	}
+	// Yetkazuvçining blanki ham berilmaydi: özi ham, undan yasalgan maket ham.
+	if resp, b := doJSON(t, http.MethodGet, cfg+"/assets?path=templates/v.xlsx", nil); resp.StatusCode != http.StatusConflict || b["code"] != "config_protected" {
+		t.Fatalf("yopiq asos blanki: %d %v", resp.StatusCode, b)
+	}
+	if resp, b := doJSON(t, http.MethodPost, cfg+"/print-layout/catalog/Units", map[string]any{"template": "templates/v.xlsx"}); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("yopiq asos blankidan maket: %d %v", resp.StatusCode, b)
 	}
 	if len(layerRows(t, store)) != 1 {
 		t.Fatalf("qatlamda faqat yangi fayl: %v", layerRows(t, store))

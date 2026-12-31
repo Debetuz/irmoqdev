@@ -98,3 +98,13 @@ func TestCheck_ScriptKindFile(t *testing.T) {
 		t.Fatalf("migratsiyada to_num va query, işlovda migrate yöq: %q", got)
 	}
 }
+
+// Maʼlumotnoma maketining skriptida ham notöğri maydon aytiladi (hujjatdagidek), tizim ustunlari esa bor.
+func TestCheck_CatalogLayoutFields(t *testing.T) {
+	src := "kind: catalog\nname: C\nattributes:\n  - {name: title, type: string, length: 100}\nprint_forms:\n  - name: T\n    layout:\n      columns: [50]\n" +
+		"      areas: [{name: a, rows: [{cells: [{text: \"{x}\"}]}]}]\n      script: |\n        sheet.put(layout.area(\"a\", {x: header.title + header.id}))\n        sheet.put(layout.area(\"a\", {x: header.titel}))\n"
+	ps := Check(fsOf(map[string]string{"c.yaml": src}))
+	if len(ps) != 1 || ps[0].Line != 12 || !strings.Contains(ps[0].Message, "titel") {
+		t.Fatalf("bitta ogohlantiriş kutilgan: %+v", ps)
+	}
+}

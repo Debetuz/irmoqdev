@@ -81,6 +81,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   etilardi. Kasr son avvalgidek matn bölib beriladi (`"12.50"`).
 - **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
   körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
+- **Xususiyatlar bosma şaklda öqiladigan matn bölib çiqadi.** Xususiyatlar rejasiga (`ChartOfCharacteristics`) havola maydoni maket, HTML va
+  Excel blankda `{"color":"qizil"}` bölib çop etilardi, endi «Rangi: qizil, Vazni: 1,5».
 - **Konfiguratorda bir vaqtda saqlangan özgarişlar yöqolmaydi.** Ikki oyna yoki ikki kişi bitta obyektni bir paytda saqlasa, ikkalasi ham
   «saqlandi» derdi, lekin faylda bittasi qolardi. Endi sxemani yozadigan hamma amal navbat bilan bajariladi.
 - **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.

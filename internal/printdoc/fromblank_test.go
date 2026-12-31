@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -240,5 +242,141 @@ func TestFromBlank_NoteTexts(t *testing.T) {
 	}
 	if seen < 25 {
 		t.Errorf("faqat %d ta eslatma topildi", seen)
+	}
+}
+
+func notesOf(t *testing.T, sheet string, extra map[string]string) (*Draft, map[string]string) {
+	t.Helper()
+	owner := *billOwner
+	owner.Sections = map[string][]metadata.FieldDef{"rows": {{Name: "n", Type: metadata.TypeString}}}
+	d, err := FromBlank(blankOf(t, sheet, extra), &owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, n := range d.Notes {
+		out[n.Code] = strings.Join(n.Cells, "; ")
+	}
+	return d, out
+}
+
+// Jim yöqoladigan narsa qolmaydi: çizma, varaq foni, jadval uslubi, pastga tekislangan matn va nomdoş ustun röyxatda aytiladi.
+func TestFromBlank_NothingSilent(t *testing.T) {
+	d, notes := notesOf(t, `<sheetData><row r="1" ht="60" customHeight="1">`+cellXML("A1", 0, "past")+`</row><row r="2" ht="0" customHeight="1">`+cellXML("A2", 0, "yaşirin")+
+		`</row><row r="3">`+cellXML("A3", 0, "{rows.n}")+`</row></sheetData><picture r:id="r"/><tableParts count="1"><tablePart r:id="rId1"/></tableParts>`,
+		map[string]string{
+			"xl/workbook.xml": `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="B, C" sheetId="1" r:id="rId1"/></sheets>
+<definedNames><definedName name="_xlnm.Print_Area" localSheetId="0">'B, C'!$A$1:$B$3</definedName></definedNames></workbook>`,
+			"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships><Relationship Type="http://x/drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
+			"xl/drawings/drawing1.xml":            `<wsDr xmlns:mc="m"><mc:AlternateContent><mc:Choice><twoCellAnchor><from><col>3</col><row>1</row></from></twoCellAnchor></mc:Choice><mc:Fallback><twoCellAnchor><from><col>3</col><row>1</row></from><pic/></twoCellAnchor></mc:Fallback></mc:AlternateContent></wsDr>`,
+		})
+	for code, cells := range map[string]string{"valign": "A1", "hidden": "2", "name_clash": "A3 {rows.n}", "picture": "", "table_style": "", "drawing": "D2"} {
+		if got, ok := notes[code]; !ok || got != cells {
+			t.Errorf("%s: %q (bor: %v), kutilgani %q", code, got, ok, cells)
+		}
+		delete(notes, code)
+	}
+	if len(notes) > 0 {
+		t.Errorf("ortiqça eslatmalar: %v", notes)
+	}
+	if n := len(d.Layout.Areas[0].Rows); n != 1 {
+		t.Errorf("balandligi 0 qator yaşirin: %d qator", n)
+	}
+}
+
+// Buzuq yoki ataylab yasalgan fayl: panik ham, uzoq hisob ham yöq.
+func TestFromBlank_Hostile(t *testing.T) {
+	one := `<sheetData><row r="1">` + cellXML("A1", 0, "x") + `</row></sheetData>`
+	var braces strings.Builder
+	for i := 1; i <= 400; i++ {
+		fmt.Fprintf(&braces, `<row r="%d">`, i)
+		for c := range 200 {
+			braces.WriteString(cellXML(xlsx.CellRef(i, c), 0, "{"))
+		}
+		braces.WriteString("</row>")
+	}
+	for name, c := range map[string]struct {
+		sheet string
+		fail  bool
+	}{
+		"ustun nomi":  {`<sheetData><row r="1"><c r="` + strings.Repeat("Z", 14) + `1" t="str"><v>x</v></c></row></sheetData>`, true},
+		"col":         {`<cols>` + strings.Repeat(`<col min="1" max="16384"/>`, 200000) + `</cols>` + one, true},
+		"birlaştiriş": {`<sheetData><row r="1">` + cellXML("A1", 0, "x") + `</row><row r="1999">` + cellXML("A1999", 0, "x") + `</row></sheetData><mergeCells>` + strings.Repeat(`<mergeCell ref="B2:B1998"/>`, 300000) + `</mergeCells>`, true},
+		"qavslar":     {`<sheetData>` + braces.String() + `</sheetData>`, true},
+		"NaN kenglik": {`<cols><col min="1" max="1" width="NaN"/><col min="2" max="2" width="Inf"/></cols><sheetData><row r="1" ht="NaN" customHeight="1">` + cellXML("A1", 0, "x") + cellXML("B1", 0, "y") + `</row></sheetData>`, false},
+		"NaN hoşiya":  {one + `<pageMargins left="NaN" right="1" top="1e300" bottom="1"/>`, false},
+		"ustma-ust":   {`<sheetData><row r="1">` + cellXML("A1", 2, "a") + cellXML("B1", 2, "b") + cellXML("C1", 2, "c") + `</row></sheetData><mergeCells><mergeCell ref="B1:C2"/><mergeCell ref="A1:B2"/></mergeCells>`, false},
+		"past hoşiya": {one + `<pageMargins left="2" right="2" top="2" bottom="2"/><pageSetup paperSize="70" orientation="landscape"/>`, false},
+		"böş":         {`<sheetData/>`, true},
+	} {
+		start := time.Now()
+		d, err := FromBlank(blankOf(t, c.sheet, nil), billOwner)
+		if took := time.Since(start); took > 8*time.Second {
+			t.Errorf("%s: %v", name, took)
+		}
+		if c.fail != (err != nil) {
+			t.Errorf("%s: xato %v", name, err)
+			continue
+		}
+		if err == nil {
+			if err := draftOK(d); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	}
+}
+
+// draftOK - maket sxema tekşiruvidan ötadi va varaq çizadi.
+func draftOK(d *Draft) error {
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	pf, err := metadata.ParsePrintForm(&metadata.SchemaRegistry{}, billOwner, map[string]any{"name": "X", "layout": m["layout"]}, nil)
+	if err != nil {
+		return err
+	}
+	_, err = Build(pf.Layout, Declarative(pf.Layout, nil, map[string][]map[string]string{"rows": {{}, {}}}), nil)
+	return err
+}
+
+// Tasodifiy blanklar: tor ustunlar va keng hoşiyalarda ham çiqqan maketni saqlab böladi.
+func TestFromBlank_AlwaysValid(t *testing.T) {
+	texts := []string{"{rows.item}", "{rows.qty}", "{sum:rows.amount}", "{number}", "x", "", "uzun matn uzun matn"}
+	made := 0
+	for seed := range int64(1500) {
+		r := rand.New(rand.NewSource(seed))
+		nc, nr := 1+r.Intn(40), 1+r.Intn(8)
+		var b strings.Builder
+		b.WriteString("<cols>")
+		for c := 1; c <= nc; c++ {
+			fmt.Fprintf(&b, `<col min="%d" max="%d" width="%s"/>`, c, c, []string{"0.1", "0.3", "1", "10", "255"}[r.Intn(5)])
+		}
+		b.WriteString("</cols><sheetData>")
+		for i := 1; i <= nr; i++ {
+			fmt.Fprintf(&b, `<row r="%d">`, i)
+			for c := range nc {
+				if r.Intn(3) > 0 {
+					b.WriteString(cellXML(xlsx.CellRef(i, c), r.Intn(8), texts[r.Intn(len(texts))]))
+				}
+			}
+			b.WriteString("</row>")
+		}
+		m := func() string { return []string{"0", "0.5", "1", "2", "5"}[r.Intn(5)] }
+		fmt.Fprintf(&b, `</sheetData><pageMargins left="%s" right="%s" top="%s" bottom="%s"/><pageSetup paperSize="%d" orientation="%s"/>`,
+			m(), m(), m(), m(), []int{9, 11, 70}[r.Intn(3)], []string{"portrait", "landscape"}[r.Intn(2)])
+		d, err := FromBlank(blankOf(t, b.String(), nil), billOwner)
+		if err != nil {
+			continue
+		}
+		made++
+		if err := draftOK(d); err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
+	}
+	if made < 1000 {
+		t.Errorf("faqat %d ta maket yasaldi", made)
 	}
 }

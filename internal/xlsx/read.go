@@ -285,7 +285,9 @@ func colIndex(ref string) (int, bool) {
 		if c < 'A' || c > 'Z' {
 			break
 		}
-		n = n*26 + int(c-'A'+1)
+		if n = n*26 + int(c-'A'+1); n > maxBlankCol {
+			return 0, false
+		}
 	}
 	if i == 0 {
 		return 0, false

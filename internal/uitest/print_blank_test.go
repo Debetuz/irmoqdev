@@ -69,6 +69,7 @@ func TestUI_PrintBlank(t *testing.T) {
 	p.screenshot("blank")
 	p.click("saqlaş", `document.querySelector(".ow-save")`)
 	p.until("saqlandi", `!ow.mainDirty && document.querySelector(".ow-save")?.disabled`)
+	p.until("röyxat saqlangandan keyin ham turadi", `document.querySelector('[data-pf-xlsx="notes"]')?.textContent.includes("B4 =SUM(C3:C3)")`)
 	yaml, _ := os.ReadFile(file)
 	for _, want := range []string{"template: templates/Hisob_blanki.xlsx", "name: BillLayout", "each: goods", `{sum:goods.quantity}`} {
 		if !strings.Contains(string(yaml), want) {
