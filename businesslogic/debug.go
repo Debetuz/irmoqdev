@@ -61,9 +61,9 @@ func debugModules(reg *metadata.SchemaRegistry, src string) []string {
 	}
 	var out []string
 	for queue := []string{src}; len(queue) > 0; queue = queue[1:] {
-		for _, im := range moduleImports(queue[0]) {
-			if code, ok := reg.Modules[im.name]; ok && !slices.Contains(out, im.name) {
-				out = append(out, im.name)
+		for _, im := range ModuleImports(queue[0]) {
+			if code, ok := reg.Modules[im.Name]; ok && !slices.Contains(out, im.Name) {
+				out = append(out, im.Name)
 				queue = append(queue, code)
 			}
 		}

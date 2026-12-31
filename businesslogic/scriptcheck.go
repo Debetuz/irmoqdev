@@ -70,25 +70,26 @@ func CheckModule(modules map[string]string, name, src string) []ScriptProblem {
 	}
 	// Aylana import: kompilyator uni siklning boşqa modulida körsatadi va yuqorida taşlab yuboriladi (u modulda esa
 	// aksinça), şuning uçun sikl alohida izlanadi - har qatnaşçida öz `import` qatorida aytiladi.
-	for _, im := range moduleImports(src) {
-		if path := importPath(mm, im.name, name, map[string]bool{}); path != nil {
-			return []ScriptProblem{{Line: im.line, Column: im.column, Message: "modullar bir-birini aylana çaqiradi: " +
+	for _, im := range ModuleImports(src) {
+		if path := importPath(mm, im.Name, name, map[string]bool{}); path != nil {
+			return []ScriptProblem{{Line: im.Line, Column: im.Column, Message: "modullar bir-birini aylana çaqiradi: " +
 				strings.Join(append([]string{name}, path...), " -> ") + ". Umumiy funksiyalarni uçinçi modulga çiqaring"}}
 		}
 	}
 	return nil
 }
 
-type moduleImport struct {
-	name         string
-	line, column int
+// ModuleImport - bitta `import("nom")`: kengaytmasiz nom va `import` sözining joyi.
+type ModuleImport struct {
+	Name         string
+	Line, Column int
 }
 
-// moduleImports - matndagi `import("nom")` lar (izoh va satr içidagisi emas).
-func moduleImports(src string) []moduleImport {
+// ModuleImports - matndagi `import("nom")` lar (izoh va satr içidagisi emas).
+func ModuleImports(src string) []ModuleImport {
 	file := parser.NewFileSet().AddFile("module", -1, len(src))
 	sc := parser.NewScanner(file, []byte(src), func(parser.SourceFilePos, string) {}, 0)
-	var out []moduleImport
+	var out []ModuleImport
 	var at parser.Pos
 	step := 0 // 1 - import, 2 - import(
 	for {
@@ -103,7 +104,7 @@ func moduleImports(src string) []moduleImport {
 		case step == 2 && tok == token.String:
 			if n, err := strconv.Unquote(lit); err == nil {
 				p := file.Position(at)
-				out = append(out, moduleImport{name: strings.TrimSuffix(n, ".tengo"), line: p.Line, column: p.Column})
+				out = append(out, ModuleImport{Name: strings.TrimSuffix(n, ".tengo"), Line: p.Line, Column: p.Column})
 			}
 			step = 0
 		default:
@@ -122,8 +123,8 @@ func importPath(modules map[string]string, from, to string, seen map[string]bool
 		return []string{to}
 	}
 	seen[from] = true
-	for _, im := range moduleImports(src) {
-		if p := importPath(modules, im.name, to, seen); p != nil {
+	for _, im := range ModuleImports(src) {
+		if p := importPath(modules, im.Name, to, seen); p != nil {
 			return append([]string{from}, p...)
 		}
 	}

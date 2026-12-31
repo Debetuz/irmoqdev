@@ -613,8 +613,8 @@ func ExplainScriptError(err error, src string, modules map[string]string) error 
 		return err
 	}
 	places := selfCalls(mainScriptFile, src)
-	for _, im := range moduleImports(src) {
-		places = append(places, selfCalls(im.name, modules[im.name])...)
+	for _, im := range ModuleImports(src) {
+		places = append(places, selfCalls(im.Name, modules[im.Name])...)
 	}
 	if len(places) == 0 {
 		return errors.New(msg)

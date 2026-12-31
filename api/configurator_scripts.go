@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"path"
@@ -16,8 +17,8 @@ import (
 
 // Konfigurator: obyektning hamma skripti bitta vkladkada (O104).
 //
-//	GET /api/v1/configurator/scripts/{kind}/{name} -> {path, slots: [scriptSlot]}
-//	PUT /api/v1/configurator/scripts/{kind}/{name} {changes: [scriptChange]} -> {path, slots, problems, note}
+//	GET /api/v1/configurator/scripts/{kind}/{name} -> {path, slots: [scriptSlot], module: objectModule}
+//	PUT /api/v1/configurator/scripts/{kind}/{name} {changes: [scriptChange]} -> {path, slots, module, problems, note}
 //
 // YAML'da faqat skript matni almaşadi, qolgan qatorlarga tegilmaydi (internal/yamlscript). Hamma özgariş birga yoziladi:
 // bittasi ötmasa yoki sxema yuklanmasa fayl eski holida qoladi. Tengo xatosi saqlaşni töxtatmaydi (problems), fayl muharriridagidek.
@@ -42,6 +43,45 @@ type scriptChange struct {
 	Code string   `json:"code"`
 	List string   `json:"list"`
 	Name string   `json:"name"`
+	// Module - obyekt moduli fayli (Path örniga): matn butun fayl, böş bölmaydi.
+	Module bool `json:"module"`
+}
+
+// objectModule - obyektning öz moduli (O105): oddiy `modules/<obyekt>.tengo`, skriptlar uni `import("<obyekt>")` bilan oladi.
+// Yangi mexanizm emas - faqat nomlaş odati va uni şu vkladkada körsatiş.
+type objectModule struct {
+	Path   string                  `json:"path"`
+	Name   string                  `json:"name"` // import nomi
+	Exists bool                    `json:"exists"`
+	Code   string                  `json:"code"`
+	Uses   []schemacheck.ModuleUse `json:"uses"` // import qilingan joylar
+}
+
+// moduleKinds - öz moduli bölişi mumkin turlar (skripti bor obyektlar).
+var moduleKinds = []string{"document", "catalog", "processor", "http_service"}
+
+// findModule - obyekt moduli; tur moduli bölmaydigan bölsa nil. Fayl obyekt nomi bilan (Sale.tengo) yozilgan bölsa şu olinadi,
+// yangisi - sxemadagi odatda, kiçik harf va çiziqça bilan (sale.tengo, customer_order.tengo).
+func findModule(sf schemaFiles, kind, name string) *objectModule {
+	if !slices.Contains(moduleKinds, kind) {
+		return nil
+	}
+	m := &objectModule{Uses: []schemacheck.ModuleUse{}}
+	for _, n := range []string{snakeCase(name), strings.ToLower(name), name} {
+		m.Name, m.Path = n, "modules/"+n+".tengo"
+		if b, err := sf.Read(m.Path); err == nil {
+			m.Exists, m.Code = true, strings.ReplaceAll(string(b), "\r\n", "\n")
+			break
+		}
+	}
+	if !m.Exists {
+		m.Name = snakeCase(name)
+		m.Path = "modules/" + m.Name + ".tengo"
+	}
+	if fsys, err := sf.FS(); err == nil {
+		m.Uses = schemacheck.ModuleUses(fsys, m.Name)
+	}
+	return m
 }
 
 // scriptLists - vkladkadan yangi element qöşiladigan röyxatlar: nom va skript kalitlari.
@@ -53,7 +93,7 @@ func (s *Server) handleConfiguratorScriptsGet(w http.ResponseWriter, r *http.Req
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": full, "slots": scriptSlots(sf, doc.Content[0], full)})
+	writeJSON(w, http.StatusOK, map[string]any{"path": full, "slots": scriptSlots(sf, doc.Content[0], full), "module": findModule(sf, r.PathValue("kind"), r.PathValue("name"))})
 }
 
 func scriptSlots(sf schemaFiles, root *yaml.Node, rel string) []scriptSlot {
@@ -155,7 +195,7 @@ func (s *Server) handleConfiguratorScriptsPut(w http.ResponseWriter, r *http.Req
 	// Avval mavjud joylar, keyin yangi elementlar: raqamlar siljimaydi.
 	for _, adding := range []bool{false, true} {
 		for _, c := range body.Changes {
-			if (c.List != "") != adding {
+			if (c.List != "") != adding || c.Module {
 				continue
 			}
 			if raw, err = applyScript(raw, full, c); err != nil {
@@ -164,13 +204,34 @@ func (s *Server) handleConfiguratorScriptsPut(w http.ResponseWriter, r *http.Req
 			}
 		}
 	}
-	if err := sf.Write(full, raw); err != nil {
-		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-		return
+	writes := map[string][]byte{}
+	if !bytes.Equal(raw, old) {
+		writes[full] = raw
 	}
-	if _, err := sf.Load(); err != nil {
-		_ = sf.Write(full, old)
-		writeError(w, fmt.Errorf("o'zgarish sxemaga mos emas (bekor qilindi): %w", err))
+	check := []string{full}
+	for _, c := range body.Changes {
+		if !c.Module {
+			continue
+		}
+		m := findModule(sf, r.PathValue("kind"), r.PathValue("name"))
+		code := yamlscript.Text(c.Code)
+		switch {
+		case m == nil:
+			err = fmt.Errorf("%s: bu turdagi obyektning moduli bölmaydi", r.PathValue("kind"))
+		case code == "":
+			err = fmt.Errorf("%s: modul böş bölmaydi - keraksiz bölsa faylni öçiring", m.Path)
+		case yamlscript.Text(m.Code) != yamlscript.Text(c.Old):
+			err = fmt.Errorf("%w: %s siz oçganingizdan keyin özgargan", storage.ErrStaleState, m.Path)
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writes[m.Path] = []byte(code)
+		check = append(check, m.Path)
+	}
+	if err := writeSchemaFiles(sf, writes, nil); err != nil {
+		writeError(w, err)
 		return
 	}
 	_, doc, _, _, err := objectFile(s, r)
@@ -178,7 +239,8 @@ func (s *Server) handleConfiguratorScriptsPut(w http.ResponseWriter, r *http.Req
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": full, "slots": scriptSlots(sf, doc.Content[0], full), "problems": s.checkFiles(sf, nil, full),
+	writeJSON(w, http.StatusOK, map[string]any{"path": full, "slots": scriptSlots(sf, doc.Content[0], full),
+		"module": findModule(sf, r.PathValue("kind"), r.PathValue("name")), "problems": s.checkFiles(sf, nil, check...),
 		"note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
 }
 

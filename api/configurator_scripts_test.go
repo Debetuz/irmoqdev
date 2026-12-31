@@ -161,3 +161,54 @@ func TestScriptHooksHaveContext(t *testing.T) {
 		}
 	}
 }
+
+// Obyekt moduli (O105): shu vkladkadan yaratiladi va tahrirlanadi, import qilingan joylari körinadi.
+func TestConfiguratorScripts_Module(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	url := ts.URL + "/api/v1/configurator/scripts/document/Sale"
+	_, body := doJSON(t, http.MethodGet, url, nil)
+	m := body["module"].(map[string]any)
+	if m["path"] != "modules/sale.tengo" || m["name"] != "sale" || m["exists"] != false || len(m["uses"].([]any)) != 0 {
+		t.Fatalf("hali yöq modul: %v", m)
+	}
+	before, _ := os.ReadFile(filepath.Join(dir, "documents", "sale.yaml"))
+	module := func(old, code string) map[string]any { return map[string]any{"module": true, "old": old, "code": code} }
+	put := func(want int, changes ...any) map[string]any {
+		t.Helper()
+		resp, body := doJSON(t, http.MethodPut, url, map[string]any{"changes": changes})
+		if resp.StatusCode != want {
+			t.Fatalf("PUT: %d (kutilgan %d) %v", resp.StatusCode, want, body)
+		}
+		return body
+	}
+	body = put(http.StatusOK, module("", "export { one: func() { return 1 } }"))
+	if m = body["module"].(map[string]any); m["exists"] != true || len(body["problems"].([]any)) != 0 {
+		t.Fatalf("yaratilgan modul: %v %v", m, body["problems"])
+	}
+	if now, _ := os.ReadFile(filepath.Join(dir, "documents", "sale.yaml")); string(now) != string(before) {
+		t.Error("faqat modul saqlanganda YAML özgarmaydi")
+	}
+	// Skript va modul birga; import joyi: izoh va satr içidagisi hisobga olinmaydi.
+	body = put(http.StatusOK, module(m["code"].(string), "export { two: func() { return 2 } }\n"),
+		change("", "// import(\"sale\")\ns := \"import(\\\"sale\\\")\"\nm := import(\"sale\")\nx := m.two()", "on_open"))
+	uses := body["module"].(map[string]any)["uses"].([]any)
+	if len(uses) != 1 || len(body["problems"].([]any)) != 0 {
+		t.Fatalf("import joylari: %v %v", uses, body["problems"])
+	}
+	u := uses[0].(map[string]any)
+	raw, _ := os.ReadFile(filepath.Join(dir, "documents", "sale.yaml"))
+	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+	if u["path"] != "documents/sale.yaml" || u["script"] != "on_open" || !strings.Contains(lines[int(u["line"].(float64))-1], `m := import("sale")`) {
+		t.Errorf("import joyi: %v", u)
+	}
+	// Moduldagi xato qatori bilan qaytadi; eskirgan va böş matn rad etiladi, YAML ham yozilmaydi.
+	body = put(http.StatusOK, module("export { two: func() { return 2 } }", "x := yoq_nom\nexport { two: x }"))
+	if ps := body["problems"].([]any); len(ps) == 0 || ps[0].(map[string]any)["path"] != "modules/sale.tengo" {
+		t.Errorf("modul xatosi: %v", ps)
+	}
+	put(http.StatusConflict, module("eski", "export 1"), change("", "x := 1", "before_write"))
+	put(http.StatusBadRequest, module("x := yoq_nom\nexport { two: x }", " "), change("", "x := 1", "before_write"))
+	if now, _ := os.ReadFile(filepath.Join(dir, "documents", "sale.yaml")); string(now) != string(raw) {
+		t.Error("rad etilganda YAML özgarmasligi kerak")
+	}
+}

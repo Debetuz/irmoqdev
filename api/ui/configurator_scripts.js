@@ -23,21 +23,34 @@ function dropScripts() {
 }
 
 function scriptSlotLabel(s) {
+  if (s.module) return s.path;
   if (s.title) return s.title;
   const key = s.path[s.path.length - 1];
   if (key === "script" || key === "script_inline") return t(s.context === "posting" ? "cfg.mv_module" : "cfg.sc_main");
   return SCRIPT_LABELS[key] ? t(SCRIPT_LABELS[key]) : key;
 }
 
+// slotsOf - server javobidan joylar röyxati. Modul (O105) - butun fayl: joyi yöq, id'si doimiy.
+function slotsOf(res) {
+  const out = res.slots.map((x) => ({ ...x, id: x.path.join("/"), base: x.code, text: x.code }));
+  const m = res.module;
+  if (m && m.exists) out.push(moduleSlot(m, m.code));
+  return out;
+}
+
+function moduleSlot(m, text) {
+  return { id: "@module", module: true, path: m.path, where: { parent: "@module", file: m.path }, base: m.code, text, isNew: !m.exists };
+}
+
 // scriptSlots - serverdagi röyxat; saqlanmagan matnlar (va ularning modellari) eski holatdan ötadi. Joyi fayldan yöqolgan
 // saqlanmagan matn ham röyxatda qoladi - uni nusxalab oliş mumkin.
 function scriptSlots(list, prev) {
-  const out = list.map((x) => ({ ...x, id: x.path.join("/"), base: x.code, text: x.code }));
+  const out = list;
   for (const old of prev || []) {
     const cur = out.find((s) => s.id === old.id && (s.title || "") === (old.title || ""));
     if (cur && !slotDirty(old) && cur.base === old.base) Object.assign(cur, { model: old.model, view: old.view });
     else if (!slotDirty(old)) { if (old.model) old.model.dispose(); }
-    else if (cur) Object.assign(cur, { model: old.model, view: old.view, text: old.text, base: old.base });
+    else if (cur) Object.assign(cur, { model: old.model, view: old.view, text: old.text, base: old.base, isNew: false });
     else out.push(old);
   }
   return out;
@@ -49,7 +62,7 @@ async function owScripts(pane) {
   let res;
   try { res = await api("GET", url); } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
   if (ow.kind !== kind || ow.name !== name || ow.tab !== "scripts" || !pane.isConnected) return;
-  const st = ow.scripts = { sel: null, ...(ow.scripts || {}), path: res.path, slots: scriptSlots(res.slots, ow.scripts && ow.scripts.slots) };
+  const st = ow.scripts = { sel: null, ...(ow.scripts || {}), path: res.path, module: res.module, slots: scriptSlots(slotsOf(res), ow.scripts && ow.scripts.slots) };
   if (ow.scriptSel) st.sel = ow.scriptSel;
   ow.scriptSel = null;
   if (!st.slots.some((s) => s.id === st.sel)) st.sel = (st.slots.find((s) => s.text.trim()) || st.slots[0] || {}).id;
@@ -58,6 +71,7 @@ async function owScripts(pane) {
   const save = el("button", { type: "button", class: "ow-save", "data-scripts-save": "1" }, t("cfg.save_ctrl_s"));
   const openFileBtn = el("button", { type: "button" }, t("cfg.sc_open_file"));
   const current = () => st.slots.find((s) => s.id === st.sel);
+  const uses = el("div", { class: "sc-uses" });
   let ed = null, area = null;
 
   const row = (s) => el("div", { class: "sc-item" + (s.id === st.sel ? " active" : "") + (s.text.trim() ? " has" : "") + (slotDirty(s) ? " dirty" : ""), "data-slot": s.id,
@@ -80,9 +94,14 @@ async function owScripts(pane) {
   };
   const drawList = () => {
     const events = st.slots.filter((s) => !s.where.parent);
+    const mod = st.slots.find((s) => s.module);
     const groups = kind === "document" ? ["on_change", "form_commands", "based_on"] : [];
-    for (const s of st.slots) if (s.where.parent && !groups.includes(s.where.parent)) groups.push(s.where.parent);
+    for (const s of st.slots) if (s.where.parent && !s.module && !groups.includes(s.where.parent)) groups.push(s.where.parent);
     list.replaceChildren(...(events.length ? [el("div", { class: "sc-group" }, t("cfg.sc_events")), ...events.map(row)] : []),
+      ...(st.module ? [el("div", { class: "sc-group" }, t("cfg.sc_module")), mod ? row(mod) : el("button", { type: "button", class: "sc-add", "data-add": "module", onclick: () => {
+        st.slots.push(moduleSlot(st.module, "// " + st.module.name + ` := import("${st.module.name}")\nexport {\n\thello: func(x) { return x }\n}\n`));
+        select("@module");
+      } }, "+ " + st.module.path)] : []),
       ...groups.flatMap((g) => [el("div", { class: "sc-group" }, SCRIPT_GROUPS[g] ? t(SCRIPT_GROUPS[g]) : g), ...st.slots.filter((s) => s.where.parent === g).map(row), add(g)].filter(Boolean)));
     save.disabled = !scriptsDirty();
   };
@@ -98,8 +117,18 @@ async function owScripts(pane) {
     host.hidden = !s;
     title.textContent = s ? scriptSlotLabel(s) : "";
     openFileBtn.hidden = !(s && s.file);
-    note.textContent = !s ? t("cfg.sc_none") : s.file ? t("cfg.mv_script_file", { path: s.file }) : s.read_only ? t("cfg.sc_shared") : s.path ? s.path.join(".") : "";
+    note.textContent = !s ? t("cfg.sc_none") : s.file ? t("cfg.mv_script_file", { path: s.file }) : s.read_only ? t("cfg.sc_shared") : s.module ? `${st.module.name} := import("${st.module.name}")` : s.path ? s.path.join(".") : "";
+    uses.hidden = !(s && s.module);
     if (!s) return;
+    if (s.module) {
+      const list = st.module.uses;
+      uses.replaceChildren(el("div", { class: "muted" }, list.length ? t("cfg.sc_module_uses", { n: list.length }) : t("cfg.sc_module_unused")),
+        ...list.map((u) => el("a", { href: "#", onclick: (ev) => {
+          ev.preventDefault();
+          const own = u.path === st.path && st.slots.find((x) => !x.module && x.path.join(".") === u.script);
+          if (own) select(own.id); else openAt(u.path, u.line, u.column);
+        } }, `${u.path}:${u.line}`, u.script ? el("span", { class: "muted" }, " " + u.script) : null)));
+    }
     if (area) { area.value = s.text; area.readOnly = !!s.read_only; }
     if (!ed) return;
     if (!s.model) {
@@ -139,20 +168,24 @@ async function owScripts(pane) {
   const doSave = async () => {
     if (!scriptsDirty() || save.disabled) return;
     const textTab = state.tabs.get(st.path);
-    if (textTab && textTab.dirty) { setStatus(t("cfg.save_first"), "err"); alert(t("cfg.sc_text_dirty", { path: st.path })); return; }
+    const modTab = st.module && state.tabs.get(st.module.path);
+    for (const [tab, path] of [[textTab, st.path], [modTab, st.module && st.module.path]]) {
+      if (tab && tab.dirty) { setStatus(t("cfg.save_first"), "err"); alert(t("cfg.sc_text_dirty", { path })); return; }
+    }
     const sent = st.slots.filter((s) => slotDirty(s) && !s.read_only).map((s) => ({ s, text: s.text }));
     save.disabled = true;
     setStatus(t("cfg.saving"));
     let r;
     try {
-      r = await api("PUT", url, { changes: sent.map(({ s, text }) => s.list ? { list: s.list, name: s.title, code: text } : { path: s.path, old: s.base, code: text }) });
+      r = await api("PUT", url, { changes: sent.map(({ s, text }) => s.module ? { module: true, old: s.base, code: text } : s.list ? { list: s.list, name: s.title, code: text } : { path: s.path, old: s.base, code: text }) });
     } catch (err) {
       const msg = err.status === 409 ? t("cfg.sc_conflict", { path: st.path }) : err.message;
       setStatus(msg, "err"); alert(msg); drawList();
       return;
     }
     // Yozilgan joylar endi serverdagi matndan boşlanadi; javobgaça yozilgani saqlanmagan bölib qoladi.
-    const next = r.slots.map((x) => ({ ...x, id: x.path.join("/"), base: x.code, text: x.code }));
+    const next = slotsOf(r);
+    st.module = r.module;
     for (const s of st.slots) {
       const cur = next.find((x) => (s.list ? x.where.parent === s.list : x.id === s.id) && (x.title || "") === (s.title || ""));
       const done = sent.find((x) => x.s === s);
@@ -165,6 +198,7 @@ async function owScripts(pane) {
     if (!current()) st.sel = (next[0] || {}).id;
     langRefPromise = null;
     if (textTab) await reloadTextTab(st.path, textTab);
+    if (modTab) await reloadTextTab(st.module.path, modTab);
     setProblems(r.problems || []);
     setStatus(r.note, "ok");
     if (ow.scripts === st && host.isConnected) { drawList(); show(); }
@@ -173,7 +207,7 @@ async function owScripts(pane) {
   openFileBtn.addEventListener("click", () => { const s = current(); if (s && s.file) openText(s.file); });
   ow.saveScripts = doSave;
 
-  pane.replaceChildren(el("div", { class: "sc-body" }, list, el("div", { class: "sc-main" }, el("div", { class: "sc-head" }, title, note, openFileBtn, save), host)));
+  pane.replaceChildren(el("div", { class: "sc-body" }, list, el("div", { class: "sc-main" }, el("div", { class: "sc-head" }, title, note, openFileBtn, save), host, uses)));
   drawList(); show();
   try { await loadMonaco(); } catch (_) {
     area = el("textarea", { class: "rd-query", spellcheck: "false", oninput: (ev) => onText(ev.target.value) });

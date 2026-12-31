@@ -377,7 +377,7 @@ Obyekt oynasida skriptlar (2026-12-31, OneBase'ning "Modules" vkladkasi bilan so
 - [x] O104. (2027-01-01) Örtaça. `[Opus 5.6, high]` Obyekt oynasida bitta «Skriptlar» vkladkasi: çapda hamma hodisa va skript joylari röyxati (kodi borlari belgilangan), öngda katta
   muharrir. Hozir ular «Harakatlar», «Asosida kiritiş», «Maketlar» va «Boşqa» vkladkalariga tarqalgan, `form_commands` va `post_external` esa faqat
   YAML matnida tahrirlanadi. YAML tuzilmasi özgarmaydi; saqlanmagan kod vkladka almaşganda yöqolmaydi, hodisalar röyxati serverdagi kontekstlardan olinadi.
-- [ ] O105. Past, O104 dan keyin. `[Opus 5.6, medium]` Obyektning öz moduli (OneBase va 1C'dagi "Модуль менеджера" örni): şu vkladkadan `modules/<obyekt>.tengo`
+- [x] O105. (2027-01-01) Past, O104 dan keyin. `[Opus 5.6, medium]` Obyektning öz moduli (OneBase va 1C'dagi "Модуль менеджера" örni): şu vkladkadan `modules/<obyekt>.tengo`
   oçiladi yoki yaratiladi, qayerdan `import` qilingani körinadi. Yangi mexanizm yöq, `Документы.X.Метод()` uslubidagi çaqiruv olinmaydi.
   Yozilayotganda boşqa obyektga ham yozadigan hodisa (OneBase `ПриЗаписи`) boşlanmaydi: huquq, almaşuv va qulflarga taʼsiri uçun alohida qaror kerak.
 

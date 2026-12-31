@@ -299,6 +299,10 @@ body {
 .sc-head button { background: var(--btn); color: #fff; border: none; border-radius: 3px; padding: 6px 12px; cursor: pointer; }
 .sc-head button:disabled { opacity: .45; cursor: default; }
 .sc-editor { flex: 1; min-height: 0; }
+.sc-uses { flex: none; max-height: 30%; overflow: auto; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 12px; border-top: 1px solid var(--border); }
+.sc-uses[hidden] { display: none; }
+.sc-uses > div { width: 100%; }
+.sc-uses a { color: var(--link); }
 .sc-editor textarea { width: 100%; height: 100%; }
 
 /* Nomlar tekshiruvi (2026-12-06) */

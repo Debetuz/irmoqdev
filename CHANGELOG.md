@@ -40,6 +40,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   öngda katta muharrir. Maydon özgarganda, forma buyruği va asosida kiritiş skripti ham şu yerdan qöşiladi - ilgari forma buyruqlari
   faqat YAML matnida yozilardi. Joy yoki vkladka almaşganda yozilgan kod yöqolmaydi, sahifa yopilsa brauzer ogohlantiradi. Saqlaş
   YAML'dagi izoh, böş qator va tartibga tegmaydi; skript boşqa joyda özgargan bölsa ustidan yozmaydi va buni aytadi.
+- **Obyektning öz moduli (O105).** «Skriptlar» vkladkasida `modules/<obyekt>.tengo` bitta tugma bilan yaratiladi va şu yerda tahrirlanadi;
+  tagida uni qaysi skriptlar import qilgani körinadi, bosilsa öşa joy oçiladi. Skriptda avvalgidek `import("sale")` yoziladi.
 - **Savdo tezlaşdi (O102).** «Narxlarni belgilaş» hujjatidagi «Barça tovarlar bilan töldiriş» 1000 ta tovarda 1,2 soniya örniga 0,02 soniya
   oladi. Kassa sotuvidagi qoldiq tekşiruvi va internet-dökon buyurtmasi ham har qatorga alohida sörov yubormaydi.
 - **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.

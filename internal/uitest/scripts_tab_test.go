@@ -53,6 +53,24 @@ func TestUI_ScriptsTab(t *testing.T) {
 		t.Errorf("fayl:\n%s\nkutilgan:\n%s", b, want)
 	}
 
+	// Obyekt moduli: yaratiladi, import qilingan joyi körinadi va bosilsa oçiladi.
+	p.click("modul", `document.querySelector('button[data-add="module"]')`)
+	p.until("modul muharriri", at("@module")+`?.classList.contains("active") && ow.editors[0].getValue().includes("export {")`)
+	p.click("hodisa", at("on_open"))
+	p.until("import yozildi", `ow.editors[0].getValue().includes("is_new") && ow.editors[0].executeEdits("t", [{ range: new monaco.Range(1, 1, 1, 1), text: "opened := import(\"opened\")\n" }])`)
+	p.do(`ow.saveScripts()`)
+	p.until("saqlandi", `!scriptsDirty()`)
+	p.click("modul qatori", at("@module"))
+	p.until("import joyi", `document.querySelectorAll(".sc-uses a").length === 1 && !document.querySelector(".sc-uses").hidden`)
+	p.screenshot("module")
+	p.click("joyga ötiş", `document.querySelector(".sc-uses a")`)
+	p.until("skript oçildi", at("on_open")+`.classList.contains("active") && document.querySelector(".sc-uses").hidden`)
+	if b, err := os.ReadFile(filepath.Join(a.schema, "modules", "opened.tengo")); err != nil || !strings.Contains(string(b), "hello: func(x)") {
+		t.Errorf("modul fayli: %v %s", err, b)
+	}
+	b, _ := os.ReadFile(file)
+	want = string(b)
+
 	// Fayl boşqa joyda özgargan: ustidan yozilmaydi, matn qoladi.
 	if err := os.WriteFile(file, []byte(strings.Replace(want, "x := yoq_nom", "y := 1", 1)), 0o644); err != nil {
 		t.Fatal(err)

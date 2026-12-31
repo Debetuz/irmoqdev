@@ -108,6 +108,7 @@ function renderProblems() {
 }
 
 // attachScriptCheck - xossalar oynasidagi skript muharriri (faylsiz): faqat belgilar, panel emas.
+// where() - skriptning sxemadagi joyi yoki {file} - butun fayl (modul) sifatida tekşiriş.
 function attachScriptCheck(ed, where) {
   let timer = 0, seq = 0;
   const run = async () => {
@@ -115,7 +116,10 @@ function attachScriptCheck(ed, where) {
     if (!model) return;
     let list = [];
     if (model.getValue().trim()) {
-      try { list = (await api("POST", "/api/v1/configurator/check", { script: model.getValue(), where: where ? where() : undefined })).problems; } catch (_) { return; }
+      const at = where ? where() : undefined;
+      const body = at && at.file ? { files: [{ path: at.file, content: model.getValue() }] } : { script: model.getValue(), where: at };
+      try { list = (await api("POST", "/api/v1/configurator/check", body)).problems; } catch (_) { return; }
+      if (at && at.file) list = list.filter((p) => p.path === at.file);
     }
     if (n === seq && !model.isDisposed()) monaco.editor.setModelMarkers(model, "irmoq", markersFor(model, list));
   };
