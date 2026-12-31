@@ -221,20 +221,20 @@ Platforma (IRMOQ):
   söraladi, öqiş payti hujjat qayta ötkazilsa varaqlar turli holatni körsatişi mumkin; (b) boşqa rejaga köçirilgan provodka
   (`materialize`) manba hujjat harakatlarida yöq; (c) minglab qator birdan çiziladi. Yeçim varianti: hujjat harakatlarini bitta
   öqiş tranzaksiyasida beradigan manzil, qatorlar bölib yuklanadi.
-- [ ] O56. Örtaça. Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi yöq odam (`api/ui/app.js`; Codex, 2026-12-30, sinovda
-  qaytarilmagan): (a) hujjat formasidagi tanlaş maydoni baribir maʼlumotnomani söraydi (403), hisob maydoni böş qoladi - saqlaş
-  uni öçirib yuborişi mumkin, birinçi navbatda şuni testda tekşiriş; (b) maʼlumotnoma böyiça `where:` bor jurnal va provodkalar
-  aylanmasi sahifasi 403 bilan oçilmaydi; (c) `feature` bilan yaşirilgan hisoblar rejasida, öqiş huquqi bölsa ham, hisob kodi
-  örnida qisqa ID çiqadi. Yeçim varianti: huquqsiz maydon faqat öqiladi va eski qiymatni saqlaydi, huquq metadatada alohida
-  bayroq bilan keladi.
+- [x] O56. Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi yöq odam. (a) tasdiqlandi: hisob va hujjat tanlovida ixtiyoriy qiymat
+  saqlaşda NULL bölardi (jadval qatorida ham; tarmoq xatosida administratorda ham). Endi `selectValue` röyxatda yöq qiymatni
+  saqlaydi, `refDenied` maydoni faqat öqiladi. (b) jurnal `where:` şartini server qöllaydi (`journalWhere`, `api/documents.go`),
+  aylanma hisob örnida qisqa ID bilan oçiladi. (c) `/metadata` da `feature_hidden` (`hiddenRefsJSON`, `api/features.go`).
+  Testlar: `internal/uitest/refdenied_test.go`, `api/ref_denied_test.go` (2026-12-31).
 - [ ] O57. Past. Buyruqlar paneli (Codex, 2026-12-30, sinovda qaytarilmagan): (a) hujjati yöq turda dizayner `related:<nom>` kalitini
   körmaydi va saqlaşda sozlamasini öçiradi (`cpKnown`, `api/ui/configurator.js`); (b) `titles.attachments` fayllar bölimi
   sarlavhasi örniga butun bölimni matn bilan almaştiradi (`applyCmdPanel`); (c) maʼlumotnomada `post_close` va `moves` kalitlari
   taʼsirsiz qabul qilinadi (`metadata/cmdpanel.go`).
-- [ ] O58. Örtaça. Tiklaş biror hujjatda töxtasa, u navbatda qoralama bölib turadi, şu oyni esa yopiş mumkin (sinovda tasdiqlandi,
-  2026-12-30, SQLite): oy usiz hisoblanadi, keyin hujjatni ötkazişga yopiq davr töskinlik qiladi. Hozir faqat boş sahifadagi
-  eslatma bor. Yeçim varianti: `closes_period` hujjati ötkazilganda navbatda şu davr hujjati bölsa rad etiş, raqami bilan
-  (`posting/closecheck.go`, `api/repost.go`).
+- [x] O58. Tiklaş biror hujjatda töxtasa, u navbatda qoralama bölib turar, şu oyni esa yopiş mumkin edi: oy usiz hisoblanar, keyin
+  hujjatni ötkazişga yopiq davr töskinlik qilardi. Endi `closes_period` hujjati navbatda yoki `unposted/` yozuvida şu davrning
+  ötkazilmagan hujjati bölsa 409 `unposted_in_period` bilan rad etiladi (`checkUnposted`, `posting/closecheck.go`;
+  `storage.AwaitingPost`): skriptdan oldin va Commit oldidan, sozlamalar qulfi ostida. Testlar: `api/close_unposted_test.go`,
+  `TestUI_MonthEndUnposted` (2026-12-31).
 - [x] O47. Import oynasi (`importDialog`, `api/ui/app.js`; Codex, 2026-12-29): yangi fayl öqilayotganda avvalgisining jadvali va
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`

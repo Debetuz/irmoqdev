@@ -41,7 +41,7 @@ import (
 //     bölsa öşa bazadagi boşqa serverda (sweepUnposted);
 //   - qaytarib bölmadi (masalan qoldiqni boşqa hujjat işlatgan yoki uni kimdir özgartirgan) - hujjat qayta ötkaziş navbatida, sababi bilan (queueUnposted).
 
-const unpostedPrefix = "unposted/"
+const unpostedPrefix = storage.SettingUnpostedPrefix
 
 type unpostedDoc struct {
 	exObject           // ötkazilgan mazmuni: sarlavha maydonlari, sana va tabel qismlari

@@ -6825,3 +6825,26 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Ifodada skript funksiyasi çaqirilmaydi.** Funksiya öz skriptining konstantalariga bog'langan, boşqa VM'da notöğri natija berardi.
 - **Çegaralar.** Sessiya 30 daqiqa, bir vaqtda 8 ta, oyna 5 daqiqa söramasa töxtaydi. `http.call` va `ai.ask` haqiqatan bajariladi: ularni
   almaştiriş işlov natijasini soxta qilardi, oynada ogohlantiriş bor.
+
+## Öqiş huquqi yöq havola (2026-12-31)
+
+- **Hodisa (O56).** Hisob va hujjat tanlovi qiymatni röyxat kelgandan keyin qöyardi. Röyxat kelmasa (403 yoki tarmoq xatosi) `<select>`
+  böş qolar, saqlaş esa ixtiyoriy maydonga NULL yozardi. Administratorda ham tarmoq xatosida şunday bölgan.
+- **Qaror.** Qiymat formaga darhol qöyiladi (`selectValue`), röyxat faqat matnini almaştiradi. Huquqi yöq maydon faqat öqiladi.
+- **Jurnal `where:`**: maʼlumotnomaga huquqi yöq odam uçun şartni server qöllaydi (`?journal=`). Mos elementlar `id` lari
+  berilmaydi. Hudud bilan çeklangan odamda (`row_access`) faqat öz elementlari hisobga olinadi, şart yaşirin maydonga tegsa - 403.
+- **Rad etilgan**: şartni taşlab, jurnalni oçiş - bank jurnalida kassa hujjatlari körinardi. Jurnal jami ham şu sabab körsatilmaydi.
+- **`feature_hidden`**: opsiya yaşirgan obyekt huquqi yöq obyektdan farq qiladi, unda nom va kod körinişi kerak. Alohida bölim -
+  menyu va sahifalar uni körmasligi uçun; huquqi yöq obyekt u yerga ham tuşmaydi.
+
+## Ötkazilmay qolgan hujjat va davr yopilişi (2026-12-31)
+
+- **Hodisa (O58).** Tiklaş hujjatni navbatga ketma-ketlik belgisisiz qoldiradi, davr yopilişi esa faqat belgini tekşirardi. Oy şu
+  hujjatsiz yopilar, keyin uni ötkazişga yopiq davr yöl qöymasdi.
+- **Qaror.** Davr yopuvçi hujjat navbatni va `unposted/` yozuvlarini özi tekşiradi (`checkUnposted`). Yozuvlar navbatdan oldin
+  öqiladi: yozuv navbatga bitta tranzaksiyada almaşadi, teskari tartibda hujjat ikkalasidan ham tuşib qolardi. Hisobga hujjatning
+  hozirgi holati olinadi: ötkazilgani, öçirişga belgilangani va sanasi surilgani töskinlik qilmaydi.
+- **Qulf ostida ham tekşiriladi**, tahrirda esa Commit oldidan (`underLock`): boşqa server hujjatni orada bekor qilişi mumkin.
+- **Oddiy qoralama hisobga olinmaydi**: uni heç kim ötkazmagan, tugallanmagan qoralama har bazada bor.
+- **Rad etilgan**: navbatga ketma-ketlik belgisini qöyiş. Belgi partiya tartibi buzilganini bildiradi va keyingi hamma hujjatni qayta
+  ötkazdirardi, kassa hujjatida esa tartib buzilmagan.

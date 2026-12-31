@@ -37,6 +37,20 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Skriptda `/=` va inkorli şart.** `x /= !a ? 1 : 2` «float / bool» xatosini berardi. Endi `x = x / (!a ? 1 : 2)` kabi hisoblanadi.
 - **Konfigurator, xossalar oynasi.** Skriptdagi yöq konstanta, rol va dataset haqidagi ogohlantiriş endi u yerda ham çiqadi (avval
   faqat fayl oçilganda çiqardi).
+- **Saqlaşda havola yöqolmaydi (O56).** Hisoblar rejasi yoki hujjatni öqiş huquqi yöq odam boşqa hujjatdagi izohni özgartirib
+  saqlasa, ixtiyoriy hisob va asos hujjat maydonlari bazadan jim öçib ketardi. Hujjatlar röyxati tarmoq xatosi sabab
+  yuklanmaganda administratorda ham şunday edi. Endi qiymat formada boşidan turadi va saqlanadi. Huquqi yöq maydon faqat
+  öqiladi, sababi ustiga borganda çiqadi.
+- **Maʼlumotnoma böyiça `where:` bor jurnal va provodkalar aylanmasi** maʼlumotnoma yoki hisoblar rejasiga huquqi yöq odamda ham
+  oçiladi. Jurnal şartini server özi qöllaydi (`GET /api/v1/documents/{nom}?journal=<jurnal>`), pastdagi jami esa bunday odamga
+  körsatilmaydi: şartsiz hisoblansa notögri çiqardi.
+- **Öçiq opsiya (`feature`) yaşirgan maʼlumotnoma, hujjat va hisoblar rejasi**: öqiş huquqi bor odamda qisqa ID örniga nom va hisob
+  kodi çiqadi (`/metadata` da yangi `feature_hidden` bölimi).
+
+- **Oy ötkazilmay qolgan hujjatsiz yopilmaydi (O58).** Uzilgan amaldan keyingi tiklaş hujjatni ötkaza olmasa, u qoralama bölib navbatda
+  turardi, şu oyni esa yopiş mumkin edi: oy bu hujjatsiz hisoblanar, keyin uni ötkazişga yopiq davr töskinlik qilardi. Endi
+  davr yopuvçi hujjat 409 `unposted_in_period` bilan rad etiladi, sababda hujjat turi, raqami va sanasi bor. Uni ötkazing, öçirişga
+  belgilang yoki sanasini keyingi davrga suring. Oddiy qoralama avvalgidek xalaqit bermaydi.
 
 ## 0.64.1 (2026-12-30)
 

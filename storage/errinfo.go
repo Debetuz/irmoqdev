@@ -104,3 +104,12 @@ type SequenceError struct {
 
 func (e *SequenceError) Error() string { return e.Err.Error() }
 func (e *SequenceError) Unwrap() error { return e.Err }
+
+// UnpostedError - yopilayotgan davrda ötkazilişi kerak, lekin ötkazilmay qolgan hujjat.
+type UnpostedError struct {
+	Doc, ID string
+	Err     error // ErrUnpostedInPeriod texnik matn bilan
+}
+
+func (e *UnpostedError) Error() string { return e.Err.Error() }
+func (e *UnpostedError) Unwrap() error { return e.Err }
