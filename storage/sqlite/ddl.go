@@ -785,8 +785,11 @@ func chartDDL(c *metadata.ChartOfAccountsDef) (string, error) {
 		colVersion + " INTEGER NOT NULL DEFAULT 1",
 		colCreatedAt + " " + declTimestamp + " NOT NULL",
 		colUpdatedAt + " " + declTimestamp + " NOT NULL",
-		inlineFK{column: "parent_id", toTable: table, onDelete: "RESTRICT"}.clause(),
 	}
+	if c.HasOffBalance() {
+		cols = append(cols, "off_balance BOOLEAN NOT NULL DEFAULT 0")
+	}
+	cols = append(cols, inlineFK{column: "parent_id", toTable: table, onDelete: "RESTRICT"}.clause())
 	return createTable(table, cols), nil
 }
 
@@ -800,6 +803,11 @@ func accountingRegisterDDL(r *metadata.AccountingRegisterDef) (string, []string,
 	}
 	table := LedgerTable(r.Name)
 	chartTable := ChartTable(r.Chart().Name)
+	// Balansdan taşqari hisob provodkasida bitta tomon böş; bunday hisobi yöq rejada ustunlar avvalgidek NOT NULL.
+	sideNull := " NOT NULL"
+	if r.Chart().HasOffBalance() {
+		sideNull = " NULL"
+	}
 
 	cols := []string{
 		colID + " TEXT PRIMARY KEY",
@@ -807,8 +815,8 @@ func accountingRegisterDDL(r *metadata.AccountingRegisterDef) (string, []string,
 		colRecorderType + " TEXT NOT NULL",
 		colLineNo + " INTEGER NOT NULL",
 		colPeriod + " " + declTimestamp + " NOT NULL",
-		"debit_account TEXT NOT NULL",
-		"credit_account TEXT NOT NULL",
+		"debit_account TEXT" + sideNull,
+		"credit_account TEXT" + sideNull,
 		// Band 3: JSONB emas — kanonik JSON matni sifatida TEXT (bo'sh
 		// bo'lsa "{}"; bo'sh string EMAS, mavjud postgres konvensiyasiga
 		// mos — qarang: posting/post.go, marshalSubconto).

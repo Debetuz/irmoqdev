@@ -15,7 +15,13 @@ type savdoRefs struct{ item, item2, customer, supplier, warehouse string }
 
 func startSavdo(t *testing.T) *app {
 	t.Helper()
-	dir, err := filepath.Abs("../../packages")
+	return startSavdoFrom(t, "../../packages")
+}
+
+// startSavdoFrom - paketlari şu papkadan (masalan testga moslangan nusxa).
+func startSavdoFrom(t *testing.T, packages string) *app {
+	t.Helper()
+	dir, err := filepath.Abs(packages)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,6 +33,11 @@ func startSavdo(t *testing.T) *app {
 func savdoApp(t *testing.T) (*app, savdoRefs) {
 	t.Helper()
 	a := startSavdo(t)
+	return a, savdoSeed(a)
+}
+
+func savdoSeed(a *app) savdoRefs {
+	a.t.Helper()
 	org := a.create("/catalogs/Organizations", map[string]any{"title": "Asosiy taşkilot"})
 	pt := a.create("/catalogs/PriceTypes", map[string]any{"title": "Çakana"})
 	r := savdoRefs{warehouse: a.create("/catalogs/Warehouses", map[string]any{"title": "Ombor-1"})}
@@ -41,7 +52,7 @@ func savdoApp(t *testing.T) (*app, savdoRefs) {
 	a.posted("Purchase", map[string]any{"supplier": r.supplier, "warehouse": r.warehouse, "date": "2026-01-02T09:00:00Z"}, []any{
 		map[string]any{"item": r.item, "quantity": "100", "price": "20000.00", "amount": "2000000.00"},
 		map[string]any{"item": r.item2, "quantity": "100", "price": "5000.00", "amount": "500000.00"}})
-	return a, r
+	return r
 }
 
 // savdoPage - dastur belgisini (app.yaml icon) `irmoq run` beradi, test serverida u yöq.

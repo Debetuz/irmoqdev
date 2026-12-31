@@ -26,6 +26,7 @@ func eachTwoServers(t *testing.T, run func(t *testing.T, e twoServers)) {
 		far.ts = testServerSQLiteReg(t, repostReg(t, edit), nil, func(s *Server) { far.srv = s })
 		far.ok("PUT", "exchange/Branches/self", map[string]any{"code": "B2", "title": "Uzoq"})
 		far.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"title": "Filial"})
+		br.ok("PUT", "exchange/Branches/self", map[string]any{"code": "B1", "title": "Filial", "center": true}) // ikkala baza unga ulangan
 		br.ok("PUT", "exchange/Branches/nodes/B2", map[string]any{"title": "Uzoq"})
 		two.srv = NewServer(br.srv.reg(), br.srv.Store)
 		two.ts = httptest.NewServer(two.srv.Routes())
@@ -175,30 +176,45 @@ func TestExchange_TwoServersUnpostQueued(t *testing.T) {
 	})
 }
 
-// Navbatdagi hujjat qölda ötkazilmoqda (Commit oldida), ikkinçi server esa uni bekor qiladigan xabarni qabul qilmoqda (O25).
+// Navbatdagi hujjat qölda ötkazilmoqda (Commit oldida), ikkinçi server esa uni bekor qiladigan xabarni qabul qilmoqda (O25). Bu
+// uçraşgan tahrir: markazda qölda ötkazilgani qoladi va manbaga qaytadi, markazsiz ikki bazada xabar yutadi.
 func TestExchange_TwoServersPostDuringUnpost(t *testing.T) {
-	eachTwoServers(t, func(t *testing.T, e twoServers) {
-		id, msg := e.queuedUnposted()
-		done := make(chan struct{})
-		restore := e.br.lose(1, "kutadi")
-		e.br.srv.Store.(*lostStore).hold = func() {
-			go func() {
-				defer close(done)
-				e.two.call("POST", exImport, msg)
-			}()
-			select {
-			case <-done:
-			case <-time.After(500 * time.Millisecond):
-			}
+	for want, center := range map[string]bool{"posted=true amount=11.00": true, "posted=false amount=11.00": false} {
+		t.Run(want, func(t *testing.T) {
+			eachTwoServers(t, func(t *testing.T, e twoServers) { runPostDuringUnpost(e, center, want) })
+		})
+	}
+}
+
+func runPostDuringUnpost(e twoServers, center bool, want string) {
+	id, msg := e.queuedUnposted()
+	if !center {
+		e.br.ok("DELETE", "exchange/Branches/nodes/B2", nil)
+		e.br.ok("PUT", "exchange/Branches/self", map[string]any{"code": "B1", "center": false})
+	}
+	done := make(chan struct{})
+	restore := e.br.lose(1, "kutadi")
+	e.br.srv.Store.(*lostStore).hold = func() {
+		go func() {
+			defer close(done)
+			e.two.call("POST", exImport, msg)
+		}()
+		select {
+		case <-done:
+		case <-time.After(500 * time.Millisecond):
 		}
-		e.br.call("POST", "documents/CashIn/"+id+"/post", map[string]any{})
-		restore()
-		<-done
-		send(e.hq, e.br)
-		e.br.want("CashIn", id, "posted=false amount=11.00")
+	}
+	e.br.call("POST", "documents/CashIn/"+id+"/post", map[string]any{})
+	restore()
+	<-done
+	send(e.hq, e.br)
+	send(e.br, e.hq)
+	e.br.want("CashIn", id, want)
+	e.hq.want("CashIn", id, want)
+	if center {
 		e.forward("")
-		e.far.want("CashIn", id, "posted=false amount=11.00")
-	})
+		e.far.want("CashIn", id, want)
+	}
 }
 
 // Xabar tuzilayotganda boşqa server tasdiqni qabul qildi: xabar tugaganda tasdiqlangan raqam orqaga qaytmaydi.

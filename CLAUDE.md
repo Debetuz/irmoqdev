@@ -66,6 +66,8 @@ litsenziya kaliti, bulut varianti, NSFO.
   - main'ga navbat bilan qöşiladi; relizni bir vaqtda faqat bitta sessiya çiqaradi;
   - şoxça main'ga kirgaç, papka yopiladi: Ibrohimdan sörab, `git worktree remove <papka>` (`--force` siz, Explorer'dan
     emas). Oldin `git status --ignored` ni qarang: git kuzatmaydigan fayllar (`apps/`, `dist/`, baza) ham öçadi. Şoxça qoladi.
+- Reja bandini boşlaşdan oldin band qiling: `bash scripts/band.sh take O81`; yangi band raqami - `band.sh new "<matn>"`
+  (raqamni özingiz tanlamang: boşqa papkadagi hali qöşilmagan band bilan töqnaşadi).
 - Commit, push, reliz - faqat Ibrohim söraganda. Muallif `IRMOQ Dev`, SI belgisi (Co-Authored-By) yöq.
 - Çat - özbek KIRILL yozuvida. Hujjat, commit, CHANGELOG, yangi izohlar - yangi lotin (ş ç ö ğ ʼ).
 - Bitta özgariş - bitta commit; xato avval yiqiladigan test bilan körsatiladi, keyin tuzatiladi.
@@ -75,11 +77,12 @@ litsenziya kaliti, bulut varianti, NSFO.
 Tekşiruv (har commitdan oldin):
 
 ```
-go build ./... && go vet ./... && gofmt -l <paketlar> && go test -p 1 ./...
-CGO_ENABLED=0 GOOS=windows go build ./...
+bash scripts/check.sh quick   # iş davomida: yig'iş, vet, gofmt, özgargan testlar
+bash scripts/check.sh full    # commitdan oldin: hamma test, brauzer, PostgreSQL (özi oçadi va yopadi)
 ```
 
-`IRMOQ_TEST_DATABASE_URL` bölmasa PostgreSQL testlari ötkazib yuboriladi (SKIP) - hisobotda buni ayting.
+Faqat xatolar çiqadi. Çiqiş kodi 3 - yuk ostida yiqilib, yolg'iz ötgan test bor: hisobotda ayting. Qölda yuritsangiz va
+`IRMOQ_TEST_DATABASE_URL` bölmasa, PostgreSQL testlari ötkazib yuboriladi (SKIP) - buni ham ayting.
 
 ## Yangi qarorni qayerga yoziş
 

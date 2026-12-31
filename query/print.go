@@ -40,25 +40,31 @@ func formatQuery(q *Query) string {
 		}
 	}
 	if q.Totals != nil {
-		b.WriteString(" TOTALS")
-		for i, a := range q.Totals.Aggs {
-			if i > 0 {
-				b.WriteString(",")
-			}
-			b.WriteString(" " + formatItem(a))
+		b.WriteString(" TOTALS" + formatTotals(q.Totals))
+	}
+	return b.String()
+}
+
+// formatTotals - TOTALS dan keyingi matn, oldida probel bilan.
+func formatTotals(t *Totals) string {
+	var b strings.Builder
+	for i, a := range t.Aggs {
+		if i > 0 {
+			b.WriteString(",")
 		}
-		b.WriteString(" BY ")
-		for i, by := range q.Totals.By {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			if by.Overall {
-				b.WriteString("OVERALL")
-			} else {
-				b.WriteString(formatExpr(by.Expr, 0))
-				if by.Hierarchy {
-					b.WriteString(" HIERARCHY")
-				}
+		b.WriteString(" " + formatItem(a))
+	}
+	b.WriteString(" BY ")
+	for i, by := range t.By {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		if by.Overall {
+			b.WriteString("OVERALL")
+		} else {
+			b.WriteString(formatExpr(by.Expr, 0))
+			if by.Hierarchy {
+				b.WriteString(" HIERARCHY")
 			}
 		}
 	}
@@ -112,7 +118,7 @@ func formatSelect(s *Select) string {
 func formatItem(it SelectItem) string {
 	if it.Star {
 		if it.Qualifier != "" {
-			return quotePath(strings.Split(it.Qualifier, ".")) + ".*"
+			return quoteIdent(it.Qualifier) + ".*"
 		}
 		return "*"
 	}

@@ -70,7 +70,7 @@ type rawChoiceCondition struct {
 	Value       *string `yaml:"value"`
 	// InHierarchy (0.44) - hisoblar rejasiga havola: faqat shu guruh(lar) ichidagi hisoblar.
 	InHierarchy stringList `yaml:"in_hierarchy"`
-	// Except (0.66) - in_hierarchy içidan çiqarib taşlanadigan hisob yoki guruhlar.
+	// Except (0.67) - in_hierarchy içidan çiqarib taşlanadigan hisob yoki guruhlar.
 	Except stringList `yaml:"except"`
 }
 
@@ -323,6 +323,7 @@ type rawAccount struct {
 	IsActive         *bool    `yaml:"is_active"` // nil = ko'rsatilmagan -> default true
 	Parent           string   `yaml:"parent"`
 	RequiredSubconto []string `yaml:"required_subconto"`
+	OffBalance       *bool    `yaml:"off_balance"` // nil = körsatilmagan -> ota hisobniki
 }
 
 type rawChartOfAccounts struct {
@@ -1588,7 +1589,7 @@ var scriptGlobalNames = map[string]bool{
 	// 0.60.4 (C-F42): keyin qöşilgan global'lar röyxatga kirmay qolgan edi - `notify` nomli bölim skriptdagi
 	// notify(...) ni jim bekitardi. Röyxat tölaligini businesslogic.TestScriptGlobalNamesReserved tekşiradi.
 	"allocate": true, "notify": true, "link": true, "outbox": true, "user_message": true, "doc_movements": true,
-	"onec": true, "onec_ref": true, "section_rows": true, "set_rows": true, "add_row": true, "clear_rows": true,
+	"onec": true, "onec_ref": true, "section_rows": true, "set_rows": true, "add_row": true, "clear_rows": true, "stop_timer": true,
 	// tayyor funksiyalar
 	"is_filled": true, "to_num": true, "min_of": true, "max_of": true, "percent_of": true, "group_sum": true,
 	"value_table": true, "sort_by": true, "find_rows": true, "index_by": true, "fmt_num": true, "fmt_date": true,
@@ -2179,6 +2180,7 @@ func parseChartOfAccounts(el errorList, rc rawChartOfAccounts) *ChartOfAccountsD
 			Name: ra.Name, Code: ra.Code, Title: ra.Title,
 			IsGroup: ra.IsGroup, IsActive: isActive,
 			ParentName: ra.Parent, RequiredSubconto: reqOut,
+			offBalance: ra.OffBalance, OffBalance: ra.OffBalance != nil && *ra.OffBalance,
 		}
 		c.Accounts[ra.Name] = a
 		if ra.Code != "" {
@@ -2975,6 +2977,14 @@ func linkAccounting(el errorList, reg *SchemaRegistry, fileOf map[string]string,
 				} else {
 					walk(p)
 				}
+				// Belgi butun şoxda bir xil: aks holda guruh jamida balans va balansdan taşqari summa aralaşadi. Ota yuqorida
+				// allaqaçon hal qilingan, yozilmagan belgi undan olinadi.
+				if a.offBalance != nil && *a.offBalance != p.OffBalance {
+					fel.addf(fmt.Sprintf("accounts[%s].off_balance", a.Name),
+						"ChartOfAccounts.%s: %s uchun off_balance: %t, ota hisobi %s da esa %t - belgi butun guruhda bir xil bölişi kerak (uni guruhning özida yozing)",
+						cname, a.Name, *a.offBalance, p.Name, p.OffBalance)
+				}
+				a.OffBalance = p.OffBalance
 			}
 			status[a] = done
 		}

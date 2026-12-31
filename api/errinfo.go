@@ -11,6 +11,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -41,9 +42,11 @@ type errorInfo struct {
 	SequenceTo     string         `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
 	RepostTo       string         `json:"repost_to,omitempty"`     // qayta ötkaziş çegarasi (YYYY-MM-DD): hujjat sanasi (doc_date) undan keyin
 	AccountCode    string         `json:"account_code,omitempty"`  // band hisob kodi
+	Entry          *entryInfo     `json:"entry,omitempty"`         // entry_sides: provodka tomonlari notöğri
 	Number         string         `json:"number,omitempty"`        // ambiguous_number: ikki xil öqiladigan son
 	Line           int            `json:"line,omitempty"`          // sörov matnidagi joy
 	Column         int            `json:"column,omitempty"`
+	Cell           *cellInfo      `json:"cell,omitempty"`       // cell_too_long: matni Excel katagiga siğmagan katak
 	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
 	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Commit         string         `json:"commit,omitempty"`     // ötkazilgan hujjat tahriri: rolled_back - yozilmadi, takrorlaş xavfsiz; unknown - nomaʼlum
@@ -82,6 +85,19 @@ type fieldInfo struct {
 	Field   string `json:"field,omitempty"` // böş - maydon foydalanuvçidan yaşirilgan
 	Reason  string `json:"reason"`          // required | invalid | too_long | bad_ref | div_by_zero
 	Max     int    `json:"max,omitempty"`
+}
+
+type cellInfo struct {
+	Ref    string `json:"ref"`              // "C12"
+	Row    int    `json:"row"`              // varaqdagi qator
+	Column string `json:"column,omitempty"` // ustun sarlavhasi, foydalanuvçi tilida; çop şaklida böş
+	Max    int    `json:"max"`
+}
+
+type entryInfo struct {
+	Reason  string `json:"reason"`            // no_account | one_side | mixed
+	Account string `json:"account,omitempty"` // balans hisobining kodi
+	Other   string `json:"other,omitempty"`   // mixed: balansdan taşqari hisobning kodi
 }
 
 type docRefInfo struct {
@@ -248,6 +264,14 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	if errors.As(err, &ae) {
 		out.AccountCode = ae.code
 	}
+	var es *businesslogic.EntrySidesError
+	if errors.As(err, &es) {
+		if ar, ok := reg.AccountingRegister(es.Ledger); ok && p.can(metadata.PermCharts, ar.ChartName, metadata.ActionRead) {
+			out.Entry = &entryInfo{Reason: es.Reason, Account: es.Account, Other: es.Other}
+		} else {
+			out.Restricted = true // hisob kodlari foydalanuvçiga oçiq emas
+		}
+	}
 	var an *ambiguousNumberError
 	if errors.As(err, &an) {
 		out.Number = an.number
@@ -258,6 +282,10 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		out.Line, out.Column = sx.Pos.Line, sx.Pos.Col
 	} else if errors.As(err, &rx) {
 		out.Line, out.Column = rx.Pos.Line, rx.Pos.Col
+	}
+	var ce *xlsx.CellTextError
+	if errors.As(err, &ce) {
+		out.Cell = &cellInfo{Ref: ce.Ref, Row: ce.Row, Column: ce.Column, Max: xlsx.MaxCellText}
 	}
 	var de *deniedError
 	if errors.As(err, &de) {

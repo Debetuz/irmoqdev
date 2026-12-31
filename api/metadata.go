@@ -90,7 +90,7 @@ type choiceJSON struct {
 	Required    bool    `json:"required,omitempty"` // B70: bog'lovchi bo'sh - ro'yxat bo'sh
 	// InHierarchy (0.43) — hisob tanlovi: faqat shu hisoblar (nomlari) ichidagilar.
 	InHierarchy []string `json:"in_hierarchy,omitempty"`
-	Except      []string `json:"except,omitempty"` // 0.66: ulardan çiqarib taşlanganlari
+	Except      []string `json:"except,omitempty"` // 0.67: ulardan çiqarib taşlanganlari
 }
 
 func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
@@ -323,7 +323,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 
 	charts := make([]map[string]any, 0, len(s.reg().ChartsOfAccounts))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().ChartsOfAccounts)) {
-		charts = append(charts, map[string]any{"name": n, "synonyms": synJSON(s.reg().ChartsOfAccounts[n].Synonyms)})
+		c := s.reg().ChartsOfAccounts[n]
+		charts = append(charts, map[string]any{"name": n, "synonyms": synJSON(c.Synonyms), "off_balance": c.HasOffBalance()})
 	}
 
 	ledgers := make([]map[string]any, 0, len(s.reg().AccountingRegisters))
@@ -726,7 +727,14 @@ func (s *Server) navProblems(p *principal) []string {
 func formCommandsJSON(d *metadata.DocumentDef) []map[string]any {
 	out := make([]map[string]any, 0, len(d.FormCommands))
 	for _, c := range d.FormCommands {
-		out = append(out, map[string]any{"name": c.Name, "synonyms": c.Synonyms})
+		m := map[string]any{"name": c.Name, "synonyms": c.Synonyms}
+		if c.Every > 0 {
+			m["every"] = c.Every.Milliseconds()
+		}
+		if c.NoButton {
+			m["button"] = false
+		}
+		out = append(out, m)
 	}
 	return out
 }

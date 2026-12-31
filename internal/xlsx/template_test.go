@@ -128,7 +128,7 @@ func TestCellOut_EmptyPlaceholders(t *testing.T) {
 	for in, want := range map[string]string{
 		"{a} {b} {c}": "Çoy Quti  12", "{a} {b} {b}": "Çoy", "{b} {a}": "Çoy", "Izoh: {b}": "Izoh:", "{a}{b}, {c}": "Çoy, Quti  12",
 	} {
-		if got := cellOut(tplCell{col: "A", text: in}, 1, lookup); !strings.Contains(got, ">"+want+"</t>") {
+		if got, err := cellOut(tplCell{col: "A", text: in}, 1, lookup); err != nil || !strings.Contains(got, ">"+want+"</t>") {
 			t.Errorf("%q: %s, kutilgan %q", in, got, want)
 		}
 	}

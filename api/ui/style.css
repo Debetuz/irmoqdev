@@ -191,7 +191,7 @@ table.grid { width: 100%; border-collapse: collapse; }
 .grid tr.clickable:hover td { background: var(--hover); }
 .grid.edit td { padding: 4px 6px; }
 .grid.edit td input, .grid.edit td select { min-width: 140px; }
-/* Tor ustunlar (0.66): qisqa matn; köp bölsa raqam va birinçi ustun surilmaydi. */
+/* Tor ustunlar (0.67): qisqa matn; köp bölsa raqam va birinçi ustun surilmaydi. */
 .grid.edit td.slim, .grid.edit th.slim { padding-left: 1px; padding-right: 1px; text-align: center; }
 .grid.edit td.slim input { min-width: 0; width: 38px; padding-left: 2px; padding-right: 2px; text-align: center; }
 .grid.edit.pinned :is(th, td):is(:first-child, .pin) { position: sticky; left: 0; z-index: 1; background: var(--panel); }
@@ -796,7 +796,7 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .grid tr.selected.post-failed td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .table-wrap[data-grid]:focus:not(:focus-visible) { outline: none; }
 .table-wrap[data-grid]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* Tanlangan qator tugmalari (0.66): jurnal jadvali ustida. */
+/* Tanlangan qator tugmalari (0.67): jurnal jadvali ustida. */
 .row-cmds { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .choose-account th:first-child { width: 160px; }
 .choose-account tr.acc-group td { color: var(--muted); font-weight: 600; }

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Bosma şakl tugmasi (0.66): nom joriy tilda, tarjima bölmasa `title` ning özi.
+// Bosma şakl tugmasi (0.67): nom joriy tilda, tarjima bölmasa `title` ning özi.
 func TestUI_PrintTitleTranslated(t *testing.T) {
 	a := startAppWith(t, func(dir string) {
 		path := filepath.Join(dir, "documents/sale.yaml")

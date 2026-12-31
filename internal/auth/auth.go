@@ -96,7 +96,11 @@ func (m *Manager) Peek(token string) (Session, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s, ok := m.sessions[token]
-	return s, ok && !time.Now().After(s.ExpiresAt)
+	if ok && time.Now().After(s.ExpiresAt) {
+		delete(m.sessions, token)
+		return Session{}, false
+	}
+	return s, ok
 }
 
 func (m *Manager) DeleteSession(token string) {

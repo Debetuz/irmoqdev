@@ -25,6 +25,8 @@ import (
 type Server struct {
 	// lastSeen - oxirgi HTTP so'rov vaqti (UnixNano; idle.go).
 	lastSeen atomic.Int64
+	// inFlight - hozir bajarilayotgan HTTP sörovlar soni (yopiliş, shutdown.go).
+	inFlight atomic.Int64
 	// uiOpened - interfeys sahifasi (GET /) kamida bir marta so'ralgan (idle.go UIOpened).
 	uiOpened atomic.Bool
 	// gate - qayta ötkaziş va boşqa ötkazişlar bir vaqtda işlamasin (postgate.go).
@@ -237,6 +239,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/exchange/{plan}/self", s.withAuth(s.handleExchangeSelf))
 	mux.HandleFunc("PUT /api/v1/exchange/{plan}/nodes/{code}", s.withAuth(s.handleExchangeNodePut))
 	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/nodes/{code}", s.withAuth(s.handleExchangeNodeDelete))
+	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/met", s.withAuth(s.handleExchangeMetSeen))
+	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/met/{id}", s.withAuth(s.handleExchangeMetSeen))
 	mux.HandleFunc("GET /api/v1/exchange/{plan}/nodes/{code}/export", s.withAuth(s.handleExchangeExport))
 	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/import", s.withAuth(s.handleExchangeImport))
 	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/sync", s.withAuth(s.handleExchangeSync))
@@ -272,6 +276,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/reload", s.withAuth(s.handleConfiguratorReload))
 	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack))        // B48d
 	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))               // B52: Tengo ma'lumotnomasi
+	mux.HandleFunc("POST /api/v1/configurator/format", s.withAuth(s.handleFormatScript))          // O90: skriptni tekislaş
+	mux.HandleFunc("POST /api/v1/configurator/query", s.withAuth(s.handleOpenQuery))              // O91: sörovni konstruktorda oçiş
 	mux.HandleFunc("POST /api/v1/configurator/ai", s.withAuth(s.handleConfiguratorAI))            // B56
 	mux.HandleFunc("POST /api/v1/configurator/ai/apply", s.withAuth(s.handleConfiguratorAIApply)) // B56
 	// B55 taşqi kontur (faqat admin - authz ro'yxatida yöq marşrut).
@@ -560,7 +566,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/reports/{name}/export  (fonda Excel -> 202 {job})",
 	"GET  /api/v1/documents/{name}/{id}/approval, POST .../approval/submit, POST .../approval/decide {decision, comment, version}; GET /api/v1/approvals",
 	"GET  /api/v1/documents/{name}/{id}/external; POST .../external/prepare, .../external/finish {status, body | error}, .../external/reset, .../external/result {maydon: qiymat} (faqat admin)",
-	"GET  /api/v1/exchange; PUT /api/v1/exchange/base-prefix; PUT /api/v1/exchange/{plan}/self; PUT|DELETE /api/v1/exchange/{plan}/nodes/{code}; GET .../export[?full=true]; POST .../import; POST .../sync  (almashuv rejalari, admin)",
+	"GET  /api/v1/exchange; PUT /api/v1/exchange/base-prefix; PUT /api/v1/exchange/{plan}/self; PUT|DELETE /api/v1/exchange/{plan}/nodes/{code}; DELETE /api/v1/exchange/{plan}/met[/{id}]; GET .../export[?full=true]; POST .../import; POST .../sync  (almashuv rejalari, admin)",
 	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana, navbat, running va oxirgi natija)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}/versions[/{n}]  (history: true - to'liq versiyalar va farqlar)",

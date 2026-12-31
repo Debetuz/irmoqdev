@@ -734,6 +734,9 @@ func chartDDL(c *metadata.ChartOfAccountsDef) (string, []fkRef, error) {
 		colCreatedAt + " TIMESTAMPTZ NOT NULL DEFAULT now()",
 		colUpdatedAt + " TIMESTAMPTZ NOT NULL DEFAULT now()",
 	}
+	if c.HasOffBalance() {
+		cols = append(cols, "off_balance BOOLEAN NOT NULL DEFAULT false")
+	}
 	fks := []fkRef{{fromTable: table, fromColumn: "parent_id", toTable: table, onDelete: "RESTRICT"}}
 	return createTable(table, cols), fks, nil
 }
@@ -748,6 +751,11 @@ func accountingRegisterDDL(r *metadata.AccountingRegisterDef) (string, []string,
 	}
 	table := LedgerTable(r.Name)
 	chartTable := ChartTable(r.Chart().Name)
+	// Balansdan taşqari hisob provodkasida bitta tomon böş; bunday hisobi yöq rejada ustunlar avvalgidek NOT NULL.
+	sideNull := " NOT NULL"
+	if r.Chart().HasOffBalance() {
+		sideNull = " NULL"
+	}
 
 	cols := []string{
 		colID + " UUID PRIMARY KEY",
@@ -755,8 +763,8 @@ func accountingRegisterDDL(r *metadata.AccountingRegisterDef) (string, []string,
 		colRecorderType + " VARCHAR(48) NOT NULL",
 		colLineNo + " INT NOT NULL",
 		colPeriod + " TIMESTAMPTZ NOT NULL",
-		"debit_account UUID NOT NULL",
-		"credit_account UUID NOT NULL",
+		"debit_account UUID" + sideNull,
+		"credit_account UUID" + sideNull,
 		"subconto_dt JSONB NOT NULL DEFAULT '{}'::jsonb",
 		"subconto_ct JSONB NOT NULL DEFAULT '{}'::jsonb",
 	}

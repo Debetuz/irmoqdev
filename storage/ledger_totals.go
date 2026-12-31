@@ -130,11 +130,18 @@ func LedgerDeltas(spec LedgerTotalsSpec, recs []Record, sign int) ([]LedgerTotal
 		if err != nil {
 			return nil, fmt.Errorf("ledger totals %s: subconto_ct: %w", spec.Ledger, err)
 		}
-		if err := add(dt, sdt, month, r, true); err != nil {
-			return nil, err
+		if dt == "" && ct == "" {
+			return nil, fmt.Errorf("ledger totals %s: provodkada hisob yöq", spec.Ledger)
 		}
-		if err := add(ct, sct, month, r, false); err != nil {
-			return nil, err
+		if dt != "" {
+			if err := add(dt, sdt, month, r, true); err != nil {
+				return nil, err
+			}
+		}
+		if ct != "" {
+			if err := add(ct, sct, month, r, false); err != nil {
+				return nil, err
+			}
 		}
 	}
 	out := make([]LedgerTotalsDelta, len(order))
@@ -144,8 +151,11 @@ func LedgerDeltas(spec LedgerTotalsSpec, recs []Record, sign int) ([]LedgerTotal
 	return out, nil
 }
 
+// accountOf - "" faqat NULL uçun: balansdan taşqari provodkaning böş tomoni, u yarim bermaydi.
 func accountOf(v any) (string, error) {
 	switch t := v.(type) {
+	case nil:
+		return "", nil
 	case string:
 		if t == "" {
 			return "", fmt.Errorf("hisob bo'sh")

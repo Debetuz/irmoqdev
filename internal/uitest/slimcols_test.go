@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Tabel kunlari (0.66): qisqa matn ustuni tor, şundaylar köp bölsa jadval surilganda birinçi ustun joyida qoladi.
+// Tabel kunlari (0.67): qisqa matn ustuni tor, şundaylar köp bölsa jadval surilganda birinçi ustun joyida qoladi.
 func TestUI_SlimColumnsPinned(t *testing.T) {
 	a := startAppWith(t, func(dir string) {
 		path := filepath.Join(dir, "documents/sale.yaml")

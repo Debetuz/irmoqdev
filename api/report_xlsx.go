@@ -71,7 +71,7 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 	r2 := r.Clone(r.Context())
 	r2.URL.RawQuery = q.Encode()
 	rec := httptest.NewRecorder()
-	s.handleReportRun(rec, r2)
+	s.handleReportRun(&msgWriter{ResponseWriter: rec, viewer: viewerOf(w)}, r2)
 	if rec.Code != http.StatusOK {
 		for k, v := range rec.Header() {
 			w.Header()[k] = v
@@ -81,7 +81,9 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var rep xlsxReport
-	if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil {
+	dec := json.NewDecoder(rec.Body)
+	dec.UseNumber() // float64 da 1234567 faylga "1.234567e+06" bölib tuşardi
+	if err := dec.Decode(&rep); err != nil {
 		writeError(w, fmt.Errorf("hisobot natijasini o'qib bo'lmadi: %w", err))
 		return
 	}

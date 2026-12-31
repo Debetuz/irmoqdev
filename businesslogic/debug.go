@@ -46,10 +46,10 @@ func DebugFiles(reg *metadata.SchemaRegistry, name, src string) []DebugFile {
 	file := func(d *debugSource, src string) DebugFile {
 		return DebugFile{Name: d.file, Source: src, Lines: d.lines()}
 	}
-	out := []DebugFile{file(instrumentDebug(name, src, nil, false), src)}
+	out := []DebugFile{file(instrumentDebug(name, src, nil, false, false), src)}
 	for _, m := range debugModules(reg, src) {
 		code := reg.Modules[m]
-		out = append(out, file(instrumentDebug(DebugModulePrefix+m, code, nil, true), code))
+		out = append(out, file(instrumentDebug(DebugModulePrefix+m, code, nil, true, false), code))
 	}
 	return out
 }
@@ -99,8 +99,13 @@ type DebugFrame struct {
 	Depth int  // 1 - skript matnining özi
 	ID    int  // funksiyaning şu çaqiruvi; skript matnining özida 0
 	Site  int  // bayonotning fayldagi tartib raqami
-	First bool // qatorda şu funksiyaning birinçi bayonoti
+	First bool // şu qatorga endi kelindi: funksiyaning undagi birinçi bayonoti yoki boşqa qatordan ötildi
 	stack *debugStack
+}
+
+// Text - bayonot matni (faqat ölçovda; boşqasida böş).
+func (f DebugFrame) Text() string {
+	return f.stack.calls[len(f.stack.calls)-1].script.sites[f.Site].text
 }
 
 // Stack - joriy funksiyadan boşlab taşqariga.
@@ -192,9 +197,19 @@ func (st *debugStack) attrs(s *debugSource) map[string]tengo.Object {
 			}
 			return args[0], nil
 		}),
+		"end": fn(func([]tengo.Object) (tengo.Object, error) {
+			if m, ok := st.d.(Meter); ok {
+				m.End()
+			}
+			return tengo.UndefinedValue, nil
+		}),
 		"leave": fn(func(args []tengo.Object) (tengo.Object, error) {
 			if len(st.calls) > 1 {
 				st.calls = st.calls[:len(st.calls)-1]
+				if m, ok := st.d.(Meter); ok {
+					top := st.calls[len(st.calls)-1]
+					m.Resume(top.script.file, top.line)
+				}
 			}
 			if len(args) == 0 {
 				return tengo.UndefinedValue, nil
@@ -220,8 +235,9 @@ func (st *debugStack) hit(s *debugSource, at int, vals []tengo.Object) error {
 	}
 	st.calls = st.calls[:top+1]
 	c := &st.calls[top]
+	first := site.first || c.line != site.line // `a } else { b`: b qatorda birinçi emas, lekin a bajarilmagan
 	c.line, c.names, c.vals, c.tail = site.line, site.names, vals, false
-	return st.d.Hit(DebugFrame{File: s.file, Line: site.line, Depth: top + 1, ID: c.id, Site: at, First: site.first, stack: st})
+	return st.d.Hit(DebugFrame{File: s.file, Line: site.line, Depth: top + 1, ID: c.id, Site: at, First: first, stack: st})
 }
 
 func isScriptFunc(o tengo.Object) bool {
@@ -403,12 +419,13 @@ func prepareDebug(reg *metadata.SchemaRegistry, file, src string, globals []stri
 	if d == nil {
 		return newScript(reg, src), ScriptTimeout
 	}
-	main := instrumentDebug(file, src, globals, false)
+	_, meter := d.(Meter)
+	main := instrumentDebug(file, src, globals, false, meter)
 	s, mm := prepareModules(reg, main.text, rewriteSafe)
 	st := &debugStack{d: d, calls: []debugCall{{script: main}}}
 	mm.AddBuiltinModule(debugModule+file, st.attrs(main))
 	for _, name := range debugModules(reg, src) {
-		m := instrumentDebug(DebugModulePrefix+name, reg.Modules[name], nil, true)
+		m := instrumentDebug(DebugModulePrefix+name, reg.Modules[name], nil, true, meter)
 		mm.AddSourceModule(name, []byte(rewriteSafe(m.text)))
 		mm.AddBuiltinModule(debugModule+m.file, st.attrs(m))
 	}

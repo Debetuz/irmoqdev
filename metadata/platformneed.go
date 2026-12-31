@@ -125,6 +125,7 @@ var scriptNames = []struct {
 	name, version string
 	re            *regexp.Regexp
 }{
+	{"stop_timer", "0.67.0", regexp.MustCompile(`\bstop_timer\b`)},
 	{"query.privileged", "0.61.0", regexp.MustCompile(`\bquery\s*\.\s*privileged\b`)},
 }
 

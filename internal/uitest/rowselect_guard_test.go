@@ -72,7 +72,9 @@ func TestUI_RowSelectJournalGuards(t *testing.T) {
 	p.until("belgisiz", `!`+btn("post")+`.disabled`)
 	p.click("yana ötkaziş", btn("post"))
 	p.until("ötdi", `!`+btn("unpost")+`.disabled`)
-	p.until("yangilanadi", `(render = __render, render(), true)`)
+	// Jonli xabar bu yerda keçikkan deb olinadi: u kelsa jadval bosişdan oldin yangilanib, eski holat qolmasdi.
+	p.until("jonli xabarsiz", `(clearTimeout(live.refreshTimer), liveScheduleRefresh = () => {}, true)`)
+	p.until("yangilanadi", `(async () => { render = __render; await render(); return true; })()`)
 	p.until("jadval", only("Sale")+` && !`+btn("unpost")+`.disabled`)
 
 	// Boşqa odam bekor qilgan: xatodan keyin jadval yangilanadi.

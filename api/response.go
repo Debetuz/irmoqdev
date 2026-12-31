@@ -10,6 +10,7 @@ import (
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/internal/onec"
+	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -134,8 +135,8 @@ var errorCodes = []string{
 	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "unposted_in_period", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
-	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy",
+	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
+	"query_error", "result_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
@@ -159,7 +160,7 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "duplicate"
 	case errors.Is(err, storage.ErrStaleState):
 		return http.StatusConflict, "stale_state"
-	case errors.Is(err, storage.ErrBusy):
+	case errors.Is(err, storage.ErrBusy), errors.Is(err, errJobsStopping):
 		return http.StatusServiceUnavailable, "busy"
 	case errors.Is(err, storage.ErrOutboxState):
 		return http.StatusConflict, "outbox_state"
@@ -189,12 +190,16 @@ func classify(err error) (int, string) {
 		return http.StatusUnprocessableEntity, "incomplete_document"
 	case errors.Is(err, storage.ErrInsufficientStock):
 		return http.StatusUnprocessableEntity, "insufficient_stock"
+	case errors.As(err, new(*businesslogic.EntrySidesError)):
+		return http.StatusUnprocessableEntity, "entry_sides"
 	case errors.Is(err, errExternalFailed): // reject() ni ham öz içiga oladi - undan oldin
 		return http.StatusUnprocessableEntity, "external_failed"
 	case errors.Is(err, businesslogic.ErrRejected):
 		return http.StatusUnprocessableEntity, "rejected"
 	case errors.Is(err, storage.ErrResultTooLarge):
 		return http.StatusRequestEntityTooLarge, "result_too_large"
+	case errors.As(err, new(*xlsx.CellTextError)):
+		return http.StatusUnprocessableEntity, "cell_too_long"
 	case isQueryError(err):
 		return http.StatusBadRequest, "query_error"
 	case errors.Is(err, errBaseFileDelete), errors.Is(err, errLockedBaseFile):
@@ -218,6 +223,10 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "external_done"
 	case errors.Is(err, errExchangeConfig):
 		return http.StatusConflict, "exchange_config"
+	case errors.Is(err, errExchangeNoCenter):
+		return http.StatusConflict, "exchange_no_center"
+	case errors.Is(err, errExchangeTwoCenters):
+		return http.StatusConflict, "exchange_two_centers"
 	case errors.Is(err, errExchangeReset):
 		return http.StatusConflict, "exchange_reset"
 	case errors.Is(err, errExchangeBusy):
@@ -244,6 +253,8 @@ func classify(err error) (int, string) {
 		return http.StatusForbidden, "create_from_base"
 	case errors.Is(err, errApprovalRole), errors.Is(err, errForbidden):
 		return http.StatusForbidden, "forbidden"
+	case errors.Is(err, errWorkRunning):
+		return http.StatusConflict, "work_running"
 	case errors.Is(err, errJobsBusy):
 		return http.StatusConflict, "jobs_busy"
 	case errors.Is(err, errJobState):

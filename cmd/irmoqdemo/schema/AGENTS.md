@@ -65,6 +65,9 @@ yozing (5-qoidaga qarang).
    `debit: header.account` (namuna: `documents/expense.yaml`). Buxgalter
    kelajakda subschyot qo'shishi mumkin bo'lgan hisobni sxemada guruh qilib
    e'lon qiling (masalan 9400 "Davr xarajatlari").
+   **Balansdan taşqari hisob** (001 - ijaraga olingan mulk, 002 - saqlaşdagi tovar): hisobda `off_balance: true`.
+   Provodkada bitta tomon yetadi: kirim `add({debit: "acc_001", amount: s})`, çiqim `add({credit: "acc_001", amount: s})`.
+   Balans hisobi bilan bitta provodkada bölmaydi. Hisobotda ajratiş: `WHERE b.account.off_balance = FALSE`.
 5. **Biznes qoidani rad etish** (masalan "qoldiq yetarli emas", "limit
    oshib ketdi") — `reject("xabar matni")` bilan, oddiy Tengo
    `error(...)`/`panic(...)` bilan EMAS. `reject(...)` butun hujjatni
@@ -216,7 +219,7 @@ yozing (5-qoidaga qarang).
      optional: true
      choice_filter:
        - in_hierarchy: [acc_9400, acc_9100]
-         except: [acc_9433]                # 0.66: guruh ichidan chiqarib tashlanadi (hisob yoki guruh)
+         except: [acc_9433]                # 0.67: guruh ichidan chiqarib tashlanadi (hisob yoki guruh)
    ```
    Maydon bosilganda hisoblar rejasi oynasi ochiladi: guruhlar daraxtda, faqat shu
    shart ruxsat bergan hisoblar.
@@ -611,6 +614,10 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     "Обмен данными" sahifasida o'z prefiksi (masalan HQ, B1). Hujjat havola qiladigan ma'lumotnomalar ham rejaga
     kirishi kerak. Barcha bazalar bir xil konfiguratsiya versiyasida bo'lishi shart.
 
+    Uç va undan köp baza faqat bitta markaz orqali ulanadi: markazda şu sahifada «Bu baza - markaz» belgisi qöyiladi, har
+    filialda faqat markaz tuguni böladi (filial-filial ulanmaydi). Bir yozuvni ikki baza özgartirsa markazniki qoladi,
+    almaştirilgani ikkala bazada «Uçraşgan tahrirlar» röyxatida körinadi. Bu YAML'da emas, bazaning sozlamasida.
+
 24. **Tayyor yordamçilar (IRMOQ keyingi versiya).** Qayta yozmang - skriptda bor:
 
     ```
@@ -644,8 +651,12 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
 25. **Forma bilan işlaş (IRMOQ keyingi versiya).** `on_change` skriptida jadval qismi: `section_rows("rows")`
     (joriy qatorlar), `set_rows("rows", [...])`, `add_row("rows", {...})`, `clear_rows("rows")`. Formada tugma -
     `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
+    Forma oçiq turganda özi yangilanib turadigan qiymat (kurs, qoldiq, holat) - şu buyruqqa `every: 10s` (`1s` dan `24h` gaça,
+    IRMOQ 0.67): `{name: rate, every: 1m, button: false, script: ...}`. `button: false` - tugmasiz; skriptdagi `stop_timer()`
+    keyingi takrorlarni töxtatadi. Faqat ötkazilmagan hujjat formasida işlaydi; foydalanuvçi yozayotgan maydonga tegmaydi.
+    Fon işi emas: forma yopilsa töxtaydi, jadval böyiça iş - `kind: scheduled_job`.
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
-    qisqa matn ustuni (`length: 4` gaça, masalan tabel kunlari) tor çiqadi (0.66), şundaylar 8 tadan köp bölsa birinçi ustun surilmaydi;
+    qisqa matn ustuni (`length: 4` gaça, masalan tabel kunlari) tor çiqadi (0.67), şundaylar 8 tadan köp bölsa birinçi ustun surilmaydi;
     şartli rang - `list_format:`, "Перейти" tugmasi (kontragentning sotuvlari) -
     `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}` (valyuta bilan: `{words:total:USD}`; kod havoladan: `{words:amount:cash_account.currency.code}`).
     Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.

@@ -85,6 +85,10 @@ form_commands:
       for {
         i++
       }
+  - name: tick
+    every: 1m
+    script: |
+      stop_timer()
   - name: pair
     script: |
       f := func(x) {
@@ -200,7 +204,7 @@ func TestDebugTarget_Source(t *testing.T) {
 			return s
 		}
 		for path, want := range map[string]string{
-			"kind=document&name=Deal": "posting before_write* post_question before_delete before_unpost on_open* on_change:client* on_change:rows.qty* command:fill* command:loop* command:busy* command:pair* |posting" +
+			"kind=document&name=Deal": "posting before_write* post_question before_delete before_unpost on_open* on_change:client* on_change:rows.qty* command:fill* command:loop* command:busy* command:tick* command:pair* |posting" +
 				" [][1 2 3 4] [module:calc][1 2 4 5 6 8 10] [module:base][1 2 4] [extension:Extra][1 2]",
 			"kind=document&name=Deal&script=on_open":    "|on_open [][1]",
 			"kind=catalog&name=Clients":                 "before_write* before_delete |before_write [][1 2 3 4 6 7] [module:calc][1 2 4 5 6 8 10] [module:base][1 2 4]",
@@ -428,6 +432,7 @@ func TestDebugTarget_Hooks(t *testing.T) {
 			{"yangi hujjat qatori", on("document", "Deal", "on_change:rows.qty", "", nil), "done", "messages:[//1] row:map[qty_num:7]"},
 			{"yöq qator", on("document", "Deal", "on_change:rows.qty", deal, vals(nil)), "400", ""},
 			{"forma buyruği", on("document", "Deal", "command:fill", deal, nil), "done", "rows:[map[qty:1 qty_num:1]]"},
+			{"forma taymeri", on("document", "Deal", "command:tick", deal, nil), "done", "stop_timer:true"},
 			{"qatorda notöğri tur", on("document", "Deal", "before_write", "", vals(nil, map[string]any{"qty": "abc", "qty_num": 1})), "400", ""},
 			{"yöq skript", on("document", "Deal", "command:yoq", deal, nil), "404", ""},
 		} {

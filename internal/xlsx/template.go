@@ -198,16 +198,16 @@ func blockSection(r tplRow, sections map[string][]map[string]Value) string {
 // emptyMark - böş örinbosar belgisi (XML matnida uçramaydigan belgi).
 const emptyMark = "\x00"
 
-func cellOut(c tplCell, rowNum int, lookup func(string) (Value, bool)) string {
+func cellOut(c tplCell, rowNum int, lookup func(string) (Value, bool)) (string, error) {
 	ref := fmt.Sprintf("%s%d", c.col, rowNum)
 	if !placeholderRe.MatchString(c.text) {
 		// O'rinbosarsiz katak - faqat manzili yangilanadi.
-		return attrRRe.ReplaceAllStringFunc(c.raw, func(string) string { return ` r="` + ref + `"` })
+		return attrRRe.ReplaceAllStringFunc(c.raw, func(string) string { return ` r="` + ref + `"` }), nil
 	}
 	attrs := attrTRe.ReplaceAllString(c.attrs, "")
 	if m := placeholderRe.FindStringSubmatch(c.text); m != nil && m[0] == strings.TrimSpace(c.text) {
-		if v, ok := lookup(m[1]); ok && v.Num {
-			return fmt.Sprintf(`<c r="%s"%s><v>%s</v></c>`, ref, attrs, esc(v.Text))
+		if v, ok := lookup(m[1]); ok && v.Num && excelNumber(v.Text) {
+			return fmt.Sprintf(`<c r="%s"%s><v>%s</v></c>`, ref, attrs, v.Text), nil
 		}
 	}
 	text := placeholderRe.ReplaceAllStringFunc(c.text, func(p string) string {
@@ -221,9 +221,26 @@ func cellOut(c tplCell, rowNum int, lookup func(string) (Value, bool)) string {
 	text = strings.ReplaceAll(text, emptyMark+" ", "")
 	text = strings.ReplaceAll(text, emptyMark, "")
 	if text == "" {
-		return fmt.Sprintf(`<c r="%s"%s/>`, ref, attrs)
+		return fmt.Sprintf(`<c r="%s"%s/>`, ref, attrs), nil
 	}
-	return fmt.Sprintf(`<c r="%s"%s t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>`, ref, attrs, esc(text))
+	if !textFits(text) {
+		return "", &CellTextError{Ref: ref, Row: rowNum}
+	}
+	return fmt.Sprintf(`<c r="%s"%s t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>`, ref, attrs, esc(text)), nil
+}
+
+// writeRow - şablon qatorini n-qator qilib, qiymatlari bilan yozadi.
+func writeRow(out *strings.Builder, r tplRow, n int, lookup func(string) (Value, bool)) error {
+	fmt.Fprintf(out, `<row r="%d"%s>`, n, r.attrs)
+	for _, c := range r.cells {
+		s, err := cellOut(c, n, lookup)
+		if err != nil {
+			return err
+		}
+		out.WriteString(s)
+	}
+	out.WriteString("</row>")
+	return nil
 }
 
 // Fill - shablonni to'ldirib, yangi .xlsx qaytaradi.
@@ -244,12 +261,9 @@ func Fill(tpl []byte, d TemplateData) ([]byte, error) {
 	for _, r := range rows {
 		sec := blockSection(r, d.Sections)
 		if sec == "" {
-			n := r.num + offset
-			out.WriteString(fmt.Sprintf(`<row r="%d"%s>`, n, r.attrs))
-			for _, c := range r.cells {
-				out.WriteString(cellOut(c, n, scalar))
+			if err := writeRow(&out, r, r.num+offset, scalar); err != nil {
+				return nil, err
 			}
-			out.WriteString("</row>")
 			continue
 		}
 		items := d.Sections[sec]
@@ -266,11 +280,9 @@ func Fill(tpl []byte, d TemplateData) ([]byte, error) {
 				}
 				return scalar(k)
 			}
-			out.WriteString(fmt.Sprintf(`<row r="%d"%s>`, n, r.attrs))
-			for _, c := range r.cells {
-				out.WriteString(cellOut(c, n, look))
+			if err := writeRow(&out, r, n, look); err != nil {
+				return nil, err
 			}
-			out.WriteString("</row>")
 		}
 		by := len(items) - 1
 		if by != 0 {

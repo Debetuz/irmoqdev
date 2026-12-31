@@ -144,6 +144,10 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 	for _, rec := range recs {
 		dName, dOK := nameByID[strings.ToLower(fmt.Sprint(rec.Fields["debit_account"]))]
 		cName, cOK := nameByID[strings.ToLower(fmt.Sprint(rec.Fields["credit_account"]))]
+		if oneSided(rec) {
+			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": oneSidedReason})
+			continue
+		}
 		if !dOK || !cOK {
 			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": "hisob oldindan belgilanmagan (nomsiz) — mapping faqat sxemadagi hisob nomlari bo'yicha"})
 			continue
@@ -162,6 +166,16 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 		translated, err := businesslogic.TranslateEntryWith(s.reg(), m, in)
 		if err != nil {
 			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": err.Error()})
+			continue
+		}
+		mixed := ""
+		for _, te := range translated {
+			if mixed = mixedTarget(tgt, te); mixed != "" {
+				break
+			}
+		}
+		if mixed != "" { // yozişda (materialize) ham rad etiladi
+			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": mixed})
 			continue
 		}
 		for _, te := range translated {

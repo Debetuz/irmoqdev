@@ -113,7 +113,7 @@ func runDeletionMark(t *testing.T, ts *httptest.Server) {
 		t.Fatalf("Receipt post: %d %v", code, body)
 	}
 	rcpPath := "/api/v1/documents/Receipt/" + rcp
-	// 0.66: mijoz uni hali qoralama deb körib turibdi - bildirmay bekor qilinmaydi.
+	// 0.67: mijoz uni hali qoralama deb körib turibdi - bildirmay bekor qilinmaydi.
 	resp, stale := doJSON(t, http.MethodPost, ts.URL+rcpPath+"/deletion-mark", map[string]any{"deleted": true, "posted": false})
 	if h := header("Receipt", rcp); resp.StatusCode != http.StatusConflict || stale["code"] != "stale_state" || h["deleted"] != false || h["posted"] != true {
 		t.Errorf("eskirgan holat bilan belgilaş: %d %v, hujjat %v", resp.StatusCode, stale, h)

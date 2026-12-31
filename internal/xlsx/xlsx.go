@@ -1,7 +1,8 @@
 // Package xlsx — minimal .xlsx yozuvchi (2026-12-01, B3: hisobotni Excel'ga eksport).
 // Bitta varaq, sarlavha qatori (qalin), matn va son kataklari; son formati shkala bo'yicha
 // ("#,##0.00"). Tashqi bog'liqlik yo'q (Office Open XML: zip + XML). Son qiymati XML'ga
-// MATN holida yoziladi (decimal aniqligi o'zgarmaydi; Excel uni o'zi o'qiydi).
+// MATN holida yoziladi (decimal aniqligi o'zgarmaydi; Excel uni o'zi o'qiydi). Excel'ning çegaralari - limits.go:
+// 15 raqamdan uzun son matn bölib yoziladi, katakka siğmagan matn esa *CellTextError beradi.
 package xlsx
 
 import (
@@ -9,7 +10,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 )
 
@@ -23,8 +23,12 @@ type Cell struct {
 
 const maxScale = 6
 
-// Write — bitta varaqli kitob. header — ustun sarlavhalari (qalin); rows — qatorlar.
+// Write — bitta varaqli kitob. header — ustun sarlavhalari (qalin); rows — qatorlar. *CellTextError bölsa hech narsa yozilmaydi.
 func Write(w io.Writer, sheet string, header []string, rows [][]Cell) error {
+	body, err := sheetXML(header, rows)
+	if err != nil {
+		return err
+	}
 	zw := zip.NewWriter(w)
 	files := []struct{ name, body string }{
 		{"[Content_Types].xml", contentTypes},
@@ -32,7 +36,7 @@ func Write(w io.Writer, sheet string, header []string, rows [][]Cell) error {
 		{"xl/workbook.xml", fmt.Sprintf(workbook, esc(sheetName(sheet)))},
 		{"xl/_rels/workbook.xml.rels", workbookRels},
 		{"xl/styles.xml", styles()},
-		{"xl/worksheets/sheet1.xml", sheetXML(header, rows)},
+		{"xl/worksheets/sheet1.xml", body},
 	}
 	for _, f := range files {
 		fw, err := zw.Create(f.name)
@@ -98,10 +102,8 @@ func styleOf(c Cell) int {
 }
 
 func cellXML(ref string, c Cell) string {
-	if c.Num {
-		if _, err := strconv.ParseFloat(c.Text, 64); err == nil {
-			return fmt.Sprintf(`<c r="%s" s="%d"><v>%s</v></c>`, ref, styleOf(c), c.Text)
-		}
+	if c.Num && excelNumber(c.Text) {
+		return fmt.Sprintf(`<c r="%s" s="%d"><v>%s</v></c>`, ref, styleOf(c), c.Text)
 	}
 	if c.Text == "" {
 		return ""
@@ -109,7 +111,7 @@ func cellXML(ref string, c Cell) string {
 	return fmt.Sprintf(`<c r="%s" s="%d" t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>`, ref, styleOf(Cell{Bold: c.Bold}), esc(c.Text))
 }
 
-func sheetXML(header []string, rows [][]Cell) string {
+func sheetXML(header []string, rows [][]Cell) (string, error) {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`)
 	b.WriteString(`<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`)
@@ -134,18 +136,29 @@ func sheetXML(header []string, rows [][]Cell) string {
 	b.WriteString(`</cols><sheetData>`)
 	b.WriteString(`<row r="1">`)
 	for i, h := range header {
+		if !textFits(h) {
+			return "", &CellTextError{Ref: colName(i) + "1", Row: 1}
+		}
 		b.WriteString(cellXML(colName(i)+"1", Cell{Text: h, Bold: true}))
 	}
 	b.WriteString(`</row>`)
 	for ri, r := range rows {
 		fmt.Fprintf(&b, `<row r="%d">`, ri+2)
 		for ci, c := range r {
-			b.WriteString(cellXML(fmt.Sprintf("%s%d", colName(ci), ri+2), c))
+			ref := fmt.Sprintf("%s%d", colName(ci), ri+2)
+			if !textFits(c.Text) {
+				e := &CellTextError{Ref: ref, Row: ri + 2}
+				if ci < len(header) {
+					e.Column = header[ci]
+				}
+				return "", e
+			}
+			b.WriteString(cellXML(ref, c))
 		}
 		b.WriteString(`</row>`)
 	}
 	b.WriteString(`</sheetData></worksheet>`)
-	return b.String()
+	return b.String(), nil
 }
 
 func styles() string {

@@ -10,9 +10,11 @@ import (
 // har daqiqada /healthz ga murojaat qiladi (app.js), jonli hodisalar ulanişi (SSE) ham faollik hisoblanadi.
 // Qaror (qaçon tugaş) - çaqiruvçida (standalone).
 
-// touchMiddleware - har so'rovda oxirgi faollik vaqtini yangilaydi.
+// touchMiddleware - har so'rovda oxirgi faollik vaqtini yangilaydi va bajarilayotgan so'rovlarni sanaydi.
 func (s *Server) touchMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.inFlight.Add(1)
+		defer s.inFlight.Add(-1)
 		s.lastSeen.Store(time.Now().UnixNano())
 		if r.Method == http.MethodGet && r.URL.Path == "/" {
 			s.uiOpened.Store(true)
@@ -24,7 +26,7 @@ func (s *Server) touchMiddleware(next http.Handler) http.Handler {
 // IdleFor - oxirgi so'rovdan beri ötgan vaqt; brauzer ulanişi (jonli hodisalar) oçiq bo'lsa 0. Hali so'rov bo'lmagan
 // bo'lsa - server yaratilgan paytdan.
 func (s *Server) IdleFor() time.Duration {
-	if s.live.count() > 0 || s.RepostRunning() || s.bgJobs.busy() { // qayta ötkaziş yoki fon işi yarmida dastur öçmasin
+	if s.live.count() > 0 || s.RepostRunning() || s.bgJobs.busy() || len(s.jobs().names()) > 0 { // qayta ötkaziş, fon yoki reglament işi yarmida dastur öçmasin
 		return 0
 	}
 	t := s.lastSeen.Load()

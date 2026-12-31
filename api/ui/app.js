@@ -469,11 +469,17 @@ async function act(slot, buttons, fn) {
 // B72: shu brauzer yorlig'ining belgisi (jonli hodisalarda o'z o'zgarishini ajratish uchun).
 const CLIENT_ID = "c" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 
-async function api(method, path, body) {
+// Foydalanuvçi emas, sahifaning özi yuborgan sörov (forma taymeri va uning ortidan ketadiganlari): sessiya muddatini
+// uzaytirmaydi va kiriş oynasini oçmaydi. bg.messages berilsa xabarlar darhol körsatilmaydi, çaqiruvçiga qaytadi.
+let apiQuiet = false;
+
+async function api(method, path, body, bg) {
+  if (!bg && apiQuiet) bg = {};
   const opts = { method, headers: {} };
   const token = localStorage.getItem("irmoq_token");
   if (token) opts.headers["Authorization"] = "Bearer " + token;
   opts.headers["X-Irmoq-Client"] = CLIENT_ID; // B72: o'z o'zgarishimiz jonli hodisada qaytib kelmasin
+  if (bg) opts.headers["X-Irmoq-Background"] = "1";
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -486,14 +492,17 @@ async function api(method, path, body) {
   }
   const hdrMsgs = resp.headers.get("X-Irmoq-Messages");
   if (hdrMsgs) {
-    try { showUserMessages(JSON.parse(decodeURIComponent(hdrMsgs.replace(/\+/g, " ")))); } catch { /* buzilgan sarlavha - e'tiborsiz */ }
+    try {
+      const msgs = JSON.parse(decodeURIComponent(hdrMsgs.replace(/\+/g, " ")));
+      if (bg && bg.messages) bg.messages.push(...msgs); else showUserMessages(msgs);
+    } catch { /* buzilgan sarlavha - e'tiborsiz */ }
   }
   const text = await resp.text();
   let data = null;
   if (text) {
     try { data = JSON.parse(text); } catch (err) { data = text; }
   }
-  if (resp.status === 401 && data && data.code === "auth_required") {
+  if (resp.status === 401 && data && data.code === "auth_required" && !bg) {
     if (await loginDialog()) return api(method, path, body); // kirgach so'rovni qaytadan yuboramiz
   }
   if (!resp.ok) {
@@ -569,7 +578,9 @@ async function explainError(d, status) {
   else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.entry_date ? "_entry" : info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.entry_date || info.doc_date) });
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
+  else if (info.entry) text = t("errmsg.entry_" + info.entry.reason, { account: info.entry.account, other: info.entry.other });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
+  else if (info.cell) text = t(info.cell.column ? "errmsg.cell_column" : "errmsg.cell_ref", { ...info.cell, max: fmtDec(info.cell.max) });
   else if (info.line) text = t("errmsg.query_at", { line: info.line, column: info.column });
   else if (info.denied) text = t("errmsg.denied_" + info.denied);
   if (!text && d.code && d.code !== "invalid_request") {
@@ -1246,7 +1257,10 @@ function refCombo(f, value, opts, disabled, required) {
     if (fire) holder.dispatchEvent(new Event("change", { bubbles: true }));
   };
   holder.addEventListener("change", () => { showLabel(); });
-  const close = () => { list.hidden = true; active = -1; clearTimeout(timer); };
+  // Tinglovçi faqat röyxat oçiq payt bor: sahifa (window) öçirilgan qatorning maydonini xotirada uşlab qolmasin.
+  const onScroll = () => { if (document.activeElement !== txt) close(); };
+  // seq++ - yöldagi qidiruv javobi endi eskirgan: aks holda yopilgan röyxatni qayta oçib, pastdagi maydonni tösib qolardi.
+  const close = () => { list.hidden = true; active = -1; clearTimeout(timer); seq++; window.removeEventListener("scroll", onScroll, true); };
   const place = () => {
     // position: fixed — jadval (overflow) ichida ham kesilmaydi; joy maydonga qarab.
     // Masshtabda (B35) fixed element koordinatalari zoom'ga ko'paytiriladi — shuning uchun bo'linadi.
@@ -1269,6 +1283,7 @@ function refCombo(f, value, opts, disabled, required) {
     if (!shown.length) items.replaceChildren(h("div", { class: "ref-empty muted" }, t("ref.nothing_found")));
     place();
     list.hidden = false;
+    window.addEventListener("scroll", onScroll, true);
   };
   const search = async () => {
     const my = ++seq;
@@ -1285,7 +1300,6 @@ function refCombo(f, value, opts, disabled, required) {
     }
   };
   const searchSoon = () => { clearTimeout(timer); timer = setTimeout(search, 150); };
-  window.addEventListener("scroll", () => { if (!list.hidden && document.activeElement !== txt) close(); }, true);
   const ready = showLabel();
 
   const create = async () => {
@@ -1321,7 +1335,8 @@ function refCombo(f, value, opts, disabled, required) {
       } else if (e.key === "Enter") {
         if (!list.hidden && shown[active]) { e.preventDefault(); setVal(shown[active].id, true, shown[active].label); close(); }
       } else if (e.key === "Escape") {
-        if (!list.hidden) { e.preventDefault(); txt.value = curLabel; close(); }
+        if (!list.hidden) { e.preventDefault(); txt.value = curLabel; }
+        close(); // röyxat hali oçilmagan bölsa ham: yöldagi javob uni keyin oçmasin
       }
     });
   }
@@ -1531,7 +1546,7 @@ function refLabels(catalog) {
 }
 
 // accountWithin (0.44) — choice_filter `in_hierarchy` (hisob nomlari): hisob o'zi yoki ota zanjiridagi biri
-// ro'yxatda bo'lsa mos (ro'yxat ichida YOKI, shartlar orasida VA). Shart yo'q bo'lsa hammasi mos. `except` (0.66) -
+// ro'yxatda bo'lsa mos (ro'yxat ichida YOKI, shartlar orasida VA). Shart yo'q bo'lsa hammasi mos. `except` (0.67) -
 // özi yoki otasi şu röyxatda bölgan hisob çiqarib taşlanadi.
 function accountWithin(list, conds) {
   const hier = (conds || []).filter((c) => Array.isArray(c.in_hierarchy) && c.in_hierarchy.length);
@@ -1548,7 +1563,7 @@ function accountWithin(list, conds) {
   };
 }
 
-// chooseAccount (0.66) - hisob tanlaş oynasi, 1C "План счетов" kabi: guruhlar daraxtda (tanlanmaydi), kod yoki nom
+// chooseAccount (0.67) - hisob tanlaş oynasi, 1C "План счетов" kabi: guruhlar daraxtda (tanlanmaydi), kod yoki nom
 // böyiça qidiruv, ↑↓ va Enter. Faqat maydon şarti (choice_filter) ruxsat bergan hisoblar. Natija: hisob, "" - tozalaş,
 // null - bekor.
 function chooseAccount(f, current) {
@@ -1631,6 +1646,9 @@ function chooseAccount(f, current) {
       .catch((err) => { toast(err, "err"); cancel(); });
   });
 }
+
+// offBadge - balansdan taşqari hisob belgisi (röyxat, hisob kartoçkasi va aylanma-saldo bir xil körsatadi).
+const offBadge = (a) => (a.off_balance ? h("span", { class: "badge draft", title: t("chart.off_balance_tip") }, t("chart.off_balance")) : null);
 
 // chartAccounts — hisoblar rejasining bazadagi to'liq ro'yxati (oldindan
 // belgilangan + dasturda qo'shilgan, 2026-09-18), kesh bilan; hisob qo'shilsa
@@ -1831,6 +1849,22 @@ function emptyField(label) {
   return err;
 }
 
+// halfDate - sana maydoni çala töldirilgan (masalan soati yöq): brauzer bunda böş qiymat beradi. Böş deb olinsa yozilgan sana
+// jimgina yöqolardi. dateVal - maydon qiymati, çala bölsa xato.
+const halfDate = (el) => !!(el && el.validity && el.validity.badInput && /^date/.test(el.type));
+function dateVal(el, label) {
+  if (!halfDate(el)) return el.value;
+  const key = el.type === "date" ? "errmsg.date_partial" : "errmsg.datetime_partial";
+  const err = new Error(t(key, { label }));
+  err.cell = t(key + "_cell", { label });
+  err.el = el;
+  throw err;
+}
+
+// halfIn - el özi yoki uning içidagi (xususiyatlar guruhi) çala sana; needWhole - şunday maydon bölsa xato.
+const halfIn = (el) => (halfDate(el) ? el : el && el.querySelectorAll ? [...el.querySelectorAll("input")].find(halfDate) : undefined);
+const needWhole = (inps) => { for (const i of inps) if (halfIn(i.el)) i.get(); };
+
 // draftGet - yarimta qoralama uçun qiymat (incomplete_drafts): böş maydon xato emas, notögri yozilgani - xato. Majburiysi
 // miss() ga aytiladi.
 function draftGet(f, inp, miss) {
@@ -1902,7 +1936,7 @@ function buildInput(f, value, opts) {
   if (f.type === "ref" && f.ref_kind === "chart") {
     // Hisob tanlash (2026-09-18): faqat provodka yoziladigan (barg), faol
     // hisoblar; joriy qiymat nofaol/guruh bo'lsa ham ko'rinib qoladi. Bosilganda brauzer röyxati emas, hisoblar
-    // rejasi oynasi oçiladi (0.66); fokusda kod yozib tanlaş avvalgidek işlaydi.
+    // rejasi oynasi oçiladi (0.67); fokusda kod yozib tanlaş avvalgidek işlaydi.
     const el = h("select", { disabled }, h("option", { value: "" }, t("common.select_account")));
     selectValue(el, value ? String(value).toLowerCase() : "");
     if (denied) el.title = t("errors.no_access");
@@ -1936,7 +1970,8 @@ function buildInput(f, value, opts) {
     const el = h("input", { type: "datetime-local", step: "1", disabled });
     el.value = toLocalInput(value);
     deadlineWatch(f, el, () => el.value); // 2026-12-17: muddat maydoni
-    return { el, get: () => (f.optional && el.value === "" ? null : fromLocalInput(required(el.value))), blank: () => el.value === "" };
+    const get = () => { const v = dateVal(el, label); return f.optional && v === "" ? null : fromLocalInput(required(v)); };
+    return { el, get, blank: () => el.value === "" && !halfDate(el) };
   }
   if (f.type === "int") {
     const el = h("input", { type: "text", inputmode: "numeric", class: "num", value: value ?? "", disabled });
@@ -2704,7 +2739,7 @@ function selectRow(tr) {
   tr.classList.add("selected");
 }
 
-// gridKeys (0.66) - tanlanadigan jadvalda klaviatura, 1C kabi: ↑↓ Home End - tanlov, Enter yoki F2 - oçiş, Delete - öçirişga
+// gridKeys (0.67) - tanlanadigan jadvalda klaviatura, 1C kabi: ↑↓ Home End - tanlov, Enter yoki F2 - oçiş, Delete - öçirişga
 // belgilaş. Amaldan keyin sahifa qayta çizilganda fokus şu jadvalga qaytadi (render, data-grid).
 function gridKeys(wrap, key, rows, { pick, open, mark }) {
   if (!rows.length) return wrap;
@@ -2729,7 +2764,7 @@ function gridKeys(wrap, key, rows, { pick, open, mark }) {
 // (tugma, menyu, Delete) boşlanmaydi.
 const rowBusy = new Set();
 
-// rowCommands (0.66) - tanlangan qator tugmalari: amallar qator menyusidagi bilan bir xil (docRowItems). pick() - {doc, r}
+// rowCommands (0.67) - tanlangan qator tugmalari: amallar qator menyusidagi bilan bir xil (docRowItems). pick() - {doc, r}
 // yoki null; sync() tanlov özgarganda çaqiriladi. slim - buyruqlar qatori tor (hujjatlar röyxati): "Öçirişga belgilaş" belgi bilan,
 // yozuvda u "Выбрано: N" çiqqanda ikkinçi qatorga tuşib, jadvalni surardi.
 function rowCommands(keys, pick, led, slim) {
@@ -2944,8 +2979,21 @@ const listQExtra = (pkey) => (state.listQ.get(pkey) ? { q: state.listQ.get(pkey)
 // wireAutoFilter - filtr tanlangan zahoti qöllanadi ("Qöllaş" tugmasisiz). Sana klaviaturada yozilayotganda brauzer
 // har raqamda change yuboradi ("15" ning "1" idayoq) - şuning uçun yozilgan sana Enter bosilganda yoki maydondan
 // çiqilganda qöllanadi, taqvimdan tanlangani darhol.
-function wireAutoFilter(bar, apply) {
-  bar.querySelectorAll("input[type=date]").forEach((el) => {
+const markHalf = (els) => {
+  els.forEach(flagField);
+  const cell = els[0].closest("label");
+  try { dateVal(els[0], cell ? cell.textContent.trim() : t("dash.period")); } catch (err) { toast(err, "err"); }
+};
+
+// Çala sana qöllanmaydi: filtr avvalgiça qoladi, maydon belgilanadi.
+function wireAutoFilter(bar, applyAll) {
+  const dates = [...bar.querySelectorAll("input[type=date], input[type=datetime-local]")];
+  const apply = () => {
+    const half = dates.filter(halfDate);
+    for (const el of dates) if (!half.includes(el)) { el.classList.remove("field-err"); el.removeAttribute("aria-invalid"); }
+    if (half.length) markHalf(half); else applyAll();
+  };
+  dates.forEach((el) => {
     let typing = false;
     el.addEventListener("pointerdown", () => { typing = false; });
     el.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); else typing = true; });
@@ -3671,7 +3719,8 @@ function attachmentsPanel(kind, name, id, readOnly, onCount) {
 
 // versionsBlock (2026-12-07): versiyalar ro'yxati - har biri ochiladi: sarlavha maydonlari (bor edi -> bo'ldi)
 // va tabel qismi qatorlari (qo'shildi / o'chirildi / o'zgardi). Qiymatlar forma kabi formatlanadi (havola - nomi).
-async function versionsBlock(kind, meta, versions) {
+// opts - şu körinişdagi boşqa farqlar uçun (almaşuvda uçraşgan tahrirlar): title, summary(v), before, after, foot(v).
+async function versionsBlock(kind, meta, versions, opts = {}) {
   if (!versions.length) return h("p", { class: "muted" }, t("history.no_versions"));
   const sys = {
     date: { name: "date", type: "timestamp", label: t("doc.col_date") },
@@ -3705,25 +3754,27 @@ async function versionsBlock(kind, meta, versions) {
   });
   const secBlock = (sd) => {
     const defs = secOf(sd.name).fields;
-    const rowText = (row) => defs.map((f) => row[f.name] === undefined || row[f.name] === null || row[f.name] === "" ? null : `${fieldLbl(f)}: ${fmt(f, row[f.name], secRefs[sd.name])}`)
-      .filter(Boolean).join("; ");
+    // Hujjatga havola - DOM elementi, matnga qöşib bölmaydi.
+    const rowText = (row) => defs.filter((f) => row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== "")
+      .flatMap((f, i) => [`${i ? "; " : ""}${fieldLbl(f)}: `, fmt(f, row[f.name], secRefs[sd.name])]);
     const secTitle = lbl(secOf(sd.name));
     return h("div", { class: "ver-sec" },
       h("div", { class: "ver-sec-title" }, secTitle),
-      sd.added.map((r) => h("div", { class: "ver-add" }, `+ ${t("history.row", { n: r.line_no })}: ${rowText(r)}`)),
-      sd.removed.map((r) => h("div", { class: "ver-del" }, `− ${t("history.row", { n: r.line_no })}: ${rowText(r)}`)),
+      sd.added.map((r) => h("div", { class: "ver-add" }, `+ ${t("history.row", { n: r.line_no })}: `, rowText(r))),
+      sd.removed.map((r) => h("div", { class: "ver-del" }, `− ${t("history.row", { n: r.line_no })}: `, rowText(r))),
       sd.changed.map((rc) => h("div", null, h("div", { class: "ver-chg" }, t("history.row", { n: rc.line_no })),
         h("table", { class: "grid ver-table" }, h("tbody", null, changeRows(defs, rc.fields, secRefs[sd.name]))))));
   };
   return h("div", { class: "versions" },
-    h("h3", null, t("history.versions")),
+    h("h3", null, opts.title || t("history.versions")),
     versions.map((v, i) => h("details", { class: "ver", open: i === 0 },
-      h("summary", null, `${t("history.version", { n: v.version })} · ${localTime(v.at)} · ${v.user || "—"}` +
+      h("summary", null, opts.summary ? opts.summary(v) : `${t("history.version", { n: v.version })} · ${localTime(v.at)} · ${v.user || "—"}` +
         (v.created ? ` · ${t("history.v_created")}` : "")),
       v.fields.length ? h("table", { class: "grid ver-table" },
-        h("thead", null, h("tr", null, h("th", null, t("history.field")), h("th", null, t("history.old")), h("th", null, t("history.new")))),
+        h("thead", null, h("tr", null, h("th", null, t("history.field")), h("th", null, opts.before || t("history.old")), h("th", null, opts.after || t("history.new")))),
         h("tbody", null, changeRows(headerDefs, v.fields, refs))) : null,
-      v.sections.map(secBlock))));
+      v.sections.map(secBlock),
+      opts.foot ? opts.foot(v) : null)));
 }
 
 // unpostedBlock (B60; 2026-12-27): ötkazişdan çiqarişda öçirilgan harakatlar - registr nomi va odatdagi ustunlari bilan.
@@ -3924,6 +3975,7 @@ function onecDocSyncDialog(doc, srcs) {
   const fieldOf = (n) => doc.header.find((f) => f.name === n);
   const defaults = () => {
     const d = {};
+    needWhole(defInputs.map(([, i]) => i));
     for (const [f, inp] of defInputs) {
       const v = rawValueOf(f, inp);
       if (v === "" || v == null) continue;
@@ -3933,7 +3985,7 @@ function onecDocSyncDialog(doc, srcs) {
   };
   const body = (dry) => {
     const s = srcs[Number(src.value)];
-    return { onec: s.onec, object: s.object, from: from.value, to: to.value, defaults: defaults(), dry_run: dry, post: post.checked };
+    return { onec: s.onec, object: s.object, from: dateVal(from, t("doc.filter_from")), to: dateVal(to, t("doc.filter_to")), defaults: defaults(), dry_run: dry, post: post.checked };
   };
   const errTable = (res) => (res.errors || []).length ? h("div", null,
     h("p", { class: "small" }, t("onec.dsync_errors_list", { n: res.errors_count })),
@@ -3944,10 +3996,12 @@ function onecDocSyncDialog(doc, srcs) {
   const catLbl = (c) => { const m = state.meta.catalogs.find((x) => x.name === c); return m ? lbl(m) : c; };
   // Skript bo'sh qoldirgan majburiy maydonlar - standart qiymat kiritish (oldingi kiritilgani saqlanadi).
   const showDefaults = (res) => {
+    const half = new Map(defInputs.filter(([, i]) => halfIn(i.el)).map((x) => [x[0].name, x])); // javob kelguniça yozila boşlagan sana qoladi
+    defInputs = defInputs.filter((x) => !half.has(x[0].name));
     const keep = defaults();
     const names = Object.keys(res.missing_fields || {}).filter(fieldOf);
-    for (const n of Object.keys(keep)) if (!names.includes(n)) names.push(n);
-    defInputs = names.map((n) => { const f = fieldOf(n); return [f, input(f, keep[n] ?? (res.constant_defaults || {})[n] ?? "", { label: lbl(f) })]; });
+    for (const n of [...Object.keys(keep), ...half.keys()]) if (!names.includes(n)) names.push(n);
+    defInputs = names.map((n) => { const f = fieldOf(n); return half.get(n) || [f, input(f, keep[n] ?? (res.constant_defaults || {})[n] ?? "", { label: lbl(f) })]; });
     defsBox.replaceChildren(...[defInputs.length ? h("div", { class: "onec-dsync-defaults" },
       h("p", { class: "small" }, t("onec.dsync_defaults")),
       h("div", { class: "form-grid" }, defInputs.flatMap(([f, inp]) => [h("label", null, lbl(f)), inp.el]))) : null].filter(Boolean));
@@ -4043,9 +4097,10 @@ function onecChooseDialog(doc, src) {
     close();
     go(`document/${doc.name}/new`, true);
   });
-  const load = () => act(slot, [], async () => {
-    const qs = new URLSearchParams({ onec: src.onec, object: src.object, from: from.value, to: to.value, q: q.value.trim(), skip: String(skip) });
+  const load = (at) => act(slot, [], async () => {
+    const qs = new URLSearchParams({ onec: src.onec, object: src.object, from: dateVal(from, t("doc.filter_from")), to: dateVal(to, t("doc.filter_to")), q: q.value.trim(), skip: String(at) });
     const res = await api("GET", `/api/v1/documents/${enc(doc.name)}/onec-choices?${qs}`);
+    skip = at;
     const cols = res.columns.filter((c) => c !== "number" && c !== "date");
     const val = (v) => (v == null ? "" : /^-?\d+(\.\d+)?$/.test(String(v)) ? fmtDec(v) : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? wall(v) : String(v));
     out.replaceChildren(h("table", { class: "grid" },
@@ -4055,10 +4110,10 @@ function onecChooseDialog(doc, src) {
         h("td", null, r.imported ? h("span", { class: "badge warn", title: t("onec.fill_imported_tip") }, t("onec.fill_imported")) : null)))
         : h("tr", null, h("td", { colspan: String(cols.length + 3), class: "muted" }, t("onec.fill_empty"))))),
       h("div", { class: "form-actions" },
-        skip > 0 ? h("button", { type: "button", class: "btn", onclick: () => { skip = Math.max(0, skip - 50); load(); } }, "←") : null,
-        res.more ? h("button", { type: "button", class: "btn", onclick: () => { skip += 50; load(); } }, "→") : null));
+        skip > 0 ? h("button", { type: "button", class: "btn", onclick: () => load(Math.max(0, skip - 50)) }, "←") : null,
+        res.more ? h("button", { type: "button", class: "btn", onclick: () => load(skip + 50) }, "→") : null));
   });
-  const find = () => { skip = 0; load(); };
+  const find = () => load(0);
   q.addEventListener("keydown", (e) => { if (e.key === "Enter") find(); });
   const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
     h("div", { class: "card choose-list onec-sync-dialog" },
@@ -4076,8 +4131,9 @@ function onecChooseDialog(doc, src) {
 // tanlov qoralamani joriy qiymatlar bilan qayta chizadi. capture() - formadagi joriy qiymatlar {header, sections}.
 function onecFillPanel(name, info, capture) {
   const catLbl = (c) => { const m = state.meta.catalogs.find((x) => x.name === c); return m ? lbl(m) : c; };
-  const redraw = (fn) => {
-    const cur = capture();
+  const redraw = (fn, undo) => {
+    let cur;
+    try { cur = capture(); } catch (err) { undo(); showFormError(h("div"), err); return; }
     fn(cur);
     state.prefill = { doc: name, header: cur.header, sections: cur.sections, onec: info };
     render();
@@ -4095,6 +4151,7 @@ function onecFillPanel(name, info, capture) {
         h("option", { value: "pick" }, t("onec.fill_pick")),
         h("option", { value: "drop" }, t("onec.fill_drop")));
       const pickHolder = h("span");
+      const undo = () => { sel.value = p.decision || ""; pickHolder.replaceChildren(); };
       sel.addEventListener("change", () => {
         if (sel.value === "create" || sel.value === "") { p.decision = sel.value || undefined; pickHolder.replaceChildren(); return; }
         if (sel.value === "drop") {
@@ -4102,14 +4159,14 @@ function onecFillPanel(name, info, capture) {
             for (const k of Object.keys(cur.header)) if (cur.header[k] === p.id) cur.header[k] = "";
             for (const s of Object.keys(cur.sections)) cur.sections[s] = cur.sections[s].filter((r) => !Object.values(r).includes(p.id));
             info.pending = info.pending.filter((x) => x !== p);
-          });
+          }, undo);
           return;
         }
         const rc = refCombo({ name: "pick", type: "ref", ref_kind: "catalog", ref_name: p.catalog }, "", { noCreate: true }, false, (v) => v);
         rc.input.addEventListener("change", () => {
           const v = rc.input.value;
           if (!v) return;
-          redraw((cur) => { replaceId(cur, p.id, v); info.pending = info.pending.filter((x) => x !== p); });
+          redraw((cur) => { replaceId(cur, p.id, v); info.pending = info.pending.filter((x) => x !== p); }, undo);
         });
         pickHolder.replaceChildren(rc.el);
       });
@@ -4384,10 +4441,11 @@ async function calcRegisterView(name) {
   const from = h("input", { type: "date", value: range.from ? range.from.slice(0, 10) : "" });
   const to = h("input", { type: "date", value: range.to ? range.to.slice(0, 10) : "" });
   const apply = h("button", { class: "btn", type: "button" }, t("calc.apply"));
-  apply.addEventListener("click", () => {
-    state.calc.set(name, { from: from.value ? `${from.value}T00:00:00Z` : "", to: to.value ? `${to.value}T23:59:59Z` : "" });
+  apply.addEventListener("click", () => act(h("div"), [apply], async () => {
+    const a = dateVal(from, t("calc.from")), b = dateVal(to, t("calc.to"));
+    state.calc.set(name, { from: a ? `${a}T00:00:00Z` : "", to: b ? `${b}T23:59:59Z` : "" });
     render();
-  });
+  }));
   // Перерасчет (faqat admin): prorate turlar uchun tuzatish yozuvlari.
   let recalcBtn = null;
   const recalcSlot = h("div");
@@ -4439,10 +4497,11 @@ async function mappingView(name) {
   const from = h("input", { type: "date", value: cfg.from ? cfg.from.slice(0, 10) : "" });
   const to = h("input", { type: "date", value: cfg.to ? cfg.to.slice(0, 10) : "" });
   const apply = h("button", { class: "btn", type: "button" }, t("calc.apply"));
-  apply.addEventListener("click", () => {
-    state.calc.set("map:" + name, { ledger: ledgerSel.value, from: from.value ? `${from.value}T00:00:00Z` : "", to: to.value ? `${to.value}T23:59:59Z` : "" });
+  apply.addEventListener("click", () => act(h("div"), [apply], async () => {
+    const a = dateVal(from, t("calc.from")), b = dateVal(to, t("calc.to"));
+    state.calc.set("map:" + name, { ledger: ledgerSel.value, from: a ? `${a}T00:00:00Z` : "", to: b ? `${b}T23:59:59Z` : "" });
     render();
-  });
+  }));
   // Nishon leder'ga yozish (faqat admin): tarjima natijasi bazaga yoziladi (idempotent).
   const targets = (state.meta.ledgers || []).filter((l) => l.chart === mp.target_chart);
   let writeBox = null;
@@ -4451,6 +4510,8 @@ async function mappingView(name) {
     const wr = h("button", { class: "btn", type: "button" }, t("mapping.write"));
     const slot = h("div");
     wr.addEventListener("click", () => act(slot, [wr], async () => {
+      dateVal(from, t("calc.from")); // çala sana qöllanmagan: yoziş eski (kengroq) davr bilan ketmasin
+      dateVal(to, t("calc.to"));
       if (!confirm(t("mapping.confirm_write"))) return;
       const body = { ledger: cfg.ledger, into: into.value };
       if (cfg.from) body.from = cfg.from;
@@ -4609,7 +4670,7 @@ async function documentList(name) {
   const failedIds = new Set(gr ? gr.res.failed.map((x) => x.r.id) : []);
   // 0.59: tugmalar buyruqlar qatorida doim turadi, qator belgilanmaguniça faol emas.
   const bar = h("span", { class: "group-bar", role: "group" });
-  // Belgi qöyilmagan bölsa tugmalar tanlangan qatorga işlaydi (0.66).
+  // Belgi qöyilmagan bölsa tugmalar tanlangan qatorga işlaydi (0.67).
   const curRow = () => rows.find((r) => r.id === state.panelSel.get(pkey));
   // Bitta hujjatlik amallar - yoniq qatorga; bir neçta belgi qöyilgan bölsa qaysi biri ekani noaniq, amal yöq.
   const oneRow = () => (sel.size > 1 ? null : curRow());
@@ -4703,7 +4764,7 @@ async function documentList(name) {
     });
   }
   const pick = (r, tr) => {
-    // 1C kabi (0.66): bosiş tanlaydi, ikki marta bosiş yoki Enter oçadi.
+    // 1C kabi (0.67): bosiş tanlaydi, ikki marta bosiş yoki Enter oçadi.
     selectRow(tr);
     state.panelSel.set(pkey, r.id);
     if (panel) panel.show(r);
@@ -4843,7 +4904,7 @@ async function journalView(name) {
   const menu = (r, x, y, tr) => { pick(r, tr); docRowMenu(r.__doc, r.__doc.name, r, x, y); };
   cols.push(rowActCol(menu));
   const summary = await journalSummary(j, jf, where); // tanlov kutişdan keyin öqiladi: eski jadvalda bosilgan qator yöqolmasin
-  // 1C "Банковские выписки" kabi (0.66): bosiş qatorni tanlaydi, tugmalar tanlangan qatorga işlaydi, ikki marta bosiş oçadi.
+  // 1C "Банковские выписки" kabi (0.67): bosiş qatorni tanlaydi, tugmalar tanlangan qatorga işlaydi, ikki marta bosiş oçadi.
   const rowKey = (r) => `${r.__doc.name}/${r.id}`; // almaşinuvdan kelgan hujjatlarda ID turlar orasida takrorlanişi mumkin
   const curRow = () => rows.find((r) => rowKey(r) === state.panelSel.get(jkey));
   const writes = docs.some((d) => d.can_write !== false);
@@ -5146,6 +5207,7 @@ function fieldViewRadio(f, inp, el) {
 function setInputValue(f, inp, v) {
   if (!inp) return;
   const el = inp.input || inp.el;
+  const flips = f.type === "bool" && el.checked !== !!v;
   if (f.type === "bool") el.checked = !!v;
   else if (f.type === "timestamp") el.value = toLocalInput(v);
   else if (inp.ready) inp.ready.then(() => { if (el.tagName === "SELECT") selectValue(el, v); else el.value = v ?? ""; el.dispatchEvent(new Event("change")); });
@@ -5155,8 +5217,8 @@ function setInputValue(f, inp, v) {
   } else if (f.type === "ref" && el.tagName === "SELECT") selectValue(el, v ? String(v).toLowerCase() : "");
   else el.value = v ?? "";
   // Jami qatori kabi tinglovchilar uchun (2026-12-01); "change" EMAS — on_change qayta ishga tushmasin.
-  if (f.type !== "bool" && !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
-  if (inp.onSet) inp.onSet(); // view label/radio (2026-12-20): bool hodisasiz özgaradi
+  if (f.type === "bool" ? flips : !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
+  if (inp.onSet) inp.onSet(); // view label/radio (2026-12-20)
 }
 
 // padScale — decimal matnni shkalagacha nol bilan to'ldiradi ("120" -> "120.00"); raqamlar o'zgarmaydi.
@@ -5629,7 +5691,7 @@ async function lockDateView() {
   const rows = state.lockRoles.map((r) => lockRoleRow(r, st.date));
   save.addEventListener("click", () => act(slot, [save], async () => {
     if (rows.some((r) => !r.valid())) return;
-    const body = { date: inp.value };
+    const body = { date: dateVal(inp, t("lock.date")) };
     if (rows.length) body.roles = Object.fromEntries(rows.map((r) => [r.name, r.value()]).filter(([, v]) => v));
     await api("PUT", "/api/v1/settings/lock-date", body);
     toast(t("common.saved"));
@@ -5983,6 +6045,7 @@ async function onecSyncAllDialog(src) {
     const out = {};
     for (const [k, list] of Object.entries(defInputs)) {
       const d = {};
+      needWhole(list.map(([, i]) => i));
       for (const [f, inp] of list) {
         const v = rawValueOf(f, inp);
         if (v !== "" && v != null) d[f.name] = f.type === "int" ? Number(v) : v;
@@ -5996,12 +6059,12 @@ async function onecSyncAllDialog(src) {
     const box = defBoxes[k];
     const doc = docMeta(rep.document);
     if (!box || !doc) return;
-    const keep = {};
+    const keep = {}, half = new Map((defInputs[k] || []).filter(([, i]) => halfIn(i.el)).map((x) => [x[0].name, x]));
     for (const [f, inp] of defInputs[k] || []) { const v = rawValueOf(f, inp); if (v !== "" && v != null) keep[f.name] = v; }
     const names = Object.keys(rep.missing_fields || {});
-    for (const n of Object.keys(keep)) if (!names.includes(n)) names.push(n);
+    for (const n of [...Object.keys(keep), ...half.keys()]) if (!names.includes(n)) names.push(n);
     defInputs[k] = names.map((n) => doc.header.find((f) => f.name === n)).filter(Boolean)
-      .map((f) => [f, input(f, keep[f.name] ?? (rep.constant_defaults || {})[f.name] ?? "", { label: lbl(f) })]);
+      .map((f) => half.get(f.name) || [f, input(f, keep[f.name] ?? (rep.constant_defaults || {})[f.name] ?? "", { label: lbl(f) })]);
     box.replaceChildren(...(defInputs[k].length ? [h("p", { class: "small muted" }, t("onec.all_defaults")),
       h("div", { class: "form-grid" }, defInputs[k].flatMap(([f, inp]) => [h("label", null, lbl(f)), inp.el]))] : []));
   };
@@ -6047,7 +6110,7 @@ async function onecSyncAllDialog(src) {
   const runJob = (dry) => act(slot, [checkBtn, runBtn], async () => {
     out.replaceChildren();
     const { job: id } = await api("POST", `/api/v1/onec/sources/${enc(src.name)}/sync-all`,
-      { from: from.value, to: to.value, defaults: defaults(), post: post.checked, dry_run: dry });
+      { from: dateVal(from, t("doc.filter_from")), to: dateVal(to, t("doc.filter_to")), defaults: defaults(), post: post.checked, dry_run: dry });
     if (!dry) changed = true;
     let job;
     for (;;) {
@@ -6238,7 +6301,7 @@ async function bulkPostView() {
   const to = h("input", { type: "date", value: today });
   const find = h("button", { type: "button", class: "btn" }, t("bulkpost.find"));
   const slot = h("div"), pick = h("div"), out = h("div");
-  const range = () => ({ ...(from.value ? { from: from.value } : {}), ...(to.value ? { to: to.value } : {}) });
+  const range = () => { const a = dateVal(from, t("doc.filter_from")), b = dateVal(to, t("doc.filter_to")); return { ...(a ? { from: a } : {}), ...(b ? { to: b } : {}) }; };
   const showResult = async (job) => {
     const r = job.result || {};
     const say = (key, n) => (n ? t(key, { n }) : null);
@@ -6269,7 +6332,8 @@ async function bulkPostView() {
     find.disabled = false;
   };
   find.addEventListener("click", () => act(slot, [find], async () => {
-    const list = (await api("POST", "/api/v1/bulk-post", { ...range(), dry_run: true })).documents.filter((d) => d.drafts);
+    const picked = range(); // sanalgan davr: keyin (sanoq ketayotganda ham) özgartirilgan sana tugmaga taʼsir qilmasin
+    const list = (await api("POST", "/api/v1/bulk-post", { ...picked, dry_run: true })).documents.filter((d) => d.drafts);
     const sel = new Set();
     const run = h("button", { type: "button", class: "btn primary" });
     const pickHint = h("p", { class: "muted small" }, t("bulkpost.select"));
@@ -6283,7 +6347,6 @@ async function bulkPostView() {
     boxes.forEach((b, i) => b.addEventListener("change", () => { if (b.checked) sel.add(list[i].name); else sel.delete(list[i].name); sync(); }));
     const all = h("input", { type: "checkbox", "aria-label": t("bulkpost.all") });
     all.addEventListener("change", () => boxes.forEach((b) => { if (b.checked !== all.checked) { b.checked = all.checked; b.dispatchEvent(new Event("change")); } }));
-    const picked = range(); // sanalgan davr: keyin özgartirilgan sana tugmaga taʼsir qilmasin
     run.addEventListener("click", () => act(slot, [run], async () => {
       watch((await api("POST", "/api/v1/bulk-post", { ...picked, documents: [...sel] })).job);
     }));
@@ -6371,7 +6434,8 @@ async function repostView() {
         lateEls) : null,
     ].filter(Boolean));
   };
-  const go2 = (body) => act(slot, [run, cont], async () => {
+  const go2 = (make) => act(slot, [run, cont], async () => {
+    const body = make();
     // Sana böş bölsa boşlanişi - buzilgan joy; u ham yöq bölsa qayerdan boşlaş nomaʼlum (holat sahifa oçilgaç özgargan bölişi mumkin).
     if (!body.continue && !body.from && !(await api("GET", "/api/v1/repost")).sequence_from) throw Object.assign(new Error(t("repost.need_from")), { el: inp });
     const res = await api("POST", "/api/v1/repost", body);
@@ -6386,8 +6450,12 @@ async function repostView() {
       to.value = "";
     }
   });
-  run.addEventListener("click", () => go2({ ...(inp.value ? { from: fromLocalInput(inp.value) } : {}), ...(to.value ? { to: to.value } : {}), ...(all.checked ? { all: true } : {}) }));
-  cont.addEventListener("click", () => go2({ continue: true, ...(bound ? { to: to.value } : {}) }));
+  const till = () => dateVal(to, t("repost.to"));
+  run.addEventListener("click", () => go2(() => {
+    const from = dateVal(inp, t("repost.from"));
+    return { ...(from ? { from: fromLocalInput(from) } : {}), ...(till() ? { to: to.value } : {}), ...(all.checked ? { all: true } : {}) };
+  }));
+  cont.addEventListener("click", () => go2(() => { const v = till(); return { continue: true, ...(bound ? { to: v } : {}) }; }));
   clear.addEventListener("click", () => act(slot, [clear], async () => {
     if (!why.value.trim()) { why.focus(); throw emptyField(t("repost.clear_why")); }
     drawStatus(await api("POST", "/api/v1/repost/clear", { reason: why.value }));
@@ -6553,7 +6621,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     const ok = id && rows.every((r) => r[f.name] === id || (hooks.isNew && (r[f.name] == null || r[f.name] === "")));
     return ok ? k : -1;
   }).filter((k) => k >= 0));
-  // Qisqa matn (0.66; length 4 gaça: tabel kunlari "8", "ОТ") - tor ustun. Şundaylar köp bölsa jadval eniga suriladi, raqam va
+  // Qisqa matn (0.67; length 4 gaça: tabel kunlari "8", "ОТ") - tor ustun. Şundaylar köp bölsa jadval eniga suriladi, raqam va
   // birinçi ustun (xodim) joyida qoladi.
   const slim = fields.map((f) => f.type === "string" && f.length > 0 && f.length <= 4 && !f.multiline);
   const pinned = slim.filter(Boolean).length >= 8;
@@ -6875,11 +6943,12 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   // foydalanuvçi şu orada yozgani saqlanadi). canApply - false: qatorlar örnida emas, natija eskirgan.
   const rowsKept = (was) => was.entries.length === entries.length && was.entries.every((e, i) => e === entries[i]);
   const inPlace = (ch, was) => !!was && ch.replace && rowsKept(was) && (ch.rows || []).length === entries.length;
-  const canApply = (ch, was) => !ch.replace || inPlace(ch, was) || (rowsKept(was) && rawRows().every((r, i) => fields.every((f) => sameRaw(f, r[f.name], was.rows[i][f.name]))));
+  const half = () => !!halfIn(tbody); // çala sana xom qiymatda böş körinadi: qator almaştirilsa yozilgani yöqolardi
+  const canApply = (ch, was) => !ch.replace || inPlace(ch, was) || (!half() && rowsKept(was) && rawRows().every((r, i) => fields.every((f) => sameRaw(f, r[f.name], was.rows[i][f.name]))));
   const applyInPlace = (ch, was) => {
     ch.rows.forEach((r, i) => fields.forEach((f, k) => {
       const inp = entries[i].inputs[k], old = was.rows[i][f.name], v = r[f.name];
-      if (f.formula || (hideK.has(k) && (v == null || v === "")) || sameRaw(f, v, old) || !sameRaw(f, rawValueOf(f, inp), old)) return;
+      if (f.formula || halfIn(inp.el) || (hideK.has(k) && (v == null || v === "")) || sameRaw(f, v, old) || !sameRaw(f, rawValueOf(f, inp), old)) return;
       setInputValue(f, inp, v);
     }));
     renumber();
@@ -6903,7 +6972,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     const k = fields.findIndex((f) => f.name === field);
     return e && k >= 0 ? { row: Number(e.no.textContent), el: e.inputs[k].el } : null;
   };
-  return { name: sec.name, el, get, rawRows, setFormulaRows, applyChange, canApply, settled, entriesNow: () => entries.slice(), locate };
+  return { name: sec.name, el, get, rawRows, setFormulaRows, applyChange, canApply, half, settled, entriesNow: () => entries.slice(), locate };
 }
 
 // Hujjat yozadigan registr va jurnallar (2026-12-30). /metadata faqat öqiş huquqi borlarini beradi, şuning uçun ruxsat
@@ -7235,7 +7304,7 @@ async function documentForm(name, id) {
     if (data.header[fld] === undefined && w.ids.length === 1) data.header[fld] = w.ids[0];
   }
   const hasFormulas = allFields.some((f) => f.formula);
-  let computeTimer = null, computeSeq = 0;
+  let computeTimer = null, computeSeq = 0, computeByUser = false;
   // auto_single (2026-12-06): yagona tashkilot/ombor... - yangi hujjatda o'zi tanlanadi, maydon yashiriladi.
   const singleCats = await autoSingleOf(allFields);
   const hiddenHead = applyAutoSingle(singleFields(doc.header, singleCats), data.header, !id);
@@ -7304,7 +7373,7 @@ async function documentForm(name, id) {
   let ocNow = null, ocRun = null;
   const ocBody = (job) => ({
     ...(job.open ? { id: id || "" } : { field: job.key }),
-    header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
+    header: { date: dateInput.el.value ? dateInput.get() : "", ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
     row: job.rowMap ? Object.fromEntries(job.rowFields.map((f) => [f.name, rawValueOf(f, job.rowMap.get(f.name))])) : undefined,
     sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
   });
@@ -7323,6 +7392,13 @@ async function documentForm(name, id) {
     if (!openKey || state.openedForm !== openKey) runOnChange("", null, null, null, true);
     done();
   })) : null;
+  // held - natijasi qatorlarni almaştiradigan, lekin jadvalda sana çala yozilayotgani uçun qöyilmagan işlar: sana tugallangaç
+  // yoki tozalangaç qayta söraladi (har safar darhol qayta sörasak, sana tugaguniça sörovlar uzluksiz ketardi).
+  const held = [];
+  const releaseHeld = () => {
+    if (!held.length || editors.some((e) => e.half())) return;
+    for (const j of held.splice(0)) runOnChange(j.key, j.rowFields, j.rowMap, j.keep);
+  };
   const drainOnChange = async () => {
     while (ocQueue.length) {
       const job = ocNow = ocQueue.shift();
@@ -7333,6 +7409,16 @@ async function documentForm(name, id) {
       }
       if (job.open && onScreen()) state.openedForm = openKey; // javobgaça qayta çizilsa yangi forma özi bajaradi
       ocNow = null;
+    }
+  };
+  // put - skript qiymatlari; sörov yuborilgandan beri foydalanuvçi özgartirgan (yoki çala yozib turgan) maydonga
+  // tegilmaydi. later - qiymati element tayyor bölgaç qöyiladigan havolalar.
+  const put = (fields, inputs, vals, old, set, later) => {
+    for (const [k, v] of Object.entries(vals || {})) {
+      const f = fields.find((x) => x.name === k), inp = inputs.get(k);
+      if (!f || !inp || halfIn(inp.el) || !sameRaw(f, rawValueOf(f, inp), old[k]) || sameRaw(f, v, old[k])) continue;
+      set(f, v, inp);
+      if (later && inp.ready) later.push(inp);
     }
   };
   const sendOnChange = async (job) => {
@@ -7349,21 +7435,17 @@ async function documentForm(name, id) {
       for (const e of clash) delete secs[e.name];
     } else {
       if (ocQueue.some((j) => j.key === job.key && j.rowMap === job.rowMap)) return;
+      if (clash.some((e) => e.half())) {
+        if (!held.some((j) => j.key === job.key && j.rowMap === job.rowMap)) held.push(job);
+        return;
+      }
       if (clash.length) { ocQueue.push(job); return; }
     }
     const later = []; // havola: qiymat element tayyor bölgaç qöyiladi
-    const put = (fields, inputs, vals, old, set) => {
-      for (const [k, v] of Object.entries(vals || {})) {
-        const f = fields.find((x) => x.name === k), inp = inputs.get(k);
-        if (!f || !inp || !sameRaw(f, rawValueOf(f, inp), old[k]) || sameRaw(f, v, old[k])) continue;
-        set(f, v, inp);
-        if (inp.ready) later.push(inp);
-      }
-    };
     const g = job.open && dirtyGuard && dirtyGuard.snap ? dirtyGuard : null; // skript qöygan qiymat - foydalanuvçi özgarişi emas
     const before = g && formSnapshot(g.root);
-    put(headFields, headInputs, res.header, sent.header, setHead);
-    if (job.rowMap) put(job.rowFields.filter((f) => !(job.keep && job.keep.has(f.name))), job.rowMap, res.row, sent.row, (f, v, inp) => setInputValue(f, inp, v));
+    put(headFields, headInputs, res.header, sent.header, setHead, later);
+    if (job.rowMap) put(job.rowFields.filter((f) => !(job.keep && job.keep.has(f.name))), job.rowMap, res.row, sent.row, (f, v, inp) => setInputValue(f, inp, v), later);
     applySections(secs, was);
     if (g) rebaseDirty(g, before);
     if (job.open) await Promise.all(later.map((i) => i.ready));
@@ -7371,10 +7453,95 @@ async function documentForm(name, id) {
     if (g) for (const i of later) keepDirty(g, i.input || i.el);
     relogic();
   };
+  // Forma taymeri (2026-12-31, form_commands: every; 1C "ПодключитьОбработчикОжидания"): forma oçiq turganda buyruq har N
+  // soniyada özi yuboriladi. Keyingisi oldingisining javobidan keyin boşlanadi. Tugma bosilgan, dialog oçiq yoki maydonga
+  // yozilayotgan payt kutiladi; şu orada kelgan javob taşlanadi - keyingisi yangi qiymatlar bilan ketadi. Yaşirin
+  // yorliqda sörov yöq, qaytilganda muddati ötgani darhol ketadi. Forma yopilsa (slot sahifada yöq) taymer ham yöq.
+  // Natija faqat u hisoblangan qiymatlarga qöyiladi: orada formada nimadir özgargan bölsa taşlanib, qaytadan söraladi -
+  // aks holda eski tovarning narxi yangi tanlangan tovarga tuşardi. Bir vaqtda bitta taymer işlaydi: ikkinçisi
+  // birinçisining natijasini köradi.
+  const formTimers = new Map();
+  let timerBusy = false;
+  const formTimer = (c) => {
+    let handle = 0, due = 0, errShown = "", fails = 0, run = 0, flying = -1;
+    // Çala sana xom qiymatda böş körinadi: tugallanguniça sörov ham yöq, natija ham qöyilmaydi.
+    const busy = () => timerBusy || !onScreen() || buttons.some((b) => b.disabled) || !!ocRun || !!document.querySelector(".overlay, .search-overlay") || typing() || formInputs().some((i) => halfIn(i.el));
+    // Uzoq oraliq 30 soniyalik bölaklarda kutiladi: yopilgan forma `every: 24h` tugagunça xotirada turmasin.
+    const wait = () => {
+      clearTimeout(handle);
+      handle = setTimeout(() => {
+        if (!slot.isConnected) stop();
+        else if (Date.now() < due) wait();
+        else tick();
+      }, Math.min(30000, Math.max(0, due - Date.now())));
+    };
+    const arm = (ms) => { due = Date.now() + ms; wait(); };
+    const soon = () => arm(Math.min(500, c.every));
+    const stop = () => { run++; clearTimeout(handle); document.removeEventListener("visibilitychange", woke); };
+    const start = () => { stop(); errShown = ""; fails = 0; document.addEventListener("visibilitychange", woke); arm(c.every); };
+    const woke = () => { if (!document.hidden && flying !== run) wait(); }; // yöldagi sörovning javobi özi davom ettiradi
+    const tick = async () => {
+      if (document.hidden) return; // woke davom ettiradi
+      if (busy()) { soon(); return; }
+      const mine = run, sent = cmdBody(c), text = JSON.stringify(sent), bg = { messages: [] };
+      const rowsWas = new Map(editors.map((e) => [e.name, e.entriesNow()]));
+      let res = null, failed = null;
+      flying = mine;
+      timerBusy = true;
+      try {
+        res = await api("POST", `/api/v1/documents/${enc(name)}/command`, sent, bg);
+        // Nomi hali yuklanayotgan havola maydoni qiymatni keyinroq oladi (setInputValue) - tekşiruv undan keyin bölsin.
+        await Promise.allSettled(formInputs().map((i) => i.ready));
+      } catch (err) {
+        failed = err;
+      }
+      flying = -1;
+      timerBusy = false;
+      if (mine !== run) return; // orada tugmasi bosildi: taymer qaytadan boşlangan
+      if (!slot.isConnected) { stop(); return; }
+      if (failed) {
+        fails++;
+        if (errText(failed) !== errShown) { errShown = errText(failed); toast(failed, "err"); } // bir xil xato har safar çiqmaydi
+        arm(Math.max(c.every, Math.min(60000, c.every * 2 ** Math.min(fails, 16)))); // xatoda siyraklaşadi, 1 daqiqagaça
+        return;
+      }
+      errShown = ""; fails = 0;
+      const was = (e) => ({ rows: sent.sections[e.name], entries: rowsWas.get(e.name) });
+      const secs = res.sections || {};
+      if (document.hidden || busy() || JSON.stringify(cmdBody(c)) !== text || editors.some((e) => secs[e.name] && !e.canApply(secs[e.name], was(e)))) { soon(); return; }
+      apiQuiet = true; // yangi havola nomi va formula hisobi ham foydalanuvçi faolligi emas
+      try {
+        put(headFields, headInputs, res.header, sent.header, setHead);
+        applySections(secs, was);
+        await new Promise((done) => setTimeout(done)); // havola maydonlari qiymatni keyingi qadamda oladi
+        relogic();
+      } finally {
+        apiQuiet = false;
+      }
+      showUserMessages(bg.messages);
+      if (mine !== run) return;
+      if (res.stop_timer) stop(); else arm(c.every);
+    };
+    return { start, stop };
+  };
+  // typing - maydonga yozilmoqda, hali tasdiqlanmagan (change yöq); 10 soniya jim tursa - tugagan.
+  let typedAt = 0;
+  const typing = () => Date.now() - typedAt < 10000;
+  const watchTyping = (root) => {
+    root.addEventListener("input", (e) => { if (e.isTrusted && !/^(checkbox|radio)$/.test(e.target.type)) typedAt = Date.now(); });
+    for (const type of ["change", "focusout"]) root.addEventListener(type, (e) => { if (e.isTrusted) typedAt = 0; });
+  };
+  const formInputs = () => [dateInput, ...headerInputs.map(([, i]) => i), ...editors.flatMap((e) => e.entriesNow().flatMap((x) => x.inputs))];
+  const cmdBody = (c) => ({
+    command: c.name,
+    header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
+    sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
+  });
   // onChangeDone - saqlaş va ötkazişdan oldin: qöyilayotgan qatorlar va navbatdagi hisoblar tugasin, aks holda hujjat
   // ularsiz yoki eski summa bilan ketadi.
   const onChangeDone = async () => {
     if (opening) await opening;
+    releaseHeld();
     for (;;) {
       for (const e of editors) await e.settled();
       if (!ocRun) return;
@@ -7399,18 +7566,21 @@ async function documentForm(name, id) {
     pick: (doc.pick || []).find((p) => p.section === sec.name) || autoPick(sec),
     format: (doc.list_format || []).filter((r) => r.section === sec.name),
   }));
+  for (const e of editors) e.el.addEventListener("focusout", releaseHeld);
   // Hisoblanadigan maydonlar (2026-12-07, formula): kiritish o'zgarganda server hisoblaydi (forma qiymatiga
   // tayanmaydi - saqlashda ham qayta hisoblanadi); 300 ms kutib, oxirgi so'rov natijasi qo'yiladi.
   function scheduleCompute() {
     if (!hasFormulas || locked) return;
+    computeByUser = computeByUser || !apiQuiet;
     clearTimeout(computeTimer);
     computeTimer = setTimeout(async () => {
-      const seq = ++computeSeq;
+      const seq = ++computeSeq, bg = computeByUser ? undefined : {};
+      computeByUser = false;
       try {
         const res = await api("POST", `/api/v1/documents/${enc(name)}/compute`, {
           header: Object.fromEntries(headerInputs.filter(([f]) => !f.formula).map(([f, i]) => [f.name, rawValueOf(f, i)])),
           sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
-        });
+        }, bg);
         if (seq !== computeSeq) return;
         for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
         for (const e of editors) e.setFormulaRows((res.sections || {})[e.name]);
@@ -7520,12 +7690,14 @@ async function documentForm(name, id) {
 
   // O'tkazish (saqlab): closeAfter - muvaffaqiyatli bo'lsa ro'yxatga qaytiladi ("Провести и закрыть", 2026-12-12).
   const postFlow = async (closeAfter) => {
-    if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
+    if (dateInput.blank()) throw new Error(t("doc.enter_posting_date"));
+    dateInput.get(); // çala bölsa xato
     await onChangeDone();
-    const docId = await save(captureFull());
+    const full = captureFull();
+    const docId = await save(full);
     let res;
     try {
-      res = await postDocument(name, docId, fromLocalInput(dateInput.el.value));
+      res = await postDocument(name, docId, full.header.date);
     } catch (err) {
       if (err.cancelled) { // B67: foydalanuvchi savolga "yo'q" dedi - hujjat saqlangan, o'tkazilmagan
         toast(t("doc.post_cancelled"));
@@ -7553,7 +7725,7 @@ async function documentForm(name, id) {
   // Qayta o'tkazish (0.56, 1C kabi): o'tkazilgan hujjat yangi mazmun bilan bitta amalda qayta o'tkaziladi.
   // Muvaffaqiyatsiz bo'lsa server hujjatni avvalgi mazmuni bilan o'tkazilgan holda qoldiradi.
   const repostFlow = async (closeAfter) => {
-    if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
+    if (dateInput.blank()) throw new Error(t("doc.enter_posting_date"));
     await onChangeDone();
     const url = `/api/v1/documents/${enc(name)}/${enc(id)}/repost`;
     const body = { ...captureFull(), interactive: true };
@@ -7609,18 +7781,21 @@ async function documentForm(name, id) {
     ].filter(Boolean);
     // Forma buyruqlari (2026-12-07, form_commands:): server skripti joriy qiymatlar bilan bajariladi, natija
     // formaga qo'llanadi (saqlanmaydi - foydalanuvchi tekshirib saqlaydi).
-    const cmdButtons = (doc.form_commands || []).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
+    const commands = doc.form_commands || [];
+    const cmdButtons = commands.filter((c) => c.button !== false).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
+      const timer = formTimers.get(c.name);
+      if (timer) timer.start(); // vaqt qayta sanaladi; stop_timer() bilan töxtagani ham davom etadi
       await onChangeDone();
-      const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, {
-        command: c.name,
-        header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
-        sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
-      });
+      needWhole(formInputs());
+      const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, cmdBody(c));
+      needWhole(formInputs()); // javob kelguniça sana çala yozilgan bölsa natija qöyilmaydi: u yozilganini öçirib yuborardi
       for (const [k, v] of Object.entries(res.header || {})) { const f = headFields.find((x) => x.name === k); if (f) setHead(f, v); }
       applySections(res.sections);
       await new Promise((done) => setTimeout(done)); // havola qiymati qöyilgaç
       relogic();
+      if (timer && res.stop_timer) timer.stop();
     })));
+    for (const c of commands) if (c.every) formTimers.set(c.name, formTimer(c));
     if (cmdButtons.length) actions.splice(actions.indexOf(end), 0, ...cmdButtons);
   }
 
@@ -7727,6 +7902,7 @@ async function documentForm(name, id) {
     const gap = doc.form && doc.form.gap != null ? doc.form.gap : (state.meta.ui || {}).form_gap;
     if (gap != null && gap !== "") el.style.setProperty("--form-gap", `${Number(gap)}px`);
     el.editable = !!id && !locked && doc.can_write !== false;
+    if (formTimers.size && doc.can_write !== false) whenShown(el, () => { watchTyping(el); for (const x of formTimers.values()) x.start(); });
     // Qayta oçilgan yarimta qoralama: töldirilmagan maydonlar darhol belgilanadi (D-L2).
     if (el.editable && data.blanks && slot.locate) whenShown(el, () => {
       for (const field of data.blanks.fields) { const x = slot.locate({ field, message: "" }); if (x) flagField(x); }
@@ -7807,7 +7983,7 @@ async function registerView(name) {
     const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
     const asOfErr = h("div");
     asOfBtn.addEventListener("click", () => {
-      try { state.regAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
+      try { state.regAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { showFormError(asOfErr, err); return; }
       state.pages.delete(bkey);
       render();
     });
@@ -7866,7 +8042,7 @@ async function regTurnoverView(name) {
         by: byBoxes.filter((x) => x.cb.checked).map((x) => x.n),
       });
     } catch (err) {
-      setError(slot, err);
+      showFormError(slot, err);
       return;
     }
     state.pages.delete(pkey);
@@ -7981,7 +8157,7 @@ async function infoView(name) {
     const slot = h("div");
     const show = h("button", { type: "button", class: "btn" }, t("common.show"));
     const load = () => act(slot, [show], async () => {
-      const res = await api("POST", `/api/v1/info-registers/${enc(name)}/slice-last`, asOf.value ? { as_of: fromLocalInput(asOf.value) } : {});
+      const res = await api("POST", `/api/v1/info-registers/${enc(name)}/slice-last`, dateVal(asOf, t("common.date")) ? { as_of: fromLocalInput(asOf.value) } : {});
       out.replaceChildren(table(infoColumns(ir, refs, true), res, { empty: t("info.no_value_at_date") }));
     });
     show.addEventListener("click", load);
@@ -8052,7 +8228,7 @@ async function chartView(name) {
 
   parts.push(h("section", { class: "card flush" }, table([
     { label: t("common.code"), value: (a) => a.code },
-    { label: t("common.name"), value: (a) => a.title },
+    { label: t("common.name"), value: (a) => (a.off_balance ? h("span", null, a.title, " ", offBadge(a)) : a.title) },
     { label: t("common.parent_account"), value: (a) => a.parent_code || "" },
     { label: t("common.group"), value: (a) => (a.is_group ? t("common.yes") : "") },
     { label: t("common.subconto"), value: (a) => subList(a.required_subconto) },
@@ -8077,7 +8253,7 @@ async function ledgerBalanceView(name) {
   const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
   const asOfErr = h("div");
   asOfBtn.addEventListener("click", () => {
-    try { state.ledgerAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
+    try { state.ledgerAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { showFormError(asOfErr, err); return; }
     render();
   });
   const res = accounts.length && lg.resources.length ? await api("POST", `/api/v1/ledgers/${enc(name)}/balances`, {
@@ -8090,7 +8266,10 @@ async function ledgerBalanceView(name) {
   const rows = accounts.map((a) => ({ a, b: byAcc.get(a.id) })).filter((x) => x.b && x.b.found);
   const cols = [
     { label: t("common.code"), value: (x) => (x.a.is_group ? h("strong", null, x.a.code) : x.a.code) },
-    { label: t("common.name"), value: (x) => (x.a.is_group ? h("strong", null, x.a.title) : x.a.title) },
+    { label: t("common.name"), value: (x) => {
+      const title = x.a.is_group ? h("strong", null, x.a.title) : x.a.title;
+      return x.a.off_balance ? h("span", null, title, " ", offBadge(x.a)) : title;
+    } },
   ];
   // Nol summa — bo'sh katak (1C'dagidek); tekshiruv matn bo'yicha.
   const nz = (v) => (v == null || /^-?0*(\.0*)?$/.test(String(v)) ? "" : String(v));
@@ -8131,6 +8310,7 @@ async function chartAccountForm(name, id) {
         [t("common.code"), acc.code], [t("common.name"), acc.title], [t("common.parent_account"), acc.parent_code || "—"],
         [t("common.group"), acc.is_group ? t("common.yes") : t("common.no")], [t("common.subconto"), subList(acc.required_subconto) || "—"],
         [t("common.active"), acc.is_active ? t("common.yes") : t("common.no")],
+        ...(acc.off_balance ? [[t("chart.off_balance"), t("common.yes")]] : []),
       ])));
   }
 
@@ -8138,7 +8318,7 @@ async function chartAccountForm(name, id) {
   const title = h("input", { type: "text", value: acc ? acc.title : "" });
   const active = h("input", { type: "checkbox", checked: acc ? acc.is_active : true });
   const rows = [[t("common.code"), code], [t("common.name"), title]];
-  let parent = null, isGroup = null, subChecks = [];
+  let parent = null, isGroup = null, off = null, subChecks = [];
   if (!acc) {
     parent = h("select", null, h("option", { value: "" }, t("chart.root")),
       accounts.filter((a) => a.is_group).map((a) => h("option", { value: a.id }, `${a.code} ${a.title}`)));
@@ -8149,8 +8329,20 @@ async function chartAccountForm(name, id) {
     });
     rows.push([t("chart.parent_group"), parent], [t("chart.group_account"), isGroup],
       [t("common.subconto"), subChecks.length ? h("div", null, subChecks.map((s) => s.el)) : h("span", { class: "muted" }, t("chart.no_subconto_types"))]);
+    if ((metaOf("charts", name) || {}).off_balance) {
+      // Ota tanlansa belgi uniki: butun guruhda bir xil (server ham şuni tekşiradi).
+      off = h("input", { type: "checkbox", title: t("chart.off_balance_tip") });
+      const follow = () => {
+        const p = accounts.find((a) => a.id === parent.value);
+        off.disabled = !!p;
+        if (p) off.checked = !!p.off_balance;
+      };
+      parent.addEventListener("change", follow);
+      rows.push([t("chart.off_balance"), off]);
+    }
   } else {
     rows.push([t("common.parent_account"), acc.parent_code || "—"], [t("common.subconto"), subList(acc.required_subconto) || "—"]);
+    if (acc.off_balance) rows.push([t("chart.off_balance"), t("common.yes")]);
   }
   rows.push([t("common.active"), active]);
 
@@ -8167,6 +8359,7 @@ async function chartAccountForm(name, id) {
         await api("POST", `/api/v1/charts/${enc(name)}`, {
           code: code.value, title: title.value, parent: parent.value, is_group: isGroup.checked,
           is_active: active.checked, required_subconto: subChecks.filter((s) => s.cb.checked).map((s) => s.cb.value),
+          ...(off ? { off_balance: off.checked } : {}),
         });
       }
       state.charts.delete(name);
@@ -8235,7 +8428,7 @@ async function turnoverView(name) {
         hideZero: hideCb.checked,
       });
     } catch (err) {
-      setError(slot, err);
+      showFormError(slot, err);
       return;
     }
     state.pages.delete(pkey);
@@ -8724,14 +8917,18 @@ async function reportView(name) {
     for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
     return snap;
   };
+  // given - filtr qiymatlari {parametr: qiymat}; çala sana - xato.
+  const given = () => Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]));
+  const queryOf = (vals) => [...Object.entries(vals).map(([k, v]) => `${enc(k)}=${enc(v)}`), ...groupQs()];
   const load = () => act(slot, [run], async () => {
     syncDates();
+    const vals = given(); // natijadagi havolalar ham şu qiymatlar bilan: javob kelguniça maydon özgarişi mumkin
     if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && fromE.inp.el.value > toE.inp.el.value) {
       const err = new Error(t("report.period_reversed"));
       err.el = fromE.inp.el;
       throw err;
     }
-    const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()].join("&");
+    const qs = queryOf(vals).join("&");
     const res = await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
     // TOTALS guruh kalitlari (HIERARCHY - ota hisob/guruh) ham nomi bilan körinsin: yorliqlar shular uçun ham olinadi.
     const extra = [];
@@ -8742,9 +8939,9 @@ async function reportView(name) {
     csv.disabled = !res.rows.length;
     xlsxBtn.disabled = !res.rows.length;
     lastQs = qs;
-    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(res.columns, st), onRow: reportDrillFor(res, Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]))) || drillFor(res) }));
+    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(res.columns, st), onRow: reportDrillFor(res, vals) || drillFor(res) }));
   });
-  const missing = () => rep.query && entries.some((e) => e.inp.blank());
+  const missing = () => rep.query && !entries.some((e) => halfIn(e.inp.el)) && entries.some((e) => e.inp.blank());
   run.addEventListener("click", () => {
     if (missing()) { out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required"))); return; }
     load();
@@ -8754,7 +8951,7 @@ async function reportView(name) {
     if (missing()) { out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required"))); return; }
     act(slot, [bgBtn], async () => {
       syncDates();
-      const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()];
+      const qs = queryOf(given());
       if (last) qs.push("columns=" + enc(reportColumns(last.res.columns, st).map((c) => c.name).join(",")));
       qs.push("lang=" + enc(i18n.lang));
       await api("POST", `/api/v1/reports/${enc(name)}/export?${qs.join("&")}`);
@@ -9443,10 +9640,12 @@ async function dashboardView(name, kicker, dobj) {
     const to = h("input", { type: "date", value: sel.to || new Date(Date.parse(range.end) - 86400000).toISOString().slice(0, 10) });
     const custom = h("span", { class: "dash-custom" }, from, " - ", to);
     custom.hidden = sel.preset !== "custom";
-    const apply = () => { state.dashPeriod.set(name, { preset: pick.value, from: from.value, to: to.value }); render(); };
+    const half = () => (pick.value === "custom" ? [from, to].filter(halfDate) : []);
+    const apply = () => { if (half().length) { half().forEach(flagField); return; } state.dashPeriod.set(name, { preset: pick.value, from: from.value, to: to.value }); render(); };
     pick.addEventListener("change", () => { if (pick.value === "custom") { custom.hidden = false; return; } apply(); });
     from.addEventListener("change", apply);
     to.addEventListener("change", apply);
+    for (const el of [from, to]) el.addEventListener("blur", () => { if (half().includes(el)) markHalf([el]); }); // sabab yoziş tugagaç aytiladi
     periodBar = h("div", { class: "dash-period print-hide" }, h("span", { class: "muted" }, t("dash.period")), pick, custom, h("span", { class: "muted small" }, rangeLabel(range)));
   }
   // BI-3: slayserlar va cross-filter (tanlov dashbord nomi böyiça sahifa xotirasida).
@@ -10520,6 +10719,7 @@ async function broadcastsCard(bots) {
   const send = h("button", { type: "button", class: "btn primary" }, t("tg.bc_send"));
   send.addEventListener("click", () => act(slot, [send], async () => {
     if (!text.value.trim()) throw new Error(t("tg.bc_text_empty"));
+    dateVal(at, t("tg.bc_at"));
     if (!confirm(t("tg.bc_send_q", { bot: bot.selectedOptions[0].textContent }))) return;
     const body = { bot: bot.value, kind: kind.value, text: text.value, to: "all" };
     if (at.value) body.at = new Date(at.value).toISOString().replace(/\.\d+Z$/, "Z");
@@ -11010,6 +11210,44 @@ async function approvalsView() {
   return h("div", null, parts);
 }
 
+// metBlock - almaşuvda uçraşgan tahrirlar (api/exchange_center.go): ikki baza bitta yozuvni özgartirgan, bittasiniki qolgan. Yengilgan
+// qiymat faqat şu yerda turadi: kerak bölsa xodim yozuvni oçib qölda qaytaradi.
+async function metBlock(plan, pbase, reload) {
+  if (!plan.met.length) return null;
+  const seen = async (path) => {
+    try { await api("DELETE", pbase + "/met" + path); } catch (err) { toast(err, "err"); }
+    reload();
+  };
+  const groups = new Map();
+  for (const m of plan.met) {
+    const k = m.kind + "/" + m.object;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  const blocks = [];
+  for (const list of groups.values()) {
+    const { kind, object } = list[0];
+    const group = kind === "document" ? "documents" : "catalogs";
+    const live = (state.meta[group] || []).find((x) => x.name === object); // yöq - sxemadan olib taşlangan, yozuvning özi körinadi
+    const meta = live || { name: object, fields: [], header: [], sections: [] };
+    const names = kind === "catalog" && live ? await catalogLabelsFor(object, [...new Set(list.map((m) => m.object_id))]) : null;
+    const title = (m) => (kind === "catalog" ? (names && names.get(m.object_id)) || "…" + shortId(m.object_id) : docRefText({ name: object, number: m.number, date: m.date }));
+    blocks.push(await versionsBlock(kind, meta, list, {
+      title: lbl(meta), before: t("exchange.met_lost"), after: t("exchange.met_kept"),
+      summary: (m) => `${title(m)} · ${localTime(m.at)} · ${t("exchange.met_who", { kept: m.kept, lost: m.lost })}`,
+      foot: (m) => h("div", { class: "actions-bar" },
+        m.cut ? h("span", { class: "muted" }, t("exchange.met_cut")) : null,
+        live ? h("a", { class: "btn", href: `#/${kind}/${enc(object)}/${enc(m.object_id)}` }, t("exchange.met_open")) : null,
+        cmdTag("met-seen", h("button", { type: "button", class: "btn", onclick: () => seen("/" + enc(m.id)) }, t("exchange.met_seen")))),
+    }));
+  }
+  return h("div", { class: "exchange-met" },
+    h("h3", null, t("exchange.met_title"), " ", h("span", { class: "badge warn" }, String(plan.met.length))),
+    h("p", { class: "muted" }, t("exchange.met_hint")),
+    blocks,
+    plan.met.length > 1 ? cmdTag("met-seen-all", h("button", { type: "button", class: "btn", onclick: () => seen("") }, t("exchange.met_seen_all"))) : null);
+}
+
 // Almashuv rejalari (2026-12-07): shu bazaning kodi va raqam prefiksi, tugunlar, sinxronlash, fayl orqali
 // yuborish va qabul qilish. Faqat administrator.
 async function exchangeView() {
@@ -11028,6 +11266,8 @@ async function exchangeView() {
     const pbase = `/api/v1/exchange/${enc2(plan.name)}`;
     const code = h("input", { value: plan.self.code || "", size: 10, maxlength: 32 });
     const title = h("input", { value: plan.self.title || "", size: 24 });
+    const center = h("input", { type: "checkbox", name: "center", checked: !!plan.self.center });
+    const metText = (n) => (n ? " " + t("exchange.met_found", { n }) : "");
     const nodeRows = plan.nodes.map((n) => {
       const nbase = `${pbase}/nodes/${enc2(n.code)}`;
       const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
@@ -11035,14 +11275,14 @@ async function exchangeView() {
         if (!file.files.length) return;
         try {
           const res = await api("POST", nbase + "/import", JSON.parse(await file.files[0].text()));
-          toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : ""), res.post_errors.length || res.errors.length ? "err" : undefined);
+          toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : "") + metText(res.met), res.post_errors.length || res.errors.length ? "err" : undefined);
           if (res.post_errors.length || res.errors.length) window.alert([...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`).join("\n"));
         } catch (err) { toast(err, "err"); }
         reload();
       });
       const dl = (full) => downloadAuthed(nbase + "/export" + (full ? "?full=true" : "")).then(reload).catch((err) => toast(err, "err"));
       return h("tr", null,
-        h("td", null, h("b", null, n.code), n.title ? h("div", { class: "muted" }, n.title) : null),
+        h("td", null, h("b", null, n.code), n.center ? h("span", { class: "badge ok" }, t("exchange.center_badge")) : null, n.title ? h("div", { class: "muted" }, n.title) : null),
         h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
         h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null),
         h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", n.last_error ? h("div", { class: "err" }, n.last_error) : null),
@@ -11055,7 +11295,7 @@ async function exchangeView() {
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
               const lines = perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`);
               if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band: qolgan özgarişlar keyingi sinxronlaşda
-              toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }), lines.length ? "err" : undefined);
+              toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }) + metText(res.received.reduce((a, r) => a + (r.met || 0), 0)), lines.length ? "err" : undefined);
               if (lines.length) window.alert(lines.join("\n"));
             } catch (err) { toast(err, "err"); }
             reload();
@@ -11094,14 +11334,19 @@ async function exchangeView() {
       h("div", { class: "actions-bar" },
         h("label", { class: "period" }, t("exchange.self_code"), code),
         h("label", { class: "period" }, t("exchange.node_title"), title),
+        h("label", { class: "period" }, center, " ", t("exchange.center")),
         h("button", { type: "button", class: "btn", onclick: async () => {
-          try { await api("PUT", pbase + "/self", { code: code.value.trim(), title: title.value }); toast(t("common.saved")); reload(); } catch (err) { toast(err, "err"); }
+          try { await api("PUT", pbase + "/self", { code: code.value.trim(), title: title.value, center: center.checked }); toast(t("common.saved")); reload(); } catch (err) { toast(err, "err"); }
         } }, t("common.save"))),
+      h("p", { class: "muted" }, t("exchange.center_hint")),
+      plan.nodes.length && !plan.self.center && (plan.nodes.length > 1 || !plan.nodes[0].center)
+        ? h("p", { class: "exchange-nocenter" }, h("span", { class: "badge warn" }, t(plan.nodes.length > 1 ? "err.exchange_no_center" : "exchange.no_center"))) : null,
       nodeRows.length ? h("table", { class: "grid" },
         h("thead", null, h("tr", null, h("th", null, t("exchange.col_code")), h("th", null, t("exchange.col_url")), h("th", null, t("exchange.col_pending")),
           h("th", null, t("exchange.col_last")), h("th", null, ""))),
         h("tbody", null, nodeRows)) : h("p", { class: "muted" }, t("exchange.no_nodes")),
-      h("button", { type: "button", class: "btn", onclick: () => nodeDialog(null) }, t("exchange.add_node")));
+      h("button", { type: "button", class: "btn", onclick: () => nodeDialog(null) }, t("exchange.add_node")),
+      await metBlock(plan, pbase, reload));
     parts.push(card);
   }
   return h("div", null, parts);
@@ -12054,7 +12299,7 @@ function formSnapshot(root) {
     .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay, .stage-bar, [data-formula], .ref-text"))
     .map((e) => [e, inputState(e)]));
 }
-const inputState = (e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : e.value);
+const inputState = (e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : halfDate(e) ? "\u0003" : e.value); // çala sana ham özgariş
 const TOUCHED = "\u0002"; // suratgaça foydalanuvçi özgartirgan: heç qaysi qiymatga teng emas
 function watchDirty(root) {
   const g = { root, snap: null, typed: new Set() };
@@ -12474,7 +12719,7 @@ async function fixedFilterBar(fields, filter) {
     h("a", { class: "btn small", href: location.hash.split("?")[0] }, t("list.fixed_filter_clear")));
 }
 
-async function render() {
+async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (jonli yangilaş: foydalanuvçi yozyapti)
   const seq = ++state.renderSeq;
   const [kind, name, id, extra] = routeParts();
   const key = kind ? `${kind}/${name}` : "";
@@ -12553,6 +12798,7 @@ async function render() {
     view = h("div", null, pageHead(t("common.error"), ""), errorBox(err));
   }
   if (seq !== state.renderSeq) return; // foydalanuvchi boshqa sahifaga o'tib ulgurdi
+  if (hold && hold()) { liveScheduleRefresh(); return; }
   if (!failed) { // 0.31: buyruqlar paneli (konfiguratsiyadagi command_panel)
     const pv = kind === "formpreview";
     const cpKind = pv ? String(name || "").replace(/^cmd-/, "") : kind;
@@ -12949,13 +13195,12 @@ function liveScheduleRefresh() {
   live.refreshTimer = setTimeout(async () => {
     const id = routeParts()[2];
     if (id) return; // formada avtomatik yangilanmaydi
-    if (document.querySelector(".overlay") || document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && $main.contains(document.activeElement)) {
-      liveScheduleRefresh(); // foydalanuvchi filtr yozyapti yoki oyna ochiq - keyinroq
-      return;
-    }
+    // Foydalanuvchi filtr yozyapti, oyna ochiq yoki sana çala (qayta çizişda yöqolardi) - keyinroq. Maʼlumot kelguniça ham boşlaşi mumkin.
+    const busy = () => !!(document.querySelector(".overlay") || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && $main.contains(document.activeElement)) || halfIn($main));
+    if (busy()) { liveScheduleRefresh(); return; }
     const y = window.scrollY;
     const my = $main.scrollTop;
-    await render();
+    await render(busy);
     window.scrollTo(0, y);
     $main.scrollTop = my;
   }, 600);
@@ -13377,11 +13622,12 @@ async function posView(name) {
 
   // headMissing - tepadagi böş majburiy maydonlar (masalan kassa) tölovdan OLDIN aytiladi: avval buni faqat server,
   // kassir pulni olgandan keyin aytardi.
-  function headMissing() {
-    const bad = headInputs.filter(([f, i]) => !f.optional && !f.formula && f.type !== "bool" && [null, undefined, ""].includes(rawValueOf(f, i)));
+  // actions - xato yonidagi tugmalar (qayta uriniş): sana tuzatilgaç ham kerak bölgani uçun sabab bilan birga qoladi.
+  function headMissing(actions) {
+    const bad = headInputs.filter(([f, i]) => halfIn(i.el) || (!f.optional && !f.formula && f.type !== "bool" && [null, undefined, ""].includes(rawValueOf(f, i))));
     if (!bad.length) return false;
     clearFieldMarks();
-    setStatus(bad.map(([f]) => t("errmsg.required", { label: lbl(f) })).join(". "), "err");
+    setStatus(bad.map(([f, i]) => t(halfIn(i.el) ? "errmsg.datetime_partial" : "errmsg.required", { label: lbl(f) })).join(". "), "err", actions);
     for (const [, i] of bad.slice(1)) flagField(i.el);
     markField(bad[0][1].el);
     return true;
@@ -13495,19 +13741,23 @@ async function posView(name) {
       setStatus(t("pos.done") + changeMsg, "ok", h("a", { class: "btn small", href: `#/document/${enc(name)}/${enc(id)}` }, t("pos.open_doc")));
       if (pos.print) window.open(`${location.pathname}#/print/${enc(name)}/${enc(id)}/${enc(pos.print)}`, "_blank");
     } catch (err) {
-      const actions = [];
-      const again = () => (JSON.stringify(content(payVals)) === sent ? pay(payVals, change) : payDialog()); // savat özgargan - tölov yangidan söraladi
+      const actions = [], box = h("span", { class: "pos-err-actions" });
+      const again = () => { // savat özgargan - tölov yangidan söraladi
+        if (headMissing(box)) return;
+        if (JSON.stringify(content(payVals)) === sent) pay(payVals, change); else payDialog();
+      };
       if (docId) actions.push(h("a", { class: "btn small", href: `#/document/${enc(name)}/${enc(docId)}` }, t("pos.open_doc")));
       if (err.code === "external_unknown" && docId) {
         const id = docId;
         actions.push(h("button", { type: "button", class: "btn small", onclick: async () => {
-          if (!window.confirm(t("pos.confirm_reset"))) return;
+          if (headMissing(box) || !window.confirm(t("pos.confirm_reset"))) return;
           try { await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/external/reset`, {}); again(); } catch (e) { setStatus(e, "err"); }
         } }, t("pos.reset_retry")));
       } else if (docId) {
         actions.push(h("button", { type: "button", class: "btn small", onclick: again }, t("pos.retry")));
       }
-      setStatus(err, "err", h("span", { class: "pos-err-actions" }, actions));
+      box.append(...actions);
+      setStatus(err, "err", box);
       failed = err;
     } finally {
       busy = false; drawRows();

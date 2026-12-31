@@ -236,6 +236,16 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 			}
 			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: fmt.Sprint(v)}
 		}
+		if j := mapKey(n, "type"); j >= 0 && n.Content[j+1].Value != f.Type {
+			for k, only := range typeOnlyKeys {
+				if only != f.Type {
+					set(k, nil)
+				}
+			}
+			if f.Type == "bool" {
+				set("optional", nil)
+			}
+		}
 		set("type", str(f.Type))
 		set("length", num(f.Length))
 		set("precision", num(f.Precision))
@@ -284,4 +294,11 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"note": "Maydonlar yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+}
+
+// typeOnlyKeys - faqat bitta turda maʼnosi bor kalitlar (metadata/loader.go tekşiradi). Muharrir ularni körsatmaydi,
+// şuning uçun tur almaşganda server özi olib taşlaydi; type, length, ref kabi körinadiganlari har doim qayta yoziladi.
+var typeOnlyKeys = map[string]string{
+	"multiline": "string", "format": "string", "pattern": "string", "pattern_message": "string",
+	"value_synonyms": "enum", "deadline_warn": "timestamp", "refs": "ref", "choice_filter": "ref", "auto_single": "ref",
 }

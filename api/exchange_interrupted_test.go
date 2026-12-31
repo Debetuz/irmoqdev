@@ -417,7 +417,7 @@ func TestExchangeInterrupted_DatabaseDown(t *testing.T) {
 				m := hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
 				var until time.Time
 				real := br.srv.Store
-				br.srv.Store = &flakyStore{Engine: real, SettingsStore: real.(storage.SettingsStore), down: func() bool { return time.Now().Before(until) }}
+				br.srv.Store = &flakyStore{Engine: real, SettingsStore: real.(storage.SettingsStore), ChangeLog: real.(storage.ChangeLog), down: func() bool { return time.Now().Before(until) }}
 				*tc.hook(br.srv) = func() { until = time.Now().Add(300 * time.Millisecond) }
 				br.call("POST", exImport, m)
 				*tc.hook(br.srv) = nil

@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -290,9 +291,14 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		srv.Backups.Start(ctx, time.Minute)
 		log.Printf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, srv.Backups.Dir, reg.App.Backup.KeepLast)
 	}
-	// Reglament ishlari (B28): sxemada scheduled_job bo'lsa fonda ishga tushiruvchi.
+	// Port band bölsa - fon işlari boşlanmasdan oldin xato.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	// Reglament ishlari (B28).
+	srv.StartJobs(ctx)
 	if n := len(reg.ScheduledJobs); n > 0 {
-		srv.StartJobs(ctx)
 		log.Printf("reglament ishlari: %d ta (jadval bo'yicha, server mahalliy vaqti)", n)
 	}
 	// Outbox (2026-12-07): sxemada outbox_endpoints bo'lsa - tashqi tizimlarga xabar yuboruvchi.
@@ -309,22 +315,14 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	hs := &http.Server{Addr: addr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	hs.RegisterOnShutdown(srv.StopLive) // B72: SSE ulanishlari Shutdown'ni kutib qolmasin
 	errCh := make(chan error, 1)
-	go func() { errCh <- hs.ListenAndServe() }()
+	go func() { errCh <- hs.Serve(ln) }()
 	select {
 	case err := <-errCh:
+		_ = srv.Shutdown(hs, 10*time.Second, api.JobShutdownGrace, log.Printf) // boşlangan işlar baza yopilişidan oldin tugasin
 		return err
 	case <-ctx.Done():
-		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
 		log.Printf("server to'xtatilmoqda")
-		err := hs.Shutdown(sctx)
-		if err != nil && srv.RepostRunning() { // hujjatlar yarmida qolmasin (0.56.2, api/repost.go)
-			log.Printf("hujjatlarni qayta o'tkazish tugashi kutilmoqda")
-			if srv.WaitRepost(api.RepostShutdownWait) {
-				err = nil
-			}
-		}
-		return err
+		return srv.Shutdown(hs, 10*time.Second, api.JobShutdownGrace, log.Printf)
 	}
 }
 

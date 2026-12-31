@@ -93,6 +93,7 @@ func accountJSON(r storage.Record, byID map[string]storage.Record) map[string]an
 		"parent_name":       parentName,
 		"parent_code":       parentCode,
 		"required_subconto": subconto,
+		"off_balance":       b("off_balance"),
 		"version":           r.Fields["version"],
 	}
 }
@@ -156,6 +157,7 @@ type accountCreateRequest struct {
 	IsGroup          bool     `json:"is_group"`
 	IsActive         *bool    `json:"is_active"` // standart: true
 	RequiredSubconto []string `json:"required_subconto"`
+	OffBalance       *bool    `json:"off_balance"` // balansdan taşqari; ota hisob bölsa uniki
 }
 
 // POST /api/v1/charts/{name} — buxgalter dasturda yangi hisob (yoki
@@ -197,6 +199,7 @@ func (s *Server) handleChartAccountCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var parentID any
+	off := req.OffBalance != nil && *req.OffBalance
 	if strings.TrimSpace(req.Parent) != "" {
 		parent, ok := findAccount(recs, strings.TrimSpace(req.Parent))
 		if !ok {
@@ -209,6 +212,16 @@ func (s *Server) handleChartAccountCreate(w http.ResponseWriter, r *http.Request
 			return
 		}
 		parentID = strings.ToLower(parent.ID)
+		parentOff, _ := parent.Fields["off_balance"].(bool)
+		if req.OffBalance != nil && off != parentOff {
+			writeError(w, fmt.Errorf("\"off_balance\" ota hisobnikidan farq qiladi: balansdan taşqari belgisi butun guruhda bir xil"))
+			return
+		}
+		off = parentOff
+	}
+	if off && !chart.HasOffBalance() {
+		writeError(w, fmt.Errorf("hisoblar rejasi %q da balansdan taşqari hisob yöq: avval sxemada kamida bittasiga off_balance: true yozing", chart.Name))
+		return
 	}
 	if _, dup := findAccount(recs, req.Code); dup {
 		writeError(w, &accountCodeError{code: req.Code, err: fmt.Errorf("%w: kod %q hisoblar rejasida allaqachon bor", errAccountCodeExists, req.Code)})
@@ -233,6 +246,9 @@ func (s *Server) handleChartAccountCreate(w http.ResponseWriter, r *http.Request
 		"predefined":        false,
 		"required_subconto": string(subJSON),
 		"parent_id":         parentID,
+	}
+	if chart.HasOffBalance() {
+		fields["off_balance"] = off
 	}
 	table := postgres.ChartTable(chart.Name)
 	if err := s.Store.Insert(r.Context(), storage.Record{Table: table, ID: id.String(), Fields: fields}); err != nil {

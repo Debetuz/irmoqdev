@@ -764,6 +764,10 @@ sериализация formati** — mazmuni schemasiz emas:
   xato hisoblanadi.
 - **`code`** — chart ichida unikal, bo'sh bo'lmasligi kerak.
 - **`is_active`** — ko'rsatilmasa, default `true`.
+- **`off_balance: true`** - balansdan taşqari hisob (ijaraga olingan asosiy vosita, saqlaşga olingan tovar; 0.67). Belgi
+  guruhda yoziladi va ostidagi hammasiga ötadi, bir guruhda ikki xil bölişi xato. Provodkada u yolğiz turişi mumkin
+  (`entries.Journal.add({debit: "acc_001", amount: ...})`) yoki faqat özi kabi hisob bilan yozişadi. Balans hisobi har
+  doim ikkala tomonni talab qiladi. Rejada bunday hisob bölmasa jadvallar ham, qoidalar ham avvalgidek.
 - **Implicit ustunlar** — `AccountingRegister.resources`/`attributes`'da
   `debit_account` | `credit_account` | `subconto_dt` | `subconto_ct` nomlarini
   qayta e'lon qilib bo'lmaydi.

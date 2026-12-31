@@ -41,7 +41,7 @@ func TestChoiceFilter_InHierarchy(t *testing.T) {
 	}
 }
 
-// 0.66: except - guruh içidan çiqarib taşlanadigan hisob, kod ham nomga keltiriladi.
+// 0.67: except - guruh içidan çiqarib taşlanadigan hisob, kod ham nomga keltiriladi.
 func TestChoiceFilter_Except(t *testing.T) {
 	reg, err := hierSchema(t, "  - name: account\n    type: ref\n    ref: ChartOfAccounts.Mgmt\n    optional: true\n    choice_filter:\n      - {in_hierarchy: [acc_9400, acc_5000], except: [\"9420\"]}\n")
 	if err != nil {

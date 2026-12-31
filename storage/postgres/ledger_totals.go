@@ -146,10 +146,17 @@ func (lt *pgLedgerTotals) halvesSQL(table string, res []string, cut *time.Time, 
 			return totalsSQL // hammasi jamlanmadan
 		}
 	}
+	// Balansdan taşqari provodkaning böş (NULL) tomoni yarim emas.
+	side := func(col string) string {
+		if acctPh != "" {
+			return whereOf(col, rawExtra...)
+		}
+		return whereOf(col, append([]string{col + " IS NOT NULL"}, rawExtra...)...)
+	}
 	raw := fmt.Sprintf(
 		"SELECT debit_account AS account, subconto_dt AS sub, %s AS %s, %s FROM %s%s UNION ALL SELECT credit_account, subconto_ct, %s, %s FROM %s%s",
-		colPeriod, colPeriod, strings.Join(dcols, ", "), table, whereOf("debit_account", rawExtra...),
-		colPeriod, strings.Join(ccols, ", "), table, whereOf("credit_account", rawExtra...),
+		colPeriod, colPeriod, strings.Join(dcols, ", "), table, side("debit_account"),
+		colPeriod, strings.Join(ccols, ", "), table, side("credit_account"),
 	)
 	if totalsSQL != "" {
 		return raw + " UNION ALL " + totalsSQL
@@ -198,7 +205,7 @@ func (lt *pgLedgerTotals) ledgerHalvesAggSQL() string {
 		sums = append(sums, fmt.Sprintf("SUM(c_%s) AS %s_ct", c, c))
 	}
 	halves := fmt.Sprintf(
-		"SELECT debit_account AS account, subconto_dt AS sub, %s AS m, %s FROM %s UNION ALL SELECT credit_account, subconto_ct, %s, %s FROM %s",
+		"SELECT debit_account AS account, subconto_dt AS sub, %s AS m, %s FROM %s WHERE debit_account IS NOT NULL UNION ALL SELECT credit_account, subconto_ct, %s, %s FROM %s WHERE credit_account IS NOT NULL",
 		monthExpr, strings.Join(dcols, ", "), lt.table, monthExpr, strings.Join(ccols, ", "), lt.table)
 	return fmt.Sprintf("SELECT account AS %s, sub AS %s, m AS %s, %s, COUNT(*) AS %s FROM (%s) h GROUP BY account, sub, m",
 		ltAccountCol, ltSubcontoCol, totalsMonthCol, strings.Join(sums, ", "), storage.TotalsCountCol, halves)

@@ -18,6 +18,7 @@ type lostStore struct {
 	storage.Engine
 	storage.SettingsStore
 	storage.SettingsLister
+	storage.ChangeLog
 	n    atomic.Int32
 	mode string
 	hold func()
@@ -80,7 +81,7 @@ func (l *lostTx) Rollback(ctx context.Context) error {
 // lose - keyingi n-Commit javobi yöqoladi.
 func (e *repostEnv) lose(n int32, mode string) (restore func()) {
 	real := e.srv.Store
-	ls := &lostStore{Engine: real, SettingsStore: real.(storage.SettingsStore), SettingsLister: real.(storage.SettingsLister), mode: mode}
+	ls := &lostStore{Engine: real, SettingsStore: real.(storage.SettingsStore), SettingsLister: real.(storage.SettingsLister), ChangeLog: real.(storage.ChangeLog), mode: mode}
 	ls.n.Store(n)
 	e.srv.Store = ls
 	return func() {

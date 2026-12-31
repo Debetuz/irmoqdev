@@ -199,6 +199,9 @@ func (j *mappingJob) plan(ctx context.Context, rd interface {
 	lock := func(ledger string, recs []storage.Record) {
 		for _, rec := range recs {
 			for _, col := range []string{"debit_account", "credit_account"} {
+				if rec.Fields[col] == nil {
+					continue // balansdan taşqari provodkaning böş tomoni
+				}
 				id := strings.ToLower(fmt.Sprint(rec.Fields[col]))
 				p.keys[ledger+"|"+id] = storage.LockKey{Register: "ledger:" + ledger, Key: storage.BalanceKey{Dims: map[string]any{"account": id}}}
 			}
@@ -216,10 +219,34 @@ func (j *mappingJob) plan(ctx context.Context, rd interface {
 	return p, nil
 }
 
+// oneSidedReason - mapping (Tengo translate) har doim debet va kredit juftini oladi; bir tomonli provodka taşlab
+// yuborilmaydi, tarjima bölmaganlar röyxatida körinadi.
+const oneSidedReason = "balansdan taşqari hisobning bir tomonli provodkasi - mapping ikkala tomoni bor provodkani tarjima qiladi"
+
+func account(c *metadata.ChartOfAccountsDef, name string) *metadata.AccountDef {
+	a, _ := c.Account(name)
+	return a
+}
+
+// mixedTarget - tarjima balans hisobini balansdan taşqari hisob bilan juftlaganmi (sababi); körik va yozişda bir xil.
+func mixedTarget(tgt *metadata.ChartOfAccountsDef, te businesslogic.TranslatedEntry) string {
+	if d, c := account(tgt, te.Debit), account(tgt, te.Credit); d != nil && c != nil && d.OffBalance != c.OffBalance {
+		return fmt.Sprintf("maqsad hisoblari %s va %s: biri balans hisobi, ikkinçisi balansdan taşqari", d.Code, c.Code)
+	}
+	return ""
+}
+
+func oneSided(rec storage.Record) bool {
+	return rec.Fields["debit_account"] == nil || rec.Fields["credit_account"] == nil
+}
+
 // translate - xato faqat amalni töxtatadigan holatda; tarjima bölmagan provodka - reason.
 func (j *mappingJob) translate(rec storage.Record) (translatedEntry, error) {
 	dName, dOK := j.names[strings.ToLower(fmt.Sprint(rec.Fields["debit_account"]))]
 	cName, cOK := j.names[strings.ToLower(fmt.Sprint(rec.Fields["credit_account"]))]
+	if oneSided(rec) {
+		return translatedEntry{reason: oneSidedReason}, nil
+	}
 	if !dOK || !cOK {
 		return translatedEntry{reason: "hisob oldindan belgilanmagan (nomsiz) — mapping faqat sxemadagi hisob nomlari bo'yicha"}, nil
 	}
@@ -242,6 +269,9 @@ func (j *mappingJob) translate(rec storage.Record) (translatedEntry, error) {
 		reason := missingSubconto(tgt.Account, te.Debit, te.SubcontoDt)
 		if reason == "" {
 			reason = missingSubconto(tgt.Account, te.Credit, te.SubcontoCt)
+		}
+		if reason == "" {
+			reason = mixedTarget(tgt, te)
 		}
 		if reason != "" {
 			return translatedEntry{reason: reason}, nil

@@ -97,6 +97,7 @@ func AccountInfoFromRecord(r storage.Record) (businesslogic.AccountInfo, error) 
 	a.Code, _ = r.Fields["code"].(string)
 	a.IsGroup, _ = r.Fields["is_group"].(bool)
 	a.IsActive, _ = r.Fields["is_active"].(bool)
+	a.OffBalance, _ = r.Fields["off_balance"].(bool) // ustun faqat rejada balansdan taşqari hisob bölsa bor
 	if raw, _ := r.Fields["required_subconto"].(string); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &a.RequiredSubconto); err != nil {
 			return businesslogic.AccountInfo{}, fmt.Errorf("hisob %s: required_subconto JSON emas: %w", a.Code, err)

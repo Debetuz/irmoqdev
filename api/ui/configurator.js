@@ -495,7 +495,7 @@ async function openDebugger(kind, name, obj) {
   const box = el("div", { class: "cfg-modal dbg-modal" });
   overlay.append(box);
   // now - sessiyaning oxirgi maʼlum holati ("" - yöq). Aloqa uzilsa ham özgarmaydi: skript serverda yuraveradi.
-  let alive = true, sid = null, now = "", live = false, starting = false, hotkeys = null;
+  let alive = true, sid = null, now = "", live = false, starting = false, hotkeys = null, measuring = false;
   const stop = (id) => api("POST", `${base}/${id}/command`, { op: "stop" }).catch(() => {});
   const close = () => {
     alive = false;
@@ -640,6 +640,7 @@ async function openDebugger(kind, name, obj) {
   };
   const btn = (label, op) => el("button", { type: "button", "data-op": op, onclick: () => command(op) }, t(label));
   const startBtn = el("button", { type: "button", class: "play" }, t("cfg.debug_start"));
+  const measureBtn = el("button", { type: "button", "data-dbg": "measure", title: t("cfg.debug_measure_hint") }, t("cfg.debug_measure"));
   const pausedBtns = [btn("cfg.debug_continue", "continue"), btn("cfg.debug_over", "step_over"), btn("cfg.debug_step", "step"), btn("cfg.debug_out", "step_out")];
   const pauseBtn = btn("cfg.debug_pause", "pause"), stopBtn = btn("cfg.debug_stop", "stop");
   let level = 0;
@@ -647,9 +648,9 @@ async function openDebugger(kind, name, obj) {
     now = st;
     live = st === "paused" || st === "running";
     scriptSel.disabled = live || starting;
-    startBtn.disabled = live || starting || asked !== loaded || !files.length;
+    startBtn.disabled = measureBtn.disabled = live || starting || asked !== loaded || !files.length;
     for (const b of pausedBtns) b.disabled = st !== "paused";
-    pauseBtn.disabled = st !== "running";
+    pauseBtn.disabled = st !== "running" || measuring;
     stopBtn.disabled = !live;
     evalIn.disabled = st !== "paused" && st !== "error";
   };
@@ -674,6 +675,21 @@ async function openDebugger(kind, name, obj) {
     }, (c.func ? c.func + "() · " : "") + fileName(c.file) + ":" + c.line)));
     if (st.depth > calls.length) stack.append(el("span", { class: "muted" }, "… " + st.depth));
   };
+  // Tezlik ölçovi: qatorlar vaqt böyiça, qatorga bosilsa manbada körsatiladi.
+  const prof = el("div", { class: "dbg-prof", hidden: true });
+  const millis = (us) => (us / 1000).toFixed(us < 100000 ? 2 : 0);
+  const showProfile = (p) => {
+    prof.hidden = !p;
+    prof.replaceChildren(...(p ? [
+      el("div", { class: "muted" }, t("cfg.debug_prof_total", { ms: millis(p.us) })),
+      el("table", { class: "cfg-table" },
+        el("thead", null, el("tr", null, ["line", "count", "ms", "share", "code"].map((c) => el("th", null, t("cfg.debug_prof_" + c))))),
+        el("tbody", null, p.lines.map((r) => el("tr", { onclick: () => mark(r.file, r.line, "dbg-caller") },
+          el("td", { class: "k" }, (r.file ? fileName(r.file) + " : " : "") + r.line), el("td", { class: "num" }, String(r.count)),
+          el("td", { class: "num" }, millis(r.us)), el("td", { class: "num" }, p.us ? Math.round((100 * r.us) / p.us) + "%" : ""),
+          el("td", { class: "dbg-val" }, r.text))))),
+    ] : []));
+  };
   let seen = 0; // körsatilgan holat versiyasi
   const render = (st) => {
     if (st.version < seen) return;
@@ -687,6 +703,7 @@ async function openDebugger(kind, name, obj) {
     mark(st.file, st.line, st.status === "error" ? "dbg-bad" : "dbg-cur");
     showStack(st);
     showVars(st.vars);
+    showProfile(st.profile);
     if (st.status === "error") result.textContent = st.error || "";
     else if (st.status === "done") result.textContent = t("cfg.debug_result") + "\n" + JSON.stringify(st.result, null, 2);
     else if (st.status === "stopped") result.textContent = "";
@@ -710,9 +727,9 @@ async function openDebugger(kind, name, obj) {
       if (alive && sid === id) render(st);
     }
   };
-  startBtn.addEventListener("click", async () => {
+  const start = async (measure) => {
     if (startBtn.disabled) return;
-    const body = { kind, name, script, breakpoints: bpList(), stop_on_entry: onEntry.checked };
+    const body = { kind, name, script, breakpoints: bpList(), stop_on_entry: onEntry.checked, measure };
     let id;
     try {
       if (kind === "processor") body.params = JSON.parse(input.value || "{}");
@@ -721,7 +738,7 @@ async function openDebugger(kind, name, obj) {
         if (needsInput()) body.input = JSON.parse(input.value || "{}");
         else if (!body.id) return;
       }
-      result.textContent = ""; evalOut.textContent = "";
+      result.textContent = ""; evalOut.textContent = ""; showProfile(null); measuring = measure;
       starting = true; setButtons("");
       id = (await api("POST", base, body)).id;
     } catch (err) { starting = false; setButtons(""); fail(err); return; }
@@ -730,7 +747,9 @@ async function openDebugger(kind, name, obj) {
     setButtons("running");
     if (JSON.stringify(bpList()) !== JSON.stringify(body.breakpoints)) sendBps(); // javobgaça nuqta özgardi
     poll(id);
-  });
+  };
+  startBtn.addEventListener("click", () => start(false));
+  measureBtn.addEventListener("click", () => start(true));
   let evals = 0;
   evalIn.addEventListener("keydown", async (e) => {
     if (e.key !== "Enter" || !sid) return;
@@ -775,10 +794,10 @@ async function openDebugger(kind, name, obj) {
     el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.debug") + ": " + name), el("button", { type: "button", onclick: close }, "✕")),
     el("p", { class: "muted pad" }, t("cfg.debug_hint") + (kind === "processor" ? " " + t("cfg.debug_hint_proc") : "")),
     el("div", { class: "dbg-body" },
-      el("div", { class: "dbg-left" }, tabs, el("div", { class: "dbg-text" }, srcTable)),
+      el("div", { class: "dbg-left" }, tabs, el("div", { class: "dbg-text" }, srcTable), prof),
       el("div", { class: "dbg-right" }, entry,
         el("label", { class: "dbg-check" }, onEntry, " ", t("cfg.debug_on_entry")),
-        el("div", { class: "dbg-btns" }, startBtn, pausedBtns, pauseBtn, stopBtn),
+        el("div", { class: "dbg-btns" }, startBtn, measureBtn, pausedBtns, pauseBtn, stopBtn),
         status, result,
         el("h4", null, t("cfg.debug_stack")), stack,
         el("h4", null, t("cfg.debug_vars")), vars,
@@ -1483,22 +1502,8 @@ function tengoContexts(text) {
   return null; // .tengo modul yoki noma'lum - hammasi
 }
 
-// inScriptBlock - YAML'da kursor `...script...: |` blokining ichidami.
-function inScriptBlock(model, lineNo) {
-  const ind = (s) => s.length - s.trimStart().length;
-  const cur = model.getLineContent(lineNo);
-  let curInd = cur.trim() ? ind(cur) : Infinity;
-  for (let i = lineNo - 1; i >= 1; i--) {
-    const l = model.getLineContent(i);
-    if (!l.trim()) continue;
-    if (ind(l) < curInd) {
-      if (/\w*script\w*:\s*[|>][-+]?\s*$/.test(l)) return true;
-      curInd = ind(l);
-      if (curInd === 0) return false;
-    }
-  }
-  return false;
-}
+// inScriptBlock - YAML'da kursor skript blokining içidami (configurator_code.js, scriptBlock).
+function inScriptBlock(model, lineNo) { return !!scriptBlock(model, lineNo); }
 
 function langDoc(it) {
   const d = it.doc || {};
@@ -1538,12 +1543,13 @@ function registerTengoCompletion() {
         if (!items.length) for (const it of ref.items) if (it.kind === "method" && it.owner === "decimal") items.push(item(it, it.name, it.name + "("));
         return { suggestions: items };
       }
-      const ctx = tengoContexts(model.getValue());
+      const ctx = scriptContexts(model, position.lineNumber);
       for (const it of ref.items) {
         if (it.kind === "global" && (!ctx || !it.contexts || it.contexts.some((c) => ctx.includes(c)))) items.push(item(it, it.name, it.name));
         if (it.kind === "builtin") items.push(item(it, it.name, it.name + "("));
       }
       for (const k of ref.keywords) items.push({ label: k, kind: K.Keyword, insertText: k, range });
+      if (/^\s*\w*$/.test(line)) items.push(...snippetItems(ref, ctx, range));
       return { suggestions: items };
     },
   };
@@ -1591,7 +1597,8 @@ async function ensureEditor() {
     else if (tab && tab.dirty && tab.model.getAlternativeVersionId() === tab.savedId) { tab.dirty = false; renderTabs(); } // hammasi bekor qilindi
     scheduleCheck();
   });
-  editor.addAction({ id: "irmoq.query", label: t("cfg.qc_title"), contextMenuGroupId: "1_modification", run: (ed) => openQueryConstructor((text) => queryIntoCode(ed, text)) });
+  editor.addAction({ id: "irmoq.query", label: t("cfg.qc_title"), contextMenuGroupId: "1_modification", run: openCodeQuery });
+  addScriptActions(editor);
   window.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") { ev.preventDefault(); saveActive(); }
   });
@@ -1928,7 +1935,7 @@ function renderReportDesigner() {
         rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.fill_gaps ? { checked: "" } : {}), onchange: (ev) => { p.fill_gaps = ev.target.checked; rdDirty(); } }), t("cfg.rd.fill_gaps")) : null),
       rdIsQuery() ? el("div", { class: "rd-block" },
         el("h3", null, t("cfg.rd.query"), el("span", { class: "muted" }, " — " + t("cfg.rd.query_hint"))),
-        el("div", { class: "rd-row" }, el("button", { type: "button", "data-qc-open": "1", onclick: () => openQueryConstructor(queryIntoReport) }, t("cfg.qc_title"))),
+        el("div", { class: "rd-row" }, el("button", { type: "button", "data-qc-open": "1", onclick: openReportQuery }, t("cfg.qc_title"))),
         rdQueryBlockBody()) : null,
       rdIsQuery() ? null : rdChecks(t("cfg.rd.columns"), t("cfg.rd.columns_hint"), names, p.columns, toggle("columns")),
       rdIsQuery() ? null : rdChecks(t("cfg.rd.group"), t("cfg.rd.group_hint"), discrete, p.group_by, toggle("group_by")),
@@ -2292,10 +2299,14 @@ function renderFieldsEditor() {
   $formDesigner.replaceChildren(...parts);
 }
 
+// Faqat bitta turga tegişli xossalar. Tur almaşganda qiymat muharrirda qoladi (qaytarilsa yöqolmaydi), saqlaşga yuborilmaydi.
+const FE_TYPE_KEYS = { length: "string", precision: "decimal", scale: "decimal", ref: "ref", values: "enum" };
+const feSaved = (f) => Object.fromEntries(Object.entries(f).filter(([k]) => !FE_TYPE_KEYS[k] || FE_TYPE_KEYS[k] === f.type));
+
 async function saveFieldsEditor() {
   try {
     const res = await api("PUT", `/api/v1/configurator/fields/${enc(fe.kind)}/${enc(fe.name)}` + (fe.section ? `?section=${enc(fe.section)}` : ""), {
-      fields: fe.fields,
+      fields: fe.fields.map(feSaved),
       ...(fe.inWin || fe.section ? {} : { synonyms: Object.fromEntries(Object.entries(fe.synonyms).filter(([, v]) => v)) }),
       ...(fe.kind === "processor" && !fe.scriptFile && fe.script !== null ? { script_inline: fe.script } : {}),
     });
@@ -3068,7 +3079,12 @@ function scriptBox(value, onChange, height, lang, where) {
     const ed = monaco.editor.create(host, { value: value || "", language: lang || "tengo", theme: monacoTheme(), automaticLayout: true,
       minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false });
     ed.onDidChangeModelContent(() => onChange(ed.getValue()));
-    if (!lang || lang === "tengo") attachScriptCheck(ed, where && (() => ({ kind: ow.kind, name: ow.name, ...where() })));
+    if (!lang || lang === "tengo") {
+      attachScriptCheck(ed, where && (() => ({ kind: ow.kind, name: ow.name, ...where() })));
+      const at = where && where();
+      if (at) ed.getModel().irmoqContexts = hookContexts(at.key, [at.parent]);
+      addScriptActions(ed);
+    }
     ow.editors.push(ed);
   }).catch(() => {
     host.replaceChildren(el("textarea", { class: "rd-query", spellcheck: "false", style: "width:100%;height:100%",
@@ -4630,7 +4646,7 @@ function cpKnown(kind, name) {
   if (kind === "document") {
     const docs = (state.meta && state.meta.documents) || [];
     const d = docs.find((x) => x.name === name) || {};
-    for (const c of d.form_commands || []) out.push({ key: "cmd:" + c.name, label: syn(c) });
+    for (const c of d.form_commands || []) if (c.button !== false) out.push({ key: "cmd:" + c.name, label: syn(c) });
     for (const pf of d.print_forms || []) out.push({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (((pf.translations || {})[i18n.lang] || {}).title || pf.title || pf.name) });
     for (const tg of docs.filter((x) => (x.based_on || []).includes(name))) out.push({ key: "based_on:" + tg.name, label: t("cfg.cp.based_on") + ": " + syn(tg) });
   }

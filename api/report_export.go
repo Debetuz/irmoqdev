@@ -67,7 +67,7 @@ func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 					perr = fmt.Errorf("ichki xato: %v", v)
 				}
 			}()
-			s.serveReportXLSX(rec, r2)
+			s.serveReportXLSX(&msgWriter{ResponseWriter: rec, viewer: &errorViewer{s: s, r: r2}}, r2)
 		}()
 		j.mu.Lock()
 		fin := time.Now()

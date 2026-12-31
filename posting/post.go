@@ -940,10 +940,11 @@ const ledgerLockPrefix = "ledger:"
 func lockKeysForLedgers(reg *metadata.SchemaRegistry, entries []businesslogic.Entry) []storage.LockKey {
 	keys := make([]storage.LockKey, 0, len(entries)*2)
 	for _, e := range entries {
-		keys = append(keys,
-			storage.LockKey{Register: ledgerLockPrefix + e.Ledger, Key: storage.BalanceKey{Dims: map[string]any{"account": entryAccountID(reg, e.Ledger, e.DebitAccountID, e.DebitAccount)}}},
-			storage.LockKey{Register: ledgerLockPrefix + e.Ledger, Key: storage.BalanceKey{Dims: map[string]any{"account": entryAccountID(reg, e.Ledger, e.CreditAccountID, e.CreditAccount)}}},
-		)
+		for _, id := range []any{entrySide(reg, e.Ledger, e.DebitAccountID, e.DebitAccount), entrySide(reg, e.Ledger, e.CreditAccountID, e.CreditAccount)} {
+			if id != nil {
+				keys = append(keys, storage.LockKey{Register: ledgerLockPrefix + e.Ledger, Key: storage.BalanceKey{Dims: map[string]any{"account": id}}})
+			}
+		}
 	}
 	return keys
 }
@@ -960,6 +961,14 @@ func entryAccountID(reg *metadata.SchemaRegistry, ledger, id, ref string) string
 		return ar.Chart().AccountID(ref).String()
 	}
 	return ref
+}
+
+// entrySide - bazaga yoziladigan hisob ID si; balansdan taşqari provodkaning böş tomoni - nil (NULL).
+func entrySide(reg *metadata.SchemaRegistry, ledger, id, ref string) any {
+	if id == "" && ref == "" {
+		return nil
+	}
+	return entryAccountID(reg, ledger, id, ref)
 }
 
 // buildLedgerRecords — buildRecords'ning ledger tengdoshi: Run() natijasidagi
@@ -1002,8 +1011,8 @@ func buildLedgerRecords(reg *metadata.SchemaRegistry, in Input, entries []busine
 		fields["recorder_type"] = in.Document.Name
 		fields["line_no"] = int64(lineNo[e.Ledger])
 		fields["period"] = in.Period
-		fields["debit_account"] = entryAccountID(reg, e.Ledger, e.DebitAccountID, e.DebitAccount)
-		fields["credit_account"] = entryAccountID(reg, e.Ledger, e.CreditAccountID, e.CreditAccount)
+		fields["debit_account"] = entrySide(reg, e.Ledger, e.DebitAccountID, e.DebitAccount)
+		fields["credit_account"] = entrySide(reg, e.Ledger, e.CreditAccountID, e.CreditAccount)
 		fields["subconto_dt"] = subDt
 		fields["subconto_ct"] = subCt
 

@@ -56,6 +56,19 @@ Windows build still works (this must never break — see "Pure Go" below):
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
 ```
 
+**One command does all of this (2026-12-31):** `bash scripts/check.sh quick`
+while working (build, vet, gofmt, dash check, every package except `api`, plus
+the `api` and browser tests in the test files you changed) and
+`bash scripts/check.sh full` before a commit: `api` in three parts, browser tests
+in two and the other packages run in parallel, against a temporary PostgreSQL
+that the script starts and stops itself (`IRMOQ_PG_BIN` if it is not found).
+It prints failures and one summary line per part. A failed test is run again
+alone; exit code 3 means it passed then - report it, do not call the run green.
+Two full runs never overlap on one computer: the second one waits. It does not
+use `-race`; CI does. Git hooks (`.githooks`: gofmt, vet of changed packages, new
+long dashes, AI attribution in the message) are enabled once per clone with
+`bash scripts/check.sh hooks`.
+
 Browser scenarios (2026-12-22, `internal/uitest`): six main flows of the
 built-in UI in a real headless Chrome, driven over the DevTools protocol with
 the standard library only (no Node, no chromedp). Skipped unless
@@ -542,7 +555,21 @@ and vet steps. Failed tests are printed as annotations on the run page.
    `irmoq_changes` in the SAME transaction by the storage layer (the
    `HistoryDirty` mechanism, `storage/changes.go`); a write applied from
    another node carries `storage.WithChangeOrigin` and is not sent back to
-   that node. `api/exchange.go` builds messages with the CURRENT full state
+   that node - except an object that was also changed locally and not yet
+   acknowledged: it is echoed to the sender (`storage.WithChangeEcho`),
+   otherwise crossed messages leave the two bases swapped. With a center
+   (`exSelf.Center`, 2026-12-31) the center's content wins on both sides
+   instead and nothing is echoed. A base with more than one node must be the
+   center, and two centers never connect (`exchangeTopology`). Every replaced
+   content is recorded (`exMet`, sent to the other base too): never drop an
+   edit silently. An object whose `seq` is not above `ReceivedUpto` was not
+   changed again by the sender, so a later local edit stays. A group repost
+   is not an edit: it is logged as `storage.ChangeOriginRepost`, still sent,
+   but ignored by `seq` and by conflicts. All of this is
+   decided in one place, `exchangeChoose`. Never apply a message whose
+   `received` is below `AckedUpto` (built before the sender took our newer
+   message), and never write over a version other than the compared one
+   (`errExchangeMoved` compares again). `api/exchange.go` builds messages with the CURRENT full state
    of changed objects (registers are never sent: documents are re-posted on
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change
@@ -582,6 +609,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `movements`, `catalogs.add` or `documents.add`; the user reviews and
     saves. Row values pass `validateFillRow` (unknown column or float is an
     error). A command that must write data is a processor, not a form command.
+    A form timer (`every: 10s`) is the same command repeated by the browser
+    while the form is open; requests the page sends by itself carry
+    `X-Irmoq-Background: 1` (`api()` `bg` argument) and must not extend
+    the session. Background work belongs to `kind: scheduled_job`.
 
 39. **Query-language DML goes through the object model (2026-12-07).**
     `INSERT/UPDATE/DELETE` (`query.PrepareDML`, `POST /api/v1/query/exec`)
@@ -1371,6 +1402,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
   commit, stash, revert or delete them. Before choosing a release number check
   that it is free on the server: `git ls-remote --tags origin`. After the branch is merged, remove
   the worktree (`git worktree remove`, never with `--force`).
+- **Claim a plan item before starting it (2026-12-31).** `bash scripts/band.sh
+  list` shows who works on what, `take O81` claims an item, `new "<text>"`
+  reserves the next free number across all branches and worktree folders. Never
+  pick a number by hand: two sessions once numbered different items O84.
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code
   -> test index): the mechanism may already exist. When a change applies
   or changes a pattern, update its row (file and test name) in the same

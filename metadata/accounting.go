@@ -72,6 +72,11 @@ type AccountDef struct {
 	// provodka validatsiyasi va UI shu tartibga tayanadi).
 	RequiredSubconto []string // xom: SubcontoTypeDef nomlari
 	requiredSubconto []*SubcontoTypeDef
+
+	// OffBalance - balansdan taşqari hisob (ijaradagi mulk, saqlaşga olingan tovar): provodkada boşqa tomoni bölmasligi
+	// mumkin, balans hisobi bilan korrespondensiya qilmaydi. Guruhdagi belgi ostidagi hammasiga ötadi (Link).
+	OffBalance bool
+	offBalance *bool // xom: YAML'da yozilgani
 }
 
 // Parent — ota hisob (bo'lsa).
@@ -100,6 +105,17 @@ type ChartOfAccountsDef struct {
 func (c *ChartOfAccountsDef) Account(name string) (*AccountDef, bool) {
 	a, ok := c.Accounts[name]
 	return a, ok
+}
+
+// HasOffBalance - rejada balansdan taşqari hisob bormi. Yöq bölsa hisoblar jadvalida ustun ham, provodkada böş tomon
+// ham yöq: jadvallar va qoidalar avvalgidek.
+func (c *ChartOfAccountsDef) HasOffBalance() bool {
+	for _, a := range c.Accounts {
+		if a.OffBalance {
+			return true
+		}
+	}
+	return false
 }
 
 // AccountByCode — ko'rinadigan kod bo'yicha O(1) topadi.

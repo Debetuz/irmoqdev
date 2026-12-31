@@ -6,6 +6,11 @@ import "testing"
 func posApp(t *testing.T) (*app, *page) {
 	t.Helper()
 	a, r := savdoApp(t)
+	return a, posOpen(a, r)
+}
+
+func posOpen(a *app, r savdoRefs) *page {
+	a.t.Helper()
 	a.create("/catalogs/PosTerminals", map[string]any{"title": "Kassa-1", "warehouse": r.warehouse, "provider": "test"})
 	var c struct {
 		Version int `json:"version"`
@@ -21,10 +26,10 @@ func posApp(t *testing.T) (*app, *page) {
 		}
 		a.call("PUT", "/catalogs/Items/"+id, it, nil)
 	}
-	p := savdoPage(t, a)
+	p := savdoPage(a.t, a)
 	p.open("/#/pos/PosReceipt")
 	p.until("kassir ekrani", `!!document.querySelector(".pos-search")`)
-	return a, p
+	return p
 }
 
 const (

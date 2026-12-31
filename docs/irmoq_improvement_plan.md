@@ -300,8 +300,7 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
 - [ ] O69. Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
   `api/configurator_fields.go`: moslik yangi nom böyiça): `id`, sinonimlar, `optional` va boşqa xossalar tuşib qoladi. `id` yöqolsa baza
   ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
-- [ ] O70. Örtaça. Konfigurator, öqişda: maydon turi almaştirilganda eski turning xossalari ham ketadi (`length`, `precision`, `ref`, `values`)
-  va 400 çiqadi; bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
+- [ ] O70. Örtaça. Konfigurator, öqişda: (tuzatildi, 2026-12-31: maydon turi almaştirilganda eski turning xossalari ham ketardi); bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
   muharririda `on_open: |` kabi blok içida yordam skriptniki emas; til maʼlumotnomasida yangi hodisalar inglizça va lotinça yöq.
 - [ ] O71. Örtaça, qaror kerak. Skript matni yaşirilgan maydonni körsatib qöyişi mumkin: `before_delete`, `before_unpost` dagi `reject` va
   `user_message`, `on_open` dagi `query.run` natijasi maydon taqiqidan ötmaydi (`before_write` da ham şunday). Variantlar: şunday
@@ -327,6 +326,65 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   esa belgilaydi (`api/query_dml.go`); maʼlumotnoma belgisi javobidagi qator qayta öqiladi va hudud tekşirilmaydi (`api/deletion.go`).
 - [ ] O78. Past, faqat test: `TestUI_PosPayWaitsForItem` yuk ostida yiqiladi. «yöq tovar» qidiruvi sekinlaştirilmagan, «topilmadi» xabari
   F2 dan oldin çiqib ulgursa tölov oynasi töğri oçiladi. Öşa qadamdan oldin `p.slowPos("/catalogs/Items", 700)` qöyilsa, test ötadi.
+- [x] O79. Muhim. Çala kiritilgan sana (brauzerda `badInput`, qiymati böş) böş maydon deb olinardi: ixtiyoriy sana yöqolar, taqiqlaş sanasi
+  olib taşlanar, davr çegarasi tuşib qolardi. `halfDate`, `dateVal` (`api/ui/app.js`), `TestUI_HalfTypedDate` (2026-12-31).
+- [x] O80. Örtaça. Dastur yopilganda ketayotgan reglament işi uzilar, tarixda izi qolmasdi, jadval böyiça qayta ötkaziş paytida esa baza
+  yopilardi. `Server.Shutdown` (`api/shutdown.go`) işni kutadi, ulgurmasa töxtatadi, natija va sabab tarixda qoladi (2026-12-31).
+- [ ] O81. Örtaça, CI. Testlar faqat Linux'da yuradi, Windows uçun faqat yiğiş tekşiriladi (`.github/workflows/ci.yml`), foydalanuvçilar esa
+  Windows'da. Yeçim varianti: `windows-latest` da SQLite testlari (PostgreSQL'siz).
+- [ ] O82. Past. O79 ning Codex tekşiruvidan qolganlari, çala sanaga bog'liq emas, avvaldan bor: mapping yozişda qöllanmagan (töliq) sana
+  eʼtiborsiz qoladi; navbati çegarasiz qayta ötkazişni davom ettirişda töldirilgan «Sanagaça» işlatilmaydi va aytilmaydi; topşiriqni
+  bajariş yoki qayta oçiş saqlanmagan tahrirni taşlaydi; `rawValueOf` xususiyatlar guruhi qiymatini skriptga bermaydi. Şu işda
+  topilgani: röyxat yuklanayotganda filtr tozalansa, tozalaş eʼtiborsiz qoladi (eski panel öz boşlang'iç qiymati bilan solişturadi).
+- [x] O83. Past. Havola maydonida element tanlangaç yoki maydondan çiqilgaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi
+  maydonni yopardi (`TestUI_CatalogItemCreate` yuk ostida şundan yiqilgan). `refCombo` dagi `close()` endi yöldagi javobni ham bekor
+  qiladi (`seq++`, `api/ui/app.js`), `TestUI_RefListLateAnswer` (2026-12-31).
+- [ ] O92. Örtaça (öqişda). Fon işi (`startBgJob`: `background: true` işlov, eksport, qoralamalarni ötkaziş) dastur yopilganda kutilmaydi: baza
+  yopilsa, yozayotgani yarmida qolişi mumkin. Yeçim varianti: `Server.Shutdown` (`api/shutdown.go`) ularni ham kutsin.
+- [ ] O93. Past (2026-12-31, kompyuter yuklanganda 40 tadan 1-2). Sahifa töliq qayta oçilganda eski jonli oqim (`/api/v1/events`) har doim ham darhol
+  uzilmaydi: `pagehide` da `abort()` bor (`app.js`), lekin yuklama ostida brauzer uni keçiktiradi. 6 ta oqim yig'ilsa sahifa sörovlari
+  qotadi. Yeçim varianti: server şu brauzer oynasining oldingi oqimini özi yopsin (oyna belgisi `sessionStorage` da).
+
+Iş tartibi (2026-12-31, SI bilan işlaş xarajatini kamaytiriş):
+- [x] O94. Tekşiruv bitta buyruqda: `scripts/check.sh quick|full`, faqat xatolar çiqadi, PostgreSQL özi oçiladi.
+- [x] O95. Git hook'lar: gofmt, vet, uzun tire, commit xabari (`.githooks`, yoqiş: `bash scripts/check.sh hooks`).
+- [x] O96. Reja bandlarini sessiyalar orasida böliş: `scripts/band.sh list|new|take|free`.
+
+Konfigurator va til (2026-12-31):
+- [x] O89. Tezlik ölçovi: Debugger oynasida «Ölçaş», qator böyiça marta va vaqt (`businesslogic/profile.go`).
+- [x] O90. Skript muharririda tekislaş (Shift+Alt+F) va tayyor namunalar (`businesslogic/format.go`, `snippets.go`).
+- [x] O91. Mavjud sörov konstruktorda oçiladi, yöqotişsiz (`query/builder.go`, `api/ui/configurator_query.js`). Qolgani: UNION oçilmaydi.
+- [ ] O98. Past (Codex, 2026-12-31). Sörov konstruktori: skriptda parametr öşa nomda qolib turi özgarsa (`title = &P` -> `price = &P`),
+  çaqiruvdagi qiymat endi mos kelmasligi aytilmaydi, faqat nomlar solişturiladi (`openCodeQuery`).
+- [ ] O99. Past (Codex, 2026-12-31). Tezlik ölçovi: `for` sarlavhasi bir marta sanaladi, şart va `i++` ning keyingi aylanişlardagi vaqti
+  tananing oxirgi qatoriga yoziladi (`businesslogic/debuginstr.go`: sarlavhaga töxtaş nuqtasi qöyilmaydi).
+
+Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
+- [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
+  baza javobini kutiş paytida ham uşlab turiladi, narigi baza esa şu qulfni kutadi. 5 daqiqalik sörov muddati tugagaç xato bilan
+  oçiladi, maʼlumot buzilmaydi (sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: tarmoq sörovi paytida qulf qöyib yuboriladi.
+- [x] O85. Almaşuvda xabarlar har safar uçraşsa qiymatlar örin almaşaverardi, markazsiz uç bazali halqada ham. Endi uç va undan köp
+  baza faqat markaz orqali ulanadi, uçraşuvda markazniki qoladi (`api/exchange_center.go`, tarix «Almaşuvda markaz baza»).
+  Belgisiz ikki bazada eski qoida ataylab qoldirildi.
+- [ ] O86. Örta. Almaşuv böyiça Codex topilmalari (2026-12-31, kod öqib topilgan, sinovda tekşirilmagan, oldindan bor): (a) tuzatildi -
+  töliq faylni ikkinçi marta import qiliş keyingi mahalliy tahrirni bosardi; (b) 20 000 dan uzun navbatda sahifa keyingi sahifadagi yangi otaga
+  havola qilsa import ötmaydi; (c) HTTP orqali oliş birinçi sahifani qayta-qayta sörab, ikkinçisiga ötmaydi; (d) PostgreSQL'da
+  tugun qöşilayotgan paytda commit bölmagan özgariş yangi tugunga yetmaydi; (e) vaqtinça bekor qilingan hujjatning qoldiğini
+  boşqa hujjat sarflaşi mumkin; (f) ötkaziş rad etilsa hujjat qoralama bölib qoladi va qayta urinilmaydi; (g) kalitsiz
+  `outbox.send` ikkala bazadan ketadi; (h) savatdan butunlay öçirilgan yozuvning öçirilgani narigi bazaga yetmaydi; (i) prefikssiz
+  ikki bazada bir xil hujjat raqami butun xabarni töxtatadi; (j) 256 MB dan katta töliq fayl çiqadi, lekin qabul qilinmaydi.
+- [ ] O97. Past. Markaz qoidasidan keyin qolgan çegaralar (Codex, 2026-12-31): (a) 20 000 dan uzun navbatda sahifalar orasida özgargan
+  yozuv ikkinçi sahifada yangi tahrir bölib körinadi - ortiqça uçraşuv yozuvi çiqişi mumkin, qiymat yöqolmaydi; (b) markazsiz ikki
+  bazada xabarlar har safar kesişsa qiymatlar almaşaveradi, birinçi töliq xabarlar kesişsa farq jimgina qolişi mumkin - yeçimi
+  markaz belgilaş; (c) markaz qoidasi har reja uçun alohida: bitta maʼlumotnoma uç rejada uç bazani halqa qilib ulasa sezilmaydi;
+  (d) 2^53 dan katta butun son uçraşuv röyxatida ham, boşqa sahifalardagidek, brauzerda yaxlitlanadi; (e) ikkala baza bir-birini
+  tanimay markaz bölib olgan bölsa, HTTP almaşuvda xabar yuborilgaç rad etiladi.
+- [ ] O87. Past. Balansdan taşqari hisoblar: (a) `Tx.BulkInsert` orqali ikkala tomoni böş provodka yozilişi mumkin, bazada tekşiruv yöq;
+  (b) hisob qöşiş bilan guruh belgisini almaştiriş bir paytga töğri kelsa yangi hisob eski belgini oladi; (c) oxirgi belgi olib
+  taşlangan bazani PostgreSQL ga köçirişda ortiqça `off_balance` ustuni xalaqit beradi; (d) hisobni yaşirin maydondan olgan
+  provodka xatosi hisoblar rejasini köra oladigan foydalanuvçiga uning kodini aytadi.
+- [ ] O88. Past. (a) `irmoq check` taymersiz buyruq va `on_change` dagi `stop_timer()` ni ötkazib yuboradi, xato faqat işlaganda çiqadi;
+  (b) Excel'da kasr xonasi 6 dan köp son töliq saqlanadi, lekin 6 xona bilan körinadi.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

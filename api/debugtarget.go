@@ -226,6 +226,7 @@ type debugStartRequest struct {
 	Input       *debugInput       `json:"input"`
 	Breakpoints []debugBreakpoint `json:"breakpoints"`
 	StopOnEntry bool              `json:"stop_on_entry"`
+	Measure     bool              `json:"measure"`
 }
 
 // debugRun - skriptni otladçik bilan bajaradi; r konteksti - sessiyaniki.
@@ -385,6 +386,10 @@ func (s *Server) debugForm(r *http.Request, o debugObject, req debugStartRequest
 		}
 	}
 	fc := businesslogic.OnChangeContext{Section: o.script.section()}
+	if name, ok := strings.CutPrefix(o.script.Name, debugCommand); ok {
+		c, _ := doc.FormCommand(name)
+		fc.Timer = c.Every > 0
+	}
 	switch {
 	case o.script.Name == "on_open":
 		fc.Open, fc.ID = true, req.ID

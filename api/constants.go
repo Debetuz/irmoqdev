@@ -236,7 +236,7 @@ func (s *Server) handleDocumentCommand(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: Document.%s'da %q buyrug'i yo'q", storage.ErrNotFound, doc.Name, req.Command))
 		return
 	}
-	s.runFormScript(w, r, doc, cmd.Script, req.Header, req.Sections, businesslogic.OnChangeContext{})
+	s.runFormScript(w, r, doc, cmd.Script, req.Header, req.Sections, businesslogic.OnChangeContext{Timer: cmd.Every > 0})
 }
 
 // runFormScript — on_change, on_open va forma buyruqlari uchun umumiy bajaruvchi; fc da faqat hodisaning özi (Section, Row, Open, ...).

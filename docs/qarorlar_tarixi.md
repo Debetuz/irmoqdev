@@ -6884,6 +6884,195 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Xato emas deb topilgani**: `on_open: false` metadata'da (yangi kalit har relizda qöşiladi); versiya 0.64.1 ekani (0.65.0 ni reliz qöyadi);
   API orqali `header.number` yuboriş (standart forma yubormaydi); Go'dagi otladçik funksiyalari nomi (içki API).
 
+## Çala kiritilgan sana (2026-12-31)
+
+OneBase v0.10.1 relizi (#1079, #1081) bilan solişturişda topildi. `<input type="date">` va `datetime-local` ning bir qismi töldirilsa,
+`value` böş, `validity.badInput` esa `true`. UI faqat `value` ga qarardi.
+
+- **Böş va çala - ikki xil holat.** `blank()` çala sanada `false` qaytaradi, `get()` esa xato beradi: şu bilan hujjat, jadval qatori,
+  konstanta, hisobot parametri va işlov formasi bitta joyda tuzaldi. Oddiy sana maydonlari `dateVal(el, yorliq)` orqali öqiladi.
+- **Yetişmagan soat 00:00 bilan töldirilmaydi.** Brauzer çala qiymatning qismlarini bermaydi (kun yozilganmi, soatmi - bilib bölmaydi),
+  taxminiy vaqt esa hujjat tartibini jim özgartirardi.
+- **Filtr çala sanada avvalgiça qoladi**, tozalanmaydi: foydalanuvçi sanani tahrir qilayotgan paytda röyxat qayta çizilib, yozilgani öçib
+  ketardi. Maydon butunlay tozalansa filtr odatdagidek olinadi.
+- **Jonli hisob (`on_change`, formula) çala sanani böş deb oladi**: bu oraliq holat, saqlaşda baribir tekşiriladi. Skript javobi yozilayotgan
+  sana ustiga yozilmaydi. Forma buyrug'i (tugma) esa oraliq holat emas: çala sana bilan yuborilmaydi.
+- **Çala sana saqlanmagan özgariş hisoblanadi**: formadan çiqişda ogohlantiriladi, jonli yangilaş uni öçirib yubormaydi.
+- **Xatodan keyingi «Qayta uriniş» va «Davom etiş» ham tekşiradi**: avval faqat birinçi tugma tekşirilardi (Codex tekşiruvi).
+- **Rad etilgani:** sana özgarganda sanalgan qoralamalar röyxatini bekor qiliş - röyxat sanalgan davri bilan ötkaziladi, bu ataylab şunday;
+  `on_change` javobini çala sana tugaguniça darhol qayta-qayta söraş - sörovlar uzluksiz ketardi.
+- **Javob kutilayotganda yozila boşlagan sana (ikkinçi Codex tekşiruvi).** Qatorlarni almaştiradigan `on_change` natijasi qöyilmaydi va
+  şu iş sana tugallangunça (maydondan çiqqunça yoki saqlaşgaça) `held` da kutadi. Forma buyrug'ining natijasi butunlay qöyilmaydi,
+  foydalanuvçi sanani tuzatib tugmani qayta bosadi. Jonli yangilaş bandlikni maʼlumot kelgaç yana tekşiradi.
+- Maʼlumotnoma formasi `<form>` bölgani uçun uni brauzerning özi ham töxtatardi.
+
+## Dastur yopilganda reglament işi (2026-12-31)
+
+O80. Avval jadval böyiça iş `Run` ning ctx'i bilan yurardi: yopilişda darhol bekor bölar, tarix ham şu ctx bilan yozilgani uçun saqlanmasdi.
+Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşlanganida esa sörov yöq va baza iş ustida yopilardi.
+
+- **Bitta yöl**: `Server.Shutdown` (`api/shutdown.go`), uni `standalone.Run` ham, server buyrug'i ham çaqiradi. Baza undan keyin yopiladi.
+- **Avval muddat, keyin bekor qiliş**: 10 soniya (`JobShutdownGrace`). Darhol bekor qiliş rad etildi: köp iş bir necha soniyada tugaydi.
+  Hisoblayotgan skript bekor bölsa heç narsa yozmaydi; yozayotgani va qayta ötkaziş bekor bölmaydi, `RepostShutdownWait` gaça kutiladi.
+- **Uzilgan iş keyingi işga tuşişda özi qaytarilmaydi**: skript taşqi tizimga sörov yuborib ulgurgan bölişi mumkin, ikkinçi marta
+  yuboriş xavfli. Sababi tarixda, administrator «hozir bajariş» bilan qaytaradi. «Öçiq vaqtdagi iş keyin bajarilmaydi» qoidasi özgarmadi.
+- **Çegara**: jarayon majburan öldirilsa yoki tok öçsa, tarix baribir yozilmaydi.
+- **Umumiy muddat bitta** (`RepostShutdownWait`): HTTP, iş va qayta ötkaziş uçun alohida qöşilmaydi. Tugamagan iş yoki boşqa oçiq sörov
+  qolsa `Shutdown` xato qaytaradi, jim emas.
+- **Ulaniş emas, sörov sanaladi** (`inFlight`): `http.Server.Shutdown` sörov yuborilmagan yangi ulanişni 5 soniyagaça band deb kutadi va
+  xato qaytaradi. Bajarilayotgan sörov qolmagan bölsa ulanişlar yopiladi, xato yöq.
+- **Xizmat va yangilaş ham kutadi**: Windows xizmati `StopPending` holatini `CheckPoint` bilan yangilab turadi (`internal/winsvc`), yangilaş
+  esa iş ketayotganda rad etiladi (`WorkRunning`). Windows özi öçayotganda xizmatga beriladigan vaqtni tizim belgilaydi.
+- **Bekor qiliş skriptga ham yetadi**: `background: true` bölmagan işlov ham reglament işida töxtatiladi. Oddiy (foydalanuvçi oçgan) işlovda
+  özgariş yöq: sahifa yopilsa skript uzilmaydi.
+- **Ataylab qoldirilgani**: iş qölda bajarilayotgan daqiqada jadval vaqti kelsa, u ötkazib yuboriladi (`job_last` yoziladi) - şu işning özi
+  hozir bajarilmoqda, ketma-ket ikkinçi marta kerak emas. Iş ketayotganda brauzer rejimidagi dastur böş hisoblanmaydi: osilib qolgan
+  işni vaqt çegarasi töxtatadi (fon işlovida `timeout`, odatda 1 soat).
+- Dataset nusxasini yangilaş (jadval böyiça ham, qölda ham) şu röyxatda (`dataset:<Nom>`). Brauzer rejimida iş ketayotganda dastur özi yopilmaydi (`IdleFor`).
+- Test: `api/shutdown_test.go` (SQLite + PostgreSQL), `standalone/job_shutdown_test.go`, `internal/winsvc/service_windows_test.go`.
+
+## Kodni tekislaş va namunalar (2026-12-31)
+
+- **Tekislaş faqat qator boşi va oxiridagi boşliqni özgartiradi.** Tengo'ning öz formatlovçisi yöq; matnni AST'dan qayta yoziş
+  izohlarni va foydalanuvçining qator böliniş usulini yöqotardi. Natijadagi tokenlar asl bilan solişturiladi, farq bölsa rad
+  etiladi. Skript tahlil qilinmasa heç narsa özgarmaydi.
+- **Namunalar - Go'dagi bitta röyxat**, nomlari 4 tildagi katalogda. Testi har namunaning tahlil qilinişini va undagi nomlar
+  öz kontekstida borligini tekşiradi.
+
+## Tezlik ölçovi (2026-12-31)
+
+- **Ölçov debugger ustida, alohida asbobsiz.** Matn allaqaçon har qatordan oldin chaqiruv oladi; ölçov rejimida özgaruvçilar
+  uzatilmaydi, şuning uçun yuk kiçik va qatorlarga teng. Vaqt - qatorning öziniki: funksiya içidagi qatorlar alohida, tayyor
+  funksiya (`query.run`) vaqti çaqirilgan qatorda qoladi.
+- **Soat.** Windows'da `time.Now` qadami 0,5 ms va undan yirik ekani ölçab körildi: mikrosekundlik qatorlar 0 çiqardi. Windows'da
+  `QueryPerformanceCounter` (CGO'siz, `syscall`), boşqa tizimlarda Go soati.
+
+## Mavjud sörovni konstruktorda oçiş (2026-12-31)
+
+- **Matnni server öqiydi**, JS'da ikkinçi parser yöq: til özgarsa konstruktor orqada qolmaydi.
+- **Yöqotiş tekşiriladi, vaʼda qilinmaydi.** Konstruktor holatidan yasalgan matn qayta öqiladi va AST asli bilan solişturiladi
+  (`query.Same`, refleksiya bilan: AST'ga yangi maydon qöşilsa u ham özi solişturiladi). Farq bölsa sörov oçilmaydi.
+- **Ifodalab bölmagan qism taşlanmaydi**, matn maydoni bölib turadi: murakkab ifoda, HAVING, TOTALS, OFFSET, virtual jadval şarti, içki sörov.
+- **Özgartirilmagan sörov harfma-harf qaytadi**; özgartirilgani konstruktor uslubida yoziladi, izohlar boşiga köçadi.
+- **`ORDER BY 2`** ustunlar olinganda yoki siljiganda nomga almaştiriladi, aks holda tartib jimgina boşqa ustunga ötardi.
+- **Rad etilgan**: UNION'ning birinçi qismini oçiş va `+` bilan qöşilgan matnning bitta bölagini oçiş - ikkalasida qolgan qism körinmay qolardi.
+
+## Codex tekşiruvidan keyingi tuzatişlar: ölçov, tekislaş, konstruktor (2026-12-31)
+
+- **Hodisa.** O89-O91 relizdan oldin Codex'ga öqitildi. `query.Same` faqat oçişni qoplardi: oçilgandan KEYINGI tahrir qolgan qismni
+  jim buzişi mumkin edi (JOIN dagi qöşimça şart, `ORDER BY 1`, qiymatdagi `OR`).
+- **Jadval olinganda şart AND bölagi böyiça ketadi** (`qcTop`), butun ON emas. Yöqoladigani oldin aytiladi; oddiy `a.x = b.y` ulaniş
+  örniga yangisi topilsa, söralmaydi: u baribir almaştiriladi.
+- **Qöyişdan oldin server sörovni töliq tekşiradi** (`Resolve`), xato bölsa sababi bilan söraladi. Konstruktor har bir nomuvofiqlikni
+  özi topişga urinmaydi: til qoidasi serverda, JS'da ikkinçi tekşiruv yöq. Taqiqlanmaydi: sxemada hali yöq nom bilan ham yoziş mumkin.
+- **Nomsiz ustunga tartib raqami ustunning özi bilan saqlanadi** (`o.at`), matnga almaştirilmaydi: `SELECT 1, ... ORDER BY 1` da
+  matn `1` boşqa ustunning raqami bölib qolardi. `*` bilan raqam kimniki ekani nomaʼlum: örin özgartiriş rad etiladi.
+- **Oyna qiladigan joyini eslaydi**: fayl yoki hisobot almaşgan bölsa yozmaydi va yopilmaydi, foydalanuvçining işi qoladi.
+- **YAML blokining çekinişi kalitdan sanaladi** (`|2`), faqat birinçi qatordan emas: aks holda köp qatorli satrning içi özgarardi.
+- **Qatorga kelingani bajariş paytida aniqlanadi** (`DebugFrame.First`), matndagi örni böyiça emas: `a } else { b` da b ham sanaladi.
+
+## Tekşiruv buyrug'i, git hook va bandlarni böliş (2026-12-31)
+
+- **Sabab - SI sessiyasining xarajati.** Tekşiruvni har sessiya özi yig'ardi: baza oçiş, testlarni bölaklaş, jurnaldan xatoni qidiriş.
+  Endi bitta skript, çiqişi faqat xatolar: uzun jurnal modelga öqilmaydi.
+- **Yiqilgan test yolg'iz qayta yuritiladi, lekin natija yaşil bölmaydi** (çiqiş kodi 3). Jimgina ötkazib yuborilsa, haqiqiy poyga
+  xatosi yaşirinardi.
+- **Ikki töliq tekşiruv birga yurmaydi** (qulf `.git/irmoq-check.lock`): vaqtga bog'liq testlar yuk ostida yolg'ondan yiqilardi.
+- **Hook testlarni yuritmaydi**, faqat bir neça soniyalik işlar: sekin hook `--no-verify` ga undaydi. Uzun tire faqat faylda
+  köpaygan bölsa xato: eski matnda ular köp.
+- **`.gitattributes` faqat qobiq skriptlari uçun** (LF): `core.autocrlf=true` bölgan Windows'da CRLF hook işga tuşmaydi.
+- **Band kimniki ekani git'ning umumiy papkasida**, repozitoriyda emas: commit va push'siz darhol hamma papkaga körinadi. Kamçiligi:
+  faqat bitta kompyuterda işlaydi. Egasi - şoxça, çunki papkalar (`seans-N`) qayta işlatiladi.
+- Test: `internal/devtools/devtools_test.go` (haqiqiy git, vaqtinçalik repozitoriy).
+
+## Uç baza almaşuvi: uçraşgan xabarlar (2026-12-31)
+
+- **Hodisa.** Uç bazali test (markaz va ikki filial) körsatdi: ikki baza bir obyektni özgartirib, xabarlari yölda uçraşsa, har biri
+  narigisinikini qöllaydi va qiymatlar almaşib qoladi. Kelgan yozuv `WithChangeOrigin` bilan yozilgani uçun yuborgan bazaga
+  qaytmasdi, şuning uçun farq keyingi almaşuvlarda ham tuzalmasdi va xato çiqmasdi. Qoldiq ham har xil edi.
+- **Qaror.** Kelgan obyekt şu bazada ham özgargan va özgarişi hali tasdiqlanmagan bölsa, u avvalgidek ustidan yoziladi, lekin
+  mahalliy özgariş sifatida qayd etiladi (`storage.WithChangeEcho`) va yuborgan bazaga qaytadi. «Oxirgi qöllangan xabar yutadi»
+  saqlanadi, farq keyingi uçraşmagan almaşuvda yöqoladi.
+- **Çegarasi (Codex tekşiruvi, sinovda tasdiqlandi).** Har almaşuvda xabarlar yana uçraşsa, qiymatlar har safar almaşaveradi:
+  oldin ular jim turib har xil qolardi. Uç baza bir-biriga töliq ulangan halqada ham (markazsiz) tebraniş mumkin, bu oldin ham
+  bor edi. Yeçimi - pastdagi «Almaşuvda markaz baza» bölimi (O85).
+- **Tekşiruv.** `api/exchange_three_test.go`: uçraşişlarning hamma tartibi (1-3 marta) va tasodifiy yurişlar.
+- **Rad etilgan**: vaqt tamğasi böyiça tanlaş - bazalar soati har xil, va mavjud qoida özgarardi.
+- **Oçiq qoldi (O84)**: ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi.
+
+## Balansdan taşqari hisoblar (2026-12-31)
+
+- **Kerak bölgani.** OneBase va 1C da bor: ijaraga olingan mulk, saqlaşdagi tovar. Bizda provodka doim ikki tomonli edi, şuning uçun
+  soxta «yordamçi» hisob oçişga töğri kelardi va u balans jamini buzardi.
+- **Qaror.** Hisobda `off_balance: true`. Bitta tomon yetadi; ikkala tomon berilsa ikkalasi ham balansdan taşqari bölişi şart.
+  OneBase ikki tomonli yozuvni umuman taqiqlaydi, biz ruxsat berdik: saqlaşdagi tovarni ombordan omborga köçiriş bitta provodka.
+- **Belgi butun guruhda bir xil** (sxemada ham, dasturda qöşilgan hisobda ham): aks holda guruh jamida ikki xil summa qöşiladi.
+- **Belgi yöq rejada DDL özgarmaydi**: `off_balance` ustuni ham, NULL tomon ham yöq (pay-as-you-go). Yarimlar sörovidagi
+  `IS NOT NULL` şarti doim yoziladi: NOT NULL ustunda SQLite uni olib taşlaydi, belgi keyin YAML'dan olinsa esa eski bir tomonli
+  yozuvlar sörovni buzmaydi.
+- **Xato alohida kod bilan (`entry_sides`)**: hisobni köpinça skript emas, foydalanuvçi hujjatda tanlaydi. Hisoblar rejasiga huquqi
+  yöq foydalanuvçiga hisob kodlari aytilmaydi.
+- **Belgini almaştiriş** mavjud provodkaga qarab hal qilinadi (`checkMarkedEntries`): almaşgaç bir tomoni balansda, ikkinçisi
+  taşqarida qoladigan yoki yolğiz balans hisobi bölib qoladigan provodka bölsa rad etiladi. «Provodkasi bor hisobga tegilmaydi»
+  degan qattiqroq qoida olinmadi: 001 va yordamçi hisobni birga belgilaş - odatiy ötiş yöli.
+- **Mapping (boşqa rejaga tarjima)** bir tomonli provodkani tarjima qilmaydi va uni sababi bilan röyxatda körsatadi. Tarjima
+  balans hisobini balansdan taşqari hisob bilan juftlasa, körik ham, yoziş ham rad etadi.
+- **Play (Konfigurator)** bu özgarişni ham migratsiyasiz qöllamaydi (AGENTS 15).
+
+## Forma taymeri (2026-12-31)
+
+- **Kerak bölgani.** Forma oçiq turganda kurs, qoldiq yoki taşqi tizim holati eskirib qoladi. OneBase va 1C da «обработчик ожидания» bor.
+- **Qaror.** Alohida bölim emas, mavjud `form_commands` ga `every` va `button` kalitlari: muhit, huquq va natija şakli bir xil,
+  server tomonda yangi yöl yöq. Taymerni brauzer yuritadi, server holat saqlamaydi. Skript avvalgidek bazaga yozmaydi (AGENTS 38).
+- **Foydalanuvçi birinçi.** Yozilayotgan payt, oçiq dialog yoki işlayotgan tugma payti sörov kutadi. Sörov davomida özgargan
+  maydonga tegilmaydi (`put`). Qiymat özgarmasa forma «özgartirilgan» bölmaydi.
+- **Server yuki.** Keyingi sörov oldingisining javobidan keyin sanaladi; yaşirin yorliq sörov yubormaydi; xatoda oraliq ikki
+  baravardan osib, 1 daqiqagaça boradi (`every` undan uzun bölsa - özi). Bir xil xato bir marta körsatiladi.
+- **Eskirgan natija taşlanadi (Codex tekşiruvi).** Faqat natija tuşadigan maydonni solişturiş yetmadi: javob yölda turganda
+  tovar almaşsa, eski tovarning narxi yangisiga tuşardi. Endi formada nimadir özgargan bölsa butun natija taşlanib, qayta söraladi.
+  Bir formada bir vaqtda bitta taymer işlaydi: bitta maydonni oşiradigan ikkita taymer bir-birining natijasini yöqotardi.
+- **Sessiya.** Sahifa özi yuborgan sörov (`X-Irmoq-Background: 1`: taymer, uning ortidan ketgan formula hisobi va havola nomi)
+  sessiya muddatini uzaytirmaydi, jonli oqim kabi: aks holda oçiq qoldirilgan forma egasini çeksiz kirgan holda uşlab turardi.
+  Sessiya tugagan bölsa kiriş oynasi özi oçilmaydi. Parametr (`?timer=1`) emas, sarlavha: hisobotning `timer` nomli filtri bilan
+  adaşardi.
+- **Faqat ötkazilmagan hujjat**: ötkazilganida buyruq tugmalari ham yöq. Maʼlumotnoma va işlov formasida taymer hozirça yöq.
+- **Rad etilgan**: skriptdan oçiladigan taymer (`start_timer(...)`, 1C kabi) - forma oçilganda işlaydigan skript hodisasi bizda yöq,
+  YAML'da esa oraliq yuklaşda tekşiriladi.
+
+## Almaşuvda markaz baza (2026-12-31)
+
+- **Muammo (O85).** Bir obyektni ikki baza özgartirsa va xabarlar har safar uçraşsa, qiymatlar har almaşuvda örin almaşardi;
+  markazsiz uç baza halqasida farq umuman yöqolmasdi. «Oxirgi qöllangan yutadi» qoidasida ğolib xabar kelgan tartibga bogʼliq.
+- **Qaror (Ibrohim, 2026-12-31).** Bitta baza markaz deb belgilanadi (`exSelf.Center`). Uçraşuvda markazdagi mazmun qoladi,
+  filial uni qabul qiladi. Tugunlari bittadan köp baza markaz bölişi şart, ikki markaz bir-biriga ulanmaydi. Tekşiruv: belgini
+  özgartirişda, tugun qöşişda, xabar tuziş va qabul qilişda. Belgisiz ikki baza eski qoidada qoladi.
+- **Yengilgan mazmun saqlanadi.** Farq (`exMet`) ikkala bazaga yoziladi: uçraşuvni sezgan baza uni tasdiqlanmaguniça xabarda ham
+  yuboradi. `id` ikki mazmundan hisoblanadi, şuning uçun ikkala baza alohida sezsa ham yozuv bitta. Rejada köpi bilan 1000 ta
+  (avval körib çiqilganlari öçiriladi), 64 KB dan katta yozuvning farqi qisqartiriladi (`cut`). Yozuv `irmoq_settings` da turadi.
+- **Uçraşuv emas.** Xabardagi obyektda yuboruvçining öz özgarişi raqami (`seq`) bor. U avval qabul qilingan çegaradan oşmasa,
+  yuboruvçi obyektni qayta özgartirmagan: bizdagi keyingi tahrir qoladi, röyxatga yozilmaydi. Bu eski xatoni ham yöqotdi:
+  tasdiq keçiksa yoki töliq fayl qayta yuklansa, keyingi mahalliy tahrir bosilib ketardi.
+- **Qayta ötkaziş - tahrir emas.** Birinçi variantda markazdagi oddiy qayta ötkaziş ham tahrir sanalib, filialning haqiqiy
+  tuzatişini yengib qöyardi (töliq test tekşiruvi topdi). Guruhli qayta ötkaziş yozuvlari jurnalda `storage.ChangeOriginRepost` bilan
+  belgilanadi: hujjat avvalgidek hamma bazaga ketadi, lekin `seq` ga va uçraşuvga hisoblanmaydi. Navbat vaqtinça bekor qilgan
+  hujjat ötkazilgan deb soliştiriladi.
+- **OneBase soliştirilgani.** U yerda ğolib vaqt yoki tugun ustunligi böyiça tanlanadi. Sinovda ikki baza tenglaşadi, lekin markaz
+  va ikki filial bitta obyektni özgartirsa, filiallar ajralib qoladi. Bizda markaz qarori hamma filialga uning özgarişi bölib boradi.
+- **Rad etilgan**: har obyektga versiya (hisoblagiç va baza kodi) - ğolib baribir tasodifiy, foydalanuvçi sababini tuşunmaydi, har
+  jadvalga ustun kerak; vaqt böyiça tanlaş - bazalar soati har xil; har safar foydalanuvçidan söraş - almaşuv odamsiz ham işlaydi.
+- **Codex tekşiruvi (15 ta holat testda yiqilib tasdiqlandi, tuzatildi).** Asosiylari:
+  - Yuboruvçi keyinroq bizdan köprog'ini olganini tasdiqlagan bölsa, undan oldin tuzilgan xabar taşlanadi (`late`, `exchangeApply`).
+    Aks holda faylda qolib ketgan eski xabar markaznikini almaştirib, bazalarni butunlay ajratib qöyardi. Bu tekşiruv jurnal
+    tozalangandan keyin ham işlaydi: qabul qilinadigan xabar bilmagan özgarişlar hali jurnalda.
+  - Qaror solişturilgan versiyaga berilgan: yozilgunça yozuv özgarsa `errExchangeMoved`, xabar qaytadan soliştiriladi (3 marta).
+  - Uçraşuv yozuvi obyektdan alohida raqam bilan tasdiqlanadi (`MetSeq`, `MetAcked`, `MetReceived`): obyekt narigi bazaga yozuvdan
+    oldin yetgan bölişi mumkin. Raqam vaqtdan olinadi, tugun qayta qöşilsa ham ösib boradi.
+  - Yuboruvçining öz mazmuni ustidan yangisi kelsa, oldingi yengilgan tahrir ikkinçi marta uçraşuv sanalmaydi.
+  - Xabar tuzilayotganda özgargan obyekt şu xabarga yangi raqami bilan kiradi.
+  - Markaz belgisi eng yangi tuzilgan xabardan olinadi. Markaz bilan xabar formati `irmoq-exchange/2`: eski platforma uni rad etadi.
+- **Çegarasi.** Markaz ostida yana markaz (köp boğʼin) yöq. Qolganlari - rejadagi O97.
+- **Tekşiruv.** `api/exchange_center_test.go`, `api/exchange_review_test.go` (tasodifiy yuriş ham: 100 ta uruğ), `api/exchange_three_test.go` (markazli va markazsiz), `internal/uitest/exchangecenter_test.go`.
+
 ## Qator tanlaş va hisoblar rejasi oynasi (2026-12-31)
 
 - **Hodisa.** Ibrohim GishtZavod'da "Bank va kassa" jurnalini oçdi: qatorga bitta bosiş hujjatni oçib yubordi, öçirişga belgilaş yoki

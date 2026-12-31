@@ -104,7 +104,7 @@ func TestQueryAccount(t *testing.T) {
 	}
 }
 
-// 0.66: except - guruhdan çiqarib taşlangan hisob elementda turgan bölsa ham rad etiladi, qolganlari ötadi.
+// 0.67: except - guruhdan çiqarib taşlangan hisob elementda turgan bölsa ham rad etiladi, qolganlari ötadi.
 func TestQueryAccount_Except(t *testing.T) {
 	cat := strings.Replace(qaCatalog, "in_hierarchy: acc_9400", "{in_hierarchy: acc_9400, except: acc_9420}", 1)
 	if _, err := runAccountIn(t, cat, `query.account("Catalog.ExpenseItems", "fuel", "account", "acc_9431")`); err == nil || !strings.Contains(err.Error(), "except: acc_9420") {
