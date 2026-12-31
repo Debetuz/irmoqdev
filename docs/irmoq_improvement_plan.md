@@ -359,6 +359,30 @@ Konfigurator va til (2026-12-31):
 - [ ] O99. Past (Codex, 2026-12-31). Tezlik ölçovi: `for` sarlavhasi bir marta sanaladi, şart va `i++` ning keyingi aylanişlardagi vaqti
   tananing oxirgi qatoriga yoziladi (`businesslogic/debuginstr.go`: sarlavhaga töxtaş nuqtasi qöyilmaydi).
 
+Sörovlar tezligi: 1C vaqtinçalik jadvallari örniga (2026-12-31, infostart.ru/1c/articles/2893275 maqolasi böyiça tahlil). 1C'dagi `ПОМЕСТИТЬ`,
+`УНИЧТОЖИТЬ` va menejer köçirilmaydi: IRMOQ sörovi faqat öqiydi, oraliq natija uçun `FROM (SELECT ...)` bor. Yetişmaydigani - skriptdagi röyxatni sörovga beriş:
+- [ ] O100. Örtaça. Röyxat parametri: `i.id IN (&Ids)`, virtual jadval şartida ham (`Balance(&D, item IN (&Items))`). Hozir "uuid matni kutiladi" xatosi
+  (0.66.0 da sinalgan), Savdo `modules/variants.tengo` dagi `params` röyxatni `&P0, &P1, ...` ga qölda yoyadi. Joyi: `storage.PlanParam`, `BindArgs`
+  (`storage/sqlgen/values.go`). Şartlar: har element turi tekşiriladi (float rad), böş röyxat - heç qaysi qator, `NOT IN` da hamma qator, uzun röyxat
+  bazaning parametr soni çegarasiga urilmaydi, ikkala bazada natija bir xil, `row_access` işlayveradi.
+- [ ] O101. Örtaça, O100 dan keyin. Qatorlar jadvali parametr sifatida: `FROM &Rows AS r LEFT JOIN Register.Stock.Balance(...) AS b ON b.item = r.item`
+  (1C'da jadval parametrini `ПОМЕСТИТЬ` qiliş örni). Dizayn kerak: ustun turlari qayerda aytiladi, qatorlar soni çegarasi, konstruktor va `irmoq check`.
+  Şu bilan birga köriladi: virtual jadval şartida içki sörov (`item IN (SELECT ...)`) hozir rad etiladi (`vtCond`, `query/virtual.go`).
+- [ ] O102. Örtaça (öqişda, vaqti ölçanmagan), O100 dan keyin. Savdo konfiguratsiyasida tsikl içidagi sörovlar bitta sörovga yiğiladi: "Barça tovarlar bilan
+  töldiriş" har tovarga kamida ikkita sörov yuboradi (`price_setup.yaml` -> `pricing.setup_row`: kirim narxi va amaldagi narx), kassa sotuvi har tovarga
+  ikkita qoldiq sörovi (`modules/kassa_app.tengo`), `/hs/Shop/orders` har qatorga bitta (`http_services/shop.yaml`). Oldin va keyin tezlik ölçovi bilan.
+- [ ] O103. Past. 1C'dan ötgan dasturçi adaşadigan ikki joy: (a) `SliceLast` va `Balance` da ölçov şarti `WHERE` da yozilsa ogohlantiriş: sekinroq
+  bölişi mumkin, `SliceLast` da resurs yoki boşqa ustun şarti esa maʼnosini özgartiradi (avval oxirgi yozuv olinadi, keyin filtrlanadi);
+  (b) `docs/query_language.md` da aytilsin: `Balance(&AsOf)` şu lahzadagi harakatlarni ham oladi (`period <= AsOf`), 1C'dagi `Остатки(&Период)` olmaydi.
+
+Obyekt oynasida skriptlar (2026-12-31, OneBase'ning "Modules" vkladkasi bilan solişturildi, kodi `90ba2c0`):
+- [ ] O104. Örtaça. Obyekt oynasida bitta «Skriptlar» vkladkasi: çapda hamma hodisa va skript joylari röyxati (kodi borlari belgilangan), öngda katta
+  muharrir. Hozir ular «Harakatlar», «Asosida kiritiş», «Maketlar» va «Boşqa» vkladkalariga tarqalgan, `form_commands` va `post_external` esa faqat
+  YAML matnida tahrirlanadi. YAML tuzilmasi özgarmaydi; saqlanmagan kod vkladka almaşganda yöqolmaydi, hodisalar röyxati serverdagi kontekstlardan olinadi.
+- [ ] O105. Past, O104 dan keyin. Obyektning öz moduli (OneBase va 1C'dagi "Модуль менеджера" örni): şu vkladkadan `modules/<obyekt>.tengo`
+  oçiladi yoki yaratiladi, qayerdan `import` qilingani körinadi. Yangi mexanizm yöq, `Документы.X.Метод()` uslubidagi çaqiruv olinmaydi.
+  Yozilayotganda boşqa obyektga ham yozadigan hodisa (OneBase `ПриЗаписи`) boşlanmaydi: huquq, almaşuv va qulflarga taʼsiri uçun alohida qaror kerak.
+
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
   baza javobini kutiş paytida ham uşlab turiladi, narigi baza esa şu qulfni kutadi. 5 daqiqalik sörov muddati tugagaç xato bilan
