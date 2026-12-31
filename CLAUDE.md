@@ -75,11 +75,12 @@ litsenziya kaliti, bulut varianti, NSFO.
 Tekşiruv (har commitdan oldin):
 
 ```
-go build ./... && go vet ./... && gofmt -l <paketlar> && go test -p 1 ./...
-CGO_ENABLED=0 GOOS=windows go build ./...
+bash scripts/check.sh quick   # iş davomida: yig'iş, vet, gofmt, özgargan testlar
+bash scripts/check.sh full    # commitdan oldin: hamma test, brauzer, PostgreSQL (özi oçadi va yopadi)
 ```
 
-`IRMOQ_TEST_DATABASE_URL` bölmasa PostgreSQL testlari ötkazib yuboriladi (SKIP) - hisobotda buni ayting.
+Faqat xatolar çiqadi. Çiqiş kodi 3 - yuk ostida yiqilib, yolg'iz ötgan test bor: hisobotda ayting. Qölda yuritsangiz va
+`IRMOQ_TEST_DATABASE_URL` bölmasa, PostgreSQL testlari ötkazib yuboriladi (SKIP) - buni ham ayting.
 
 ## Yangi qarorni qayerga yoziş
 

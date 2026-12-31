@@ -56,6 +56,17 @@ Windows build still works (this must never break — see "Pure Go" below):
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
 ```
 
+**One command does all of this (2026-12-31):** `bash scripts/check.sh quick`
+while working (build, vet, gofmt, dash check, every package except `api`, plus
+the `api` and browser tests in the test files you changed) and
+`bash scripts/check.sh full` before a commit: `api` in three parts, browser tests
+in two and the other packages run in parallel, against a temporary PostgreSQL
+that the script starts and stops itself (`IRMOQ_PG_BIN` if it is not found).
+It prints failures and one summary line per part. A failed test is run again
+alone; exit code 3 means it passed then - report it, do not call the run green.
+Two full runs never overlap on one computer: the second one waits. It does not
+use `-race`; CI does.
+
 Browser scenarios (2026-12-22, `internal/uitest`): six main flows of the
 built-in UI in a real headless Chrome, driven over the DevTools protocol with
 the standard library only (no Node, no chromedp). Skipped unless
