@@ -9,17 +9,6 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Yangi**
 
-- **Tezlik ölçovi (O89).** Debugger oynasidagi «⏱ Ölçaş» skriptni töxtamay bajaradi va jadval körsatadi: qaysi qator neça marta
-  işladi, qança vaqt oldi va jami vaqtning qaysi ulushi. Modul va kengaytma qatorlari ham kiradi, qatorga bosilsa manbada
-  körsatiladi. Bajariş sinov tariqasida: bazaga heç narsa yozilmaydi.
-- **Kodni tekislaş va tayyor namunalar (O90).** Skript muharririda Shift+Alt+F qator boşidagi boşliqni töğrilaydi (YAML içidagi
-  skript blokida ham), bitta bekor qiliş bilan qaytadi; matnning özi özgarmaydi. Qator boşida yozilsa yoki «Kod namunasi qöyiş»
-  orqali şart, tsikl, harakat, provodka, sörov va boşqa tayyor bölaklar qöyiladi - faqat şu skriptda işlaydiganlari.
-- **Mavjud sörov konstruktorda oçiladi (O91).** Avval konstruktor faqat yangi sörov yasardi. Endi hisobotdagi sörov, YAML'dagi
-  `query:` bloki va skriptda kursor turgan sörov oçiladi, tahrirlanadi va öz joyiga qaytadi. Murakkab ifoda, HAVING, TOTALS va içki
-  sörov öz matni bilan turadi. Oçilgan sörov asli bilan solişturiladi: biror qismi yöqoladigan bölsa, oçilmaydi va matnga
-  tegilmaydi. UNION va bölaklardan (`+`) qöşilgan matn oçilmaydi. Özgartirilgan sörovda qatorlar böliniş boşqaça böladi, izohlar
-  boşiga köçadi.
 - **Almaşuvda markaz baza (O85).** «Maʼlumot almaşuvi» sahifasida bitta bazaga «Bu baza - markaz» belgisi qöyiladi. Bir yozuvni
   ikki baza özgartirgan bölsa, markazdagisi qoladi va bazalar darrov tenglaşadi. Yengilgan qiymat ikkala bazada
   «Uçraşgan tahrirlar» röyxatida turadi: nima qolgani va nima almaştirilgani körinadi, «Körib çiqildi» tugmasi uni röyxatdan
@@ -40,6 +29,44 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
+  körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
+- **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.
+  Endi röyxat, hisobot va Excel blankida bunday son matn bölib çiqadi: raqamlari töliq, lekin Excel formulasida qatnaşmaydi.
+- **Excel katagiga siğmaydigan matn.** 32 767 belgidan uzun matnli fayl xatosiz yuklanardi, Excel esa uni buzilgan deb oçardi.
+  Endi fayl örniga qaysi ustun va qatordagi matn uzun ekani aytiladi (API'da 422 `cell_too_long`).
+- **Bazalararo almaşuvda uçraşgan tahrirlar.** Ikki baza bir hujjat yoki maʼlumotnomani özgartirib, xabarlarni bir vaqtda yuborsa,
+  har biri boşqasinikini olib, qiymatlar almaşib qolardi: hujjat, provodka va qoldiq ikki bazada har xil bölib, xato çiqmasdi.
+  Endi bunday obyekt yuborgan bazaga qayta ketadi va xabarlari uçraşmagan keyingi almaşuvda bir xil böladi.
+- **Qayta kelgan eski xabar yangi tahrirni bosmaydi.** Filial tovar yoki hujjatni özgartirgandan keyin markazdan şu yozuvning
+  eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
+  faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
+- **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
+  Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
+
+## 0.66.0 (2026-12-31)
+
+**Yangi**
+
+- **Tezlik ölçovi (O89).** Debugger oynasidagi «⏱ Ölçaş» skriptni töxtamay bajaradi va jadval körsatadi: qaysi qator neça marta
+  işladi, qança vaqt oldi va jami vaqtning qaysi ulushi. Modul va kengaytma qatorlari ham kiradi, qatorga bosilsa manbada
+  körsatiladi. Bajariş sinov tariqasida: bazaga heç narsa yozilmaydi.
+- **Kodni tekislaş va tayyor namunalar (O90).** Skript muharririda Shift+Alt+F qator boşidagi boşliqni töğrilaydi (YAML içidagi
+  skript blokida ham), bitta bekor qiliş bilan qaytadi; matnning özi özgarmaydi. Qator boşida yozilsa yoki «Kod namunasi qöyiş»
+  orqali şart, tsikl, harakat, provodka, sörov va boşqa tayyor bölaklar qöyiladi - faqat şu skriptda işlaydiganlari.
+- **Mavjud sörov konstruktorda oçiladi (O91).** Avval konstruktor faqat yangi sörov yasardi. Endi hisobotdagi sörov, YAML'dagi
+  `query:` bloki va skriptda kursor turgan sörov oçiladi, tahrirlanadi va öz joyiga qaytadi. Murakkab ifoda, HAVING, TOTALS va içki
+  sörov öz matni bilan turadi. Oçilgan sörov asli bilan solişturiladi: biror qismi yöqoladigan bölsa, oçilmaydi va matnga
+  tegilmaydi. UNION va bölaklardan (`+`) qöşilgan matn oçilmaydi. Özgartirilgan sörovda qatorlar böliniş boşqaça böladi, izohlar
+  boşiga köçadi. Tahrir qolgan qismlarni jim buzmaydi: jadval olinsa u qatnaşgan şartlar oldin körsatiladi, ustun köçsa yoki nomi
+  özgarsa tartib va TOTALS ham mos özgaradi, qöyişdan oldin sörov tekşirilib, xatosi aytiladi.
+
+**Tuzatildi**
+
+- Konfigurator YAML'dagi `script_inline: |2`, `|2-` va `| # izoh` bloklarini ham töğri taniydi. Röyxat bandidagi blokdan keyingi kalit
+  (`method:`) endi skript deb olinmaydi.
+- **Debugger.** `} else {` bilan bir qatorda turgan amalda töxtaş nuqtasi işlamasdi, BOM bilan boşlangan modulga esa umuman kirib
+  bölmasdi. Tezlik ölçovi ham şu qatorlarni endi töğri sanaydi.
 - YAML fayldagi `before_write`, `before_delete`, `before_unpost`, `post_question`, `on_open` va `on_change` bloklarida
   avtotöldiriş va izoh oynasi endi işlaydi: avval faqat nomida `script` bor kalitlar taniqli edi.
 - Sörov konstruktori nomi til sözi bilan bir xil jadval yoki maydonni (`Order`) endi qöştirnoqda yozadi: avval buzuq matn çiqardi.
@@ -66,20 +93,6 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   reglament işi esa dastur qayta işga tuşirilguniça kutardi. Endi ikkalasi darhol işlaydi.
 - Reglament işi içki xato (panic) bilan yiqilsa, dastur yopilib qolmaydi, xato tarixga yoziladi. Tarixni öqib bölmasa, oldingi yozuvlar
   bitta yangisi bilan almaştirilmaydi.
-- **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
-  körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
-- **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.
-  Endi röyxat, hisobot va Excel blankida bunday son matn bölib çiqadi: raqamlari töliq, lekin Excel formulasida qatnaşmaydi.
-- **Excel katagiga siğmaydigan matn.** 32 767 belgidan uzun matnli fayl xatosiz yuklanardi, Excel esa uni buzilgan deb oçardi.
-  Endi fayl örniga qaysi ustun va qatordagi matn uzun ekani aytiladi (API'da 422 `cell_too_long`).
-- **Bazalararo almaşuvda uçraşgan tahrirlar.** Ikki baza bir hujjat yoki maʼlumotnomani özgartirib, xabarlarni bir vaqtda yuborsa,
-  har biri boşqasinikini olib, qiymatlar almaşib qolardi: hujjat, provodka va qoldiq ikki bazada har xil bölib, xato çiqmasdi.
-  Endi bunday obyekt yuborgan bazaga qayta ketadi va xabarlari uçraşmagan keyingi almaşuvda bir xil böladi.
-- **Qayta kelgan eski xabar yangi tahrirni bosmaydi.** Filial tovar yoki hujjatni özgartirgandan keyin markazdan şu yozuvning
-  eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
-  faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
-- **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
-  Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
 
 ## 0.65.0 (2026-12-31)
 

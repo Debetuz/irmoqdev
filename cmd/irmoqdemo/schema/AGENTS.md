@@ -649,7 +649,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     (joriy qatorlar), `set_rows("rows", [...])`, `add_row("rows", {...})`, `clear_rows("rows")`. Formada tugma -
     `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
     Forma oçiq turganda özi yangilanib turadigan qiymat (kurs, qoldiq, holat) - şu buyruqqa `every: 10s` (`1s` dan `24h` gaça,
-    IRMOQ 0.66): `{name: rate, every: 1m, button: false, script: ...}`. `button: false` - tugmasiz; skriptdagi `stop_timer()`
+    IRMOQ 0.67): `{name: rate, every: 1m, button: false, script: ...}`. `button: false` - tugmasiz; skriptdagi `stop_timer()`
     keyingi takrorlarni töxtatadi. Faqat ötkazilmagan hujjat formasida işlaydi; foydalanuvçi yozayotgan maydonga tegmaydi.
     Fon işi emas: forma yopilsa töxtaydi, jadval böyiça iş - `kind: scheduled_job`.
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,

@@ -98,7 +98,11 @@ func instrumentDebug(file, src string, globals []string, module, meter bool) *de
 		in.declare(g)
 	}
 	if module {
-		in.ins.add(0, in.ref+"enter(0);")
+		at := 0
+		if strings.HasPrefix(src, "\ufeff") { // BOM faqat matn boşida ruxsat etilgan
+			at = len("\ufeff")
+		}
+		in.ins.add(at, in.ref+"enter(0);")
 	}
 	in.stmts(f.Stmts)
 	if module {
@@ -327,7 +331,7 @@ func (in *instrumenter) result(at int, e parser.Expr) {
 
 var importTextRe = regexp.MustCompile("^import\\s*\\(\\s*(\"(\\\\.|[^\"\\\\])*\"|`[^`]*`)\\s*\\)")
 
-// end - ifodaning oxiri. import(...) ning End() i boşliqlarni hisobga olmaydi.
+// end - ifodaning oxiri. import(...) ning End() i boşliqlarni, xom satrniki esa undagi CR ni hisobga olmaydi.
 func (in *instrumenter) end(e parser.Expr) int {
 	last := e
 	for {
@@ -344,6 +348,10 @@ func (in *instrumenter) end(e parser.Expr) int {
 		case *parser.ImportExpr:
 			at := in.sf.Offset(x.TokenPos)
 			return at + len(importTextRe.FindString(in.src[at:]))
+		case *parser.StringLit:
+			if at := in.sf.Offset(x.ValuePos); in.src[at] == '`' {
+				return at + strings.IndexByte(in.src[at+1:], '`') + 2
+			}
 		}
 		return in.sf.Offset(e.End())
 	}

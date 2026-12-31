@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // O89: har qator neça marta işlagani va vaqti - funksiya içidagi qatorlar alohida, natija oddiy ijro bilan bir xil.
@@ -70,6 +72,48 @@ if total.is_zero() { reject("bo'sh") }
 				t.Errorf("blokli qator faqat birinçi qator matnini beradi: %q", l.Text)
 			}
 		}
+	}
+}
+
+// profileRun - skriptni ölçov bilan bajaradi: "fayl:qator" -> marta.
+func profileRun(t *testing.T, reg *metadata.SchemaRegistry, src string) map[string]int {
+	t.Helper()
+	p := NewProfile()
+	if _, err := Run(reg, src, debugCtx(p)); err != nil {
+		t.Fatal(err)
+	}
+	p.End()
+	out := map[string]int{}
+	for _, l := range p.Report().Lines {
+		out[fmt.Sprintf("%s:%d", l.File, l.Line)] = l.Count
+	}
+	return out
+}
+
+// Qator işlagan har safar sanaladi: undagi birinçi bayonot bajarilmagan bölsa ham.
+func TestProfile_SharedLine(t *testing.T) {
+	got := profileRun(t, testRegistry(t), `for i in [1, 2, 3] {
+    if i == 1 {
+        a := 1 } else { a := 2; a += 1
+    }
+}
+for i in [1, 2] { a := i; a += 1 }
+`)
+	for line, want := range map[string]int{":1": 1, ":2": 3, ":3": 3, ":6": 1} {
+		if got[line] != want {
+			t.Errorf("qator %s: %d marta, kutilgan %d", line, got[line], want)
+		}
+	}
+}
+
+// Asboblaş matnni notögri kesib, jim taşlab ketmasin: BOM bilan boşlangan modul va xom satrdagi yakka CR.
+func TestProfile_BOMAndCR(t *testing.T) {
+	reg := testRegistry(t)
+	reg.Modules = map[string]string{"m": "\ufeffexport func(x) {\n    return x + 2\n}\n"}
+	src := "m := import(\"m\")\nf := func() { return `a\rb` }\nif m(1) != 3 || f() != \"ab\" { reject(\"buzildi\") }\n"
+	got := profileRun(t, reg, src)
+	if got[":2"] != 2 || got[":3"] != 1 || got[DebugModulePrefix+"m:2"] != 1 {
+		t.Errorf("qatorlar: %v", got)
 	}
 }
 

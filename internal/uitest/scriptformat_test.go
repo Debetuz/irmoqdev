@@ -1,9 +1,13 @@
 package uitest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Muharrirda (YAML içidagi skript bloki): tekislaş bitta bekor qiliş qadami, namuna kontekstga qarab taklif qilinadi.
@@ -42,4 +46,92 @@ func TestUI_FormatAndSnippets(t *testing.T) {
 	p.screenshot("snippets")
 	p.click("namuna", `document.querySelector('.snip-list [data-snip="reject_empty"]')`)
 	p.until("qöyildi", `editor.getModel().getLineContent(9).startsWith("  if !is_filled(object.title) { reject(") && !document.querySelector(".snip-list")`)
+}
+
+// YAML blokining çegarasi: `|2` da çekiniş kalitdan sanaladi, namuna çekinişsiz qatorda ham blok içida qoladi va faqat şu
+// turdagi obyektda işlaydigani taklif qilinadi. Natija YAML sifatida öqiladi.
+func TestUI_ScriptBlockBounds(t *testing.T) {
+	a := errAppWith(t, nil)
+	files := map[string]string{
+		"processors/z_indent.yaml":  "kind: processor\nname: ZIndent\nscript_inline: |2-  # izoh\n      if true {\n         x := `a\n    b\n         c`\n      }\n",
+		"processors/z_blank.yaml":   "kind: processor\nname: ZBlank\nscript_inline: |\n  if true {\n\n  }\n  x := 1\n",
+		"processors/z_empty.yaml":   "kind: processor\nname: ZEmpty\nscript_inline: |\n\n",
+		"http_services/z_http.yaml": "kind: http_service\nname: ZHttp\nbase_path: zz\nhandlers:\n  - script_inline: |\n      x := 1\n    method: GET\n    path: a\n",
+	}
+	for name, text := range files {
+		path := filepath.Join(a.schema, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt", `document.querySelectorAll("#tree .tl").length > 5 && !!state.meta`)
+	open := func(name string, line, column int) {
+		t.Helper()
+		p.until(name, fmt.Sprintf(`openText(%s).then(() => (editor.setPosition({ lineNumber: %d, column: %d }), editor.getValue().includes("name: Z")))`, js(name), line, column))
+	}
+	script := func() string {
+		t.Helper()
+		var doc struct {
+			Script string `yaml:"script_inline"`
+		}
+		if err := yaml.Unmarshal([]byte(p.str(`editor.getValue()`)), &doc); err != nil {
+			t.Errorf("YAML buzildi: %v\n%s", err, p.str(`editor.getValue()`))
+		}
+		return doc.Script
+	}
+	insert := func(id string) {
+		t.Helper()
+		p.do(`(editor.getAction("irmoq.snippet").run(), true)`)
+		p.until("röyxat", `!!document.querySelector('.snip-list [data-snip="`+id+`"]')`)
+		p.do(`(window.snips = [...document.querySelectorAll(".snip-list [data-snip]")].map((e) => e.dataset.snip), true)`)
+		p.click(id, `document.querySelector('.snip-list [data-snip="`+id+`"]')`)
+		p.until("qöyildi", `!document.querySelector(".snip-list")`)
+	}
+
+	open("processors/z_indent.yaml", 4, 8)
+	p.do(`editor.getAction("irmoq.format").run()`)
+	if got, want := script(), "if true {\n    x := `a\n  b\n       c`\n}"; got != want {
+		t.Errorf("tekislangan skript: %q, kutilgan %q", got, want)
+	}
+
+	open("processors/z_blank.yaml", 5, 1)
+	insert("if")
+	if got, want := script(), "if true {\n  if shart {\n    \n  }\n}\nx := 1\n"; got != want {
+		t.Errorf("böş qatordagi namuna: %q, kutilgan %q", got, want)
+	}
+	if got := p.str(`snips.join()`); got != "if,if_else,for_rows,query,message,log_rows" {
+		t.Errorf("işlovdagi namunalar: %s", got)
+	}
+	open("processors/z_empty.yaml", 4, 1)
+	insert("message")
+	if got := script(); got != "user_message(\"Xabar\")\n" {
+		t.Errorf("böş blokdagi namuna: %q", got)
+	}
+	// Matnli qatorning boşi: namuna undan oldin, alohida qatorda.
+	open("processors/z_blank.yaml", 9, 1)
+	insert("message")
+	if got := script(); !strings.HasSuffix(got, "}\nuser_message(\"Xabar\")\nx := 1\n") {
+		t.Errorf("matn oldidagi namuna: %q", got)
+	}
+
+	// Röyxat bandining keyingi kaliti skriptga kirmaydi.
+	open("http_services/z_http.yaml", 6, 10)
+	if got := p.str(`JSON.stringify([scriptContexts(editor.getModel(), 6), scriptBlock(editor.getModel(), 6).to, !!scriptBlock(editor.getModel(), 7)])`); got != `[["http"],6,false]` {
+		t.Errorf("HTTP servis bloki: %s", got)
+	}
+
+	// Oyna oçiq turganda boşqa faylga ötilsa, namuna ham, tekislangan matn ham unga tuşmaydi.
+	p.do(`(editor.getAction("irmoq.snippet").run(), true)`)
+	p.until("röyxat", `!!document.querySelector('.snip-list [data-snip="if"]')`)
+	open("processors/z_empty.yaml", 1, 1)
+	p.do(`(window.was = editor.getValue(), document.querySelector('.snip-list [data-snip="if"]').click(), true)`)
+	p.settle()
+	if p.str(`String(editor.getValue() === was)`) != "true" {
+		t.Error("namuna boşqa faylga tuşdi")
+	}
 }

@@ -341,11 +341,23 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   qiladi (`seq++`, `api/ui/app.js`), `TestUI_RefListLateAnswer` (2026-12-31).
 - [ ] O92. Örtaça (öqişda). Fon işi (`startBgJob`: `background: true` işlov, eksport, qoralamalarni ötkaziş) dastur yopilganda kutilmaydi: baza
   yopilsa, yozayotgani yarmida qolişi mumkin. Yeçim varianti: `Server.Shutdown` (`api/shutdown.go`) ularni ham kutsin.
+- [ ] O93. Past (2026-12-31, kompyuter yuklanganda 40 tadan 1-2). Sahifa töliq qayta oçilganda eski jonli oqim (`/api/v1/events`) har doim ham darhol
+  uzilmaydi: `pagehide` da `abort()` bor (`app.js`), lekin yuklama ostida brauzer uni keçiktiradi. 6 ta oqim yig'ilsa sahifa sörovlari
+  qotadi. Yeçim varianti: server şu brauzer oynasining oldingi oqimini özi yopsin (oyna belgisi `sessionStorage` da).
+
+Iş tartibi (2026-12-31, SI bilan işlaş xarajatini kamaytiriş):
+- [x] O94. Tekşiruv bitta buyruqda: `scripts/check.sh quick|full`, faqat xatolar çiqadi, PostgreSQL özi oçiladi.
+- [x] O95. Git hook'lar: gofmt, vet, uzun tire, commit xabari (`.githooks`, yoqiş: `bash scripts/check.sh hooks`).
+- [x] O96. Reja bandlarini sessiyalar orasida böliş: `scripts/band.sh list|new|take|free`.
 
 Konfigurator va til (2026-12-31):
 - [x] O89. Tezlik ölçovi: Debugger oynasida «Ölçaş», qator böyiça marta va vaqt (`businesslogic/profile.go`).
 - [x] O90. Skript muharririda tekislaş (Shift+Alt+F) va tayyor namunalar (`businesslogic/format.go`, `snippets.go`).
 - [x] O91. Mavjud sörov konstruktorda oçiladi, yöqotişsiz (`query/builder.go`, `api/ui/configurator_query.js`). Qolgani: UNION oçilmaydi.
+- [ ] O98. Past (Codex, 2026-12-31). Sörov konstruktori: skriptda parametr öşa nomda qolib turi özgarsa (`title = &P` -> `price = &P`),
+  çaqiruvdagi qiymat endi mos kelmasligi aytilmaydi, faqat nomlar solişturiladi (`openCodeQuery`).
+- [ ] O99. Past (Codex, 2026-12-31). Tezlik ölçovi: `for` sarlavhasi bir marta sanaladi, şart va `i++` ning keyingi aylanişlardagi vaqti
+  tananing oxirgi qatoriga yoziladi (`businesslogic/debuginstr.go`: sarlavhaga töxtaş nuqtasi qöyilmaydi).
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
@@ -375,9 +387,6 @@ Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
   (b) Excel'da kasr xonasi 6 dan köp son töliq saqlanadi, lekin 6 xona bilan körinadi.
 
 Savdo konfiguratsiyasi:
-- [ ] O93. Past (2026-12-31, kompyuter yuklanganda 40 tadan 1-2). Sahifa töliq qayta oçilganda eski jonli oqim (`/api/v1/events`) har doim ham darhol
-  uzilmaydi: `pagehide` da `abort()` bor (`app.js`), lekin yuklama ostida brauzer uni keçiktiradi. 6 ta oqim yig'ilsa sahifa sörovlari
-  qotadi. Yeçim varianti: server şu brauzer oynasining oldingi oqimini özi yopsin (oyna belgisi `sessionStorage` da).
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).
 - [x] S2. Qaytarişda qoldiq `Returnable` registridan, qulf va Smart Retry bilan (`balances.Returnable.get`).
 - [x] S3. Inventarizatsiya qoldiqni hujjat sanasidagi holat böyiça oladi.

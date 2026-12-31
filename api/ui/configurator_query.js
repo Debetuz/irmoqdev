@@ -7,6 +7,7 @@
 const QC_AGG = ["", "SUM", "COUNT", "MIN", "MAX", "AVG"];
 const QC_OPS = ["=", "<>", ">", ">=", "<", "<=", "LIKE", "NOT LIKE", "IN", "NOT IN", "IS NULL", "IS NOT NULL"];
 const QC_PERIODS = ["", "day", "week", "month", "quarter", "year"];
+const QC_LITERAL = /^(?:\d+(?:\.\d+)?|'(?:[^']|'')*'|NULL|TRUE|FALSE)$/i;
 const QC_PREFIX = { catalog: "Catalog.", document: "Document.", chart: "Chart." };
 
 function qcNumeric(c) { return c.type === "int" || c.type.startsWith("decimal"); }
@@ -16,6 +17,50 @@ function qcIdent(n) { return /^[\p{L}_][\p{L}\p{N}_]*$/u.test(n) && !(querySchem
 function qcName(s) { return s.replace(/"((?:[^"]|"")*)"/g, (m, n) => n.replaceAll('""', '"')); }
 // qcCode - satr, izoh va qöştirnoqli nomlar olib taşlangan matn.
 function qcCode(s) { return s.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g, " "); }
+// qcMask - satr, izoh va qöştirnoqli nomlar örnida şunça probel: topilgan joy asl matnda ham öşa.
+function qcMask(s) { return s.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g, (m) => " ".repeat(m.length)); }
+// qcSame - ikki nom bitta ustunniki: til katta-kiçik harfni ajratmaydi.
+function qcSame(a, b) { return qcName(a).toLowerCase() === qcName(b).toLowerCase(); }
+
+// qcTop - şartning eng yuqori AND bölaklari. OR bölsa bölinmaydi (many - qoşni şart yonida qavs kerak); ok - qavslar juft.
+function qcTop(text) {
+  const parts = [];
+  let depth = 0, between = 0, from = 0, or = false, ok = true;
+  for (const m of qcMask(text).matchAll(/[()]|[&.]?[\p{L}_][\p{L}\p{N}_]*/gu)) {
+    const w = m[0].toUpperCase();
+    if (w === "(" || w === "CASE") depth++;
+    else if (w === ")" || w === "END") { if (--depth < 0) ok = false; }
+    else if (depth) continue;
+    else if (w === "BETWEEN") between++;
+    else if (w === "OR") or = true;
+    else if (w === "AND") { if (between) between--; else { parts.push(text.slice(from, m.index).trim()); from = m.index + 3; } }
+  }
+  parts.push(text.slice(from).trim());
+  return { parts: or ? [text.trim()] : parts, many: or || parts.length > 1, ok: ok && depth === 0 };
+}
+function qcAll(parts) { return parts.map((x) => (qcTop(x).many ? `(${x})` : x)).join(" AND "); }
+
+// qcNoAgg - matndan agregat çaqiruvlari olib taşlangani (oyna funksiyasi agregat emas); farq bölsa ifodada agregat bor.
+function qcNoAgg(text) {
+  const mask = qcMask(text);
+  for (const m of mask.matchAll(/(?<![\p{L}\p{N}_.&])(?:SUM|COUNT|MIN|MAX|AVG)\s*\(/giu)) {
+    let i = m.index + m[0].length;
+    for (let depth = 1; i < mask.length && depth; i++) depth += mask[i] === "(" ? 1 : mask[i] === ")" ? -1 : 0;
+    if (mask[i - 1] === ")" && !/^\s*OVER\b/i.test(mask.slice(i))) return text.slice(0, m.index) + "?" + qcNoAgg(text.slice(i));
+  }
+  return text;
+}
+function qcHasAgg(text) { return qcNoAgg(text) !== text; }
+// qcMentions - matnda şu ifoda (maydon yöli) uçraydimi.
+function qcMentions(text, expr) {
+  const norm = (s) => qcName(s.replace(/'(?:[^']|'')*'/g, "''")).replace(/\s+/g, " ");
+  return new RegExp("(?<![\\p{L}\\p{N}_.])" + norm(expr).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}_.])", "iu").test(norm(text));
+}
+// qcRename - matndagi nomni almaştiradi (TOTALS natija ustuni nomlaridan iborat).
+function qcRename(text, from, to) {
+  return text.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"]|"")*"|[&.]?[\p{L}_][\p{L}\p{N}_]*(?!\s*\()/gu, (m) => (/^["\p{L}_]/u.test(m) && qcSame(m, from) ? to : m));
+}
+
 function qcParams(text) { return [...new Set([...qcCode(text).matchAll(/&([\p{L}_][\p{L}\p{N}_]*)/gu)].map((m) => m[1]))]; }
 // qcRef - jadvalga ifodada qanday murojaat qilinadi: taxallus, u bölmasa nomining oxirgi qismi.
 function qcRef(tb) { return tb.alias || qcIdent(tb.virtual ? qcName(tb.virtual) : qcName(tb.path).split(".").pop()); }
@@ -80,9 +125,15 @@ function qcJoinOn(tb, before) {
 }
 
 // qcMissing - töldirilmagan joy bor (matnda "?" turadi): bunday sörovni sinaş ham, qöyiş ham mumkin emas.
+// Qavsi juft bölmagan bölak ham şunday: u qoşnisiga qöşilib ketardi.
 function qcMissing(q) {
-  return q.tables.some((tb, i) => (i && !tb.on) || tb.sub === "") || q.fields.some((f) => !f.expr) || q.where.some((w) => (w.raw === undefined ? !w.op.startsWith("IS") && !w.value : !w.raw));
+  const bad = (s) => !s || !qcTop(s).ok;
+  return q.tables.some((tb, i) => (i && bad(tb.on)) || tb.sub === "") || q.fields.some((f) => bad(f.expr)) || !!q.having && bad(q.having)
+    || q.where.some((w) => (w.raw === undefined ? !w.op.startsWith("IS") && bad(w.value) : bad(w.raw)));
 }
+
+// qcOrder - ORDER BY elementi matni. at - nomi yöq ustunga boğlangan tartib raqami: ustun köçsa raqam ham özgaradi.
+function qcOrder(q, o) { return o.at ? String(q.fields.indexOf(o.at) + 1) : o.alias; }
 
 function qcEmpty() { return { tables: [], fields: [], where: [], group: [], order: [], distinct: false, limit: "", offset: "", having: "", totals: "", explicit: false, comments: [], types: {} }; }
 
@@ -104,9 +155,12 @@ function qcText(q) {
   if (!q.tables.length || !q.fields.length) return "";
   const src = (tb) => (tb.sub === undefined ? tb.path + (tb.virtual ? "." + tb.virtual + qcArgs(tb) : "") : `(${tb.sub})`) + (tb.alias ? " AS " + tb.alias : "");
   const expr = (f) => (f.agg ? `${f.agg}(${f.expr || "?"})` : f.expr || "?");
-  // Qölda yozilgan OR qavssiz qolsa, qoşni şart bilan boşqaça bog'lanadi.
+  // Qölda yozilgan OR (qiymat maydonida ham) qavssiz qolsa, qoşni şart bilan boşqaça bog'lanadi.
   const cond = (w) => {
-    if (w.raw !== undefined) return /\b(OR|AND)\b/i.test(qcCode(w.raw)) ? `(${w.raw})` : w.raw || "?";
+    const s = w.raw === undefined ? plain(w) : w.raw || "?";
+    return qcTop(s).many ? `(${s})` : s;
+  };
+  const plain = (w) => {
     if (w.op.startsWith("IS")) return `${w.expr} ${w.op}`;
     return `${w.expr} ${w.op} ${w.value && w.op.endsWith("IN") && !w.value.startsWith("(") ? `(${w.value})` : w.value || "?"}`;
   };
@@ -117,7 +171,7 @@ function qcText(q) {
   const group = qcGroup(q), limited = q.limit !== "" && q.limit !== undefined && q.limit !== null;
   if (group.length) out.push("GROUP BY " + group.join(", "));
   if (q.having) out.push("HAVING " + q.having);
-  if (q.order.length) out.push("ORDER BY " + q.order.map((o) => o.alias + (o.desc ? " DESC" : "")).join(", "));
+  if (q.order.length) out.push("ORDER BY " + q.order.map((o) => qcOrder(q, o) + (o.desc ? " DESC" : "")).join(", "));
   if (limited) out.push("LIMIT " + q.limit + (q.offset ? " OFFSET " + q.offset : ""));
   if (q.totals) out.push("TOTALS " + q.totals);
   return out.join("\n");
@@ -141,28 +195,44 @@ async function qcLoad(text) {
 
 // openQueryConstructor - onInsert(matn, loaded): "Qöyiş" bosilganda. text - oçiladigan sörov, q - uning öqilgan holati
 // (qcLoad); loaded - konstruktordagi sörov şu matndan (tozalanmagan). Hali özgartirilmagan sörov asl matni bilan qaytadi.
+// onInsert false qaytarsa oyna yopilmaydi: qiladigan joy özgargan, yozilgan sörov yöqolmasin.
 async function openQueryConstructor(onInsert, text, loadedQuery) {
   await loadQuerySchema();
   const q = loadedQuery || qcEmpty();
   let loaded = !!loadedQuery, initial = qcText(q);
-  const params = {}; // sinov uçun parametr qiymatlari
+  const params = Object.create(null); // sinov uçun parametr qiymatlari
   const open = new Set(); // yoyilgan havola ustunlari
   const kept = new Set(["having", "totals", "offset"].filter((k) => q[k])); // konstruktorda tugmasi yöq qismlar - matndan kelgani körinadi
   const list = el("div", { class: "qc-list" }), mid = el("div", { class: "qc-mid" }), right = el("div", { class: "qc-right" });
   const sql = el("pre", { class: "qc-sql", "data-qc-sql": "1" }), parBox = el("div", { class: "rd-row" }), result = el("div", { class: "qc-result" });
   const search = el("input", { type: "search", placeholder: t("cfg.qc_find"), "data-qc-find": "1", oninput: () => drawList() });
-  const insert = el("button", { type: "button", class: "play", "data-qc-insert": "1", onclick: () => { const now = qcText(q); dlg.close(); onInsert(loaded && now === initial ? text : now, loaded); } }, t("cfg.qc_insert"));
+  const insert = el("button", { type: "button", class: "play", "data-qc-insert": "1", onclick: () => put() }, t("cfg.qc_insert"));
   const run = el("button", { type: "button", class: "play", "data-qc-run": "1", onclick: () => test() }, "▶ " + t("cfg.qc_run"));
   const clear = el("button", { type: "button", "data-qc-clear": "1", onclick: () => { if (qcText(q) !== initial && !confirm(t("cfg.confirm_unsaved"))) return; Object.assign(q, qcEmpty()); loaded = false; initial = ""; change(); } }, t("cfg.qc_clear"));
   const body = el("div", { class: "qc" }, el("div", { class: "qc-cols" }, el("div", { class: "qc-left" }, search, list), mid, right),
     el("div", { class: "qc-foot" }, el("div", { class: "qc-text" }, sql, parBox, el("div", { class: "qc-btns" }, clear, run, insert)), result));
   const dlg = modalBox(t("cfg.qc_title"), body, "qc-box", () => !q.fields.length || qcText(q) === initial || confirm(t("cfg.confirm_unsaved")));
 
+  // put - tahrirlangan sörovni oldin server tekşiradi: konstruktor qoldirgan nomuvofiqlik (öçirilgan ustun, guruhlanmagan
+  // maydon) skript yoki hisobotga jim tuşmasin.
+  const put = async () => {
+    const now = qcText(q), same = loaded && now === initial;
+    if (!same) {
+      let bad = "";
+      insert.disabled = true;
+      try { bad = (await api("POST", "/api/v1/configurator/query", { text: now })).error || ""; } catch (err) { bad = err.message; }
+      insert.disabled = false;
+      if (!dlg.overlay.isConnected) return;
+      if (qcText(q) !== now) { put(); return; }
+      if (bad && !confirm(t("cfg.qc_invalid", { reason: bad }))) return;
+    }
+    if (onInsert(same ? text : now, loaded) !== false) dlg.close();
+  };
   const change = () => { drawMid(); drawRight(); drawText(); };
   const aliasOf = (expr) => { // s.item.title -> item_title; band bölsa raqam bilan
     const base = qcName(expr).split(".").slice(1).join("_");
     let a = qcIdent(base);
-    for (let i = 2; q.fields.some((f) => f.alias === a); i++) a = qcIdent(base + i);
+    for (let i = 2; q.fields.some((f) => qcSame(f.alias, a)); i++) a = qcIdent(base + i);
     return a;
   };
   const select = (opts, value, onchange, attrs) => el("select", { ...attrs, onchange: (e) => onchange(e.target.value) }, opts.map((o) => el("option", { value: o, selected: o === value }, o || "-")));
@@ -179,34 +249,56 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
   };
   const addTable = (path, virtual) => {
     const tb = { path: path.split(".").map(qcIdent).join("."), virtual, period: "", rest: "", alias: qcAlias(path, new Set(q.tables.map((x) => qcName(qcRef(x)).toLowerCase()))), join: "LEFT", on: "" };
+    if (!pinOrder()) return;
     tb.on = qcJoinOn(tb, q.tables);
     q.tables.push(tb);
     change();
     mid.lastElementChild.scrollIntoView({ block: "start" });
   };
   const removeTable = (tb) => {
-    const mine = (expr) => qcUses(q, expr, tb);
+    const mine = (expr) => qcUses(q, expr, tb), rest = q.tables.filter((x) => x !== tb);
+    // Jadval bilan faqat unga tegişli şartlar ketadi va ular aytiladi (oddiy `a.x = b.y` boğlaniş örniga yangisi qöyilsa - yöq).
+    const lost = [], split = (text) => { const keep = [], gone = []; for (const x of text ? qcTop(text).parts : []) (mine(x) ? gone : keep).push(x); return { keep, gone }; };
+    const where = q.where.filter((w) => {
+      const uses = w.raw === undefined ? mine(w.expr) || mine(w.value || "") : mine(w.raw);
+      if (uses) lost.push(w.raw === undefined ? `${w.expr} ${w.op} ${w.value || ""}`.trim() : w.raw);
+      return !uses;
+    });
+    const joins = rest.map((o, i) => {
+      const { keep, gone } = split(o.on), auto = i && gone.length ? qcJoinOn(o, rest.slice(0, i)) : "";
+      lost.push(...gone.filter((x) => (i && !auto) || !/^[\p{L}\p{N}_."]+\s*=\s*[\p{L}\p{N}_."]+$/u.test(x)));
+      if (!i) where.push(...keep.map((raw) => ({ raw }))); // FROM ga ötgan jadvalda ON yöq
+      return !i ? "" : gone.length ? qcAll([auto, ...keep].filter((x, n, all) => x && all.indexOf(x) === n)) : o.on;
+    });
+    const having = split(q.having);
+    lost.push(...having.gone);
+    if (!pinOrder() || (lost.length && !confirm(t("cfg.qc_lost", { list: lost.join("\n") })))) return;
     dropFields(q.fields.filter((f) => mine(f.expr)));
-    q.where = q.where.filter((w) => !mine(w.raw === undefined ? w.expr : w.raw));
     q.group = q.group.filter((g) => !mine(g));
-    q.order = q.order.filter((o) => !mine(o.alias));
-    const broken = q.tables.filter((o) => o !== tb && o.on && mine(o.on));
-    q.tables = q.tables.filter((x) => x !== tb);
-    for (const o of broken) o.on = qcJoinOn(o, q.tables.slice(0, q.tables.indexOf(o)));
+    q.order = q.order.filter((o) => o.at || !mine(o.alias));
+    if (having.gone.length) q.having = qcAll(having.keep);
+    rest.forEach((o, i) => { o.on = joins[i]; });
+    q.where = where;
+    q.tables = rest;
     change();
   };
-  // pinOrder - `ORDER BY 2` ustun örniga bog'langan: örinlar özgarişidan oldin uning nomiga almaştiriladi.
-  const pinOrder = () => { for (const o of q.order) { const f = /^\d+$/.test(o.alias) && q.fields[Number(o.alias) - 1]; if (f) o.alias = f.alias || (f.agg ? `${f.agg}(${f.expr})` : f.expr); } };
-  const dropFields = (gone) => {
-    pinOrder();
+  // pinOrder - `ORDER BY 2` ustun örniga bog'langan: örinlar özgarişidan oldin öşa ustunning özi eslab qolinadi. `*` neçta ustun
+  // berişini konstruktor bilmaydi, u bilan raqam kimniki ekani nomaʼlum: örinlar özgartirilmaydi (false).
+  const pinOrder = () => {
+    const nums = q.order.filter((o) => o.at || /^\d+$/.test(o.alias));
+    if (nums.length && q.fields.some((f) => /(^|\.)\*$/.test(f.expr))) { alert(t("cfg.qc_order_star")); return false; }
+    for (const o of nums) { const f = !o.at && q.fields[Number(o.alias) - 1]; if (f && f.alias) o.alias = f.alias; else if (f) o.at = f; }
+    return true;
+  };
+  const dropFields = (gone) => { // oldin pinOrder
     q.fields = q.fields.filter((f) => !gone.includes(f));
-    q.order = q.order.filter((o) => !gone.some((f) => f.alias && f.alias === o.alias));
+    q.order = q.order.filter((o) => !gone.includes(o.at) && !gone.some((f) => f.alias && qcSame(f.alias, o.alias)));
     q.group = q.group.filter((g) => !gone.some((f) => !f.agg && f.expr === g));
   };
   const picked = (expr) => { const { key } = qcFind(q, expr); return q.fields.filter((f) => !f.raw && qcFind(q, f.expr).key === key); };
   const toggle = (expr, c) => {
     const was = picked(expr);
-    if (was.length) dropFields(was); else q.fields.push({ expr, alias: aliasOf(expr), agg: "", type: c.type });
+    if (was.length) { if (pinOrder()) dropFields(was); } else q.fields.push({ expr, alias: aliasOf(expr), agg: "", type: c.type });
     change();
   };
   // columnRows - ustunlar; havola ustuni yoyilsa nişon obyektning maydonlari (uning içida yana havola - çeksiz emas, 3 pog'ona).
@@ -228,7 +320,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     const top = mid.scrollTop;
     mid.replaceChildren(...q.tables.map((tb, i) => el("div", { class: "qc-tb" },
       el("div", { class: "qc-tbhead" }, el("b", null, tb.sub === undefined ? tb.path + (tb.virtual ? "." + tb.virtual : "") : t("cfg.qc_subquery")), tb.alias ? el("span", { class: "muted" }, " AS " + tb.alias) : null,
-        qcPeriodic(tb) ? el("label", null, t("cfg.rd.period") + " ", select(QC_PERIODS, tb.period.toLowerCase(), (v) => { tb.period = v; if (!v) dropFields(q.fields.filter((f) => { const x = qcFind(q, f.expr); return !f.raw && x.tb === tb && x.key.endsWith(".period"); })); change(); })) : null,
+        qcPeriodic(tb) ? el("label", null, t("cfg.rd.period") + " ", select(QC_PERIODS, tb.period.toLowerCase(), (v) => { if (!pinOrder()) { change(); return; } tb.period = v; if (!v) dropFields(q.fields.filter((f) => { const x = qcFind(q, f.expr); return !f.raw && x.tb === tb && x.key.endsWith(".period"); })); change(); })) : null,
         el("button", { type: "button", class: "fd-mini", title: t("cfg.remove"), onclick: () => removeTable(tb) }, "✕")),
       i ? el("div", { class: "rd-row" }, select(["LEFT", "INNER", "RIGHT", "FULL"], tb.join, (v) => { tb.join = v; drawText(); }), "ON",
         el("input", { type: "text", class: "qc-on", "data-qc-need": "1", placeholder: t("cfg.qc_on_hint"), value: tb.on, spellcheck: "false", oninput: (e) => { tb.on = e.target.value.trim(); drawText(); } })) : null,
@@ -240,24 +332,35 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
   };
 
   const block = (title, rows, empty) => el("div", { class: "rd-block" }, el("h3", null, title), rows.length ? rows : el("p", { class: "muted" }, empty));
-  const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return; pinOrder(); [arr[i], arr[j]] = [arr[j], arr[i]]; change(); };
+  const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length || !pinOrder()) return; [arr[i], arr[j]] = [arr[j], arr[i]]; change(); };
   const typeOf = (x) => (x.type === undefined ? (qcFind(q, x.expr).col || { type: "" }).type : x.type);
   const aggs = (f) => { const type = f.raw ? "" : typeOf(f); return !type || qcNumeric({ type }) ? QC_AGG : ["", "COUNT", "MIN", "MAX"]; };
-  const setAgg = (f, v) => { if (v) q.group = q.group.filter((g) => g !== f.expr); f.agg = v; change(); };
-  // rename - ORDER BY dagi nom maydon taxallusi bilan birga özgaradi.
+  // HAVING maydonning özini söraydigan bölsa guruh qoladi (GROUP BY röyxatida körinadi).
+  const setAgg = (f, v) => { if (v && !qcMentions(qcNoAgg(q.having), f.expr)) q.group = q.group.filter((g) => g !== f.expr); f.agg = v; change(); };
+  // rename - ORDER BY va TOTALS dagi nom maydon taxallusi bilan birga özgaradi.
   const rename = (f, e) => {
     const v = e.target.value.trim(), name = v && qcIdent(qcName(v));
-    if ((v && !/^([\p{L}_][\p{L}\p{N}_]*|"([^"]|"")+")$/u.test(v)) || (!v && f.alias) || (name && q.fields.some((x) => x !== f && x.alias === name))) { e.target.value = f.alias; return; }
-    pinOrder();
-    for (const o of q.order) if (f.alias && o.alias === f.alias) o.alias = name || f.expr;
+    if ((v && !/^([\p{L}_][\p{L}\p{N}_]*|"([^"]|"")+")$/u.test(v)) || (!v && f.alias) || (name && q.fields.some((x) => x !== f && qcSame(x.alias, name)))) { e.target.value = f.alias; return; }
+    const was = f.alias || (f.raw || f.agg ? "" : qcIdent(qcName(f.expr).split(".").pop()));
+    if (name && was) {
+      for (const o of q.order) if (!o.at && qcSame(o.alias, was)) o.alias = name;
+      q.totals = qcRename(q.totals, was, name);
+    }
     f.alias = name; change();
   };
   const reexpr = (f) => (v) => {
     const at = q.group.indexOf(f.expr);
     if (!f.agg && at >= 0) q.group[at] = v;
     f.expr = v;
-    if (!f.agg) f.has_agg = /\b(SUM|COUNT|MIN|MAX|AVG)\s*\([^()]*\)(?!\s*OVER\b)/i.test(qcCode(v));
-    if (f.has_agg) { f.nogroup = true; q.group = q.group.filter((g) => g !== v); }
+    const had = f.has_agg;
+    if (!f.agg) f.has_agg = qcHasAgg(v);
+    if (f.has_agg) { f.nogroup = true; q.group = q.group.filter((g) => g !== v); } else if (had) f.nogroup = QC_LITERAL.test(v);
+  };
+  const sortBy = (f) => { // nomsiz özgarmas qiymat faqat tartib raqami bilan
+    const o = { alias: f.alias || (f.agg ? `${f.agg}(${f.expr})` : f.expr), desc: false };
+    if (!f.agg && !f.alias && QC_LITERAL.test(f.expr) && pinOrder()) o.at = f;
+    if (!q.order.some((x) => qcSame(qcOrder(q, x), qcOrder(q, o)))) q.order.push(o);
+    change();
   };
   const extra = () => q.group.map((g, i) => [g, i]).filter(([g]) => !q.fields.some((f) => !f.agg && f.expr === g));
   const drawRight = () => right.replaceChildren(
@@ -266,8 +369,8 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
       f.raw ? textIn(f.expr, reexpr(f), { class: "qc-on", "data-qc-need": "1", "data-qc-raw": "1", title: f.expr }) : el("span", { class: "qc-expr", title: f.expr }, f.expr), "AS",
       el("input", { type: "text", value: f.alias, spellcheck: "false", onchange: (e) => rename(f, e) }),
       el("button", { type: "button", class: "fd-mini", onclick: () => move(q.fields, i, -1) }, "↑"), el("button", { type: "button", class: "fd-mini", onclick: () => move(q.fields, i, 1) }, "↓"),
-      el("button", { type: "button", class: "fd-mini", title: t("cfg.qc_sort"), "data-qc-sort": f.alias || f.expr, onclick: () => { const by = f.alias || (f.agg ? `${f.agg}(${f.expr})` : f.expr); if (!q.order.some((o) => o.alias === by)) q.order.push({ alias: by, desc: false }); change(); } }, "⇅"),
-      el("button", { type: "button", class: "fd-mini", onclick: () => { dropFields([f]); change(); } }, "✕"))), t("cfg.qc_no_fields")),
+      el("button", { type: "button", class: "fd-mini", title: t("cfg.qc_sort"), "data-qc-sort": f.alias || f.expr, onclick: () => sortBy(f) }, "⇅"),
+      el("button", { type: "button", class: "fd-mini", onclick: () => { if (pinOrder()) { dropFields([f]); change(); } } }, "✕"))), t("cfg.qc_no_fields")),
     block(t("cfg.qc_where"), q.where.map((w, i) => el("div", { class: "rd-row" },
       w.raw === undefined ? [el("span", { class: "qc-expr", title: w.expr }, w.expr), select(QC_OPS, w.op, (v) => { w.op = v; change(); }, { "data-qc-op": w.expr }),
         w.op.startsWith("IS") ? null : textIn(w.value, (v) => { w.value = v; }, { "data-qc-need": "1", title: t("cfg.qc_value_hint") })]
@@ -276,7 +379,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     extra().length ? block("GROUP BY", extra().map(([g, i]) => el("div", { class: "rd-row" }, el("span", { class: "qc-expr", title: g }, g),
       el("button", { type: "button", class: "fd-mini", onclick: () => { q.group.splice(i, 1); change(); } }, "✕")))) : "",
     ...[["having", "HAVING"], ["totals", "TOTALS"]].filter(([k]) => kept.has(k)).map(([k, title]) => block(title, [el("div", { class: "rd-row" }, textIn(q[k], (v) => { q[k] = v; }, { class: "qc-on", "data-qc-part": k, title: q[k] }))])),
-    block(t("cfg.rd.sort"), q.order.map((o, i) => el("div", { class: "rd-row" }, el("span", { class: "qc-expr" }, o.alias),
+    block(t("cfg.rd.sort"), q.order.map((o, i) => el("div", { class: "rd-row" }, el("span", { class: "qc-expr" }, qcOrder(q, o)),
       el("label", { class: "rd-check" }, el("input", { type: "checkbox", checked: o.desc, onchange: (e) => { o.desc = e.target.checked; drawText(); } }), "DESC"),
       el("button", { type: "button", class: "fd-mini", onclick: () => { q.order.splice(i, 1); change(); } }, "✕"))), t("cfg.qc_no_sort")),
     el("div", { class: "rd-row" }, el("label", { class: "rd-check" }, el("input", { type: "checkbox", checked: q.distinct, onchange: (e) => { q.distinct = e.target.checked; drawText(); } }), t("cfg.qc_distinct")),
@@ -286,7 +389,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
   // Parametr turi uni işlatgan şartdan: sinovda butun son va mantiqiy qiymat matn bölib ketmasin.
   const paramType = (name) => {
     const has = (s) => qcParams(s || "").includes(name), w = q.where.find((x) => x.raw === undefined && has(x.value));
-    return (w && typeOf(w)) || (q.tables.some((tb) => (tb.args || []).some(has)) ? "timestamp" : q.types[name] || "string");
+    return (w && typeOf(w)) || (q.tables.some((tb) => (tb.args || []).some(has)) ? "timestamp" : Object.hasOwn(q.types, name) && q.types[name] || "string");
   };
   const drawText = () => {
     const text = qcText(q);
@@ -303,7 +406,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     }));
   };
   const test = async () => {
-    const values = {};
+    const values = Object.create(null); // butun son matn bölib ketadi: Number 2^53 dan keyin yaxlitlaydi
     for (const i of parBox.querySelectorAll("[data-qc-param]")) {
       const n = i.dataset.qcParam, type = paramType(n);
       if (type.startsWith("timestamp") && !i.value) { // böş yoki çala sana: toISOString() jim yiqilardi
@@ -312,7 +415,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
         return;
       }
       // Kun oxiri: "To" va "AsOf" şu kunni ham qamraydi.
-      values[n] = type.startsWith("timestamp") ? new Date(i.value + (n === "From" ? "T00:00:00" : "T23:59:59")).toISOString() : type === "int" ? Number(i.value) : type === "bool" ? /^(true|1)$/i.test(i.value) : i.value;
+      values[n] = type.startsWith("timestamp") ? new Date(i.value + (n === "From" ? "T00:00:00" : "T23:59:59")).toISOString() : type === "int" ? i.value.trim() || "0" : type === "bool" ? /^(true|1)$/i.test(i.value) : i.value;
     }
     result.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
     try {
@@ -329,18 +432,22 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
 
 // openReportQuery - hisobotdagi sörov konstruktorda; oçilmasa (sababi aytiladi) yangisini boşlaş mumkin.
 async function openReportQuery() {
-  const text = rd.p.query;
-  if (!text || !text.trim()) return openQueryConstructor(queryIntoReport);
+  const report = rd, text = rd.p.query;
+  const into = (now, loaded) => { // oyna oçiq turganda hisobot almaşgan yoki matni tahrirlangan
+    if (rd !== report || rd.p.query !== text) { alert(t("cfg.format_changed")); return false; }
+    return queryIntoReport(now, loaded);
+  };
+  if (!text || !text.trim()) return openQueryConstructor(into);
   const { q, error } = await qcLoad(text);
   if (error && !confirm(t("cfg.qc_cant", { reason: error }) + "\n\n" + t("cfg.qc_open_empty"))) return;
-  return openQueryConstructor(queryIntoReport, text, q);
+  return openQueryConstructor(into, text, q);
 }
 
 // queryIntoReport - hisobot konstruktoridagi sörov matni örniga (Ctrl+Z qaytaradi).
 function queryIntoReport(text, loaded) {
-  if (!rd) return;
   if (!rdQueryEditor) { rd.p.query = text; rdDirty(); return; }
-  if (text === rd.p.query || (!loaded && rd.p.query && rd.p.query.trim() && !confirm(t("cfg.qc_replace")))) return;
+  if (text === rd.p.query) return;
+  if (!loaded && rd.p.query && rd.p.query.trim() && !confirm(t("cfg.qc_replace"))) return false;
   rdQueryEditor.executeEdits("qc", [{ range: rdQueryEditor.getModel().getFullModelRange(), text }]);
   rdQueryEditor.focus();
 }
@@ -385,44 +492,61 @@ function tengoStrings(src) {
   return out;
 }
 
+// tengoJoined - satr `+` bilan boşqa matnga ulanganmi (orada izoh yoki qavs bölsa ham); `run("...") + 1` - yöq.
+function tengoJoined(src, s) {
+  const code = src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`[^`]*`/g, (m) => (m[0] === "/" ? " ".repeat(m.length) : m));
+  let a = code.slice(0, s.from - 1).trimEnd(), b = code.slice(s.to + 1).trimStart();
+  while (a.endsWith("(") && b.startsWith(")") && !/[\p{L}\p{N}_)\]]\s*\($/u.test(a)) { a = a.slice(0, -1).trimEnd(); b = b.slice(1).trimStart(); }
+  return /\+=?$/.test(a) || b.startsWith("+");
+}
+
 const QC_SELECT = /^\s*(?:(?:--[^\n]*\n|\/\*[\s\S]*?\*\/)\s*)*(?:\(\s*)*SELECT\b/i;
 
-// queryAt - kursor turgan sörov: {text, range, quote}; quote yöq - YAML'dagi `query: |` bloki. Sörov bölmasa null.
+// queryAt - kursor turgan sörov: {text, range, quote}; quote yöq - YAML'dagi `query: |` bloki. Sörov bölmasa null, bor-u joyiga
+// qaytarib bölmasa - {error} (cfg.qc_no_<error>).
 function queryAt(ed) {
   const model = ed.getModel(), pos = ed.getPosition(), yaml = model.getLanguageId() === YAML_LANG;
   if (yaml && !scriptBlock(model, pos.lineNumber)) {
     const b = literalBlock(model, pos.lineNumber, (key) => key === "query");
-    if (!b || !b.literal) return null;
+    if (!b || b.empty) return null;
     const lines = [];
     for (let i = b.from; i <= b.to; i++) lines.push(model.getLineContent(i).slice(b.indent.length));
     const text = lines.join("\n");
+    if (QC_SELECT.test(text) && !b.literal) return { error: "folded" };
     return QC_SELECT.test(text) ? { text, indent: b.indent, range: new monaco.Range(b.from, 1, b.to, model.getLineMaxColumn(b.to)) } : null;
   }
   const b = yaml ? scriptBlock(model, pos.lineNumber) : { from: 1, to: model.getLineCount() };
   const base = model.getOffsetAt({ lineNumber: b.from, column: 1 });
   const src = model.getValueInRange(new monaco.Range(b.from, 1, b.to, model.getLineMaxColumn(b.to))), at = model.getOffsetAt(pos) - base;
-  const read = (s) => { const raw = src.slice(s.from, s.to); if (s.quote === "`") return raw.replaceAll("\r", ""); try { return JSON.parse('"' + raw + '"'); } catch (err) { return null; } };
-  const found = tengoStrings(src).map((s) => ({ ...s, text: read(s) })).filter((s) => s.text !== null && QC_SELECT.test(s.text));
-  // Satr içida yoki qatordagi yagona sörov.
+  const read = (s) => { const raw = src.slice(s.from, s.to); if (s.quote === "`") return raw.replaceAll("\r", ""); try { return JSON.parse('"' + raw.replaceAll("\t", "\\t") + '"'); } catch (err) { return null; } };
+  const all = tengoStrings(src).map((s) => ({ ...s, text: read(s) })), found = all.filter((s) => s.text !== null && QC_SELECT.test(s.text));
+  // Satr içida - öşa satrning özi, boşqa joyda - qatordagi yagona sörov.
+  const inside = all.find((x) => at >= x.from - 1 && at <= x.to + 1);
+  if (inside && inside.text === null) return { error: "string" };
   const line = (o) => model.getPositionAt(base + o).lineNumber;
   const near = found.filter((s) => line(s.from) <= pos.lineNumber && line(s.to) >= pos.lineNumber);
-  const s = found.find((x) => at >= x.from - 1 && at <= x.to + 1) || (near.length === 1 ? near[0] : null);
-  if (!s) return null;
+  const s = inside || (near.length === 1 ? near[0] : null);
+  if (!s || !found.includes(s)) return null;
   const p1 = model.getPositionAt(base + s.from - 1), p2 = model.getPositionAt(base + s.to + 1);
-  return { text: s.text, quote: s.quote, concat: /\+\s*$/.test(src.slice(0, s.from - 1)) || /^\s*\+/.test(src.slice(s.to + 1)),
+  return { text: s.text, quote: s.quote, concat: tengoJoined(src, s),
     indent: /^\s*/.exec(model.getLineContent(p1.lineNumber))[0], range: new monaco.Range(p1.lineNumber, p1.column, p2.lineNumber, p2.column) };
 }
 
 // openCodeQuery - kursor turgan sörov konstruktorda oçiladi, natija öşa joyga qaytadi; sörov bölmasa - yangisi qöyiladi.
 async function openCodeQuery(ed) {
-  const hit = queryAt(ed);
-  if (!hit) return openQueryConstructor((text) => queryIntoCode(ed, text));
-  const model = ed.getModel(), version = model.getVersionId();
-  const { q, error } = hit.concat ? { error: t("cfg.qc_no_concat") } : await qcLoad(hit.text);
+  const hit = queryAt(ed), model = ed.getModel(), version = model.getVersionId(), sel = ed.getSelection();
+  // Oyna oçiq turganda boşqa fayl oçilgan yoki matn özgargan bölsa, sörov begona joyga tuşardi.
+  const moved = () => {
+    if (!model.isDisposed() && ed.getModel() === model && model.getVersionId() === version) return false;
+    alert(t("cfg.format_changed"));
+    return true;
+  };
+  if (!hit) return openQueryConstructor((text) => { if (moved()) return false; ed.setSelection(sel); return queryIntoCode(ed, text); });
+  const { q, error } = hit.error || hit.concat ? { error: t("cfg.qc_no_" + (hit.error || "concat")) } : await qcLoad(hit.text);
   if (error) { alert(t("cfg.qc_cant", { reason: error })); return; }
   return openQueryConstructor((text, loaded) => {
-    if (text === hit.text || (!loaded && !confirm(t("cfg.qc_replace")))) return;
-    if (model.isDisposed() || model.getVersionId() !== version) { alert(t("cfg.format_changed")); return; }
+    if (text === hit.text) return;
+    if (moved() || (!loaded && !confirm(t("cfg.qc_replace")))) return false;
     let code = text.replaceAll("\n", "\n" + hit.indent);
     if (!hit.quote) code = hit.indent + code;
     else code = text.includes("`") ? JSON.stringify(text) : "`" + code + "`";

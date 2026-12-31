@@ -6957,6 +6957,34 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **`ORDER BY 2`** ustunlar olinganda yoki siljiganda nomga almaştiriladi, aks holda tartib jimgina boşqa ustunga ötardi.
 - **Rad etilgan**: UNION'ning birinçi qismini oçiş va `+` bilan qöşilgan matnning bitta bölagini oçiş - ikkalasida qolgan qism körinmay qolardi.
 
+## Codex tekşiruvidan keyingi tuzatişlar: ölçov, tekislaş, konstruktor (2026-12-31)
+
+- **Hodisa.** O89-O91 relizdan oldin Codex'ga öqitildi. `query.Same` faqat oçişni qoplardi: oçilgandan KEYINGI tahrir qolgan qismni
+  jim buzişi mumkin edi (JOIN dagi qöşimça şart, `ORDER BY 1`, qiymatdagi `OR`).
+- **Jadval olinganda şart AND bölagi böyiça ketadi** (`qcTop`), butun ON emas. Yöqoladigani oldin aytiladi; oddiy `a.x = b.y` ulaniş
+  örniga yangisi topilsa, söralmaydi: u baribir almaştiriladi.
+- **Qöyişdan oldin server sörovni töliq tekşiradi** (`Resolve`), xato bölsa sababi bilan söraladi. Konstruktor har bir nomuvofiqlikni
+  özi topişga urinmaydi: til qoidasi serverda, JS'da ikkinçi tekşiruv yöq. Taqiqlanmaydi: sxemada hali yöq nom bilan ham yoziş mumkin.
+- **Nomsiz ustunga tartib raqami ustunning özi bilan saqlanadi** (`o.at`), matnga almaştirilmaydi: `SELECT 1, ... ORDER BY 1` da
+  matn `1` boşqa ustunning raqami bölib qolardi. `*` bilan raqam kimniki ekani nomaʼlum: örin özgartiriş rad etiladi.
+- **Oyna qiladigan joyini eslaydi**: fayl yoki hisobot almaşgan bölsa yozmaydi va yopilmaydi, foydalanuvçining işi qoladi.
+- **YAML blokining çekinişi kalitdan sanaladi** (`|2`), faqat birinçi qatordan emas: aks holda köp qatorli satrning içi özgarardi.
+- **Qatorga kelingani bajariş paytida aniqlanadi** (`DebugFrame.First`), matndagi örni böyiça emas: `a } else { b` da b ham sanaladi.
+
+## Tekşiruv buyrug'i, git hook va bandlarni böliş (2026-12-31)
+
+- **Sabab - SI sessiyasining xarajati.** Tekşiruvni har sessiya özi yig'ardi: baza oçiş, testlarni bölaklaş, jurnaldan xatoni qidiriş.
+  Endi bitta skript, çiqişi faqat xatolar: uzun jurnal modelga öqilmaydi.
+- **Yiqilgan test yolg'iz qayta yuritiladi, lekin natija yaşil bölmaydi** (çiqiş kodi 3). Jimgina ötkazib yuborilsa, haqiqiy poyga
+  xatosi yaşirinardi.
+- **Ikki töliq tekşiruv birga yurmaydi** (qulf `.git/irmoq-check.lock`): vaqtga bog'liq testlar yuk ostida yolg'ondan yiqilardi.
+- **Hook testlarni yuritmaydi**, faqat bir neça soniyalik işlar: sekin hook `--no-verify` ga undaydi. Uzun tire faqat faylda
+  köpaygan bölsa xato: eski matnda ular köp.
+- **`.gitattributes` faqat qobiq skriptlari uçun** (LF): `core.autocrlf=true` bölgan Windows'da CRLF hook işga tuşmaydi.
+- **Band kimniki ekani git'ning umumiy papkasida**, repozitoriyda emas: commit va push'siz darhol hamma papkaga körinadi. Kamçiligi:
+  faqat bitta kompyuterda işlaydi. Egasi - şoxça, çunki papkalar (`seans-N`) qayta işlatiladi.
+- Test: `internal/devtools/devtools_test.go` (haqiqiy git, vaqtinçalik repozitoriy).
+
 ## Uç baza almaşuvi: uçraşgan xabarlar (2026-12-31)
 
 - **Hodisa.** Uç bazali test (markaz va ikki filial) körsatdi: ikki baza bir obyektni özgartirib, xabarlari yölda uçraşsa, har biri

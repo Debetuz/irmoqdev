@@ -18,7 +18,7 @@ func TestOpenQuery(t *testing.T) {
 			e.t.Errorf("farq sezilmadi: %v", b)
 		}
 		// Sxemada yöq nom oçişga xalal bermaydi: uni konstruktorda tuzatiş mumkin.
-		if b, _ = e.ok("nomaʼlum", http.MethodPost, "configurator/query", map[string]any{"text": "SELECT x.y AS z FROM Catalog.Gone AS x"}); b["query"] == nil {
+		if b, _ = e.ok("nomaʼlum", http.MethodPost, "configurator/query", map[string]any{"text": "SELECT x.y AS z FROM Catalog.Gone AS x"}); b["query"] == nil || b["error"] == nil {
 			e.t.Errorf("nomaʼlum jadval: %v", b)
 		}
 		if b, _ = e.ok("union", http.MethodPost, "configurator/query", map[string]any{"text": "SELECT a FROM T UNION SELECT b FROM U"}); b["reason"] != "union" || b["query"] != nil {

@@ -99,7 +99,7 @@ type DebugFrame struct {
 	Depth int  // 1 - skript matnining özi
 	ID    int  // funksiyaning şu çaqiruvi; skript matnining özida 0
 	Site  int  // bayonotning fayldagi tartib raqami
-	First bool // qatorda şu funksiyaning birinçi bayonoti
+	First bool // şu qatorga endi kelindi: funksiyaning undagi birinçi bayonoti yoki boşqa qatordan ötildi
 	stack *debugStack
 }
 
@@ -235,8 +235,9 @@ func (st *debugStack) hit(s *debugSource, at int, vals []tengo.Object) error {
 	}
 	st.calls = st.calls[:top+1]
 	c := &st.calls[top]
+	first := site.first || c.line != site.line // `a } else { b`: b qatorda birinçi emas, lekin a bajarilmagan
 	c.line, c.names, c.vals, c.tail = site.line, site.names, vals, false
-	return st.d.Hit(DebugFrame{File: s.file, Line: site.line, Depth: top + 1, ID: c.id, Site: at, First: site.first, stack: st})
+	return st.d.Hit(DebugFrame{File: s.file, Line: site.line, Depth: top + 1, ID: c.id, Site: at, First: first, stack: st})
 }
 
 func isScriptFunc(o tengo.Object) bool {

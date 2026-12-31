@@ -306,7 +306,7 @@ func sameTree(a, b reflect.Value) bool {
 		}
 		for i := range a.NumField() {
 			if a.Type() == reflect.TypeFor[Call]() && a.Type().Field(i).Name == "Name" {
-				if !strings.EqualFold(a.Field(i).String(), b.Field(i).String()) {
+				if strings.ToUpper(a.Field(i).String()) != strings.ToUpper(b.Field(i).String()) { // resolveCall kabi
 					return false
 				}
 			} else if !sameTree(a.Field(i), b.Field(i)) {

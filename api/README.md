@@ -373,7 +373,7 @@ PUT /api/v1/charts/Main/9430   {"title": "...", "is_active": false, "version": 1
 - `parent` — faqat GURUH hisob (nom, kod yoki ID); barg ostiga — 400.
 - Takroriy kod — 409; noma'lum subkonto turi — 400.
 - Oldindan belgilangan hisobni tahrirlash — 409 (sxemada o'zgartiriladi).
-- `off_balance` - balansdan taşqari hisob (0.66): guruh ostida har doim guruhniki, ildizda sörovdan olinadi. Rejada
+- `off_balance` - balansdan taşqari hisob (0.67): guruh ostida har doim guruhniki, ildizda sörovdan olinadi. Rejada
   sxemadan birorta bunday hisob bölmasa - 400.
 - `GET /charts/{name}/{account}` va ledger balansidagi `accounts` —
   nom, kod yoki ID qabul qiladi.

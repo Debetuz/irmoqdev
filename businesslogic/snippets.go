@@ -29,7 +29,7 @@ var Snippets = []Snippet{
 	{"positive_amount", []string{CtxPosting},
 		"amount := decimal(header.${1:amount})\nif amount <= decimal(\"0\") { reject(\"${2:Summa musbat bölişi kerak}\") }$0"},
 	{"query", queryCtx,
-		"${1:list} := query.run(\"SELECT t.title AS title FROM ${2:Catalog.Items} AS t WHERE t.id = &Id\", {Id: ${3:id}})\n" +
+		"${1:list} := query.run(\"SELECT t.title AS title FROM ${2:Catalog.Items} AS t WHERE t.id = &Id\", {Id: ${3:qiymat}})\n" +
 			"for x in ${1:list} {\n\t$0\n}"},
 	{"movement_rows", []string{CtxPosting},
 		"for r in ${1:rows} {\n\tmovements.${2:Stock}.add({movement_kind: \"${3:receipt}\", ${4:item}: r.${4:item}, ${5:qty}: decimal(r.${5:qty})})\n}$0"},

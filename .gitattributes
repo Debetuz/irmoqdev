@@ -1,0 +1,3 @@
+# Qobiq skriptlari har doim LF: CRLF bilan git hook va bash Windows'da işga tuşmaydi. Boşqa fayllar - har kimning öz sozlamasi.
+*.sh text eol=lf
+.githooks/* text eol=lf
