@@ -7095,7 +7095,7 @@ function docRowItems(doc, name, r) {
     if (doc.can_write !== false && doc.can_create !== false) items.push({ key: "copy", label: t("doc.copy"), onClick: copy });
   }
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
-    items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
+    items.push({ label: t("doc.print", { title: printTitle(pf) }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
   }
   if (r.posted && hasMovements(doc)) items.push({ key: "moves", label: t("doc.effects"), onClick: () => showMovements(doc, r.id, r.number) });
   if (hasStructure(name)) items.push({ label: t("structure.title"), onClick: () => showStructure(name, r.id) });
@@ -7623,12 +7623,12 @@ async function documentForm(name, id) {
     id && !panel ? [docStatus(doc, posted, deleted), incompleteMark(data.blanks)] : null,
     // Bosma shakllar va "asosida kiritish" (2026-12-12, OneBase kabi): bittadan köp bo'lsa - oçiladigan röyxat.
     dropMenu(t("doc.print_menu"), [
-      ...(id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))) : []),
+      ...(id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: printTitle(pf) })))) : []),
       // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
       ...(id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => cmdTag("print:" + pf.name, h("button", { type: "button", class: "btn", onclick: () =>
         downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`)
           .then(() => { if (data.blanks) toast(t("doc.print_incomplete", { fields: blanksText(data.blanks) }), "info"); }, (err) => toast(err, "err")) },
-        t("doc.print_excel", { title: pf.title })))) : []),
+        t("doc.print_excel", { title: printTitle(pf) })))) : []),
     ]),
     dropMenu(t("doc.based_on_menu"), basedOnButtons),
     id ? dropMenu(t("related.menu"), relatedLinks(doc.related, id, data.header)) : null,
@@ -9510,6 +9510,9 @@ function formHTMLBlocks(kind, name, id, form) {
     return card;
   });
 }
+
+// Bosma şakl nomi joriy tilda: tugmada ham `translations:` dagi title (2026-12-31).
+const printTitle = (pf) => ((pf.translations || {})[i18n.lang] || {}).title || pf.title;
 
 async function printView(docName, id, formName) {
   const doc = metaOf("documents", docName);
