@@ -16,6 +16,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Dastur içiga foydalanuvçilar fayli qöşilmaydi (O133).** SQLite bazasi sxema papkasida tursa, `<baza>.auth.json` va `<baza>.oidc.json` (parol
   xeşlari, 2FA kalitlari) yiğilgan `.exe` va konfiguratsiya versiyalariga tuşib qolardi. Ilgari yiğilgan dasturni `irmoq unpack` bilan tekşiring:
   içida şunday fayl bölsa, parollarni va 2FA kalitlarini almaştiring.
+- **Nomida katta harf bor yaşirin maydon ham yaşiriladi (O134).** `hidden_fields: [purchasePrice]` yozilsa, qiymat röyxatda, yozuvda va versiyalar
+  tarixida kelaverardi.
 
 ## 0.68.1 (2027-01-01)
 
