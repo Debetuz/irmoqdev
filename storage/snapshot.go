@@ -10,6 +10,8 @@ import (
 // ReplaceSnapshot BITTA tranzaksiyada eski jadvalni öçiradi, e'lon qilingan maydonlar böyiça yangisini yaratadi
 // (maydonlar özgargan bo'lsa ham) va qatorlarni yozadi: o'qiyotgan so'rov yo eski, yo yangi nusxani ko'radi.
 // Ustunlar NULL qabul qiladi, taşqi kalit yo'q (nusxa maʼlumotnoma elementini öçirişga to'sqinlik qilmaydi).
+//
+// Tranzaksiyaning özi ham (Tx) şu interfeysni bajaradi: nusxa u bilan birga saqlanadi yoki birga bekor böladi.
 type SnapshotStore interface {
 	ReplaceSnapshot(ctx context.Context, table string, fields []metadata.FieldDef, rows []map[string]any) error
 }

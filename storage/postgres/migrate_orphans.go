@@ -94,24 +94,26 @@ func fieldTables(reg *metadata.SchemaRegistry) map[string]bool {
 	return out
 }
 
-// relaxStale - staleNotNull topgan ustunlardan NOT NULL'ni oladi. optionalOnly - faqat ixtiyoriy maydonlar (buzuvçi rejim:
+// relaxable - staleNotNull topgan ustunlardan NOT NULL'i olinadiganlari. optionalOnly - faqat ixtiyoriy maydonlar (buzuvçi rejim:
 // sxemada yöq ustunlarni migrateDestructive öçiradi).
-func relaxStale(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry, optionalOnly bool) ([]MigrateChange, error) {
-	stale, err := staleNotNull(ctx, tx, reg)
-	if err != nil {
-		return nil, err
-	}
-	var changes []MigrateChange
+func relaxable(stale []MigrateChange, optionalOnly bool) []MigrateChange {
+	var out []MigrateChange
 	for _, c := range stale {
-		if optionalOnly && c.Kind != MigrateOptionalColumn {
-			continue
+		if !optionalOnly || c.Kind == MigrateOptionalColumn {
+			out = append(out, c)
 		}
+	}
+	return out
+}
+
+// relaxStale - ustunlardan NOT NULL'ni oladi (harakat jadvallari bundan oldin lockMoves bilan qulflangan böladi).
+func relaxStale(ctx context.Context, tx *sql.Tx, stale []MigrateChange) ([]MigrateChange, error) {
+	for _, c := range stale {
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s DROP NOT NULL", c.Table, c.Column)); err != nil {
 			return nil, fmt.Errorf("migrate %s.%s: %w", c.Table, c.Column, translateError(err))
 		}
-		changes = append(changes, c)
 	}
-	return changes, nil
+	return stale, nil
 }
 
 // RelaxOptionalColumns - sqlite.Engine.RelaxOptionalColumns bilan bir xil: server oçilişida ixtiyoriy maydonlarda qolgan
@@ -121,11 +123,7 @@ func (e *Engine) RelaxOptionalColumns(ctx context.Context, reg *metadata.SchemaR
 	if err != nil {
 		return nil, err
 	}
-	need := false
-	for _, c := range stale {
-		need = need || c.Kind == MigrateOptionalColumn
-	}
-	if !need {
+	if len(relaxable(stale, true)) == 0 {
 		return nil, nil
 	}
 	if before != nil {
@@ -141,7 +139,18 @@ func (e *Engine) RelaxOptionalColumns(ctx context.Context, reg *metadata.SchemaR
 	if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout = '15s'"); err != nil {
 		return nil, translateError(err)
 	}
-	changes, err := relaxStale(ctx, tx, reg, true)
+	if stale, err = staleNotNull(ctx, tx, reg); err != nil {
+		return nil, err
+	}
+	stale = relaxable(stale, true)
+	tables := make([]string, len(stale))
+	for i, c := range stale {
+		tables[i] = c.Table
+	}
+	if _, err := lockMoves(ctx, tx, reg, nil, tables); err != nil {
+		return nil, err
+	}
+	changes, err := relaxStale(ctx, tx, stale)
 	if err != nil {
 		return nil, err
 	}

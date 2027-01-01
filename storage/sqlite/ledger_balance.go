@@ -25,6 +25,12 @@ func (t *sqliteTx) BatchGetLedgerBalances(ctx context.Context, lq storage.Ledger
 }
 
 func (e *Engine) batchGetLedgerBalances(ctx context.Context, x execQuerier, lq storage.LedgerBalanceQuery) (map[string]storage.LedgerBalance, error) {
+	return steady(e, func(c *totalsConfig) (map[string]storage.LedgerBalance, error) {
+		return e.batchGetLedgerBalancesWith(ctx, x, c, lq)
+	})
+}
+
+func (e *Engine) batchGetLedgerBalancesWith(ctx context.Context, x execQuerier, conf *totalsConfig, lq storage.LedgerBalanceQuery) (map[string]storage.LedgerBalance, error) {
 	if len(lq.Accounts) == 0 {
 		return map[string]storage.LedgerBalance{}, nil
 	}
@@ -52,7 +58,7 @@ func (e *Engine) batchGetLedgerBalances(ctx context.Context, x execQuerier, lq s
 		names[i], kinds[i], scalars[i] = n, col, expr
 	}
 
-	lt := e.cfg().ledgerTotals[table]
+	lt := conf.readLedger(table)
 	var cut *time.Time
 	where := ""
 	var tailArgs []any

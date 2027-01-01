@@ -45,3 +45,36 @@ func TestChart_OffBalance(t *testing.T) {
 		}
 	}
 }
+
+// Bazadagi belgilar qoldirilganda: ustun bölişining özi rejada balansdan taşqari hisob borligini bildirmaydi (oxirgi belgi olib
+// taşlangan). Dasturda qöşilgan balansdan taşqari hisob esa bildiradi. Yangi hisob otasining bazadagi belgisini oladi.
+func TestChart_KeepOffBalance(t *testing.T) {
+	load := func(mark string) *ChartOfAccountsDef {
+		t.Helper()
+		reg, err := LoadFS(fstest.MapFS{"chart.yaml": {Data: []byte("kind: chart_of_accounts\nname: Main\naccounts:\n  - {name: g, code: \"001\", title: G, is_group: true" + mark + "}\n  - {name: sub, code: \"001.1\", title: S, parent: g}\n")}}, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reg.ChartsOfAccounts["Main"]
+	}
+	for _, c := range []struct {
+		name, mark string
+		db         func(id func(string) string) map[string]bool
+		has, kept  bool
+	}{
+		{"ustun yöq", ", off_balance: true", func(func(string) string) map[string]bool { return nil }, false, true},
+		{"belgilar yöq", "", func(id func(string) string) map[string]bool { return map[string]bool{id("g"): false} }, false, false},
+		{"dasturda qöşilgani", "", func(id func(string) string) map[string]bool { return map[string]bool{id("g"): false, "x": true} }, true, false},
+		{"guruh bazada belgili", "", func(id func(string) string) map[string]bool { return map[string]bool{id("g"): true} }, true, true},
+	} {
+		chart := load(c.mark)
+		chart.KeepOffBalance(c.db(func(n string) string { return chart.AccountID(n).String() }))
+		sub, _ := chart.Account("sub")
+		if chart.DeclaresOffBalance() != (c.mark != "") {
+			t.Errorf("%s: sxemada belgi bormi: %v", c.name, chart.DeclaresOffBalance())
+		}
+		if chart.HasOffBalance() != c.has || chart.Kept() != c.kept || sub.OffBalance != (c.has && c.kept) {
+			t.Errorf("%s: HasOffBalance %v, Kept %v, sub %v", c.name, chart.HasOffBalance(), chart.Kept(), sub.OffBalance)
+		}
+	}
+}

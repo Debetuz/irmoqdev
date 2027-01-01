@@ -26,11 +26,15 @@ func (e *Engine) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map
 }
 
 func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
+	return steady(e, func(c *totalsConfig) (*storage.QueryResult, error) { return runQuery(ctx, conn, c, plan, args, opts) })
+}
+
+func runQuery(ctx context.Context, conn execQuerier, conf *totalsConfig, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
 	vals, err := sqlgen.BindArgs(plan.Params, args)
 	if err != nil {
 		return nil, err
 	}
-	q, err := sqlgen.Generate(plan, sqliteDialect{e}, vals)
+	q, err := sqlgen.Generate(plan, sqliteDialect{conf}, vals)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +92,7 @@ func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage
 }
 
 // sqliteDialect — sqlgen.Dialect (SQLite).
-type sqliteDialect struct{ e *Engine } // e — jamlanma sozlamasi uchun (nil bo'lishi mumkin)
+type sqliteDialect struct{ conf *totalsConfig } // jamlanma sozlamasi (nil bo'lishi mumkin)
 
 func (sqliteDialect) Table(t *storage.PlanTable) (string, error) {
 	switch t.Kind {
@@ -317,10 +321,10 @@ func (sqliteDialect) Limit(limit, offset *int64) string {
 
 // Totals — jamlanma FAQAT shu Engine'da yoqilgan bo'lsa ishlatiladi (ConfigureTotals).
 func (d sqliteDialect) Totals(register string) (string, bool) {
-	if d.e == nil {
+	if d.conf == nil {
 		return "", false
 	}
-	if tt := d.e.cfg().totals[RegisterTable(register)]; tt != nil {
+	if tt := d.conf.readTotals(RegisterTable(register)); tt != nil {
 		return tt.totalsTable, true
 	}
 	return "", false
@@ -333,10 +337,10 @@ func (sqliteDialect) PeriodKey(level string) (string, error) { return periodKeyS
 
 // LedgerTotals — buxgalteriya jamlanmasi FAQAT shu Engine'da yoqilgan bo'lsa.
 func (d sqliteDialect) LedgerTotals(ledger string) (string, bool) {
-	if d.e == nil {
+	if d.conf == nil {
 		return "", false
 	}
-	if lt := d.e.cfg().ledgerTotals[LedgerTable(ledger)]; lt != nil {
+	if lt := d.conf.readLedger(LedgerTable(ledger)); lt != nil {
 		return lt.totalsTable, true
 	}
 	return "", false

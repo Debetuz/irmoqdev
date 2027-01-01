@@ -22,6 +22,12 @@ func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnove
 }
 
 func (e *Engine) listLedgerTurnoverOn(ctx context.Context, conn execQuerier, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.LedgerTurnoverRow, error) {
+		return listLedgerTurnover(ctx, conn, c, q)
+	})
+}
+
+func listLedgerTurnover(ctx context.Context, conn execQuerier, conf *totalsConfig, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: ListLedgerTurnover: Resources bo'sh")
 	}
@@ -66,7 +72,7 @@ func (e *Engine) listLedgerTurnoverOn(ctx context.Context, conn execQuerier, q s
 	// period'i oy boshi — chegara oyidan oldingi bo'lgani uchun "From'dan oldin"
 	// va "To'gacha" shartlari o'zgarishsiz ishlaydi. To chegara oyidan oldin
 	// bo'lsa (noto'g'ri diapazon) — jamlanmadan foydalanilmaydi.
-	lt := e.cfg().ledgerTotals[table]
+	lt := conf.readLedger(table)
 	var cut *time.Time
 	if lt != nil {
 		switch {

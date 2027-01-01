@@ -388,8 +388,8 @@ func fromDBValue(c column, v any) (any, error) {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
-	if e.cfg().totals[rec.Table] != nil || e.cfg().ledgerTotals[rec.Table] != nil || e.cfg().history.Touches(rec.Table) {
-		// Jamlanmali registr yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada.
+	if strings.HasPrefix(rec.Table, "register_") || strings.HasPrefix(rec.Table, "ledger_") || e.cfg().history.Touches(rec.Table) {
+		// Harakat yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada (jamlanma bor-yöqligi yozuv qulfi bilan aniqlanadi).
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
 			return err
@@ -976,6 +976,12 @@ func (e *Engine) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (
 }
 
 func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq storage.BalanceQuery) (map[string]storage.Balance, error) {
+	return steady(e, func(c *totalsConfig) (map[string]storage.Balance, error) {
+		return e.batchGetBalancesWith(ctx, conn, c, bq)
+	})
+}
+
+func (e *Engine) batchGetBalancesWith(ctx context.Context, conn execQuerier, conf *totalsConfig, bq storage.BalanceQuery) (map[string]storage.Balance, error) {
 	if len(bq.Keys) == 0 {
 		return map[string]storage.Balance{}, nil
 	}
@@ -1000,7 +1006,7 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 		}
 		resCols[i], resKinds[i] = sqliteColumnName(r), col
 	}
-	plan, err := planBalance(e.cfg().totals[table], table, kc.cols, resCols, resKinds, kc.cond, kc.args, bq.AsOf)
+	plan, err := planBalance(conf.readTotals(table), table, kc.cols, resCols, resKinds, kc.cond, kc.args, bq.AsOf)
 	if err != nil {
 		return nil, err
 	}
@@ -1013,6 +1019,12 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 
 // firstNegative - storage.Tx.FirstNegative; sörov postgres'dagi bilan bir xil tuzilgan.
 func (e *Engine) firstNegative(ctx context.Context, conn execQuerier, nq storage.NegativeQuery) (map[string]storage.Balance, error) {
+	return steady(e, func(c *totalsConfig) (map[string]storage.Balance, error) {
+		return e.firstNegativeWith(ctx, conn, c, nq)
+	})
+}
+
+func (e *Engine) firstNegativeWith(ctx context.Context, conn execQuerier, conf *totalsConfig, nq storage.NegativeQuery) (map[string]storage.Balance, error) {
 	if len(nq.Keys) == 0 {
 		return map[string]storage.Balance{}, nil
 	}
@@ -1030,7 +1042,7 @@ func (e *Engine) firstNegative(ctx context.Context, conn execQuerier, nq storage
 		return nil, err
 	}
 	res, dims := sqliteColumnName(nq.Resource), strings.Join(kc.cols, ", ")
-	plan, err := planBalance(e.cfg().totals[table], table, kc.cols, []string{res}, []column{kind}, kc.cond, kc.args, &nq.From)
+	plan, err := planBalance(conf.readTotals(table), table, kc.cols, []string{res}, []column{kind}, kc.cond, kc.args, &nq.From)
 	if err != nil {
 		return nil, err
 	}
@@ -1286,6 +1298,10 @@ func (e *Engine) ListBalances(ctx context.Context, lq storage.ListBalancesQuery)
 }
 
 func (e *Engine) listBalances(ctx context.Context, conn execQuerier, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.BalanceRow, error) { return e.listBalancesWith(ctx, conn, c, lq) })
+}
+
+func (e *Engine) listBalancesWith(ctx context.Context, conn execQuerier, conf *totalsConfig, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
 	if len(lq.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: ListBalances: Resources bo'sh")
 	}
@@ -1336,7 +1352,7 @@ func (e *Engine) listBalances(ctx context.Context, conn execQuerier, lq storage.
 		}
 		conds = append(conds, dimEq(sqliteColumnName(n), v, &condArgs))
 	}
-	plan, err := planBalance(totalsForList(e.cfg().totals[table], lq.AsOf, lq.Limit), table, dimCols, resCols, resKinds, strings.Join(conds, " AND "), condArgs, lq.AsOf)
+	plan, err := planBalance(totalsForList(conf.readTotals(table), lq.AsOf, lq.Limit), table, dimCols, resCols, resKinds, strings.Join(conds, " AND "), condArgs, lq.AsOf)
 	if err != nil {
 		return nil, err
 	}
@@ -1399,6 +1415,8 @@ type sqliteTx struct {
 	conf *totalsConfig
 	// hist — shu tranzaksiyada o'zgargan tarixli obyektlar (Commit'dan oldin versiya yoziladi).
 	hist *storage.HistoryDirty
+	// altered - şu tranzaksiya qayta tuzgan jadvallar: u tugagaç (bekor bölsa ham) ustunlari keşdan çiqadi.
+	altered []string
 }
 
 // Lock — SQLite'da NO-OP (ROADMAP.md §2.3 tahlili, endi amalda): Open'dagi
@@ -1429,11 +1447,11 @@ func (t *sqliteTx) BulkInsert(ctx context.Context, table string, recs []storage.
 		return err
 	}
 	t.hist.OnInsert(table, recs)
-	if tt := t.conf.totals[table]; tt != nil {
+	if tt := t.conf.totals[table]; tt != nil && tt.state.Writable() {
 		// Jamlanma harakatlar bilan BIR tranzaksiyada (delta).
 		return tt.applyRecords(ctx, t.tx, recs, +1)
 	}
-	if lt := t.conf.ledgerTotals[table]; lt != nil {
+	if lt := t.conf.ledgerTotals[table]; lt != nil && lt.state.Writable() {
 		return lt.applyRecords(ctx, t.tx, recs, +1)
 	}
 	return nil
@@ -1449,10 +1467,10 @@ func (t *sqliteTx) Update(ctx context.Context, table, id string, fields map[stri
 
 func (t *sqliteTx) DeleteWhere(ctx context.Context, table string, where []storage.Condition) (int64, error) {
 	t.hist.OnDelete(table, where)
-	if tt := t.conf.totals[table]; tt != nil {
+	if tt := t.conf.totals[table]; tt != nil && tt.state.Writable() {
 		return t.e.deleteWithTotals(ctx, t.tx, tt, table, where)
 	}
-	if lt := t.conf.ledgerTotals[table]; lt != nil {
+	if lt := t.conf.ledgerTotals[table]; lt != nil && lt.state.Writable() {
 		return t.e.deleteWithLedgerTotals(ctx, t.tx, lt, table, where)
 	}
 	return t.e.deleteWhere(ctx, t.tx, table, where)
@@ -1563,13 +1581,23 @@ RETURNING last_no`
 }
 
 func (t *sqliteTx) Commit(ctx context.Context) error {
+	defer t.forgetAltered()
 	if err := t.e.writeVersions(ctx, t.tx, t.hist); err != nil {
 		_ = t.tx.Rollback()
 		return err
 	}
 	return translateError(t.tx.Commit())
 }
-func (t *sqliteTx) Rollback(ctx context.Context) error { return translateError(t.tx.Rollback()) }
+func (t *sqliteTx) Rollback(ctx context.Context) error {
+	defer t.forgetAltered()
+	return translateError(t.tx.Rollback())
+}
+
+func (t *sqliteTx) forgetAltered() {
+	if len(t.altered) > 0 {
+		t.e.forgetColumns(t.altered...)
+	}
+}
 
 // sqliteTechnicalOrderCol — tartiblashda asl (binar) ko'rinishi qoladigan texnik ustunlar (indeks ishlatilsin).
 var sqliteTechnicalOrderCol = map[string]bool{"id": true, "doc_id": true, "recorder_id": true, "recorder_type": true, "period": true, "created_at": true, "updated_at": true, "month": true}

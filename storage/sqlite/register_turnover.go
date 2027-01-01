@@ -18,6 +18,12 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 }
 
 func (e *Engine) listRegisterTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.RegisterTurnoverRow, error) {
+		return e.listRegisterTurnoverWith(ctx, conn, c, q)
+	})
+}
+
+func (e *Engine) listRegisterTurnoverWith(ctx context.Context, conn execQuerier, conf *totalsConfig, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: ListRegisterTurnover: Resources bo'sh")
 	}
@@ -109,7 +115,7 @@ func (e *Engine) listRegisterTurnoverOn(ctx context.Context, conn execQuerier, q
 		}
 	}
 
-	tt := e.cfg().totals[table]
+	tt := conf.readTotals(table)
 	var branches []string
 	if q.From != nil {
 		if tt != nil {

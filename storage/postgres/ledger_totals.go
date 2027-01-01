@@ -51,25 +51,32 @@ type pgLedgerTotals struct {
 	table       string // ledger_<nom>
 	totalsTable string // ltotals_<nom>
 	resCols     []string
+	state       *storage.TotalsState
 }
 
-func (e *Engine) configureLedgerTotals(c *totalsConfig, reg *metadata.SchemaRegistry) {
+func (e *Engine) configureLedgerTotals(c, prev *totalsConfig, reg *metadata.SchemaRegistry) {
 	c.ledgerTotals = map[string]*pgLedgerTotals{}
 	for _, name := range sortedKeys2(reg.AccountingRegisters) {
 		r := reg.AccountingRegisters[name]
 		if !r.Totals {
-			c.totalsOff = append(c.totalsOff, LedgerTotalsTable(r.Name))
+			c.off(prev, LedgerTable(r.Name), LedgerTotalsTable(r.Name))
 			continue
 		}
-		lt := &pgLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}
-		lt.spec.Ledger = r.Name
-		lt.spec.PeriodPrecision = time.Microsecond
-		for _, f := range r.Resources {
-			lt.spec.Resources = append(lt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
-			lt.resCols = append(lt.resCols, pgColumnName(f.Name))
-		}
+		lt := newLedgerTotals(r)
+		lt.state = prev.totalsState(lt.table)
 		c.ledgerTotals[lt.table] = lt
 	}
+}
+
+func newLedgerTotals(r *metadata.AccountingRegisterDef) *pgLedgerTotals {
+	lt := &pgLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}
+	lt.spec.Ledger = r.Name
+	lt.spec.PeriodPrecision = time.Microsecond
+	for _, f := range r.Resources {
+		lt.spec.Resources = append(lt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
+		lt.resCols = append(lt.resCols, pgColumnName(f.Name))
+	}
+	return lt
 }
 
 // columns — jamlanma jadvalining ustunlari: hisob, subconto, oy, dt..., ct..., soni.
@@ -212,23 +219,16 @@ func (lt *pgLedgerTotals) ledgerHalvesAggSQL() string {
 }
 
 func (e *Engine) rebuildLedgerTotals(ctx context.Context, lt *pgLedgerTotals) error {
-	tx, err := e.db.BeginTx(ctx, nil)
-	if err != nil {
+	return e.rebuild(ctx, lt.table, lt.totalsTable, lt.state, lt.refill)
+}
+
+// refill - jamlanma jadvalini provodkalardan qaytadan töldiradi; provodka jadvalining qulfi - çaqiruvçida.
+func (lt *pgLedgerTotals) refill(ctx context.Context, conn execQuerier) error {
+	if _, err := conn.ExecContext(ctx, "DELETE FROM "+lt.totalsTable); err != nil {
 		return translateError(err)
 	}
-	defer func() { _ = tx.Rollback() }()
-	// Qayta quriş paytida provodka yozilmasin (2026-12-19, qarang rebuildTotals).
-	if _, err := tx.ExecContext(ctx, "LOCK TABLE "+lt.table+" IN SHARE MODE"); err != nil {
-		return translateError(err)
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM "+lt.totalsTable); err != nil {
-		return translateError(err)
-	}
-	q := fmt.Sprintf("INSERT INTO %s (%s) %s", lt.totalsTable, strings.Join(lt.columns(), ", "), lt.ledgerHalvesAggSQL())
-	if _, err := tx.ExecContext(ctx, q); err != nil {
-		return translateError(err)
-	}
-	return translateError(tx.Commit())
+	_, err := conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO %s (%s) %s", lt.totalsTable, strings.Join(lt.columns(), ", "), lt.ledgerHalvesAggSQL()))
+	return translateError(err)
 }
 
 // RebuildLedgerTotals — buxgalteriya registri jamlanmasini provodkalardan noldan
@@ -241,10 +241,16 @@ func (e *Engine) RebuildLedgerTotals(ctx context.Context, ledger string) error {
 	return e.rebuildLedgerTotals(ctx, lt)
 }
 
-func (e *Engine) syncLedgerTotals(ctx context.Context) error {
+func (e *Engine) syncLedgerTotals(ctx context.Context, stale map[string]bool) error {
 	conf := e.cfg()
 	for _, name := range sortedKeys2(conf.ledgerTotals) {
 		lt := conf.ledgerTotals[name]
+		if !lt.state.Readable() || stale[lt.totalsTable] {
+			if err := e.rebuildLedgerTotals(ctx, lt); err != nil {
+				return err
+			}
+			continue
+		}
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+lt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)

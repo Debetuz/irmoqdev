@@ -21,6 +21,48 @@ type totalsConfig struct {
 
 var noTotalsConfig = &totalsConfig{}
 
+// readTotals, readLedger - qoldiqni öqiş uçun jamlanma; nil - yoqilmagan yoki hali qurilmagan (harakatlardan hisoblanadi).
+func (c *totalsConfig) readTotals(table string) *sqlTotals {
+	if tt := c.totals[table]; tt != nil && tt.state.Readable() {
+		return tt
+	}
+	return nil
+}
+
+func (c *totalsConfig) readLedger(table string) *sqlLedgerTotals {
+	if lt := c.ledgerTotals[table]; lt != nil && lt.state.Readable() {
+		return lt
+	}
+	return nil
+}
+
+// steady - jamlanmaga tayanadigan öqiş. Sozlama şu orada almaşgan bölsa (Konfigurator "▶"), öqiş yangisi bilan takrorlanadi:
+// eski sozlama tanlagan jadval sörov yetib borguniça böşatilgan bölişi mumkin (qoldiq böş çiqardi). Jadval faqat sozlama
+// almaşgandan KEYIN böşatiladi, demak öqişdan keyin ham özgarmagan sozlama jadvalning butunligini bildiradi.
+func steady[T any](e *Engine, read func(c *totalsConfig) (T, error)) (T, error) {
+	for {
+		c := e.cfg()
+		out, err := read(c)
+		if err != nil || e.cfg() == c {
+			return out, err
+		}
+	}
+}
+
+// totalsState - yangi sozlamadagi jamlanmaning holati. Işga tuşişda (prev yöq) SyncTotals jadvalning öziga qarab hal
+// qiladi; işlab turganda esa oldingi sozlamada yöq bölgan jamlanma qurilmagan hisoblanadi.
+func (c *totalsConfig) totalsState(table string) *storage.TotalsState {
+	switch {
+	case c == nil:
+		return storage.NewTotalsState(false)
+	case c.totals[table] != nil:
+		return c.totals[table].state
+	case c.ledgerTotals[table] != nil:
+		return c.ledgerTotals[table].state
+	}
+	return storage.NewTotalsState(true)
+}
+
 // cfg - joriy sozlamalar (ConfigureTotals çaqirilmagan bölsa böş).
 func (e *Engine) cfg() *totalsConfig {
 	if c := e.conf.Load(); c != nil {

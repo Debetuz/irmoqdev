@@ -23,11 +23,15 @@ func (e *Engine) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map
 }
 
 func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
+	return steady(e, func(c *totalsConfig) (*storage.QueryResult, error) { return runQuery(ctx, conn, c, plan, args, opts) })
+}
+
+func runQuery(ctx context.Context, conn execQuerier, conf *totalsConfig, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
 	vals, err := sqlgen.BindArgs(plan.Params, args)
 	if err != nil {
 		return nil, err
 	}
-	q, err := sqlgen.Generate(plan, pgDialect{e}, vals)
+	q, err := sqlgen.Generate(plan, pgDialect{conf}, vals)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +82,7 @@ func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage
 
 // pgDialect — sqlgen.Dialect (PostgreSQL). Decimal — NUMERIC (aniq); satr tartibi COLLATE "C" (binar — SQLite bilan bir xil);
 // NULL tartibi aniq (ASC — avval, DESC — oxirida); vaqt bo'laklari UTC bo'yicha.
-type pgDialect struct{ e *Engine } // e — jamlanma sozlamasi uchun (nil bo'lishi mumkin: jamlanma ishlatilmaydi)
+type pgDialect struct{ conf *totalsConfig } // jamlanma sozlamasi (nil bo'lishi mumkin: jamlanma ishlatilmaydi)
 
 func (pgDialect) Table(t *storage.PlanTable) (string, error) {
 	switch t.Kind {
@@ -378,10 +382,10 @@ func (pgDialect) Limit(limit, offset *int64) string {
 // Totals — jamlanma FAQAT shu Engine'da yoqilgan bo'lsa ishlatiladi (ConfigureTotals): yoqilmagan Engine jamlanmani yangilamaydi,
 // jadval eskirgan bo'lishi mumkin.
 func (d pgDialect) Totals(register string) (string, bool) {
-	if d.e == nil {
+	if d.conf == nil {
 		return "", false
 	}
-	if tt := d.e.cfg().totals[RegisterTable(register)]; tt != nil {
+	if tt := d.conf.readTotals(RegisterTable(register)); tt != nil {
 		return tt.totalsTable, true
 	}
 	return "", false
@@ -394,10 +398,10 @@ func (pgDialect) PeriodKey(level string) (string, error) { return periodKeySQL(l
 
 // LedgerTotals — buxgalteriya jamlanmasi FAQAT shu Engine'da yoqilgan bo'lsa.
 func (d pgDialect) LedgerTotals(ledger string) (string, bool) {
-	if d.e == nil {
+	if d.conf == nil {
 		return "", false
 	}
-	if lt := d.e.cfg().ledgerTotals[LedgerTable(ledger)]; lt != nil {
+	if lt := d.conf.readLedger(LedgerTable(ledger)); lt != nil {
 		return lt.totalsTable, true
 	}
 	return "", false

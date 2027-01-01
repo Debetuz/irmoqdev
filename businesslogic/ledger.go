@@ -205,6 +205,21 @@ func (e *EntrySidesError) Error() string {
 // sideGiven - provodka tomoni berilganmi: hujjatdagi tanlanmagan hisob undefined yoki "" bölib keladi.
 func sideGiven(v interface{}) bool { return v != nil && v != "" }
 
+// CheckEntrySides - checkEntrySides ning özi, tayyor hisoblar bilan; berilmagan tomon - nil.
+func CheckEntrySides(ledger string, debit, credit *AccountInfo) error {
+	if debit == nil && credit == nil {
+		return &EntrySidesError{Ledger: ledger, Reason: EntryNoAccount}
+	}
+	var d, c AccountInfo
+	if debit != nil {
+		d = *debit
+	}
+	if credit != nil {
+		c = *credit
+	}
+	return checkEntrySides(ledger, d, c, debit != nil, credit != nil)
+}
+
 // checkEntrySides - balansdan taşqari hisob yolğiz turadi yoki faqat özi kabisi bilan yozişadi; balans hisobi har doim
 // ikkinçi balans hisobi bilan, aks holda balans tenglaşmaydi.
 func checkEntrySides(ledger string, debit, credit AccountInfo, hasDebit, hasCredit bool) error {

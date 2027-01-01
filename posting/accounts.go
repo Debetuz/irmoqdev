@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
@@ -87,6 +88,59 @@ func (d *dbAccounts) index(chart string) (*chartIndex, error) {
 	}
 	d.charts[chart] = idx
 	return idx, nil
+}
+
+// VerifyEntrySides - yozilgan provodkalar hisoblarning HOZIRGI belgisiga mosmi. Hisoblar tranzaksiyadan oldin öqiladi, şu
+// orada sxema yangilaniş (▶) hisobni balansdan taşqari qilgan bölişi mumkin. Yozişdan KEYIN çaqiriladi: PostgreSQL'da belgi
+// almaştirayotgan tranzaksiya jurnalni qulflaydi, demak provodka yo uning tekşiruviga körinadi, yo bu yerda yangi belgini köradi.
+func VerifyEntrySides(ctx context.Context, tx storage.Tx, reg *metadata.SchemaRegistry, ledger string, recs []storage.Record) error {
+	if len(recs) == 0 {
+		return nil
+	}
+	ar, ok := reg.AccountingRegister(ledger)
+	if !ok { // jurnal şu orada sxemadan olib taşlangan: tekşirib bölmaydigan provodka yozilmasin
+		return fmt.Errorf("buxgalteriya registri %q sxemada yöq: provodkalar yozilmadi", ledger)
+	}
+	rd, err := storage.ReaderOf(tx) // öqib bölmasa tekşirilmagan provodka jimgina ötib ketmasin
+	if err != nil {
+		return err
+	}
+	id := func(v any) string {
+		if v == nil {
+			return ""
+		}
+		return strings.ToLower(fmt.Sprint(v))
+	}
+	var ids []string
+	seen := map[string]bool{"": true}
+	for _, r := range recs {
+		for _, col := range []string{"debit_account", "credit_account"} {
+			if a := id(r.Fields[col]); !seen[a] {
+				seen[a] = true
+				ids = append(ids, a)
+			}
+		}
+	}
+	accounts := map[string]*businesslogic.AccountInfo{}
+	for part := range slices.Chunk(ids, 500) {
+		rows, err := rd.Find(ctx, storage.Query{Table: postgres.ChartTable(ar.Chart().Name), Where: []storage.Condition{{Column: "id", Op: storage.OpIn, Value: part}}})
+		if err != nil {
+			return fmt.Errorf("hisoblar rejasi %q öqilmadi: %w", ar.Chart().Name, err)
+		}
+		for _, r := range rows {
+			a, err := AccountInfoFromRecord(r)
+			if err != nil {
+				return err
+			}
+			accounts[a.ID] = &a
+		}
+	}
+	for _, r := range recs {
+		if err := businesslogic.CheckEntrySides(ledger, accounts[id(r.Fields["debit_account"])], accounts[id(r.Fields["credit_account"])]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AccountInfoFromRecord — chart_<Nom> jadvali qatorini AccountInfo'ga

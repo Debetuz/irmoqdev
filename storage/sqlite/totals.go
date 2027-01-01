@@ -70,12 +70,14 @@ type sqlTotals struct {
 	dimKinds    []column
 	resCols     []string
 	resKinds    []column
+	state       *storage.TotalsState
 }
 
 // ConfigureTotals — sxemadagi `totals: {enabled: true}` registrlar uchun
-// jamlanmani yoqadi (qarang postgres tengdoshi). Parallel foydalanishdan
-// OLDIN bir marta chaqiriladi.
+// jamlanmani yoqadi (qarang postgres tengdoshi). Ishga tushirishda va Konfigurator "▶" da
+// çaqiriladi; yangi yoqilgan jamlanma SyncTotals uni qurgunça işlatilmaydi.
 func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
+	prev := e.conf.Load()
 	c := &totalsConfig{}
 	c.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
 	c.audited = map[string]bool{}
@@ -85,7 +87,7 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
 		}
 	}
 	c.totalsOff = nil
-	if err := e.configureLedgerTotals(c, reg); err != nil {
+	if err := e.configureLedgerTotals(c, prev, reg); err != nil {
 		return err
 	}
 	c.totals = map[string]*sqlTotals{}
@@ -101,38 +103,47 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
 			c.totalsOff = append(c.totalsOff, RegisterTotalsTable(r.Name))
 			continue
 		}
-		tt := &sqlTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
-		tt.spec.Register = r.Name
-		for _, d := range r.Dimensions {
-			typ, err := sqliteColumnType(d)
-			if err != nil {
-				return err
-			}
-			k, err := parseDeclType(typ)
-			if err != nil {
-				return err
-			}
-			tt.spec.Dimensions = append(tt.spec.Dimensions, d.Name)
-			tt.dimCols = append(tt.dimCols, sqliteColumnName(d.Name))
-			tt.dimKinds = append(tt.dimKinds, k)
+		tt, err := newTotals(r)
+		if err != nil {
+			return err
 		}
-		for _, f := range r.Resources {
-			typ, err := sqliteColumnType(f)
-			if err != nil {
-				return err
-			}
-			k, err := parseDeclType(typ)
-			if err != nil {
-				return err
-			}
-			tt.spec.Resources = append(tt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
-			tt.resCols = append(tt.resCols, sqliteColumnName(f.Name))
-			tt.resKinds = append(tt.resKinds, k)
-		}
+		tt.state = prev.totalsState(tt.table)
 		c.totals[tt.table] = tt
 	}
 	e.conf.Store(c)
 	return nil
+}
+
+func newTotals(r *metadata.RegisterDef) (*sqlTotals, error) {
+	tt := &sqlTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
+	tt.spec.Register = r.Name
+	for _, d := range r.Dimensions {
+		typ, err := sqliteColumnType(d)
+		if err != nil {
+			return nil, err
+		}
+		k, err := parseDeclType(typ)
+		if err != nil {
+			return nil, err
+		}
+		tt.spec.Dimensions = append(tt.spec.Dimensions, d.Name)
+		tt.dimCols = append(tt.dimCols, sqliteColumnName(d.Name))
+		tt.dimKinds = append(tt.dimKinds, k)
+	}
+	for _, f := range r.Resources {
+		typ, err := sqliteColumnType(f)
+		if err != nil {
+			return nil, err
+		}
+		k, err := parseDeclType(typ)
+		if err != nil {
+			return nil, err
+		}
+		tt.spec.Resources = append(tt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
+		tt.resCols = append(tt.resCols, sqliteColumnName(f.Name))
+		tt.resKinds = append(tt.resKinds, k)
+	}
+	return tt, nil
 }
 
 // apply — deltalarni jamlanmaga qo'shadi: o'qish (mavjud qiymat) -> Go'da aniq
@@ -336,17 +347,30 @@ func (e *Engine) deleteWithTotals(ctx context.Context, conn execQuerier, tt *sql
 }
 
 // SyncTotals — jamlanma bo'sh, lekin harakatlar bor bo'lsa (masalan totals keyin
-// yoqilgan) — bir martalik qayta qurish. DDL'dan keyin chaqiriladi.
+// yoqilgan) yoki eskirgan deb belgilangan bölsa (totals_stale.go) — qayta qurish. DDL'dan keyin chaqiriladi.
 func (e *Engine) SyncTotals(ctx context.Context) error {
+	conf := e.cfg()
+	if len(conf.totals)+len(conf.ledgerTotals)+len(conf.totalsOff) == 0 {
+		return nil
+	}
+	stale, err := e.staleTotals(ctx)
+	if err != nil {
+		return err
+	}
 	if err := e.clearDisabledTotals(ctx); err != nil {
 		return err
 	}
-	if err := e.syncLedgerTotals(ctx); err != nil {
+	if err := e.syncLedgerTotals(ctx, stale); err != nil {
 		return err
 	}
-	conf := e.cfg()
 	for _, name := range sortedKeys2(conf.totals) {
 		tt := conf.totals[name]
+		if !tt.state.Readable() || stale[tt.totalsTable] {
+			if err := e.rebuildTotals(ctx, tt); err != nil {
+				return err
+			}
+			continue
+		}
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+tt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)
@@ -380,21 +404,27 @@ func (e *Engine) rebuildTotals(ctx context.Context, tt *sqlTotals) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	st := tx.(*sqliteTx)
-	if _, err := st.tx.ExecContext(ctx, "DELETE FROM "+tt.totalsTable); err != nil {
-		_ = tx.Rollback(ctx)
+	if err := e.refillTotals(ctx, st.tx, tt); err != nil {
+		return err
+	}
+	if err := e.clearStale(ctx, st.tx, tt.totalsTable); err != nil {
+		return err
+	}
+	return tt.state.Commit(func() error { return tx.Commit(ctx) })
+}
+
+// refillTotals - jamlanma jadvalini harakatlardan qaytadan töldiradi.
+func (e *Engine) refillTotals(ctx context.Context, conn execQuerier, tt *sqlTotals) error {
+	if _, err := conn.ExecContext(ctx, "DELETE FROM "+tt.totalsTable); err != nil {
 		return translateError(err)
 	}
-	recs, err := e.movementRecords(ctx, st.tx, tt, "", nil)
+	recs, err := e.movementRecords(ctx, conn, tt, "", nil)
 	if err != nil {
-		_ = tx.Rollback(ctx)
 		return err
 	}
-	if err := tt.applyRecords(ctx, st.tx, recs, +1); err != nil {
-		_ = tx.Rollback(ctx)
-		return err
-	}
-	return tx.Commit(ctx)
+	return tt.applyRecords(ctx, conn, recs, +1)
 }
 
 // CheckTotals — barcha jamlanmali registrlar uchun jamlanma harakatlar

@@ -31,12 +31,15 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 const schemaFieldsTable = "irmoq_schema_fields"
@@ -60,6 +63,8 @@ const (
 	MigrateEnumValues MigrateChangeKind = "enum_values"
 	// MigrateOrphanTable - sxemada yöq maʼlumotnoma/hujjat jadvali yozuvlari bilan bazada qoldi (2026-12-20, tekşiruv M9).
 	MigrateOrphanTable MigrateChangeKind = "orphan_table"
+	// MigrateAccountMark - mavjud hisobning balansdan taşqari belgisi almaşdi (Column - hisob kodi, To - yangi belgi).
+	MigrateAccountMark MigrateChangeKind = "account_mark"
 )
 
 // MigrateChange — bitta o'zgarish (hisobot uchun — Konfigurator "Play"da
@@ -70,6 +75,11 @@ type MigrateChange struct {
 	Column string // add/rename uchun YANGI ustun nomi
 	From   string // rename uchun ESKI ustun nomi; retype uchun eski tur
 	To     string // retype uchun yangi tur
+}
+
+// RetypesMoves - harakat jadvali (movesClass) ustunining turi özgaradi.
+func (c MigrateChange) RetypesMoves() bool {
+	return c.Kind == MigrateRetypeColumn && movesClass(c.Table) >= 0
 }
 
 func (c MigrateChange) String() string {
@@ -90,6 +100,11 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: maydon ixtiyoriy - ustun endi NULL qabul qiladi (maʼlumot özgarmadi)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
+	case MigrateAccountMark:
+		if c.To == "true" {
+			return fmt.Sprintf("%s: %s endi balansdan taşqari hisob", c.Table, c.Column)
+		}
+		return fmt.Sprintf("%s: %s endi balans hisobi", c.Table, c.Column)
 	case MigrateOrphanTable:
 		return fmt.Sprintf("DIQQAT: %s sxemada yöq, lekin bazada %s ta yozuv bilan qoldi - maʼlumotnoma, hujjat yoki tabel qismi qayta nomlangan bölsa, maʼlumot yangi jadvalga köçirilmadi (yangi jadval böş)", c.Table, c.To)
 	case MigrateEnumValues:
@@ -109,7 +124,30 @@ func MigrateSchema(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry
 // MigrateSchemaOpts - destructive=true bo'lsa sxemada yo'q ustunlar O'CHIRILADI (ma'lumoti bilan), turi o'zgarganlari
 // o'zgartiriladi (SQLite: faqat hisobot). Qarang migrate_destructive.go.
 func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry, dryRun, destructive bool) ([]MigrateChange, error) {
-	tx, err := db.BeginTx(ctx, nil)
+	return migrateSchema(ctx, db, reg, dryRun, destructive, nil)
+}
+
+// MigrateSchema - MigrateSchemaOpts işlab turgan server uçun ("▶"): ustun turi özgargan harakatlarning jamlanmasi Commit'dan
+// oldin töxtatiladi. Undan keyin ConfigureTotals va SyncTotals çaqirilişi kerak; migratsiya saqlanmasa jamlanma şu yerda qaytadi.
+func (e *Engine) MigrateSchema(ctx context.Context, reg *metadata.SchemaRegistry, dryRun, destructive bool) ([]MigrateChange, error) {
+	suspended := false
+	cs, err := migrateSchema(ctx, e.db, reg, dryRun, destructive, func(retyped map[string]bool) {
+		suspended = len(retyped) > 0
+		if suspended {
+			e.suspendTotals(retyped)
+		}
+	})
+	if suspended && err != nil && !errors.Is(err, storage.ErrCommitUnknown) {
+		if serr := e.SyncTotals(context.WithoutCancel(ctx)); serr != nil { // qoldiq baribir töğri: harakatlardan hisoblanadi
+			slog.Warn("jamlanma qayta qurilmadi, qoldiq harakatlardan hisoblanadi", "err", serr)
+		}
+	}
+	return cs, err
+}
+
+// migrateSchema - beforeCommit ga tur özgargan harakat jadvallari beriladi, qulflari hali şu tranzaksiyada.
+func migrateSchema(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry, dryRun, destructive bool, beforeCommit func(retyped map[string]bool)) ([]MigrateChange, error) {
+	tx, err := db.BeginTx(ctx, readCommitted)
 	if err != nil {
 		return nil, translateError(err)
 	}
@@ -118,6 +156,9 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 	// u kutayotganda shu jadvalga keladigan har so'rov ham navbatda turadi (server "qotadi").
 	if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout = '15s'"); err != nil {
 		return nil, translateError(err)
+	}
+	if err := lockSchema(ctx, tx); err != nil {
+		return nil, err
 	}
 
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+schemaFieldsTable+` (
@@ -153,23 +194,59 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 		return nil, err
 	}
 
+	// Harakat jadvallari qulfi hisoblar jadvaliga tegişdan OLDIN: provodka yozayotgan tranzaksiya avval jurnalni, keyin (FK)
+	// hisoblar jadvalini oladi.
+	charts := sortedCharts(reg)
+	stale, err := staleNotNull(ctx, tx, reg)
+	if err != nil {
+		return nil, err
+	}
+	altered, err := alteredMoves(ctx, tx, reg, destructive)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range relaxable(stale, destructive) {
+		altered = append(altered, c.Table)
+	}
+	if _, err := lockMoves(ctx, tx, reg, charts, altered); err != nil {
+		return nil, err
+	}
+
 	// Sxemaga yangi qo'shilgan boshqa obyektlar (registr, topshiriq, leder, ...) jadvallari.
 	newTables, err := migrateNewTables(ctx, tx, reg)
 	if err != nil {
 		return nil, err
 	}
 	changes = append(changes, newTables...)
+	if err := markStaleTotals(ctx, tx, offTotals(reg)); err != nil {
+		return nil, err
+	}
 
 	// Ortiqça NOT NULL: sxemada ixtiyoriy bölgan maydonlar va (buzuvçi rejimdan taşqari) sxemadan olib taşlangan ustunlar -
 	// maʼlumoti saqlanadi, faqat çeklov olinadi (migrate_orphans.go).
-	rel, err := relaxStale(ctx, tx, reg, destructive)
+	if stale, err = staleNotNull(ctx, tx, reg); err != nil {
+		return nil, err
+	}
+	rel, err := relaxStale(ctx, tx, relaxable(stale, destructive))
 	if err != nil {
 		return nil, err
 	}
 	changes = append(changes, rel...)
+
+	// Hisoblar rejasi şu tranzaksiyada va ustunlar öçirilişidan OLDIN: eski provodkaga zid belgi rad etilsa, tuzilma ham
+	// özgarmay qoladi; keyin yozilsa, buzuvçi rejim off_balance ustunini eski belgi soliştirilmasdan öçirib yuborardi.
+	marks, err := seedCharts(ctx, tx, charts, reg)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, marks...)
+	var retyped map[string]bool
 	if destructive {
 		ds, err := migrateDestructive(ctx, tx, reg)
 		if err != nil {
+			return nil, err
+		}
+		if retyped, err = markRetyped(ctx, tx, reg, ds); err != nil {
 			return nil, err
 		}
 		changes = append(changes, ds...)
@@ -207,8 +284,11 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 	if dryRun {
 		return changes, nil
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, translateError(err)
+	if beforeCommit != nil {
+		beforeCommit(retyped)
+	}
+	if err := commitMigration(ctx, db, tx); err != nil {
+		return nil, err
 	}
 	return changes, nil
 }

@@ -323,7 +323,28 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 }
 
 // convertCharsValue — ПВХ maydoni qiymati (Tengo xaritasi) -> kanonik JSON matn (kalitlar tartiblangan; decimal — MATN).
+// Skript öqigan qiymat (header.specs, section_rows) şu matnning özi: uni boricha qaytarsa ham olinadi.
 func convertCharsValue(ch *metadata.ChartOfCharacteristicsDef, v interface{}) (interface{}, error) {
+	if s, isText := v.(string); isText {
+		dec := json.NewDecoder(strings.NewReader(s))
+		dec.UseNumber()
+		var m map[string]interface{}
+		if err := dec.Decode(&m); err != nil || m == nil {
+			return nil, fmt.Errorf("xususiyatlar xarita bo'lishi kerak ({nom: qiymat}), olingan matn: %q", s)
+		}
+		for name, x := range m {
+			n, isNum := x.(json.Number)
+			if !isNum {
+				continue
+			}
+			if i, err := n.Int64(); err == nil {
+				m[name] = i
+			} else {
+				m[name] = n.String()
+			}
+		}
+		v = m
+	}
 	m, ok := v.(map[string]interface{})
 	if !ok {
 		return nil, fmt.Errorf("xususiyatlar xarita bo'lishi kerak ({nom: qiymat}), olingan tur: %T", v)

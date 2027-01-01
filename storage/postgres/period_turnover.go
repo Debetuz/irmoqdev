@@ -37,6 +37,12 @@ func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.Regis
 }
 
 func (e *Engine) listRegisterPeriodTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.RegisterPeriodTurnoverRow, error) {
+		return listRegisterPeriodTurnover(ctx, conn, c, q)
+	})
+}
+
+func listRegisterPeriodTurnover(ctx context.Context, conn execQuerier, conf *totalsConfig, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: ListRegisterPeriodTurnover: Resources bo'sh")
 	}
@@ -86,7 +92,7 @@ func (e *Engine) listRegisterPeriodTurnoverOn(ctx context.Context, conn execQuer
 	recorder := q.Period == storage.PeriodRecorder
 	if q.WithBalances {
 		stride = 5
-		query = e.periodBalancesSQL(q, pk, dimCols, res, filterConds, arg)
+		query = conf.periodBalancesSQL(q, pk, dimCols, res, filterConds, arg)
 	} else {
 		var conds []string
 		if q.From != nil {
@@ -197,9 +203,9 @@ func (e *Engine) listRegisterPeriodTurnoverOn(ctx context.Context, conn execQuer
 // davr kaliti ” (sentinel: birinchi tartiblanadi), (3) [From, To] harakatlari davr kaliti
 // bilan (kirim/chiqim alohida). GROUP BY (davr, o'lchovlar); boshlang'ich qoldiq = shu
 // o'lchovlar kaliti bo'yicha OLDINGI qatorlar (sentinel ham) sof yig'indisi (SUM OVER).
-func (e *Engine) periodBalancesSQL(q storage.RegisterPeriodTurnoverQuery, pk string, dimCols, res, filterConds []string, arg func(any) string) string {
+func (conf *totalsConfig) periodBalancesSQL(q storage.RegisterPeriodTurnoverQuery, pk string, dimCols, res, filterConds []string, arg func(any) string) string {
 	table := RegisterTable(q.Register)
-	tt := e.cfg().totals[table]
+	tt := conf.readTotals(table)
 	where := func(extra ...string) string {
 		all := append(append([]string{}, extra...), filterConds...)
 		if len(all) == 0 {
