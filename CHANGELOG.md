@@ -84,7 +84,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Xususiyatlar bosma şaklda öqiladigan matn bölib çiqadi.** Xususiyatlar rejasiga (`ChartOfCharacteristics`) havola maydoni maket, HTML va
   Excel blankda `{"color":"qizil"}` bölib çop etilardi, endi «Rangi: qizil, Vazni: 1,5».
 - **Konfiguratorda bir vaqtda saqlangan özgarişlar yöqolmaydi.** Ikki oyna yoki ikki kişi bitta obyektni bir paytda saqlasa, ikkalasi ham
-  «saqlandi» derdi, lekin faylda bittasi qolardi. Endi sxemani yozadigan hamma amal navbat bilan bajariladi.
+  «saqlandi» derdi, lekin faylda bittasi qolardi. Endi sxemani yozadigan hamma amal, «▶» va BI naşri ham navbat bilan bajariladi.
+- **Konfigurator eskirgan nusxani saqlamaydi.** Fayl matni yoki obyekt xossalari boşqa oynada özgargan bölsa, saqlaş uni jimgina öçirardi;
+  endi bu aytiladi va heç narsa yozilmaydi. Saqlaş javobi kelguniça yozilgan özgariş ham yöqolmaydi. Sekin tarmoqda bir hujjatdan
+  boşqasiga tez ötilganda birinçisining bosma şakllari ikkinçisiga yozilib ketişi mumkin edi - tuzatildi.
 - **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.
   Endi röyxat, hisobot va Excel blankida bunday son matn bölib çiqadi: raqamlari töliq, lekin Excel formulasida qatnaşmaydi.
 - **Excel katagiga siğmaydigan matn.** 32 767 belgidan uzun matnli fayl xatosiz yuklanardi, Excel esa uni buzilgan deb oçardi.

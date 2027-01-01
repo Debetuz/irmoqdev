@@ -7134,6 +7134,14 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - **Yozuvçilar navbatda** (`Server.schemaWrite`): `old` solişturuvi öqiş va yoziş orasida boşqa saqlaş bölmagandagina işonçli. Sxema faylini yozadigan
   hamma yöl şu örov orqali ulanadi; yangi yozuvçi yöl ham `withAuth` emas, `schemaWrite` bilan yoziladi.
 - Röyxat elementi raqamidan taşqari nomi (`title`) ham solişturiladi: ikki buyruqning matni bir xil bölsa raqam siljiganini `old` sezmaydi.
+- **Fayl va xossalarda ham `old` (yakuniy Codex tekşiruvi).** `PUT /configurator/file` da tahrir boşlangan matn (BOM, qator oxiri va oxirgi böş qator
+  farqi hisobga olinmaydi), `PUT /configurator/object` da har kalitning boşlanğiç qiymati solişturiladi; farq bölsa 409 `stale_state`. Maydon
+  ixtiyoriy: uni yubormagan mijoz (MCP, skript) avvalgidek işlaydi. Xeş emas, qiymatning özi - boşqa kalit özgargani xalaqit bermasin.
+  Maydonlar, rol, hisobot, forma va jurnal dizaynerlari hali tekşirmaydi (O114).
+- **Siljigan qoralama**: matni özgarmagan element nomi böyiça yangi raqamidan topiladi; matni ham özgargan bölsa qoralama alohida qator bölib qoladi.
+  `onec` asosida nomga hujjat ham kiradi - bitta ulanişdan bir neça hujjat kelişi mumkin.
+- **Symlink tekşirilmaydi (rad etildi).** Sxema papkasiga havola qöyiş uçun diskka yoziş huquqi kerak, u bor odamga Konfigurator himoyasi kerak emas;
+  paketlarni havola bilan ulaş esa odatdagi iş usuli. Matn yöli (`..`, mutlaq yöl) avvalgidek rad etiladi.
 - **Obyekt moduli (O105) - nomlaş odati, mexanizm emas**: `modules/<obyekt>.tengo` oddiy modul, `Документы.X.Метод()` uslubidagi avtomatik ulaş
   yöq - skriptda nima işlatilgani `import` qatorida körinib turadi. Import joylari Tengo skaneri bilan topiladi (izoh va satr içidagisi kirmaydi).
 

@@ -6,18 +6,20 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"reflect"
 	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Konfigurator: obyekt xossalari oynasining "Основные" vkladkasi (2026-12-03, 1C "Свойства объекта" ko'rinishi).
 //
 //	GET /api/v1/configurator/object/{kind}/{name}  -> {kind, name, path, synonyms, synonyms_supported, props, prop_keys, script_file}
-//	PUT /api/v1/configurator/object/{kind}/{name}  {synonyms?: {til: nom}, set?: {kalit: qiymat}} - faqat shu kalitlar almashtiriladi
+//	PUT /api/v1/configurator/object/{kind}/{name}  {synonyms?: {til: nom}, set?: {kalit: qiymat}, old?: {kalit: qiymat}} - faqat shu kalitlar almashtiriladi
 //
 // Nom (identifikator) bu yerda o'zgartirilmaydi: unga havolalar (ref, post_registers, rollar, skriptlar) butun sxemada
 // tarqalgan, nomni o'zgartirish alohida, kaskadli amal bo'ladi. Fayl boshqa kalitlari saqlanadi; yozilgach sxema
@@ -140,6 +142,8 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 	var body struct {
 		Synonyms map[string]string `json:"synonyms"` // nil - o'zgarmaydi
 		Set      map[string]any    `json:"set"`      // kalit -> qiymat (null, "", false, bo'sh ro'yxat - kalit olib tashlanadi)
+		// Old - Set kalitlarining tahrir boşlangan qiymatlari: faylda boşqaça bölsa saqlanmaydi. Yöq bölsa tekşirilmaydi.
+		Old map[string]any `json:"old"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -168,6 +172,10 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 	for _, k := range sortedMapKeys(body.Set) {
 		if !allowed[k] {
 			writeError(w, fmt.Errorf("%q kaliti bu yerda tahrirlanmaydi (%s)", k, kind))
+			return
+		}
+		if body.Old != nil && !sameProp(k, yamlTopValue(doc, k), body.Old[k]) {
+			writeError(w, fmt.Errorf("%w: %s faylidagi %s siz oçganingizdan keyin özgargan", storage.ErrStaleState, full, k))
 			return
 		}
 		v := body.Set[k]
@@ -236,7 +244,29 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 		writeError(w, fmt.Errorf("o'zgarish sxemaga mos emas (bekor qilindi): %w", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	props := map[string]any{}
+	for _, k := range objectPropKeys[kind] {
+		if v := yamlTopValue(doc, k); v != nil {
+			props[k] = v
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"props": props, "note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+}
+
+// sameProp - fayldagi qiymat muharrir olgan qiymatmi: ikkalasi JSON şaklida solişturiladi, böş qiymat va yöq kalit bir xil.
+func sameProp(key string, cur, old any) bool {
+	if b, ok := cur.(bool); ok && b && key == "interactive_create" {
+		cur = nil
+	}
+	if b, ok := old.(bool); ok && b && key == "interactive_create" {
+		old = nil
+	}
+	if key != "interactive_create" && propEmpty(cur) && propEmpty(old) {
+		return true
+	}
+	var x any
+	raw, err := json.Marshal(cur)
+	return err == nil && json.Unmarshal(raw, &x) == nil && reflect.DeepEqual(x, old)
 }
 
 // propEmpty - kalitni olib tashlash belgisi: null, bo'sh matn, false, bo'sh ro'yxat yoki xarita.

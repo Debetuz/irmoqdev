@@ -78,8 +78,9 @@ func findModule(sf schemaFiles, kind, name string) *objectModule {
 	if err != nil {
 		fsys = fstest.MapFS{}
 	}
-	m.Name = moduleFile(fsys, snakeCase(name), strings.ToLower(name), name)
-	m.Path = "modules/" + m.Name + ".tengo"
+	file := moduleFile(fsys, snakeCase(name), strings.ToLower(name), name)
+	m.Name = strings.TrimSuffix(file, path.Ext(file))
+	m.Path = "modules/" + file
 	b, err := sf.Read(m.Path)
 	m.Locked = errors.Is(err, errLockedBaseFile)
 	m.Exists = err == nil || m.Locked
@@ -90,19 +91,20 @@ func findModule(sf schemaFiles, kind, name string) *objectModule {
 }
 
 // moduleFile - `modules/` dagi mavjud faylning öz nomi: avval aynan, keyin harf kattaligiga qaramay (Windows'da u ham oçiladi,
-// Linux'da esa import faqat aniq nom bilan topiladi). Yöq bölsa birinçi nom.
+// Linux'da esa import faqat aniq nom bilan topiladi). Kengaytma yuklagiçdagidek har qanday harfda. Yöq bölsa birinçi nom.
 func moduleFile(fsys fs.FS, names ...string) string {
 	files, _ := fs.ReadDir(fsys, "modules")
 	for _, same := range []func(a, b string) bool{func(a, b string) bool { return a == b }, strings.EqualFold} {
 		for _, n := range names {
 			for _, f := range files {
-				if base, ok := strings.CutSuffix(f.Name(), ".tengo"); ok && !f.IsDir() && same(base, n) {
-					return base
+				ext := path.Ext(f.Name())
+				if strings.EqualFold(ext, ".tengo") && !f.IsDir() && same(strings.TrimSuffix(f.Name(), ext), n) {
+					return f.Name()
 				}
 			}
 		}
 	}
-	return names[0]
+	return names[0] + ".tengo"
 }
 
 // scriptLists - vkladkadan yangi element qöşiladigan röyxatlar: nom va skript kalitlari.
@@ -192,6 +194,9 @@ func scriptTitle(root *yaml.Node, at []string) string {
 		}
 		for _, k := range []string{"name", "source", "onec", "code", "title"} {
 			if v := yamlText(m, k); v != "" {
+				if k == "onec" { // bitta 1C ulanişidan bir neça hujjat: nom ularni ajratişi kerak
+					v = strings.TrimSpace(v + " " + yamlText(m, "object"))
+				}
 				return v
 			}
 		}

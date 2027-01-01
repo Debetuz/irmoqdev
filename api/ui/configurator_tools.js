@@ -28,6 +28,7 @@ async function syncTabs() {
     if (!res) { tab.dirty = false; closeTab(path); continue; }
     if (tab.model.getValue() !== res.content) tab.model.setValue(res.content);
     tab.savedId = tab.model.getAlternativeVersionId();
+    tab.base = tab.model.getValue();
     tab.dirty = false;
   }
   for (const m of monaco.editor.getModels()) if (pathOfModel(m) && !state.tabs.has(pathOfModel(m))) m.dispose();
@@ -176,7 +177,7 @@ async function createFile(dir, tmpl) {
   if (!/^[A-Za-z_]\w*$/.test(name)) { alert(t("cfg.bad_name")); return; }
   if ((state.files || []).includes(path)) { openText(path); return; }
   try {
-    await api("PUT", `/api/v1/configurator/file?path=${enc(path)}`, { content: tmpl.replaceAll("{n}", name) });
+    await api("PUT", `/api/v1/configurator/file?path=${enc(path)}`, { content: tmpl.replaceAll("{n}", name), old: "" });
     langRefPromise = null;
     await loadTree();
     openText(path);

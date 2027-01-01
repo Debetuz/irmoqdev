@@ -275,7 +275,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/settings/lock-date", s.withAuth(s.handleLockDatePut))
 	mux.HandleFunc("PUT /api/v1/constants", s.withAuth(s.handleConstantsPut))
 	mux.HandleFunc("GET /api/v1/query/schema", s.withAuth(s.handleQuerySchema))
-	mux.HandleFunc("POST /api/v1/configurator/reload", s.withAuth(s.handleConfiguratorReload))
+	mux.HandleFunc("POST /api/v1/configurator/reload", s.schemaWrite(s.handleConfiguratorReload))
 	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack))           // B48d
 	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))                  // B52: Tengo ma'lumotnomasi
 	mux.HandleFunc("POST /api/v1/configurator/format", s.withAuth(s.handleFormatScript))             // O90: skriptni tekislaş
@@ -318,7 +318,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/bi/objects/{kind}/{name}", s.withAuth(s.handleBIObjectGet))
 	mux.HandleFunc("PUT /api/v1/bi/objects/{kind}/{name}", s.withAuth(s.handleBIObjectPut))
 	mux.HandleFunc("DELETE /api/v1/bi/objects/{kind}/{name}", s.withAuth(s.handleBIObjectDelete))
-	mux.HandleFunc("POST /api/v1/bi/objects/{kind}/{name}/publish", s.withAuth(s.handleBIObjectPublish))
+	mux.HandleFunc("POST /api/v1/bi/objects/{kind}/{name}/publish", s.schemaWrite(s.handleBIObjectPublish))
 	mux.HandleFunc("GET /api/v1/bi/dashboards/{name}", s.withAuth(s.handleBIDashboard))
 	mux.HandleFunc("GET /api/v1/bi/charts", s.withAuth(s.handleBICharts)) // 0.30 BI-2 (bi_charts.go)
 	mux.HandleFunc("POST /api/v1/bi/charts/preview", s.withAuth(s.handleBIChartPreview))

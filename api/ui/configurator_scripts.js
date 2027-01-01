@@ -43,11 +43,26 @@ function moduleSlot(m, text) {
 }
 
 // scriptSlots - serverdagi röyxat; saqlanmagan matnlar (va ularning modellari) eski holatdan ötadi. Joyi fayldan yöqolgan
-// saqlanmagan matn ham röyxatda qoladi - uni nusxalab oliş mumkin.
-function scriptSlots(list, prev) {
-  const out = list;
-  for (const old of prev || []) {
-    const cur = out.find((s) => s.id === old.id && (s.title || "") === (old.title || ""));
+// saqlanmagan matn ham röyxatda öz id'si bilan qoladi (lost) - uni nusxalab oliş mumkin. Fayldagi raqami siljigan, matni
+// özgarmagan element yangi joyidan topiladi. st.sel tanlangan joyga ergaşadi.
+function scriptSlots(out, st) {
+  const sel = st.sel;
+  for (const old of st.slots || []) {
+    const same = (s) => (s.title || "") === (old.title || "");
+    let cur = old.lost ? null : out.find((s) => s.id === old.id && same(s));
+    if (!cur && !old.isNew && !old.module) {
+      const moved = out.filter((s) => !s.module && !s.lost && same(s) && s.where.parent === old.where.parent && s.path[s.path.length - 1] === old.path[old.path.length - 1]);
+      if (moved.length === 1 && moved[0].base === old.base && !moved[0].model) cur = moved[0];
+    }
+    if (!cur && slotDirty(old) && !old.isNew && !old.lost && !old.module) {
+      let id = old.id + "~";
+      while (out.some((s) => s.id === id)) id += "~";
+      cur = { ...old, id, lost: true };
+      out.push(cur);
+      if (sel === old.id) st.sel = id;
+      continue;
+    }
+    if (cur && sel === old.id) st.sel = cur.id;
     if (cur && !slotDirty(old) && cur.base === old.base) Object.assign(cur, { model: old.model, view: old.view });
     else if (!slotDirty(old)) { if (old.model) old.model.dispose(); }
     else if (cur) Object.assign(cur, { model: old.model, view: old.view, text: old.text, base: old.base, isNew: false });
@@ -62,7 +77,8 @@ async function owScripts(pane) {
   let res;
   try { res = await api("GET", url); } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
   if (ow.kind !== kind || ow.name !== name || ow.tab !== "scripts" || !pane.isConnected) return;
-  const st = ow.scripts = { sel: null, ...(ow.scripts || {}), path: res.path, module: res.module, slots: scriptSlots(slotsOf(res), ow.scripts && ow.scripts.slots) };
+  const st = ow.scripts = { sel: null, ...(ow.scripts || {}), path: res.path, module: res.module };
+  st.slots = scriptSlots(slotsOf(res), st);
   if (ow.scriptSel) st.sel = ow.scriptSel;
   ow.scriptSel = null;
   if (!st.slots.some((s) => s.id === st.sel)) st.sel = (st.slots.find((s) => s.text.trim()) || st.slots[0] || {}).id;
@@ -77,7 +93,7 @@ async function owScripts(pane) {
   const row = (s) => el("div", { class: "sc-item" + (s.id === st.sel ? " active" : "") + (s.text.trim() ? " has" : "") + (slotDirty(s) ? " dirty" : ""), "data-slot": s.id,
     title: s.line ? `${st.path}:${s.line}` : "", onclick: () => select(s.id) },
     el("span", { class: "sc-dot" }), el("span", { class: "sc-name" }, scriptSlotLabel(s)),
-    s.isNew ? el("button", { type: "button", class: "ow-del", title: t("cfg.bo_delete"), onclick: (ev) => { ev.stopPropagation(); removeNew(s); } }, "✕") : null);
+    s.isNew || s.lost ? el("button", { type: "button", class: "ow-del", title: t("cfg.bo_delete"), onclick: (ev) => { ev.stopPropagation(); removeNew(s); } }, "✕") : null);
   const add = (group) => {
     if (kind !== "document") return null;
     if (group === "form_commands") {
@@ -117,7 +133,8 @@ async function owScripts(pane) {
     host.hidden = !s;
     title.textContent = s ? scriptSlotLabel(s) : "";
     openFileBtn.hidden = !(s && s.file);
-    note.textContent = !s ? t("cfg.sc_none") : s.file ? t("cfg.mv_script_file", { path: s.file }) : s.read_only ? t(s.module ? "cfg.sc_locked" : "cfg.sc_shared") : s.module ? `${st.module.name} := import("${st.module.name}")` : s.path ? s.path.join(".") : "";
+    note.textContent = !s ? t("cfg.sc_none") : s.lost ? t("cfg.sc_moved") : s.file ? t("cfg.mv_script_file", { path: s.file }) : s.read_only ? t(s.module ? "cfg.sc_locked" : "cfg.sc_shared") : s.module ? `${st.module.name} := import("${st.module.name}")` : s.path ? s.path.join(".") : "";
+    note.title = note.textContent;
     uses.hidden = !(s && s.module);
     if (!s) return;
     if (s.module) {
@@ -230,6 +247,7 @@ async function reloadTextTab(path, tab) {
     const res = await api("GET", `/api/v1/configurator/file?path=${enc(path)}`);
     if (tab.model.getValue() !== res.content) tab.model.setValue(res.content);
     tab.savedId = tab.model.getAlternativeVersionId();
+    tab.base = tab.model.getValue();
     tab.dirty = false;
   } catch (_) { /* keyingi oçilişda öqiladi */ }
 }

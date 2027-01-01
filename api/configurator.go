@@ -274,6 +274,16 @@ header:
 // fileRequest — GET/PUT /configurator/file so'rovi umumiy qismi.
 type fileWriteRequest struct {
 	Content string `json:"content"`
+	// Old - tahrir boşlangan matn (yangi fayl uçun böş): fayl özgargan bölsa saqlanmaydi. Yöq bölsa tekşirilmaydi.
+	Old *string `json:"old"`
+}
+
+// sameText - ikki matn bir xilmi. Muharrir BOM va qator oxirini saqlamaydi, oxirgi böş qatorni esa server qöşadi.
+func sameText(a, b string) bool {
+	norm := func(s string) string {
+		return strings.TrimSuffix(strings.ReplaceAll(strings.TrimPrefix(s, "\ufeff"), "\r\n", "\n"), "\n")
+	}
+	return norm(a) == norm(b)
 }
 
 // resolveSchemaFile — `path` query/tana parametrini (masalan
@@ -343,6 +353,10 @@ func (s *Server) handleConfiguratorFilePut(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	old, readErr := sf.Read(rel) // Bo'lmasa ham xato emas — bu YANGI fayl bo'lishi mumkin.
+	if req.Old != nil && (readErr == nil || errors.Is(readErr, fs.ErrNotExist)) && !sameText(string(old), *req.Old) {
+		writeError(w, fmt.Errorf("%w: %s siz oçganingizdan keyin özgargan", storage.ErrStaleState, rel))
+		return
+	}
 	// Fayl oxirida qator ko'chirish bo'lsin (2026-09-24): muharrirdan kelgan matnda
 	// u bo'lmasligi mumkin, git esa bunday faylni "No newline at end of file" deb belgilaydi.
 	content := req.Content

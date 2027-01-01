@@ -1615,7 +1615,7 @@ async function openFile(path) {
     await ensureEditor();
     if (!state.tabs.has(path)) {
       const model = await modelFor(path);
-      state.tabs.set(path, { model, viewState: null, dirty: false, savedId: model.getAlternativeVersionId() });
+      if (!state.tabs.has(path)) state.tabs.set(path, { model, viewState: null, dirty: false, savedId: model.getAlternativeVersionId(), base: model.getValue() });
     }
     activateTab(path);
   } catch (err) {
@@ -1683,21 +1683,30 @@ async function saveActive() {
   const path = state.activePath;
   if (!path) return;
   const tab = state.tabs.get(path);
+  if (tab.saving) return; // javobgaça yozilgani saqlanmagan bölib qoladi
+  tab.saving = true;
   try {
     setStatus(t("cfg.saving"));
-    const res = await api("PUT", `/api/v1/configurator/file?path=${enc(path)}`, { content: tab.model.getValue() });
-    tab.dirty = false;
-    tab.savedId = tab.model.getAlternativeVersionId();
+    // old - tahrir boşlangan matn: fayl boşqa joyda (oyna, skriptlar vkladkasi) özgargan bölsa ustidan yozilmaydi.
+    const content = tab.model.getValue(), version = tab.model.getAlternativeVersionId();
+    const res = await api("PUT", `/api/v1/configurator/file?path=${enc(path)}`, { content, old: tab.base });
+    tab.base = content;
+    tab.savedId = version;
+    tab.dirty = !tab.model.isDisposed() && tab.model.getAlternativeVersionId() !== version;
     langRefPromise = null; // modul funksiyalari özgargan bölişi mumkin
     renderTabs();
     code.seq++;
     setProblems(res.problems || []);
     setStatus(res.note, "ok");
   } catch (err) {
-    setStatus(err.message, "err");
+    const msg = err.code === "stale_state" ? t("cfg.file_conflict", { path }) : err.message;
+    setStatus(msg, "err");
+    if (err.code === "stale_state") { alert(msg); return; }
     // Xato qatori topilsa panel yetarli; aks holda avvalgidek oyna.
     const list = await runCheck(false);
     if (!list || !list.some((p) => p.line)) alert(err.message);
+  } finally {
+    tab.saving = false;
   }
 }
 
@@ -2799,14 +2808,13 @@ const CMD_KINDS = { Catalog: "catalog", Document: "document", Journal: "journal"
 
 async function owCmdUI(pane) {
   pane.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
-  const kind = ow.kind, name = ow.name;
-  try { await owLoadProps(); } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
-  if (ow.kind !== kind || ow.name !== name || ow.tab !== "cmdui") return;
+  const name = ow.name;
+  try { if (!await owLoadProps(pane)) return; } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
   const groups = JSON.parse(JSON.stringify(ow.edit.groups || [])).map((g) => ({ name: g.name, synonyms: g.synonyms || undefined, items: [...(g.items || [])] }));
   const important = new Set(ow.edit.important || []);
   const hideCreate = new Set(ow.edit.hide_create || []);
   const save = el("button", { type: "button", class: "ow-save", disabled: "disabled" }, t("cfg.save"));
-  const dirty = () => { ow.mainDirty = true; save.disabled = false; };
+  const dirty = () => owDirty(save);
   const groupLabel = (g) => (g.synonyms && (g.synonyms[i18n.lang] || g.synonyms.en || g.synonyms.ru)) || g.name;
   const itemLabel = (it) => {
     const [yk, n] = it.split(".");
@@ -2878,16 +2886,12 @@ async function owCmdUI(pane) {
     groups.push({ name: n, items: [] });
     dirty(); draw();
   } }, t("cfg.cmd_add_group"));
-  save.addEventListener("click", async () => {
-    const set = {
+  owSaveClick(save, () => {
+    return {
       groups: groups.map((g) => (g.synonyms ? { name: g.name, synonyms: g.synonyms, items: g.items } : { name: g.name, items: g.items })),
       important: [...important].filter((it) => groups.some((g) => g.items.includes(it))),
       hide_create: [...hideCreate].filter((n) => groups.some((g) => g.items.includes("Document." + n))).map((n) => "Document." + n),
     };
-    try {
-      const r = await api("PUT", `/api/v1/configurator/object/subsystem/${enc(name)}`, { set });
-      ow.mainDirty = false; save.disabled = true; setStatus(r.note, "ok");
-    } catch (err) { setStatus(err.message, "err"); alert(err.message); }
   });
   draw(); fillAdd();
   pane.replaceChildren(el("p", { class: "muted small" }, t("cfg.cmd_hint")), table,
@@ -3143,26 +3147,50 @@ function scriptBox(value, onChange, height, lang, where) {
   return host;
 }
 
-async function owLoadProps() {
-  ow.obj = await api("GET", `/api/v1/configurator/object/${enc(ow.kind)}/${enc(ow.name)}`);
-  ow.edit = JSON.parse(JSON.stringify(ow.obj.props || {}));
+// owLoadProps - obyekt xossalarini öqib, tahrir modelini (ow.obj, ow.edit) almaştiradi. Javob kelguniça boşqa obyekt yoki
+// vkladka oçilgan bölsa model özgarmaydi va false qaytadi: aks holda boşqa obyektga şu obyektning xossalari yozilardi.
+async function owLoadProps(pane) {
+  const obj = await api("GET", `/api/v1/configurator/object/${enc(ow.kind)}/${enc(ow.name)}`);
+  if (!ow.open || !pane.isConnected) return false;
+  ow.obj = obj;
+  ow.edit = JSON.parse(JSON.stringify(obj.props || {}));
+  return true;
 }
 
-function owDirty(btn) { ow.mainDirty = true; if (btn) btn.disabled = false; }
+function owDirty(btn) { ow.mainDirty = true; if (btn && !btn.dataset.busy) btn.disabled = false; }
+
+// owSaveClick - "Saqlaş": collect() yuboriladigan kalitlarni yiğadi. old - tahrir boşlangan qiymatlar: boşqa joyda özgargan
+// kalit ustidan yozilmaydi (409). Javob kutilayotganda qilingan özgariş saqlanmagan bölib qoladi.
+function owSaveClick(btn, collect, done) {
+  btn.addEventListener("click", async () => {
+    if (btn.dataset.busy) return;
+    const obj = ow.obj, set = collect(), sent = JSON.stringify(set), old = {};
+    for (const k of Object.keys(set)) old[k] = (obj.props || {})[k] === undefined ? null : obj.props[k];
+    btn.dataset.busy = "1";
+    btn.disabled = true;
+    let r = null;
+    try { r = await api("PUT", `/api/v1/configurator/object/${enc(obj.kind)}/${enc(obj.name)}`, { set, old }); } catch (err) {
+      const msg = err.code === "stale_state" ? t("cfg.obj_conflict", { path: obj.path }) : err.message;
+      setStatus(msg, "err"); alert(msg);
+    }
+    delete btn.dataset.busy;
+    if (r) setStatus(r.note, "ok");
+    if (ow.obj !== obj || !btn.isConnected) return; // boşqa obyekt yoki vkladka oçilgan
+    if (r) obj.props = r.props;
+    if (!r || JSON.stringify(collect()) !== sent) { btn.disabled = false; return; }
+    ow.mainDirty = false;
+    if (done) done();
+  });
+}
 
 function owSaveBar(tab) {
   const btn = el("button", { type: "button", class: "ow-save" }, t("cfg.save"));
   btn.disabled = true;
-  btn.addEventListener("click", async () => {
+  owSaveClick(btn, () => {
     const set = {};
     for (const k of PROP_TABS[tab]) if ((ow.obj.prop_keys || []).includes(k)) set[k] = ow.edit[k] === undefined ? null : ow.edit[k];
-    try {
-      const r = await api("PUT", `/api/v1/configurator/object/${enc(ow.kind)}/${enc(ow.name)}`, { set });
-      ow.mainDirty = false;
-      setStatus(r.note, "ok");
-      owShowTab(tab);
-    } catch (err) { setStatus(err.message, "err"); alert(err.message); }
-  });
+    return set;
+  }, () => owShowTab(tab));
   return btn;
 }
 
@@ -3178,9 +3206,7 @@ function owSections() {
 
 async function owPropTab(pane, tab, render) {
   pane.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
-  const kind = ow.kind, name = ow.name;
-  try { await owLoadProps(); } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
-  if (ow.kind !== kind || ow.name !== name || ow.tab !== tab) return;
+  try { if (!await owLoadProps(pane)) return; } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
   const save = owSaveBar(tab);
   const body = render(() => owDirty(save));
   pane.replaceChildren(...[].concat(body).filter(Boolean), el("div", { class: "ow-actions" }, save));
