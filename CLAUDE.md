@@ -31,7 +31,7 @@ YAML sxema -> metadata/ ("nima") -> storage/ {postgres, sqlite} ("qanday")
 Yuqori qatlam SQL/dialektni bilmaydi: bog'laniş faqat `storage.Record`/`Query` va neytral xatolar
 (`storage.ErrDuplicate`, `ErrNotFound`, `ErrStaleState`, ...) orqali.
 
-## Muzlatilgan qarorlar (qayta söralmaydi, Ibrohimsiz özgartirilmaydi)
+## Muzlatilgan qarorlar (qayta söralmaydi, loyiha egasisiz özgartirilmaydi)
 
 1. Mamlakat yoki soha qoidasi Go'da qotirilmaydi - YAML va Tengo'da (AGENTS 3).
 2. Pul va miqdorda float yöq - JSON'da ham decimal MATN (AGENTS 1).
@@ -48,7 +48,7 @@ Yuqori qatlam SQL/dialektni bilmaydi: bog'laniş faqat `storage.Record`/`Query` 
 **Yangi `kind:` qöşişdan oldin:** (a) mavjud `kind` içida bölim yoki maydon bölib sig'maydimi? (b) yangi Go tipi
 şartmi yoki `FieldDef`/`parseFields` yetadimi? (c) uni işlatmagan foydalanuvçiga xarajati nolmi? (d) README'da
 qaysi qatlamga tuşadi: asosiy (catalog, document, register, chart_of_accounts, accounting_register) yoki
-kengaytma? Yönaliş tarixda hal qilinmagan bölsa - taxmin qilinmaydi, Ibrohimdan söraladi.
+kengaytma? Yönaliş tarixda hal qilinmagan bölsa - taxmin qilinmaydi, loyiha egasidan söraladi.
 
 **Boşlanmaydi (alohida qarorsiz):** WebAssembly, vizual dasturlaş, tarixni qisqartiriş (свёртка), taşqi baza (FDW),
 litsenziya kaliti, bulut varianti, NSFO.
@@ -62,13 +62,15 @@ litsenziya kaliti, bulut varianti, NSFO.
   - bitta iş - bitta sessiya - bitta papka. Kod yozadigan ikki sessiya bitta papkada işlamaydi; faqat öqiydigan
     sessiya (savol-javob, tahlil) boşqasi bilan bir papkada işlaşi mumkin;
   - bir vaqtda kod yozadigan sessiya 2-3 tadan oşmasin, har biriga boşqa qism berilsin. Boşlaşdan oldin
-    `git worktree list` ni qarang: şu iş boşqa papkada ketayotgan bölsa, yangisini oçmang, Ibrohimga ayting;
+    `git worktree list` ni qarang: şu iş boşqa papkada ketayotgan bölsa, yangisini oçmang, loyiha egasiga ayting;
   - main'ga navbat bilan qöşiladi; relizni bir vaqtda faqat bitta sessiya çiqaradi;
-  - şoxça main'ga kirgaç, papka yopiladi: Ibrohimdan sörab, `git worktree remove <papka>` (`--force` siz, Explorer'dan
+  - şoxça main'ga kirgaç, papka yopiladi: loyiha egasidan sörab, `git worktree remove <papka>` (`--force` siz, Explorer'dan
     emas). Oldin `git status --ignored` ni qarang: git kuzatmaydigan fayllar (`apps/`, `dist/`, baza) ham öçadi. Şoxça qoladi.
 - Reja bandini boşlaşdan oldin band qiling: `bash scripts/band.sh take O81`; yangi band raqami - `band.sh new "<matn>"`
   (raqamni özingiz tanlamang: boşqa papkadagi hali qöşilmagan band bilan töqnaşadi).
-- Commit, push, reliz - faqat Ibrohim söraganda. Muallif `IRMOQ Dev`, SI belgisi (Co-Authored-By) yöq.
+- Commit, push, reliz - faqat loyiha egasi söraganda. Muallif `IRMOQ Dev`, SI belgisi (Co-Authored-By) yöq.
+- Şaxs ismi yozilmaydi: kod, izoh, hujjat, commit va sessiyalararo xabarda "loyiha egasi" deyiladi, qaror esa
+  "loyiha qarori" va sanasi bilan belgilanadi.
 - Çat - özbek KIRILL yozuvida. Hujjat, commit, CHANGELOG, yangi izohlar - yangi lotin (ş ç ö ğ ʼ).
 - Bitta özgariş - bitta commit; xato avval yiqiladigan test bilan körsatiladi, keyin tuzatiladi.
 - "Matn sifatida töğri" - "işlaydi" degani emas: skript, DDL, `.exe` va UI haqiqatan işga tuşirib tekşiriladi.

@@ -162,6 +162,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    don't write new comments in English in files that are otherwise Uzbek.
    (This file, `AGENTS.md`, is the one intentional exception, since it
    must be readable by tooling and contributors globally.)
+   No personal names in code, comments, docs or commit messages: write
+   "project owner" ("loyiha egasi"), and mark a decision with
+   "loyiha qarori" and its date.
 6. **Every `kind:` (metadata object type) follows the same four-stage
    pipeline**: raw struct → `parseXxx()` (validation, errors collected,
    never a single early panic) → `link()` (resolve references to

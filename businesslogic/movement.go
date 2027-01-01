@@ -73,7 +73,7 @@ var engineImplicitFields = map[string]bool{
 //   - Attributes — ixtiyoriy.
 //   - `movement_kind` MAJBURIY: "receipt" (kirim, qoldiqni oshiradi) yoki
 //     "expense" (chiqim, kamaytiradi); resurs qiymati esa kiritilganicha
-//     saqlanadi (2026-09-19, Ibrohim qarori — OneBase namunasi).
+//     saqlanadi (2026-09-19, loyiha qarori - OneBase namunasi).
 //   - decimal maydonlar: skriptdan MATN, BUTUN SON yoki `decimal(...)`
 //     qiymati (Decimal turi, decimal.go) sifatida kelishi mumkin — natija
 //     har doim canonical matn (decimal.Decimal.String()) sifatida saqlanadi.

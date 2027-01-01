@@ -111,7 +111,7 @@ func runConfigLayer(t *testing.T, ts *httptest.Server, base string, store *stora
 		t.Fatalf("yangi Catalog: %d %v", resp.StatusCode, b)
 	}
 
-	// 5. Asos faylini o'chirish taqiqlangan (Ibrohim qarori); qatlamning o'z faylini o'chirish mumkin.
+	// 5. Asos faylini o'chirish taqiqlangan (loyiha qarori); qatlamning o'z faylini o'chirish mumkin.
 	if resp, b := doJSON(t, http.MethodDelete, cfg+"/reports/ItemPrices", nil); resp.StatusCode != http.StatusConflict || b["code"] != "config_protected" {
 		t.Fatalf("asos hisobotini o'chirish: %d %v", resp.StatusCode, b)
 	}

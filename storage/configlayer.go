@@ -11,7 +11,7 @@ import (
 // `metadata.NewOverlayFS(asos, qatlam)` - bir xil yo'ldagi fayl qatlamdan olinadi.
 //
 // Jadval `irmoq_config_layer` kerak bo'lganda yaratiladi (sxema DDL'iga va versiyasiga kirmaydi),
-// o'zgaruvchan (Append-Only emas). Asos obyektini qatlam orqali O'CHIRIB bo'lmaydi (Ibrohim qarori,
+// o'zgaruvchan (Append-Only emas). Asos obyektini qatlam orqali O'CHIRIB bo'lmaydi (loyiha qarori,
 // 2026-12-01) - bu qoida yuqori qatlamda (api), jadval faqat saqlaydi.
 
 // ConfigLayerTable — qatlam jadvali.

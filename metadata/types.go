@@ -386,7 +386,7 @@ func (c *ChartOfCharacteristicsDef) Characteristic(name string) (FieldDef, bool)
 }
 
 // RegisterKind — registr turi.
-// Registr harakatining yo'nalishi (2026-09-19, Ibrohim qarori — OneBase
+// Registr harakatining yo'nalishi (2026-09-19, loyiha qarori - OneBase
 // namunasi, inglizcha nomlar; 1C English: RecordType.Receipt / Expense).
 // Accumulation registr jadvalida `movement_kind` ustuni; resurs qiymati
 // "kiritilgan ko'rinishda" (manfiy ham bo'lishi mumkin — sторно), qoldiq

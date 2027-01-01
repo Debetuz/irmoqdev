@@ -16,7 +16,7 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
-// Formulada nolga böliş (C-F54, Ibrohim 2026-12-27): ixtiyoriy maydon böş qoladi va hujjat saqlanadi, majburiy maydonda
+// Formulada nolga böliş (C-F54, loyiha qarori 2026-12-27): ixtiyoriy maydon böş qoladi va hujjat saqlanadi, majburiy maydonda
 // saqlaş rad etiladi va qaysi maydon ekani aytiladi. Böş maydon keyingi formulada va jamida nol.
 const divDoc = `kind: document
 name: Div
