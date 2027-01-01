@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
@@ -100,6 +101,13 @@ func TestRun_FinishesSchemaWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	schema := writeSchema(t, map[string]string{"stock.yaml": stockYAML, "old.yaml": strings.ReplaceAll(goodsYAML, "Goods", "Old") + "bogus: 1\n", ".irmoq-history/pending.json": string(plan)})
+	// Haqiqiy yozişda reja eski fayllardan keyin yoziladi (yangiroq faylga tegilmaydi), writeSchema esa tartibni kafolatlamaydi.
+	before := time.Now().Add(-time.Minute)
+	for _, name := range []string{"stock.yaml", "old.yaml"} {
+		if err := os.Chtimes(filepath.Join(schema, name), before, before); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := run(context.Background(), schema, "sqlite", filepath.Join(testutil.TempDir(t), "a.db"), "127.0.0.1:0", "uz-Latn", true, "check", ""); err != nil {
 		t.Fatal(err)
 	}
