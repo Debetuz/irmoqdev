@@ -348,14 +348,7 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) erro
 	if err := enc.Close(); err != nil {
 		return fmt.Errorf("YAML yig'ilmadi: %w", err)
 	}
-	if err := sf.Write(full, buf.Bytes()); err != nil {
-		return fmt.Errorf("fayl yozilmadi: %w", err)
-	}
-	if _, err := sf.Load(); err != nil {
-		_ = sf.Write(full, old)
-		return fmt.Errorf("forma sxemaga mos emas (o'zgarish bekor qilindi): %w", err)
-	}
-	return nil
+	return writeSchemaFile(sf, full, buf.Bytes(), "forma sxemaga mos emas (o'zgarish bekor qilindi)")
 }
 
 func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, folder string) {

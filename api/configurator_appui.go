@@ -2,7 +2,6 @@ package api
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -120,8 +119,7 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var old []byte
-	created := p == ""
-	if created {
+	if p == "" {
 		p = "app.yaml"
 		old = []byte("kind: app\n")
 	} else if old, err = sf.Read(p); err != nil {
@@ -164,19 +162,8 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	_ = enc.Close()
-	if err := sf.Write(p, buf.Bytes()); err != nil {
-		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-		return
-	}
-	if _, err := sf.Load(); err != nil {
-		if created {
-			if rerr := sf.Remove(p); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
-				err = fmt.Errorf("%w (yaratilgan %s o'chirilmadi: %v)", err, p, rerr)
-			}
-		} else {
-			_ = sf.Write(p, old)
-		}
-		writeError(w, fmt.Errorf("o'zgarish sxemaga mos emas (bekor qilindi): %w", err))
+	if err := writeSchemaFile(sf, p, buf.Bytes(), "o'zgarish sxemaga mos emas (bekor qilindi)"); err != nil {
+		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": p, "note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})

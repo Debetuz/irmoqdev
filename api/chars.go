@@ -73,7 +73,9 @@ func expandChars(m map[string]any, names []string) map[string]any {
 			continue
 		}
 		obj := map[string]any{}
-		if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &obj); err != nil || obj == nil {
+		dec := json.NewDecoder(strings.NewReader(raw))
+		dec.UseNumber() // butun son float64 dan ötmasin: 2^53 dan kattasi özgarib ketardi
+		if err := dec.Decode(&obj); err != nil || obj == nil {
 			obj = map[string]any{}
 		}
 		m[n] = obj

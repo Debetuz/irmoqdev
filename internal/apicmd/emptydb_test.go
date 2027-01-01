@@ -2,6 +2,7 @@ package apicmd
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,5 +89,23 @@ func TestRun_EmptyBaseWithoutApplyDDL(t *testing.T) {
 	more := writeSchema(t, map[string]string{"goods.yaml": goodsYAML, "stock.yaml": stockYAML, "unit.yaml": strings.ReplaceAll(goodsYAML, "Goods", "Unit")})
 	if err := run(ctx, more, "sqlite", db, "", "uz-Latn", false, "check", ""); err != nil {
 		t.Fatalf("bitta jadvali yetişmagan baza: %v", err)
+	}
+}
+
+// Konfigurator bir neçta faylni almaştirayotganda dastur uzilgan (tok öçgan): sxema yarim yangi va yuklanmaydi. Keyingi işga
+// tuşiş yozişni oxiriga yetkazadi.
+func TestRun_FinishesSchemaWrite(t *testing.T) {
+	plan, err := json.Marshal(map[string]any{"writes": map[string][]byte{"goods.yaml": []byte(goodsYAML), "stock.yaml": []byte(stockYAML)}, "removes": []string{"old.yaml"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := writeSchema(t, map[string]string{"stock.yaml": stockYAML, "old.yaml": strings.ReplaceAll(goodsYAML, "Goods", "Old") + "bogus: 1\n", ".irmoq-history/pending.json": string(plan)})
+	if err := run(context.Background(), schema, "sqlite", filepath.Join(testutil.TempDir(t), "a.db"), "127.0.0.1:0", "uz-Latn", true, "check", ""); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"goods.yaml": true, "stock.yaml": true, "old.yaml": false, ".irmoq-history/pending.json": false} {
+		if _, err := os.Stat(filepath.Join(schema, filepath.FromSlash(name))); (err == nil) != want {
+			t.Errorf("%s: %v, bölişi kerak: %v", name, err, want)
+		}
 	}
 }

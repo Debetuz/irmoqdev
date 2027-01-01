@@ -7,12 +7,18 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing/fstest"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -50,11 +56,80 @@ func (d dirFiles) full(rel string) string { return filepath.Join(d.root, filepat
 
 func (d dirFiles) Read(rel string) ([]byte, error) { return os.ReadFile(d.full(rel)) }
 
-func (d dirFiles) Write(rel string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(d.full(rel)), 0o755); err != nil {
+func (d dirFiles) Write(rel string, data []byte) error { return replaceFile(d.full(rel), data) }
+
+// replaceFile - faylni butun almaştiradi: yangi mazmun yonidagi vaqtinçalik faylga yozilib, diskka tuşgaç nomi almaşadi. Joyida
+// yozilsa, yarmida uzilgan yoziş (tok öçişi, disk tölişi) buzuq sxema qoldirardi va dastur qayta oçilmasdi.
+func replaceFile(path string, data []byte) (err error) {
+	path = linkTarget(path) // havola örniga oddiy fayl qöyilmasin
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("papka yaratilmadi: %w", err)
 	}
-	return os.WriteFile(d.full(rel), data, 0o644)
+	// Bor faylning huquqi saqlanadi, yozişga yopiği almaştirilmaydi.
+	perm, have := fs.FileMode(0o644), false
+	switch old, oerr := os.OpenFile(path, os.O_WRONLY, 0); {
+	case oerr == nil:
+		st, serr := old.Stat()
+		if err := errors.Join(serr, old.Close()); err != nil {
+			return err
+		}
+		perm, have = st.Mode().Perm(), true
+	case !errors.Is(oerr, fs.ErrNotExist):
+		return oerr
+	}
+	// Nomi doimiy (yozuvçilar navbatda, schemaWrite), uzilgan yozişdan qolgani öçiriladi. Kengaytmasi .yaml emas va nuqta bilan
+	// boşlanadi - sxemaga ham, versiyalar tarixiga ham kirmaydi. Asl fayldan kengroq huquq bilan bir lahza ham oçilmaydi.
+	tmp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp")
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	first := perm
+	if have {
+		first = 0o600
+	}
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, first)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp)
+		}
+	}()
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	if have {
+		if err = os.Chmod(tmp, perm); err != nil {
+			return err
+		}
+	}
+	// Windows: faylni muharrir yoki antivirus oçib turgan bölsa almaştiriş rad etiladi, odatda bir lahzaga.
+	for i := 0; ; i++ {
+		if err = os.Rename(tmp, path); err == nil || i == 20 {
+			return err
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// linkTarget - havola körsatgan fayl (u hali yöq bölsa ham).
+func linkTarget(path string) string {
+	for range 40 {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return real
+		}
+		to, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(filepath.Dir(path), to)
+		}
+		path = to
+	}
+	return path
 }
 
 func (d dirFiles) Remove(rel string) error { return os.Remove(d.full(rel)) }
@@ -196,6 +271,35 @@ func (s *Server) schemaFiles() (schemaFiles, error) {
 	return nil, errConfiguratorDisabled
 }
 
+// schemaWrite - sxema fayllarini yozadigan yöllar uçun: öqiş, tekşiriş va yoziş bitta navbatda, bir vaqtda kelgan ikki saqlaş
+// bir-birining özgarişini öçirmaydi. Tana navbatdan oldin öqiladi - sekin mijoz boşqalarni kuttirmaydi.
+func (s *Server) schemaWrite(next http.HandlerFunc) http.HandlerFunc {
+	return s.withAuth(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, layerArchiveMax+1<<20))
+			if errors.As(err, new(*http.MaxBytesError)) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: fmt.Sprintf("sörov tanasi %d MB dan katta", layerArchiveMax>>20), Code: "invalid_request"})
+				return
+			}
+			if err != nil {
+				writeError(w, fmt.Errorf("sörov tanasi öqilmadi: %w", err))
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		// Javob xotirada yiğilib, navbatdan keyin yuboriladi: uni sekin olayotgan mijoz ham boşqalarni kuttirmaydi.
+		rec := httptest.NewRecorder()
+		func() {
+			s.schemaMu.Lock()
+			defer s.schemaMu.Unlock()
+			next(&msgWriter{ResponseWriter: rec, viewer: viewerOf(w)}, r)
+		}()
+		maps.Copy(w.Header(), rec.Header())
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+	})
+}
+
 // configuratorEnabled — /metadata uchun.
 func (s *Server) configuratorEnabled() bool {
 	_, err := s.schemaFiles()
@@ -231,11 +335,19 @@ func (s *Server) SetIndexProblems(problems []storage.IndexProblem) {
 	s.ixProblems.Store(&lines)
 }
 
-func (s *Server) indexProblems(p *principal) []string {
+func (s *Server) indexProblems(p *principal) []string { return adminList(p, &s.ixProblems) }
+
+// SetChartProblems - sxemadagi balansdan taşqari belgilar bazaga yozilmagan (rad etilgan yoki server uni özi yozmaydi):
+// dastur bazadagi belgilar bilan işlayapti. Administratorga körsatiladi; muvaffaqiyatli "▶" tozalaydi.
+func (s *Server) SetChartProblems(lines []string) { s.markProb.Store(&lines) }
+
+func (s *Server) chartProblems(p *principal) []string { return adminList(p, &s.markProb) }
+
+func adminList(p *principal, list *atomic.Pointer[[]string]) []string {
 	if p != nil && !p.Admin {
 		return nil
 	}
-	if v := s.ixProblems.Load(); v != nil && len(*v) > 0 {
+	if v := list.Load(); v != nil && len(*v) > 0 {
 		return *v
 	}
 	return nil

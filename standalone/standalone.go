@@ -28,6 +28,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 	"github.com/Debetuz/irmoqdev/transfer"
 
@@ -76,6 +78,23 @@ const (
 	metaUpdateBackup  = "update_backup"
 	metaStorageFormat = "storage_format"
 )
+
+// unfinished - bazadagi sxema versiyasiga qöşimça: tuzilma şu sxemaga keltirilgan, lekin u töliq qöllanmagan (keyingi qadam
+// yiqilgan, belgilari rad etilgan yoki bu asos sxema, qatlam yuklanmagan). Tuzilma bilan bitta tranzaksiyada yoziladi. Eski
+// versiya qolaversa, eski fayllar qaytarilganda moslaştiriş ötkazib yuborilardi, bazada esa nomi almaşgan ustun turardi.
+const unfinished = "+tugallanmagan"
+
+// putMeta - xizmat jadvaliga bir neçta qiymat (bori almaştiriladi).
+func putMeta(ctx context.Context, conn interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, values map[string]string) error {
+	for key, value := range values {
+		if _, err := conn.ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, value); err != nil {
+			return fmt.Errorf("sxema versiyasi yangilanmadi: %w", err)
+		}
+	}
+	return nil
+}
 
 // Options — Run sozlamalari.
 type Options struct {
@@ -163,6 +182,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		}
 	}
 
+	var chartProblems []string
 	if fresh {
 		if err := initDatabase(ctx, eng, reg, opts.Lang); err != nil {
 			_ = eng.Close()
@@ -170,7 +190,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 			return fmt.Errorf("yangi ma'lumotlar fayli tayyorlanmadi (chala fayl o'chirildi): %w", err)
 		}
 		logf("yangi ma'lumotlar fayli yaratildi: %s", opts.DBPath)
-	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, layerErr != nil, logf, opts.Lang); err != nil {
+	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, layerErr != nil, &chartProblems, logf, opts.Lang); err != nil {
 		var fr *formatRollbackError
 		if errors.As(err, &fr) {
 			_ = eng.Close()
@@ -219,14 +239,33 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	apiSrv.AuthPath = authFilePath(opts.DBPath)
 	// Konfigurator bazadagi qatlamga yozadi (B64); "▶" dan keyin bazadagi sxema versiyasi yangilanadi.
 	apiSrv.SetIndexProblems(indexProblems)
+	apiSrv.SetChartProblems(chartProblems)
 	apiSrv.LayerBase = schema
 	apiSrv.LayerLocked = opts.LockedConfig
 	if layerErr != nil {
 		apiSrv.SetLayerError(layerErr.Error())
 	}
+	apiSrv.OnSchemaMigrated = func(ctx context.Context, tx *sql.Tx, r *metadata.SchemaRegistry) error {
+		return putMeta(ctx, tx, map[string]string{metaSchemaVersion: r.Version + unfinished})
+	}
 	apiSrv.OnSchemaReloaded = func(ctx context.Context, r *metadata.SchemaRegistry) error {
-		_, err := eng.DB().ExecContext(ctx, "UPDATE "+metaTable+" SET value = ? WHERE key = ?", r.Version, metaSchemaVersion)
-		return err
+		// Maʼlumot migratsiyasi (app.yaml) faqat oçilişda bajariladi. Kutayotgani bölsa (oçilişda qatlam buzuq edi yoki sxemada
+		// hozir qöşildi) versiya "tugallanmagan" qoladi: aks holda keyingi oçiliş "sxema özgarmagan" deb uni ötkazib yuborardi.
+		pending, err := appmigrate.Pending(ctx, eng, r)
+		if err != nil {
+			return err
+		}
+		v := r.Version
+		if pending {
+			v += unfinished
+		}
+		if _, err := eng.DB().ExecContext(ctx, "UPDATE "+metaTable+" SET value = ? WHERE key = ?", v, metaSchemaVersion); err != nil {
+			return err
+		}
+		if pending {
+			return api.ErrRestartNeeded
+		}
+		return nil
 	}
 	apiSrv.LogStorageAdvice()
 	apiSrv.RestoreUnposted(ctx, logf) // oldingi safar yarmida uzilgan tahrir (0.62): hammasidan oldin
@@ -365,7 +404,11 @@ func updateBackup(ctx context.Context, path string) (string, error) {
 // layerFallback - qatlam bilan sxema yuklanmagan, reg = asos (B64): bazada qatlam qo'shgan jadval/ustunlar
 // qolgan bo'lishi mumkin, shuning uchun tuzilma farqi rad etilmaydi (migratsiya baribir faqat qo'shadi) va
 // bazadagi sxema versiyasi yangilanmaydi - qatlam tuzatilgach keyingi ishga tushish qayta tekshiradi.
-func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, logf func(format string, args ...any), lang ...string) (err error) {
+//
+// chartProblems - eski provodkaga zid balansdan taşqari belgilar: ular yozilmaydi, reg bazadagi belgilar bilan qoladi va dastur
+// oçiladi (B66 dagi noyob indeks kabi), aks holda administrator Konfiguratorga kirib ularni tuzata olmasdi. Sxema versiyasi
+// ham yozilmaydi: keyingi işga tuşiş belgilarni qayta sinaydi.
+func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, chartProblems *[]string, logf func(format string, args ...any), lang ...string) (err error) {
 	// Şu oçişda saqlaş formati yangilangan, keyin esa moslaştiriş (tuzilma, indeks, hisoblar, maʼlumot migratsiyasi)
 	// xato bergan bölsa - format ham bekor bölişi kerak: çaqiruvçi bazani format yangilanişidan oldingi zaxiradan
 	// tiklaydi (formatRollbackError). Aks holda baza yangi formatda, eski sxema versiyasida qolardi: yangi dastur uni
@@ -479,28 +522,52 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 			return fmt.Errorf("%s: zaxira belgisi yozilmadi: %w", path, err)
 		}
 	}
-	changes, err := sqlite.MigrateSchemaOpts(ctx, eng, reg, false, destructive)
+	if layerFallback { // asos sxema qatlamdagi belgilarni bilmaydi: ularni olib taşlaş eski provodka tufayli rad etilardi
+		marked := markedAccounts(reg)
+		differ, err := eng.KeepChartMarks(ctx, reg)
+		if err != nil {
+			return err
+		}
+		// Asos sxemaning öz belgisi ham yozilmay qoldi (yangi reliz qöşgan): ogohlantiriş çiqadi. Yangilaş işlovçilari esa
+		// buzuq qatlamda har doim kutadi (api.ApplyAppUpdate).
+		if slices.ContainsFunc(marked, func(a *metadata.AccountDef) bool { return !a.OffBalance }) {
+			*chartProblems = differ
+		}
+	}
+	have := reg.Version + unfinished
+	marker := func(ctx context.Context, tx *sql.Tx) error {
+		return putMeta(ctx, tx, map[string]string{metaSchemaVersion: have, metaUpdateBackup: have + "|" + reg.Version + "|" + backup})
+	}
+	changes, err := sqlite.MigrateSchemaOpts(ctx, eng, reg, false, destructive, marker)
+	var marks *storage.ChartMarksError
+	if errors.As(err, &marks) {
+		differ, kerr := eng.KeepChartMarks(ctx, reg)
+		if kerr != nil {
+			return kerr
+		}
+		*chartProblems = append([]string{marks.Error()}, differ...)
+		logf("DIQQAT: %s. Dastur bazadagi belgilar bilan oçildi (%s)", marks, strings.Join(differ, "; "))
+		changes, err = sqlite.MigrateSchemaOpts(ctx, eng, reg, false, destructive, marker)
+	}
 	if err != nil {
 		return fmt.Errorf("%s sxema migratsiyasi (%s -> %s) muvaffaqiyatsiz, hech narsa saqlanmadi (zaxira: %s): %w", path, stored, reg.Version, backup, err)
 	}
 	if err := syncStructuralIndexes(ctx, eng, reg); err != nil {
 		return fmt.Errorf("%s: indekslarni yangilashda xato (zaxira: %s): %w", path, backup, err)
 	}
-	// Hisoblar rejasi (B40): yangi qo'shilgan reja (masalan Standart -> Boshqaruv nashri) yoki sxemada
-	// qo'shilgan hisoblar - idempotent seed (oldindan belgilangan hisoblar yangilanadi, dasturda
-	// qo'shilganlarga tegilmaydi).
-	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
-		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
-	}
+	// Hisoblar rejasi (B40) ham şu migratsiyada yoziladi: yangi reja (masalan Standart -> Boshqaruv nashri) va sxemada
+	// qo'shilgan hisoblar - idempotent. Dasturda qo'shilgan hisobdan faqat guruhdan meros olingan belgi (off_balance) özgaradi.
 	if !layerFallback {
 		if err := appmigrate.Run(ctx, eng, reg, logf, lang...); err != nil {
 			// Tuzilma o'zgarishlari (yangi ustunlar) saqlangan, ma'lumot migratsiyasi bekor qilingan; sxema versiyasi
-			// yozilmaydi - keyingi ishga tushishda migratsiya qayta bajariladi.
+			// "tugallanmagan" (marker) - keyingi ishga tushishda migratsiya qayta bajariladi.
 			return fmt.Errorf("%s ma'lumot migratsiyasi muvaffaqiyatsiz va bekor qilindi; tuzilma o'zgarishlari qo'llangan, keyingi ishga tushishda migratsiya qayta bajariladi (zaxira: %s): %w", path, backup, err)
 		}
 	}
-	if layerFallback {
-		logf("baza asos konfiguratsiyaga moslashtirildi (%d o'zgarish); sxema versiyasi qatlam tuzatilguncha yangilanmaydi", len(changes))
+	if layerFallback || len(*chartProblems) > 0 {
+		if layerFallback {
+			logf("baza asos konfiguratsiyaga moslashtirildi (%d o'zgarish); qatlam tuzatilgaç yana moslaştiriladi", len(changes))
+		}
 		return writeStorageFormat(ctx, eng)
 	}
 	if _, err := eng.DB().ExecContext(ctx, "UPDATE "+metaTable+" SET value = ? WHERE key = ?", reg.Version, metaSchemaVersion); err != nil {
@@ -517,6 +584,19 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		logf("  - %s", c.String())
 	}
 	return nil
+}
+
+// markedAccounts - sxemada balansdan taşqari deb belgilangan hisoblar.
+func markedAccounts(reg *metadata.SchemaRegistry) []*metadata.AccountDef {
+	var out []*metadata.AccountDef
+	for _, c := range reg.ChartsOfAccounts {
+		for _, a := range c.Accounts {
+			if a.OffBalance {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
 }
 
 // otherTablesMatch — reg'ning Catalog/Document'dan TASHQARIDAGI (Register/

@@ -137,16 +137,17 @@ func extFileState(sf schemaFiles, file string) (enabled bool, data []byte, err e
 }
 
 // applyExtFiles - fayllar özgarişini qöllaydi: yozadi/öçiradi, sxemani tekşiradi va qayta yuklaydi; xato bo'lsa hammasini qaytaradi.
+// Yangi sxema qabul qilinib, faqat oxirgi qadamlar tugamagan bölsa (errReloadUnfinished) fayllar qoladi: ular endi amaldagi sxema.
 func (s *Server) applyExtFiles(r *http.Request, sf schemaFiles, writes map[string][]byte, removes []string) error {
-	rollback, err := writeSchemaFilesUndo(sf, writes, removes)
+	rollback, err := writeSchemaFilesUndo(sf, "sxema tekşiruvdan ötmadi", writes, removes)
 	if err != nil {
 		return err
 	}
-	if _, err := s.reloadSchema(r, loadOrNil(sf), false); err != nil {
+	_, err = s.reloadSchema(r, loadOrNil(sf), false)
+	if err != nil && !errors.Is(err, errReloadUnfinished) {
 		rollback()
-		return err
 	}
-	return nil
+	return err
 }
 
 // loadOrNil - writeSchemaFilesUndo tekşirgan sxemani qayta yuklaydi (xato bo'lişi mumkin emas, bo'lsa nil - reloadSchema rad etadi).

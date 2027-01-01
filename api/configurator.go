@@ -189,14 +189,7 @@ func writeNewSchemaFile(sf schemaFiles, folder, name, content string) error {
 	} else if _, err := fs.Stat(fsys, rel); err == nil {
 		return fmt.Errorf("%w: %s allaqachon mavjud", storage.ErrDuplicate, rel)
 	}
-	if err := sf.Write(rel, []byte(content)); err != nil {
-		return fmt.Errorf("fayl yozilmadi: %w", err)
-	}
-	if _, err := sf.Load(); err != nil {
-		_ = sf.Remove(rel)
-		return fmt.Errorf("yangi sxema noto'g'ri (fayl bekor qilindi): %w", err)
-	}
-	return nil
+	return writeSchemaFile(sf, rel, []byte(content), "yangi sxema noto'g'ri (fayl bekor qilindi)")
 }
 
 // POST /api/v1/configurator/catalogs {"name": "Items"} — yangi, bitta
@@ -342,24 +335,14 @@ func (s *Server) handleConfiguratorFilePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	old, readErr := sf.Read(rel) // Bo'lmasa ham xato emas — bu YANGI fayl bo'lishi mumkin.
 	// Fayl oxirida qator ko'chirish bo'lsin (2026-09-24): muharrirdan kelgan matnda
 	// u bo'lmasligi mumkin, git esa bunday faylni "No newline at end of file" deb belgilaydi.
 	content := req.Content
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	if err := sf.Write(rel, []byte(content)); err != nil {
-		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-		return
-	}
-	if _, err := sf.Load(); err != nil {
-		if readErr == nil {
-			_ = sf.Write(rel, old)
-		} else {
-			_ = sf.Remove(rel)
-		}
-		writeError(w, fmt.Errorf("yangi sxema noto'g'ri (o'zgarish bekor qilindi): %w", err))
+	if err := writeSchemaFile(sf, rel, []byte(content), "yangi sxema noto'g'ri (o'zgarish bekor qilindi)"); err != nil {
+		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

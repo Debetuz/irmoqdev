@@ -153,7 +153,8 @@ o'zbek lotinida qotirilgan (o'zgarmadi — mavjud mijozlar buzilmaydi), `code` e
 `not_found`, `duplicate`, `stale_state`, `append_only`, `recorder_only`, `predefined_account`,
 `account_code_exists`, `already_posted`, `marked_for_deletion`, `not_posted`, `later_document`,
 `insufficient_stock`, `rejected` (skriptning `reject()`i — matn muallifniki), `configurator_disabled`,
-`cross_origin`, `invalid_request` (boshqa hammasi). Yangi kod: `classify` (api/response.go) + `errorCodes` + 4 katalog
+`cross_origin`, `chart_marks` (0.67: balansdan taşqari belgi mavjud provodkalarga zid, sxema qöllanmadi), `reload_unfinished` (0.67: yangi
+sxema qabul qilindi, oxirgi qadamlar qoldi - ▶ yana bosiladi), `invalid_request` (boshqa hammasi). Töliq röyxat - `errorCodes`. Yangi kod: `classify` (api/response.go) + `errorCodes` + 4 katalog
 (`api/i18n_test.go` mosligini tekshiradi).
 
 `info` (0.58, `api/errinfo.go`) - sababning tuzilgan maʼlumoti, `error` va `code` özgarmagan: `shortage {register,

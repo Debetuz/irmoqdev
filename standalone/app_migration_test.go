@@ -185,8 +185,8 @@ func TestRun_AppDataMigration_P9_Totals(t *testing.T) {
 	}
 }
 
-// Kutilayotgan, lekin yangi ölçovga aloqasiz migratsiya (2026-12-28): dastur oçilmaydi, sxema versiyasi yozilmaydi, eski
-// dastur bazani oçaveradi; skript tuzatilgaç yangilaniş ötadi.
+// Kutilayotgan, lekin yangi ölçovga aloqasiz migratsiya (2026-12-28): dastur oçilmaydi, sxema versiyasi "tugallanmagan" bölib
+// qoladi, eski dastur bazani oçaveradi (öziga moslaştiradi); skript tuzatilgaç yangilaniş ötadi.
 func TestRun_AppDataMigration_UnfilledDimension(t *testing.T) {
 	dbPath := filepath.Join(testutil.TempDir(t), "dim.db")
 	schema := func(ver, dims, lock, script string) fstest.MapFS {
@@ -244,10 +244,13 @@ func TestRun_AppDataMigration_UnfilledDimension(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Register.Stock") || !strings.Contains(err.Error(), "warehouse") {
 		t.Fatalf("töldirilmagan ölçov xatosi kutilgan: %v", err)
 	}
-	if db(versionSQL, &after); after != before {
-		t.Errorf("sxema versiyasi yozildi: %s -> %s", before, after)
+	if db(versionSQL, &after); !strings.HasSuffix(after, unfinished) {
+		t.Errorf("sxema versiyasi tugallangan deb yozildi: %s -> %s", before, after)
 	}
 	open(v1)
+	if db(versionSQL, &after); after != before {
+		t.Errorf("eski dasturdan keyin: %s, kutilgan %s", after, before)
+	}
 
 	open(schema("2.0.0", warehouse, "item, warehouse", unrelated+"migrate.fill_null(\"Register.Stock\", \"warehouse\", \"W1\")\n"))
 	var n int

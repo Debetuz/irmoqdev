@@ -626,7 +626,7 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 	if info := s.draftInfo(principalOf(r), draftBlanks(doc, header.Fields, sections), incompleteInfoMax); info != nil {
 		out["blanks"] = info // yarimta qoralama: nimalar töldirilmagan
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, out) // tabel qismidagi xususiyatlar - JSON matn (sarlavhada obyekt): taşqi dasturlar şunga tayangan
 }
 
 // PUT /api/v1/documents/{name}/{id} — document.Update ustidan yupqa qobiq.

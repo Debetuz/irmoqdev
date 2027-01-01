@@ -324,7 +324,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	charts := make([]map[string]any, 0, len(s.reg().ChartsOfAccounts))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().ChartsOfAccounts)) {
 		c := s.reg().ChartsOfAccounts[n]
-		charts = append(charts, map[string]any{"name": n, "synonyms": synJSON(c.Synonyms), "off_balance": c.HasOffBalance()})
+		// off_balance_root - ildizga yangi balansdan taşqari hisob qöşsa böladimi (handleChartAccountCreate dagi qoida).
+		charts = append(charts, map[string]any{"name": n, "synonyms": synJSON(c.Synonyms), "off_balance": c.HasOffBalance(), "off_balance_root": c.DeclaresOffBalance()})
 	}
 
 	ledgers := make([]map[string]any, 0, len(s.reg().AccountingRegisters))
@@ -552,6 +553,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// standalone .exe'da (go:embed, o'qish-uchun FS) — false.
 		"configurator":   s.configuratorEnabled(),
 		"index_problems": s.indexProblems(p),                          // B66
+		"chart_problems": s.chartProblems(p),                          // bazaga yozilmagan balansdan taşqari belgilar
 		"nav_problems":   s.navProblems(p),                            // 2026-12-06: menyuda bir xil nomli elementlar
 		"config_layer":   s.configLayerJSON(r.Context(), p),           // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
 		"can_test":       s.SchemaDir != "" && s.RunConfigTest != nil, // 2026-12-26: Konfiguratorda "Testlar"

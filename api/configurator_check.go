@@ -7,10 +7,8 @@ import (
 	"os"
 	"path"
 	"strings"
-	"testing/fstest"
 
 	"github.com/Debetuz/irmoqdev/internal/schemacheck"
-	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -71,21 +69,11 @@ func (s *Server) handleConfiguratorCheck(w http.ResponseWriter, r *http.Request)
 
 // checkFS - amaldagi sxema (paketlari bilan) ustiga saqlanmagan matnlar.
 func (s *Server) checkFS(sf schemaFiles, drafts map[string]string) (fs.FS, error) {
-	var fsys fs.FS
-	var err error
-	if d, ok := sf.(dirFiles); ok {
-		fsys, err = schemacheck.DirFS(d.root)
-	} else {
-		fsys, err = sf.FS()
-	}
-	if err != nil || len(drafts) == 0 {
-		return fsys, err
-	}
-	m := fstest.MapFS{}
+	m := make(map[string][]byte, len(drafts))
 	for p, c := range drafts {
-		m[p] = &fstest.MapFile{Data: []byte(c), Mode: 0o644}
+		m[p] = []byte(c)
 	}
-	return metadata.NewOverlayFS(fsys, m), nil
+	return draftFS(sf, m, nil)
 }
 
 func (s *Server) checkFiles(sf schemaFiles, drafts map[string]string, only ...string) []schemacheck.Problem {

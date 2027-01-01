@@ -66,7 +66,11 @@ func datasetSig(ds *metadata.DatasetDef) string {
 }
 
 func (s *Server) biMeta(ctx context.Context, ds *metadata.DatasetDef) (*biSnapshotMeta, error) {
-	ss, ok := s.Store.(storage.SettingsStore)
+	return biMetaIn(ctx, s.Store, ds)
+}
+
+func biMetaIn(ctx context.Context, store any, ds *metadata.DatasetDef) (*biSnapshotMeta, error) {
+	ss, ok := store.(storage.SettingsStore)
 	if !ok {
 		return nil, nil
 	}
@@ -82,8 +86,8 @@ func (s *Server) biMeta(ctx context.Context, ds *metadata.DatasetDef) (*biSnapsh
 	return &m, nil
 }
 
-func (s *Server) biSaveMeta(ctx context.Context, name string, m *biSnapshotMeta) error {
-	ss, ok := s.Store.(storage.SettingsStore)
+func biSaveMeta(ctx context.Context, store any, name string, m *biSnapshotMeta) error {
+	ss, ok := store.(storage.SettingsStore)
 	if !ok {
 		return fmt.Errorf("baza sozlamalarni qo'llamaydi")
 	}
@@ -128,6 +132,18 @@ var errBIBusy = errors.New("dataset hozir yangilanmoqda")
 
 // refreshDataset — nusxani yangilaş (bir dataset bir vaqtda bitta).
 func (s *Server) refreshDataset(ctx context.Context, ds *metadata.DatasetDef, in *biInput, by string) (*biSnapshotMeta, error) {
+	meta, err := s.refreshDatasetIn(ctx, s.Store, ds, in, by)
+	if err == nil {
+		s.datasetChanged(ds.Name)
+	}
+	return meta, err
+}
+
+func (s *Server) datasetChanged(name string) { s.publishChange("dataset", name, "", "refresh", "") }
+
+// refreshDatasetIn - store: ombor yoki oçiq tranzaksiya. Tranzaksiyada uning özi yozgan elementlar ham körinadi va nusxa u bilan
+// birga saqlanadi; datasetChanged ni Commit'dan keyin çaqiruvçi yuboradi.
+func (s *Server) refreshDatasetIn(ctx context.Context, store any, ds *metadata.DatasetDef, in *biInput, by string) (*biSnapshotMeta, error) {
 	key := fmt.Sprintf("%p/%s", s, ds.Name)
 	biRefreshing.mu.Lock()
 	if biRefreshing.running[key] {
@@ -143,7 +159,7 @@ func (s *Server) refreshDataset(ctx context.Context, ds *metadata.DatasetDef, in
 	}()
 
 	start := time.Now()
-	prev, _ := s.biMeta(ctx, ds)
+	prev, _ := biMetaIn(ctx, store, ds)
 	meta := &biSnapshotMeta{}
 	if prev != nil {
 		*meta = *prev
@@ -151,7 +167,7 @@ func (s *Server) refreshDataset(ctx context.Context, ds *metadata.DatasetDef, in
 	fail := func(err error) (*biSnapshotMeta, error) {
 		now := s.now().UTC()
 		meta.Error, meta.ErrorAt = err.Error(), &now
-		_ = s.biSaveMeta(context.WithoutCancel(ctx), ds.Name, meta)
+		_ = biSaveMeta(context.WithoutCancel(ctx), store, ds.Name, meta)
 		return nil, err
 	}
 	raw, err := s.loadDatasetRows(ctx, ds, in)
@@ -161,11 +177,11 @@ func (s *Server) refreshDataset(ctx context.Context, ds *metadata.DatasetDef, in
 	if len(raw) > biMaxRows {
 		return fail(fmt.Errorf("Dataset.%s: %d qatordan ko'p", ds.Name, biMaxRows))
 	}
-	rows, unmatched, err := s.convertDatasetRows(ctx, ds, raw)
+	rows, unmatched, err := s.convertDatasetRows(ctx, store, ds, raw)
 	if err != nil {
 		return fail(err)
 	}
-	snap, ok := s.Store.(storage.SnapshotStore)
+	snap, ok := store.(storage.SnapshotStore)
 	if !ok {
 		return fail(fmt.Errorf("baza nusxa jadvallarini qo'llamaydi"))
 	}
@@ -173,10 +189,9 @@ func (s *Server) refreshDataset(ctx context.Context, ds *metadata.DatasetDef, in
 		return fail(err)
 	}
 	*meta = biSnapshotMeta{LoadedAt: s.now().UTC(), Rows: len(rows), Ms: time.Since(start).Milliseconds(), Sig: datasetSig(ds), By: by, Unmatched: unmatched}
-	if err := s.biSaveMeta(context.WithoutCancel(ctx), ds.Name, meta); err != nil { // qatorlar yozildi: maʼlumoti ham yozilsin
+	if err := biSaveMeta(context.WithoutCancel(ctx), store, ds.Name, meta); err != nil { // qatorlar yozildi: maʼlumoti ham yozilsin
 		return nil, err
 	}
-	s.publishChange("dataset", ds.Name, "", "refresh", "")
 	return meta, nil
 }
 
@@ -322,7 +337,7 @@ var guidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 const emptyGUID = "00000000-0000-0000-0000-000000000000"
 
 // convertDatasetRows — xom qiymatlar e'lon qilingan turlarga (decimal aniq, sana "devor soati"); lookup: onec.
-func (s *Server) convertDatasetRows(ctx context.Context, ds *metadata.DatasetDef, raw []map[string]any) ([]map[string]any, int, error) {
+func (s *Server) convertDatasetRows(ctx context.Context, store any, ds *metadata.DatasetDef, raw []map[string]any) ([]map[string]any, int, error) {
 	lookups := map[string]map[string]string{}
 	for _, c := range ds.Columns {
 		if !c.Lookup {
@@ -333,7 +348,13 @@ func (s *Server) convertDatasetRows(ctx context.Context, ds *metadata.DatasetDef
 		if cat == nil || cat.OneC == nil {
 			return nil, 0, fmt.Errorf("Dataset.%s: %s da onec: kaliti yo'q", ds.Name, f.RefTarget)
 		}
-		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.CatalogTable(cat.Name)})
+		rd, ok := store.(interface {
+			Find(context.Context, storage.Query) ([]storage.Record, error)
+		})
+		if !ok {
+			return nil, 0, fmt.Errorf("Dataset.%s: %s elementlari öqilmadi: %T", ds.Name, f.RefTarget, store)
+		}
+		recs, err := rd.Find(ctx, storage.Query{Table: postgres.CatalogTable(cat.Name)})
 		if err != nil {
 			return nil, 0, err
 		}

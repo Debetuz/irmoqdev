@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/version"
 )
@@ -21,7 +25,8 @@ import (
 //   - bazadagi reliz yangiroq - ishga tushish rad etiladi (eski dastur yangi bazani buzmasin, ErrAppDowngrade);
 //   - bazadagi reliz eskiroq - (eski, yangi] oralig'idagi yangilash ishlovchilari (`kind: update_handler`)
 //     versiya tartibida, har biri BIR MARTA (bajarilgani belgilanadi) va o'z tranzaksiyasida; keyin reliz
-//     yangilanadi va "Что нового" uchun eski reliz eslab qolinadi.
+//     yangilanadi va "Что нового" uchun eski reliz eslab qolinadi. Belgi işlovçi yozgan narsalar bilan bitta
+//     tranzaksiyada (oneTimeRun, 0.67): u saqlanmasa natija ham yöq, qayta urinişda hujjat ikkinçi marta ötmaydi.
 //
 // Tuzilma migratsiyasi va undan oldingi zaxira - chaqiruvchida (standalone: schema migratsiyasidan oldin).
 
@@ -29,6 +34,62 @@ const (
 	settingAppVersion  = "app_version"
 	settingUpdatedFrom = "app_updated_from"
 )
+
+type oneTimeKey struct{}
+
+// errRunBefore - işlovni şu orada öşa bazadagi boşqa server bajargan: bu nusxasi heç narsa yozmaydi.
+var errRunBefore = errors.New("ishlov allaqaçon bajarilgan")
+
+// oneTimeRun - işlov natijasi bazaga faqat bir marta yoziladi: done uning tranzaksiyasi oxirida çaqiriladi.
+type oneTimeRun struct {
+	done func(context.Context, storage.Tx) error
+}
+
+func withOneTimeRun(ctx context.Context, done func(context.Context, storage.Tx) error) context.Context {
+	return context.WithValue(ctx, oneTimeKey{}, &oneTimeRun{done: done})
+}
+
+// takeOneTime - işlovning bir martalik belgisi; u işga tuşiradigan boşqa işlov va hodisalarga ötmaydi.
+func takeOneTime(ctx context.Context) (context.Context, *oneTimeRun) {
+	once, _ := ctx.Value(oneTimeKey{}).(*oneTimeRun)
+	if once == nil {
+		return ctx, nil
+	}
+	return context.WithValue(ctx, oneTimeKey{}, (*oneTimeRun)(nil)), once
+}
+
+// commit - tranzaksiya oxirida: belgi va ötkaziladigan hujjatlarning `unposted/` yozuvlari. Hujjatlar keyin, alohida
+// tranzaksiyalarda ötadi va işlov takrorlanmaydi; orada dastur öçsa ularni RestoreUnposted ötkazadi.
+func (o *oneTimeRun) commit(ctx context.Context, tx storage.Tx, docs []scriptDoc) error {
+	for i, d := range docs {
+		if !d.post || requirePostable(d.doc) != nil {
+			continue
+		}
+		docs[i].pending = &unpostedDoc{Token: uuid.NewString(), Version: 1, User: storage.AuditUser(ctx), At: time.Now().UTC(), First: true,
+			exObject: exObject{Kind: "document", Object: d.doc.Name, ID: d.id, Fields: map[string]any{metadata.DocumentDateColumn: exportValue(d.header[metadata.DocumentDateColumn])}}}
+		if err := docs[i].pending.save(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return o.done(ctx, tx)
+}
+
+// markOnce - oneTimeRun belgisi: sozlama yozilmagan bölsa yozadi, yozilgan bölsa errRunBefore.
+func markOnce(key string) func(context.Context, storage.Tx) error {
+	return func(ctx context.Context, tx storage.Tx) error {
+		ts, ok := tx.(storage.SettingsStore)
+		if !ok {
+			return fmt.Errorf("baza tranzaksiya içida sozlama yozmaydi: %s", key)
+		}
+		if err := storage.GuardSettings(ctx, tx, true); err != nil { // ikkinçi server şu yerda kutadi va belgini köradi
+			return err
+		}
+		if v, _, err := ts.Setting(ctx, key); err != nil || v != "" {
+			return cmp.Or(err, errRunBefore)
+		}
+		return ts.SetSetting(ctx, key, time.Now().UTC().Format(time.RFC3339))
+	}
+}
 
 // ErrAppDowngrade - baza konfiguratsiyaning yangiroq relizida ishlatilgan.
 var ErrAppDowngrade = errors.New("baza konfiguratsiyaning yangiroq relizida ishlatilgan")
@@ -54,10 +115,24 @@ func (s *Server) ApplyAppUpdate(ctx context.Context, logf func(string, ...any)) 
 	case c == 0:
 		return nil
 	}
+	if s.layerError() != "" {
+		// Sxema - qatlamsiz asos: qatlamning öz işlovçilari unda yöq, baza esa moslaştirilmagan bölişi mumkin (balansdan
+		// taşqari belgilar bazadagiday qoladi). Reliz qatlam tuzatilgaç ("▶" yoki keyingi işga tuşiş) yoziladi.
+		logf("DIQQAT: yangi reliz işlovçilari (%s -> %s) konfiguratsiya qatlami tuzatilgandan keyin bajariladi", stored, cur)
+		return nil
+	}
 	handlers := reg.UpdateHandlersBetween(stored, cur)
+	if len(handlers) > 0 && s.chartProblems(nil) != nil {
+		// Işlovçi yangi belgilarga tayanişi mumkin (bazada ustuni ham yöq): xatosi dasturni oçilmaydigan qilardi, administrator
+		// esa sababni Konfiguratorda tuzatişi kerak. Belgilar yozilgan "▶" dan keyin bajariladi (reloadSchema).
+		logf("DIQQAT: %d ta yangilaş işlovçisi (%s -> %s) balansdan taşqari belgilar yozilgandan keyin bajariladi", len(handlers), stored, cur)
+		return nil
+	}
 	for _, h := range handlers {
 		key := "update_done:" + h.Version + ":" + h.Name
-		if v, ok, _ := ss.Setting(ctx, key); ok && v != "" {
+		if v, _, err := ss.Setting(ctx, key); err != nil {
+			return fmt.Errorf("yangilash ishlovchisi %s: %w", h.Name, err)
+		} else if v != "" {
 			continue
 		}
 		p, ok := reg.Processors[h.Processor]
@@ -68,14 +143,17 @@ func (s *Server) ApplyAppUpdate(ctx context.Context, logf func(string, ...any)) 
 		if err != nil {
 			return fmt.Errorf("yangilash ishlovchisi %s: %w", h.Name, err)
 		}
-		out, err := s.execProcessor(storage.WithAuditUser(ctx, "update:"+h.Name), p, params)
+		out, err := s.execProcessor(withOneTimeRun(storage.WithAuditUser(ctx, "update:"+h.Name), markOnce(key)), p, params)
+		if errors.Is(err, errRunBefore) {
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("yangilash ishlovchisi %s (%s) xato bilan tugadi, reliz %s da qoldi (keyingi ishga tushishda qayta uriniladi): %w", h.Name, h.Version, stored, err)
 		}
-		if err := ss.SetSetting(ctx, key, time.Now().UTC().Format(time.RFC3339)); err != nil {
-			return err
-		}
 		logf("yangilash ishlovchisi %s (%s) bajarildi: %v yaratildi, %v o'zgartirildi", h.Name, h.Version, out["created"], out["updated"])
+		if n, _ := out["not_posted"].(int); n > 0 {
+			logf("DIQQAT: yangilash ishlovchisi %s: %d ta hujjat ötmadi, ularni tekşirib ötkazing", h.Name, n)
+		}
 	}
 	if err := ss.SetSetting(ctx, settingUpdatedFrom, stored); err != nil {
 		return err

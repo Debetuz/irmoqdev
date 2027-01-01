@@ -231,12 +231,6 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 	if isNew {
 		rel = "reports/" + name + ".yaml"
 	}
-	old, err := sf.Read(rel)
-	if err != nil && !isNew {
-		writeError(w, err)
-		return
-	}
-
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -245,17 +239,8 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_ = enc.Close()
-	if err := sf.Write(rel, buf.Bytes()); err != nil {
-		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-		return
-	}
-	if _, err := sf.Load(); err != nil {
-		if isNew {
-			_ = sf.Remove(rel)
-		} else {
-			_ = sf.Write(rel, old)
-		}
-		writeError(w, fmt.Errorf("hisobot sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
+	if err := writeSchemaFile(sf, rel, buf.Bytes(), "hisobot sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
+		writeError(w, err)
 		return
 	}
 	code := http.StatusOK
@@ -276,18 +261,8 @@ func (s *Server) handleConfiguratorReportDelete(w http.ResponseWriter, r *http.R
 		writeError(w, fmt.Errorf("%w: hisobot %q", storage.ErrNotFound, r.PathValue("name")))
 		return
 	}
-	old, err := sf.Read(rel)
-	if err != nil {
-		writeError(w, fmt.Errorf("fayl o'qilmadi: %w", err))
-		return
-	}
-	if err := sf.Remove(rel); err != nil {
-		writeError(w, fmt.Errorf("fayl o'chirilmadi: %w", err))
-		return
-	}
-	if _, err := sf.Load(); err != nil {
-		_ = sf.Write(rel, old)
-		writeError(w, fmt.Errorf("hisobotni o'chirib bo'lmaydi (fayl qaytarildi): %w", err))
+	if _, err := writeSchemaFilesUndo(sf, "hisobotni o'chirib bo'lmaydi", nil, []string{rel}); err != nil {
+		writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
