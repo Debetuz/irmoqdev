@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"strings"
 
 	"golang.org/x/sys/windows"
@@ -23,14 +24,14 @@ func accountSID(account string) (*windows.SID, error) {
 }
 
 // openAccess - papkalarga yoziş huquqini beradi (içidagi hamma faylga ötadi), maxfiy fayllarni esa boşqalardan yopadi.
-func openAccess(sid *windows.SID, dirs []string) error {
+func openAccess(sid *windows.SID, dirs, secrets []string) error {
 	for _, d := range dirs {
 		if err := changeDirAccess(d, sid, windows.GRANT_ACCESS); err != nil {
 			return fmt.Errorf("%s papkasiga ruxsat berilmadi: %w", d, err)
 		}
 	}
-	for _, f := range secretFiles(dirs) {
-		if err := secfile.Restrict(f, sid); err != nil {
+	for _, f := range secrets {
+		if err := secfile.Allow(f, sid); err != nil {
 			return fmt.Errorf("%s himoyalanmadi: %w", f, err)
 		}
 	}
@@ -38,15 +39,15 @@ func openAccess(sid *windows.SID, dirs []string) error {
 }
 
 // closeAccess - openAccess ni qaytaradi: xizmat öçirilgaç dastur oddiy foydalanuvçida yana işlaşi uçun.
-func closeAccess(sid *windows.SID, dirs []string) error {
+func closeAccess(sid *windows.SID, dirs, secrets []string) error {
 	var errs []error
 	for _, d := range dirs {
 		if err := changeDirAccess(d, sid, windows.REVOKE_ACCESS); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("%s: %w", d, err))
 		}
 	}
-	for _, f := range secretFiles(dirs) {
-		if err := secfile.Inherit(f); err != nil {
+	for _, f := range secrets {
+		if err := secfile.Release(f, sid); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", f, err))
 		}
 	}
@@ -77,6 +78,25 @@ func changeDirAccess(dir string, sid *windows.SID, mode windows.ACCESS_MODE) err
 		return err
 	}
 	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+}
+
+// writeDSN - ulaniş satri faylini yozadi. Fayl avval yopiladi, keyin töldiriladi: parol oçiq holda bir lahza ham turmaydi.
+func writeDSN(path, dsn string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err = secfile.Restrict(path); err == nil {
+		_, err = f.WriteString(dsn)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("ulaniş satri fayli yozilmadi: %w", err)
+	}
+	return nil
 }
 
 // installedArgs - örnatilgan xizmat buyruq satridan dastur yöli va argumentlari (RunArg va nomdan keyingilari).

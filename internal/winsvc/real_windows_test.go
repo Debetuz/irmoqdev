@@ -18,10 +18,14 @@ import (
 func TestMain(m *testing.M) {
 	if code, ok := ServiceMain(os.Args[1:], func(ctx context.Context, args []string) int {
 		who, _ := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "whoami.exe")).Output()
-		db := args[1]
+		db, dsn := args[1], "-"
+		if strings.HasPrefix(db, "@") { // PostgreSQL: ulaniş satri faylini xizmat özi öqiydi
+			dsn, _ = secfile.Arg(db)
+			db = filepath.Join(filepath.Dir(db[1:]), "x.db")
+		}
 		inside := secfile.WriteFile(db+".auth.json", []byte("yangi"))
 		outside := os.WriteFile(filepath.Join(filepath.Dir(filepath.Dir(db)), "begona.txt"), nil, 0o644)
-		_ = os.WriteFile(db, fmt.Appendf(nil, "%s|%v|%v", bytes.TrimSpace(who), inside, outside != nil), 0o644)
+		_ = os.WriteFile(db, fmt.Appendf(nil, "%s|%v|%v|%s", bytes.TrimSpace(who), inside, outside != nil, dsn), 0o644)
 		<-ctx.Done()
 		return 0
 	}); ok {
@@ -55,14 +59,24 @@ func TestRealService(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for i, dsn := range []string{"", "host=h password=sirli"} {
+		realService(t, fmt.Sprintf("irmoqtest%d-%d", os.Getpid(), i), exe, db, dsn)
+	}
+}
+
+func realService(t *testing.T, name, exe, db, dsn string) {
+	_ = os.Remove(db)
 	before := accessOf(t, db+".auth.json")
-	name := fmt.Sprintf("irmoqtest%d", os.Getpid())
-	args := []string{"-db", db}
-	dirs, err := accessDirs(exe, args)
-	if err != nil {
+	in := Installation{Name: name, Display: name, Exe: exe, Args: []string{"-db", db}, DSN: dsn}
+	wantDSN := "-"
+	if dsn != "" {
+		in.Args, wantDSN = []string{"-db", "@" + dsnFile(exe, name)}, dsn
+	}
+	var err error
+	if in.Dirs, err = accessDirs(exe, in.Args); err != nil {
 		t.Fatal(err)
 	}
-	if err := Install(name, name, exe, args, "", dirs); err != nil {
+	if err := Install(in); err != nil {
 		t.Fatal(err)
 	}
 	installed := true
@@ -79,7 +93,7 @@ func TestRealService(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		got, _ = os.ReadFile(db)
 	}
-	if want := strings.ToLower(serviceAccount(name)) + "|<nil>|true"; strings.ToLower(string(got)) != want {
+	if want := strings.ToLower(serviceAccount(name)) + "|<nil>|true|" + wantDSN; strings.ToLower(string(got)) != want {
 		t.Errorf("xizmat: %q, kerak %q", got, want)
 	}
 	if acl := accessOf(t, db+".auth.json"); !strings.HasPrefix(acl, "P") || strings.Count(acl, "(A;") != 3 {
@@ -89,7 +103,11 @@ func TestRealService(t *testing.T) {
 		t.Fatal(err)
 	}
 	installed = false
-	if acl := accessOf(t, db+".auth.json"); acl != before {
-		t.Errorf("ruxsat qaytmadi:\n%s\n%s", before, acl)
+	if dsn == "" {
+		if acl := accessOf(t, db+".auth.json"); acl != before {
+			t.Errorf("ruxsat qaytmadi:\n%s\n%s", before, acl)
+		}
+	} else if _, err := os.Stat(dsnFile(exe, name)); !os.IsNotExist(err) {
+		t.Errorf("ulaniş satri fayli qoldi: %v", err)
 	}
 }

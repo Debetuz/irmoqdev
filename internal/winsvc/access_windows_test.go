@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 )
 
 func accessOf(t *testing.T, path string) string {
@@ -22,7 +24,7 @@ func accessOf(t *testing.T, path string) string {
 // Xizmat hisobi papkadagi hamma faylga yozadi, parol xeşlari fayli esa papka ruxsatlaridan uziladi; öçirilganda hammasi qaytadi.
 func TestOpenCloseAccess(t *testing.T) {
 	dir := t.TempDir()
-	db, auth, old := filepath.Join(dir, "x.db"), filepath.Join(dir, "x.db.auth.json"), filepath.Join(dir, "backups", "x-1.db.auth.json")
+	db, auth, old := filepath.Join(dir, "x.db"), filepath.Join(dir, "x.db.auth.json"), filepath.Join(dir, "backups", "x-20270102-030405.db.auth.json")
 	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +43,11 @@ func TestOpenCloseAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := openAccess(sid, []string{dir}); err != nil {
+	secrets := secretFiles(filepath.Join(dir, "x.exe"), nil)
+	if len(secrets) != 2 {
+		t.Fatalf("maxfiy fayllar: %v", secrets)
+	}
+	if err := openAccess(sid, []string{dir}, secrets); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range all {
@@ -57,13 +63,49 @@ func TestOpenCloseAccess(t *testing.T) {
 			t.Errorf("%s: faqat tizim, administratorlar va xizmat bölişi kerak: %s", p, got)
 		}
 	}
-	if err := closeAccess(sid, []string{dir, filepath.Join(dir, "yoq")}); err != nil {
+	// Şu faylni ikkinçi xizmat ham işlatsa: birinçisiniki qoladi, öçirilganda faqat öziniki ketadi.
+	const svc2 = "S-1-5-80-9-8-7-6-5"
+	sid2, err := windows.StringToSid(svc2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := accessOf(t, auth)
+	if err := openAccess(sid2, nil, []string{auth}); err != nil {
+		t.Fatal(err)
+	}
+	if got := accessOf(t, auth); !strings.Contains(got, svc) || !strings.Contains(got, svc2) || !strings.HasPrefix(got, "P") {
+		t.Errorf("ikki xizmat: %s", got)
+	}
+	if err := closeAccess(sid2, nil, []string{auth}); err != nil {
+		t.Fatal(err)
+	}
+	if got := accessOf(t, auth); got != one {
+		t.Errorf("birinçi xizmat ruxsati özgardi:\n%s\n%s", one, got)
+	}
+	if err := closeAccess(sid, []string{dir, filepath.Join(dir, "yoq")}, secrets); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range all {
 		if got := accessOf(t, p); got != before[p] {
 			t.Errorf("%s ruxsati qaytmadi:\n%s\n%s", p, before[p], got)
 		}
+	}
+}
+
+// Ulaniş satri fayli yaratilganidayoq yopiq: faqat tizim va administratorlar.
+func TestWriteDSN(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "S-service.dsn")
+	if err := writeDSN(path, "host=h password=p"); err != nil {
+		t.Fatal(err)
+	}
+	if got := accessOf(t, path); !strings.HasPrefix(got, "P") || strings.Count(got, "(A;") != 2 {
+		t.Errorf("ruxsat: %s", got)
+	}
+	if err := secfile.Inherit(path); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "host=h password=p" {
+		t.Errorf("%q %v", b, err)
 	}
 }
 

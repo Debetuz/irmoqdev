@@ -29,9 +29,9 @@ func connect() (*mgr.Mgr, error) {
 	return m, nil
 }
 
-// Install — xizmatni o'rnatadi: avtomatik ishga tushadi, yiqilsa qayta ishga tushiriladi. account: "" - xizmatning öz hisobi
-// (NT SERVICE\<nom>), dirs papkalariga yoziş huquqi bilan; SystemAccount - LocalSystem, ruxsatlarga tegilmaydi (O161).
-func Install(name, display, exe string, args []string, account string, dirs []string) error {
+// Install — xizmatni o'rnatadi: avtomatik ishga tushadi, yiqilsa qayta ishga tushiriladi.
+func Install(in Installation) (err error) {
+	name := in.Name
 	m, err := connect()
 	if err != nil {
 		return err
@@ -42,23 +42,35 @@ func Install(name, display, exe string, args []string, account string, dirs []st
 		return fmt.Errorf("%q xizmati allaqachon o'rnatilgan (avval: service uninstall -name %s)", name, name)
 	}
 	cfg := mgr.Config{
-		DisplayName: display,
+		DisplayName: in.Display,
 		Description: "IRMOQ ma'lumotlar bazasi serveri (" + name + ")",
 		StartType:   mgr.StartAutomatic,
 	}
-	if account != SystemAccount {
+	if !in.System {
 		cfg.ServiceStartName = serviceAccount(name)
 	}
-	s, err := m.CreateService(name, exe, cfg, append([]string{RunArg, name}, args...)...)
+	if in.DSN != "" {
+		file := dsnFile(in.Exe, name)
+		if err := writeDSN(file, in.DSN); err != nil {
+			return err
+		}
+		defer func() {
+			if err != nil {
+				_ = os.Remove(file)
+			}
+		}()
+	}
+	s, err := m.CreateService(name, in.Exe, cfg, append([]string{RunArg, name}, in.Args...)...)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	if account != SystemAccount {
+	if !in.System {
 		sid, err := accountSID(cfg.ServiceStartName)
 		if err == nil {
-			if err = openAccess(sid, dirs); err != nil {
-				_ = closeAccess(sid, dirs)
+			secrets := secretFiles(in.Exe, in.Args)
+			if err = openAccess(sid, in.Dirs, secrets); err != nil {
+				_ = closeAccess(sid, in.Dirs, secrets)
 			}
 		}
 		if err != nil { // ruxsatsiz xizmat baribir ochilmaydi
@@ -91,18 +103,24 @@ func Uninstall(name string) error {
 		}
 	}
 	var sid *windows.SID
-	var dirs []string
-	if cfg, err := s.Config(); err == nil && strings.EqualFold(cfg.ServiceStartName, serviceAccount(name)) {
-		if exe, args := installedArgs(cfg.BinaryPathName); exe != "" {
+	var dirs, secrets []string
+	exe := ""
+	if cfg, err := s.Config(); err == nil {
+		var args []string
+		if exe, args = installedArgs(cfg.BinaryPathName); exe != "" && strings.EqualFold(cfg.ServiceStartName, serviceAccount(name)) {
 			sid, _ = accountSID(cfg.ServiceStartName) // hisob xizmat bilan birga yöqoladi
 			dirs, _ = accessDirs(exe, args)
+			secrets = secretFiles(exe, args)
 		}
 	}
 	if err := s.Delete(); err != nil {
 		return err
 	}
+	if exe != "" {
+		_ = os.Remove(dsnFile(exe, name))
+	}
 	if sid != nil {
-		if err := closeAccess(sid, dirs); err != nil {
+		if err := closeAccess(sid, dirs, secrets); err != nil {
 			fmt.Printf("DIQQAT: papka ruxsatlari töliq qaytarilmadi: %v\n", err)
 		}
 	}

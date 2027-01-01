@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 )
 
 // Base — ro'yxatdagi bitta "ma'lumotlar bazasi": sxema papkasi + saqlash
@@ -87,7 +89,7 @@ func (s *Store) save(bases []Base) error {
 	if err != nil {
 		return fmt.Errorf("launcher: ro'yxat kodlanmadi: %w", err)
 	}
-	if err := os.WriteFile(s.Path, data, 0o644); err != nil {
+	if err := secfile.WriteFile(s.Path, data); err != nil { // içida PostgreSQL paroli bölişi mumkin
 		return fmt.Errorf("launcher: ro'yxat yozilmadi: %w", err)
 	}
 	return nil

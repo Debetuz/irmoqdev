@@ -466,6 +466,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   Eski yozuvlar öqiladi, heç narsa öçirilmaydi. Saqlaş formati 5: eski dastur yangi bazani oçmaydi.
 - [x] O161 (2027-01-02). Windows xizmati öz hisobida (`NT SERVICE\<nom>`) örnatiladi: yoziş huquqi faqat dastur, baza va sxema papkalarida, foydalanuvçilar
   fayli boşqa hisoblardan yopiladi (`internal/winsvc`, `internal/secfile`).
+- [x] O162 (2027-01-02). PostgreSQL paroli jarayon va xizmat buyruq satrida körinmaydi: `-db @fayl` / `env:NOM`, launcher va `pg_dump` uçun muhit özgaruvçisi,
+  xizmat uçun yopiq `<nom>-service.dsn` (`internal/secfile`, `internal/winsvc`).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

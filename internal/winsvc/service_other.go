@@ -8,9 +8,7 @@ import (
 	"log"
 )
 
-func Install(name, display, exe string, args []string, account string, dirs []string) error {
-	return ErrUnsupported
-}
+func Install(in Installation) error      { return ErrUnsupported }
 func Uninstall(name string) error        { return ErrUnsupported }
 func Start(name string) error            { return ErrUnsupported }
 func Stop(name string) error             { return ErrUnsupported }

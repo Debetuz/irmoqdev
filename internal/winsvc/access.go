@@ -26,7 +26,7 @@ func accessDirs(exe string, args []string) ([]string, error) {
 	}
 	add(filepath.Dir(exe))
 	eachPath(args, func(flag, path string) string {
-		if flag == "db" {
+		if flag == "db" { // baza yoki ulaniş satri fayli
 			add(filepath.Dir(path))
 		} else {
 			add(path)
@@ -75,20 +75,33 @@ func sharedDir(dir string) bool {
 	return false
 }
 
-var secretName = regexp.MustCompile(`(?i)^(.+\.)?(auth|oidc)\.json(\.before-restore-[0-9-]+)?$`)
-
-// secretFiles - papkalardagi maxfiy fayllar: parol xeşlari, 2FA va SSO kalitlari, ularning zaxira nusxalari.
-func secretFiles(dirs []string) []string {
+// secretFiles - şu xizmatning maxfiy fayllari: parol xeşlari, 2FA va SSO kalitlari, ularning zaxira nusxalari, PostgreSQL ulaniş
+// satri. Papkadagi boşqa bazalarnikiga tegilmaydi: ular boşqa xizmat yoki stol dasturida oçiladi.
+func secretFiles(exe string, args []string) []string {
 	var out []string
-	for _, d := range dirs {
-		for _, sub := range []string{d, filepath.Join(d, "backups")} {
-			files, _ := os.ReadDir(sub)
-			for _, f := range files {
-				if f.Type().IsRegular() && secretName.MatchString(f.Name()) {
-					out = append(out, filepath.Join(sub, f.Name()))
-				}
+	find := func(dir, pattern string) {
+		re := regexp.MustCompile(`(?i)^` + pattern + `$`)
+		files, _ := os.ReadDir(dir)
+		for _, f := range files {
+			if f.Type().IsRegular() && re.MatchString(f.Name()) {
+				out = append(out, filepath.Join(dir, f.Name()))
 			}
 		}
+	}
+	db := flagValue(args, "db")
+	if db == "" { // yiğilgan dasturning standart bazasi
+		db = strings.TrimSuffix(exe, filepath.Ext(exe)) + ".db"
+	}
+	dir, name := filepath.Split(strings.TrimPrefix(db, "@"))
+	if strings.HasPrefix(db, "@") {
+		find(dir, regexp.QuoteMeta(name))
+	} else {
+		find(dir, regexp.QuoteMeta(name)+`\.(auth|oidc)\.json(\.before-restore-[0-9-]+)?`)
+		ext := filepath.Ext(name)
+		find(filepath.Join(dir, "backups"), regexp.QuoteMeta(strings.TrimSuffix(name, ext))+`-[0-9-]+\.db\.auth\.json`)
+	}
+	if schema := flagValue(args, "schema"); schema != "" {
+		find(schema, `(auth|oidc)\.json`)
 	}
 	return out
 }

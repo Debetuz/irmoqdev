@@ -1,6 +1,7 @@
 package winsvc
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -37,14 +38,63 @@ func TestAccessDirs(t *testing.T) {
 	}
 }
 
-func TestSecretName(t *testing.T) {
-	for name, want := range map[string]bool{
-		"auth.json": true, "oidc.json": true, "Savdo.db.auth.json": true, "Savdo.db.oidc.json": true,
-		"Savdo.db.auth.json.before-restore-20270102-030405": true,
-		"Savdo.db": false, "author.json": false, "xauth.json": false, "auth.json.txt": false, "app.yaml": false,
-	} {
-		if got := secretName.MatchString(filepath.Base(name)); got != want {
-			t.Errorf("%s: %v", name, got)
+// Faqat şu xizmatning maxfiy fayllari: yonidagi boşqa bazaniki boşqa xizmat yoki stol dasturida oçiladi.
+func TestSecretFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"a.db", "a.db.auth.json", "a.db.oidc.json", "a.db.auth.json.before-restore-20270102-030405", "a.db.auth.json.txt",
+		"ab.db.auth.json", "b.db.auth.json", "backups/a-20270102-030405.db.auth.json", "backups/a-20270102-030405.db", "backups/a-b-20270102-030405.db.auth.json",
+		"cfg/auth.json", "cfg/oidc.json", "cfg/author.json", "S-service.dsn", "S2-service.dsn", "Savdo.db.auth.json"} {
+		p := filepath.Join(dir, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
 		}
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exe := filepath.Join(dir, "Savdo.exe")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "Savdo.db.auth.json"},
+		{[]string{"-db", filepath.Join(dir, "a.db")}, "a.db.auth.json a.db.auth.json.before-restore-20270102-030405 a.db.oidc.json backups/a-20270102-030405.db.auth.json"},
+		{[]string{"run", "-schema=" + filepath.Join(dir, "cfg"), "-db", "@" + dsnFile(exe, "S")}, "S-service.dsn cfg/auth.json cfg/oidc.json"},
+	} {
+		var got []string
+		for _, f := range secretFiles(exe, c.args) {
+			r, _ := filepath.Rel(dir, f)
+			got = append(got, filepath.ToSlash(r))
+		}
+		if g := strings.Join(got, " "); g != c.want {
+			t.Errorf("%v: %s, kerak %s", c.args, g, c.want)
+		}
+	}
+}
+
+// Xizmat buyruq satrida PostgreSQL paroli qolmaydi (O162); SQLite yöliga tegilmaydi.
+func TestTakeDSN(t *testing.T) {
+	t.Setenv("X_DSN", "host=e password=sirli")
+	const plain = "host=h password=sirli dbname=d"
+	for _, c := range []struct{ db, backend, arg, dsn string }{
+		{plain, "", "@F", plain},
+		{"env:X_DSN", "postgres", "@F", "host=e password=sirli"},
+		{`D:\a=b\x.db`, "sqlite", `D:\a=b\x.db`, ""},
+	} {
+		for _, args := range [][]string{{"run", "-db", c.db, "-addr", ":80"}, {"run", "-db=" + c.db, "-addr", ":80"}} {
+			if c.backend != "" {
+				args = append(args, "-backend", c.backend)
+			}
+			out, dsn, err := takeDSN(args, "F")
+			if err != nil || dsn != c.dsn || flagValue(out, "db") != c.arg || flagValue(out, "addr") != ":80" || (c.dsn != "" && strings.Contains(strings.Join(out, " "), "sirli")) {
+				t.Errorf("%v: %v %q %v", args, out, dsn, err)
+			}
+		}
+	}
+	if _, _, err := takeDSN([]string{"-db", "@yoq.dsn"}, "F"); err == nil {
+		t.Error("yöq fayl xato berişi kerak")
+	}
+	if got := AbsPaths([]string{"-db", "@x.dsn"})[1]; !strings.HasPrefix(got, "@") || !filepath.IsAbs(got[1:]) {
+		t.Errorf("@fayl mutlaq yöl emas: %s", got)
 	}
 }

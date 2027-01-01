@@ -67,6 +67,16 @@ func IsRunning(addr string) bool {
 	return resp.StatusCode < 500
 }
 
+// dsnEnv - PostgreSQL ulaniş satri jarayonga muhit özgaruvçisi bilan beriladi: undagi parol jarayonlar röyxatida körinmasin (O162).
+const dsnEnv = "IRMOQ_DB_DSN"
+
+func (b Base) dbArg() string {
+	if b.Backend == "sqlite" {
+		return b.DB
+	}
+	return "env:" + dsnEnv
+}
+
 // Start — `irmoqapi -schema ... -backend ... -db ... -addr ...`ni
 // FONDA jarayon sifatida ishga tushiradi, so'ng health-check orqali
 // tayyor bo'lishini (yoki xato bilan chiqib ketishini) kutadi.
@@ -91,7 +101,7 @@ func (m *Manager) Start(b Base) error {
 		apiPath = p
 	}
 
-	args := append(append([]string{}, m.IrmoqAPIArgs...), "-schema", b.SchemaDir, "-backend", b.Backend, "-db", b.DB, "-addr", listenAddr(b))
+	args := append(append([]string{}, m.IrmoqAPIArgs...), "-schema", b.SchemaDir, "-backend", b.Backend, "-db", b.dbArg(), "-addr", listenAddr(b))
 	if b.Backend == "sqlite" {
 		if _, err := os.Stat(b.DB); os.IsNotExist(err) {
 			args = append(args, "-apply-ddl")
@@ -101,6 +111,9 @@ func (m *Manager) Start(b Base) error {
 		args = append(args, "-lang", b.Lang)
 	}
 	cmd := exec.Command(apiPath, args...)
+	if b.Backend != "sqlite" {
+		cmd.Env = append(os.Environ(), dsnEnv+"="+b.DB)
+	}
 
 	m.mu.Lock()
 	logBuf := NewLogBuffer(100) // Oxirgi 100 qatorni saqlaymiz

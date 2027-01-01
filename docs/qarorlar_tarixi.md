@@ -7729,3 +7729,14 @@ Qaror: yangi örnatişda xizmat virtual hisobda (`NT SERVICE\<nom>`) işlaydi. P
 - Avval örnatilgan xizmatlar özgarmaydi; eski tartib kerak bölsa `service install -account system`.
 - **Stol dasturida (xizmatsiz) fayl papka ruxsatlari bilan qoladi.** Uni faqat yaratgan hisobga yopsak, şu kompyuterga boşqa hisob bilan
   kirgan kassir bazani oça olmasdi. Kompyuterda begona hisoblar bölsa - papkaga ruxsatni çeklaş yoki xizmat qilib örnatiş kerak.
+
+## PostgreSQL paroli buyruq satrida körinmaydi (2027-01-02)
+
+Jarayon va xizmatning buyruq satrini şu kompyuterdagi har bir foydalanuvçi köradi. Launcher, `service install` va zaxira (`pg_dump`) esa
+ulaniş satrini paroli bilan şu yerga yozardi.
+
+- `-db` va `-transfer-to`: `@fayl` - satr fayldan, `env:NOM` - muhit özgaruvçisidan. Töğridan-töğri yozilgan satr ham işlaydi.
+- Launcher parolni muhit özgaruvçisida beradi (`IRMOQ_DB_DSN`), `pg_dump` ga esa `PGPASSWORD` da.
+- `service install` ulaniş satrini dastur yonidagi `<nom>-service.dsn` ga köçiradi: fayl faqat tizim, administratorlar va xizmatga
+  oçiq. Parol özgarsa, şu faylni tahrirlaş yetarli, xizmatni qayta örnatiş kerak emas. Xizmat öçirilsa fayl ham öçadi.
+- Avval örnatilgan xizmatlar özgarmaydi: parolni yaşiriş uçun xizmatni öçirib, qayta örnating.

@@ -75,13 +75,53 @@ func ForPostgres(dsn string, def *metadata.BackupDef) *Runner {
 			}
 			final := filepath.Join(d, prefix+now.Format(sqlite.BackupStamp)+".dump")
 			tmp := final + ".part"
-			out, err := exec.CommandContext(ctx, bin, "--format=custom", "--file", tmp, dsn).CombinedOutput()
+			cmd := pgDump(ctx, bin, tmp, dsn)
+			out, err := cmd.CombinedOutput()
 			if err != nil {
 				_ = os.Remove(tmp)
 				return "", fmt.Errorf("pg_dump: %v: %s", err, pwdRe.ReplaceAllString(strings.TrimSpace(string(out)), "password=***"))
 			}
 			return final, os.Rename(tmp, final)
 		}}
+}
+
+// pgDump - pg_dump buyrug'i. Parol muhit özgaruvçisida ketadi: buyruq satrini kompyuterdagi har kim köradi (O162).
+func pgDump(ctx context.Context, bin, file, dsn string) *exec.Cmd {
+	rest, password := splitPassword(dsn)
+	cmd := exec.CommandContext(ctx, bin, "--format=custom", "--file", file, rest)
+	if password != "" {
+		cmd.Env = append(os.Environ(), "PGPASSWORD="+password)
+	}
+	return cmd
+}
+
+// pgParamRe - DSN dagi bitta `kalit=qiymat` (qiymat qöştirnoqda ham bölişi mumkin).
+var pgParamRe = regexp.MustCompile(`([A-Za-z_]+)\s*=\s*('(?:[^'\\]|\\.)*'|(?:[^\s'\\]|\\.)*)`)
+
+var pgUnescape = regexp.MustCompile(`\\(.)`)
+
+// splitPassword - DSN dan parolni ajratadi.
+func splitPassword(dsn string) (rest, password string) {
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		kv, err := pq.ParseURL(dsn)
+		if err != nil {
+			return dsn, "" // pg_dump öz xatosini aytadi
+		}
+		dsn = kv
+	}
+	rest = pgParamRe.ReplaceAllStringFunc(dsn, func(p string) string {
+		m := pgParamRe.FindStringSubmatch(p)
+		if !strings.EqualFold(m[1], "password") {
+			return p
+		}
+		v := m[2]
+		if strings.HasPrefix(v, "'") {
+			v = v[1 : len(v)-1]
+		}
+		password = pgUnescape.ReplaceAllString(v, "$1")
+		return ""
+	})
+	return strings.TrimSpace(rest), password
 }
 
 // pwdRe — xato matnida DSN paroli chiqib qolmasin (2026-12-01, B7).

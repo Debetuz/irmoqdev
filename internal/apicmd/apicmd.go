@@ -55,12 +55,12 @@ func MainContext(ctx context.Context, args []string) int {
 	schemaDir := flag.String("schema", "", "Sxema papkasi (majburiy — masalan cmd/irmoqdemo/schema)")
 	overlay := flag.String("overlay", "", "Sxema ustidagi qo'shimcha papkalar, vergul bilan (B40; masalan configs/savdo-boshqaruv): bir xil yo'ldagi fayl almashtiriladi, qolganlari qo'shiladi. Bu rejimda Konfigurator o'chiriladi")
 	backend := flag.String("backend", "postgres", "Saqlash backend'i: \"postgres\" yoki \"sqlite\" (serversiz, bitta fayl)")
-	dsn := flag.String("db", "", "Majburiy. postgres: DSN (masalan \"host=localhost user=irmoq password=irmoq dbname=irmoq sslmode=disable\"); sqlite: fayl yo'li (masalan irmoq.db — yo'q bo'lsa yaratiladi)")
+	dsn := flag.String("db", "", "Majburiy. postgres: DSN (masalan \"host=localhost user=irmoq password=irmoq dbname=irmoq sslmode=disable\"; parol jarayonlar röyxatida körinmasligi uçun: @fayl yoki env:NOM); sqlite: fayl yo'li (masalan irmoq.db — yo'q bo'lsa yaratiladi)")
 	addr := flag.String("addr", ":8080", "HTTP server tinglaydigan manzil")
 	applyDDL := flag.Bool("apply-ddl", false, "Ishga tushishdan OLDIN sxemadan DDL generatsiya qilib, bazaga qo'llaydi (Hisoblar rejasi bo'lsa — seed ham qiladi). Faqat DASTLABKI o'rnatishda ishlating — mavjud jadvalga qayta qo'llash idempotent EMAS (CREATE TABLE, IF NOT EXISTS'siz).")
 	lang := flag.String("lang", os.Getenv("IRMOQ_LANG"), "Interfeys tili: ru (standart) | uz-Latn | uz-Cyrl | en | sxema papkasidagi i18n/<til>.json paketi")
 	totalsCmd := flag.String("totals", "", "Registr jamlanmalari (totals) xizmat buyrug'i: \"check\" — jamlanma harakatlarga mosligini tekshiradi, \"rebuild\" — harakatlardan qayta quradi; buyruq bajarilgach dastur to'xtaydi (server ishga tushmaydi)")
-	transferTo := flag.String("transfer-to", "", "SQLite -> PostgreSQL ko'chirish: nishon PostgreSQL DSN (BO'SH baza). Faqat -backend sqlite (-db — manba fayl) bilan; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
+	transferTo := flag.String("transfer-to", "", "SQLite -> PostgreSQL ko'chirish: nishon PostgreSQL DSN (BO'SH baza; @fayl yoki env:NOM ham böladi). Faqat -backend sqlite (-db — manba fayl) bilan; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
 	backupTo := flag.String("backup", "", "SQLite zaxira nusxa: fayl yoki papka yo'li (papka bo'lsa nom vaqtdan hosil bo'ladi); faqat -backend sqlite; bajarilgach dastur to'xtaydi. PostgreSQL uchun pg_dump ishlating")
 	backupKeep := flag.Int("backup-keep", 0, "-backup papkasida eng yangi N nusxani qoldirish (0 — hech narsa o'chirilmaydi)")
 	restoreFrom := flag.String("restore", "", "SQLite zaxira fayldan tiklash (joriy baza .before-restore-... nomiga suriladi); faqat -backend sqlite; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
@@ -90,6 +90,17 @@ func MainContext(ctx context.Context, args []string) int {
 			return 1
 		}
 		return 0
+	}
+	for _, v := range []*string{dsn, transferTo} { // PostgreSQL paroli buyruq satrida körinmasin: @fayl yoki env:NOM (O162)
+		if v == dsn && *backend == "sqlite" {
+			continue
+		}
+		s, err := secfile.Arg(*v)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			return 1
+		}
+		*v = s
 	}
 	if *backupTo != "" || *restoreFrom != "" {
 		if err := backupCommand(*backend, *dsn, *backupTo, *backupKeep, *restoreFrom); err != nil {

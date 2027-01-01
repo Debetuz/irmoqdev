@@ -780,7 +780,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	addr := flags.String("addr", DefaultAddr, "HTTP API manzili (standart — faqat shu kompyuter)")
 	db := flags.String("db", defaultDBPath(), "SQLite ma'lumotlar fayli (yo'q bo'lsa yaratiladi)")
 	lang := flags.String("lang", os.Getenv("IRMOQ_LANG"), "Interfeys tili: ru (standart) | uz-Latn | uz-Cyrl | en | sxemadagi til paketi")
-	transferTo := flags.String("transfer-to", "", "Barcha ma'lumotni BO'SH PostgreSQL bazasiga ko'chiradi (DSN) va to'xtaydi; ilovani to'xtatib ishlating")
+	transferTo := flags.String("transfer-to", "", "Barcha ma'lumotni BO'SH PostgreSQL bazasiga ko'chiradi (DSN, @fayl yoki env:NOM) va to'xtaydi; ilovani to'xtatib ishlating")
 	showVersion := flags.Bool("version", false, "IRMOQ platforma versiyasini chiqarib, to'xtaydi")
 	allowDestructive := flags.Bool("allow-destructive", false, "Sxemadan olib tashlangan ustunlarni ma'lumoti bilan O'CHIRADI (avval zaxira oling: -backup)")
 	backupTo := flags.String("backup", "", "Zaxira nusxa: fayl yoki papka yo'li (papka bo'lsa nom vaqtdan hosil bo'ladi); bajarilgach to'xtaydi")
@@ -881,7 +881,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		return 0
 	}
 	if *transferTo != "" {
-		if err := transferData(ctx, schema, *db, *transferTo); err != nil {
+		dsn, err := secfile.Arg(*transferTo)
+		if err == nil {
+			err = transferData(ctx, schema, *db, dsn)
+		}
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1

@@ -74,6 +74,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   baza va sxema papkalariga yozadi. Ilgari `.exe` ni almaştira olgan har kim tizim huquqini olardi. Foydalanuvçilar fayli (`<baza>.auth.json`) endi
   faqat xizmat va administratorlarga oçiq. Dastur disk ildizida yoki iş stolida tursa, uni alohida papkaga köçiring. Boşqa papkaga yoziladigan zaxira
   uçun ruxsatni qölda bering. Örnatilgan xizmatlar özgarmaydi, eski tartib - `-account system`.
+- **PostgreSQL paroli buyruq satrida körinmaydi (O162).** Uni şu kompyuterdagi har kim jarayonlar röyxatida körardi. Launcher va zaxira (`pg_dump`)
+  endi parolni muhit özgaruvçisida beradi, `service install` esa ulaniş satrini faqat xizmat va administratorlarga oçiq `<nom>-service.dsn` fayliga
+  yozadi. Qölda işga tuşirganda `-db @fayl` yoki `-db env:NOM` yozsa böladi. Örnatilgan xizmatda parolni yaşiriş uçun uni öçirib, qayta örnating.
 
 ## 0.69.0 (2027-01-02)
 
