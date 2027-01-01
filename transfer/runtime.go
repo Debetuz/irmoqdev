@@ -3,10 +3,14 @@ package transfer
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/lib/pq"
 
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -33,19 +37,24 @@ type rawTable struct {
 	cols   []string
 	order  string
 	ensure func(ctx context.Context, dst *postgres.Engine) error
+	// diag - diagnostika matni (taşqi tizim javobi); done - qatorning özi ham faqat tarix bölgan holat (SQL şarti). Faqat şularda
+	// PostgreSQL saqlamaydigan bayt almaştiriladi; boşqasida köçiriş töxtaydi: özgartirilgan tana yoki kalit bilan xabar ketmasin.
+	diag []string
+	done string
 }
 
 var rawTables = []rawTable{
 	{"irmoq_outbox", []string{"id", "endpoint", "method", "path", "body", "headers", "msg_key", "recorder_type", "recorder_id", "status", "attempts",
 		"next_at", "locked_until", "last_error", "resp_status", "resp_body", "created_at", "sent_at"}, "id",
-		func(ctx context.Context, dst *postgres.Engine) error { return dst.EnsureOutbox(ctx) }},
+		func(ctx context.Context, dst *postgres.Engine) error { return dst.EnsureOutbox(ctx) },
+		[]string{"resp_body", "last_error"}, "status IN ('" + storage.OutboxSent + "', '" + storage.OutboxCanceled + "')"},
 	{storage.ChangesTable, []string{"seq", "kind", "object", "object_id", "origin", "at"}, "seq",
-		func(ctx context.Context, dst *postgres.Engine) error { _, err := dst.MaxChangeSeq(ctx); return err }},
+		func(ctx context.Context, dst *postgres.Engine) error { _, err := dst.MaxChangeSeq(ctx); return err }, nil, "false"},
 	{"irmoq_idempotency", []string{"scope", "key", "hash", "status", "body", "created_at"}, "scope, key",
 		func(ctx context.Context, dst *postgres.Engine) error {
 			_, err := dst.GetIdempotency(ctx, "", "")
 			return err
-		}},
+		}, nil, "false"},
 }
 
 // serviceTables - manbadagi xizmat jadvallari.
@@ -57,6 +66,33 @@ func serviceTables(ctx context.Context, src *sql.DB) ([]string, error) {
 func targetTables(ctx context.Context, dst *sql.DB) ([]string, error) {
 	return names(ctx, dst, "SELECT tablename::text FROM pg_tables WHERE schemaname = current_schema() ORDER BY 1")
 }
+
+// visibleTables - nomi sxemasiz yozilganda topiladigan hamma jadvallar (search_path böyiça): yuqoridagi böş sxema pastdagi boşqa
+// bazani yaşirib qöymasin.
+func visibleTables(ctx context.Context, dst *sql.DB) ([]string, error) {
+	return names(ctx, dst, "SELECT DISTINCT tablename::text FROM pg_tables WHERE schemaname = ANY(current_schemas(false)) ORDER BY 1")
+}
+
+// lockTarget - nişonga bir vaqtda bitta köçiriş: ikkinçisi yiqilib, birinçisining jadvallarini öçirib yuborardi. Qulf alohida ulanişdagi
+// tranzaksiyada, unlock yoki ulaniş uzilgunça turadi.
+func lockTarget(ctx context.Context, dst *sql.DB) (unlock func(), err error) {
+	tx, err := dst.BeginTx(context.WithoutCancel(ctx), nil) // ctx bekor bölsa ham nişon tozalangunça qulf turadi
+	if err != nil {
+		return nil, fmt.Errorf("transfer: nishonni qulflab bo'lmadi: %w", err)
+	}
+	var got bool
+	err = tx.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock(hashtext('irmoq transfer'), hashtext(coalesce(current_schema(), '')))").Scan(&got)
+	if err == nil && got {
+		return func() { _ = tx.Rollback() }, nil
+	}
+	_ = tx.Rollback()
+	if err != nil {
+		return nil, fmt.Errorf("transfer: nishonni qulflab bo'lmadi: %w", err)
+	}
+	return nil, errors.New("transfer: bu nishonga hozir boshqa ko'chirish ketyapti - tugashini kuting; hech narsaga tegilmadi")
+}
+
+func quote(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
 
 func names(ctx context.Context, db *sql.DB, q string) ([]string, error) {
 	rows, err := db.QueryContext(ctx, q)
@@ -93,7 +129,7 @@ func dropNew(db *sql.DB, before, schema []string) error {
 		if slices.Contains(before, n) || !ours(n, schema) {
 			continue
 		}
-		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+n+" CASCADE"); err != nil {
+		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+quote(n)+" CASCADE"); err != nil {
 			left = append(left, n)
 		}
 	}
@@ -136,7 +172,7 @@ func copyRuntime(ctx context.Context, src *sqlite.Engine, dst *postgres.Engine, 
 }
 
 func copyRaw(ctx context.Context, src, dst *sql.DB, rt rawTable) (n int64, err error) {
-	rows, err := src.QueryContext(ctx, "SELECT "+strings.Join(rt.cols, ", ")+" FROM "+rt.name+" ORDER BY "+rt.order)
+	rows, err := src.QueryContext(ctx, "SELECT "+rt.done+", "+strings.Join(rt.cols, ", ")+" FROM "+rt.name+" ORDER BY "+rt.order)
 	if err != nil {
 		return 0, err
 	}
@@ -146,27 +182,33 @@ func copyRaw(ctx context.Context, src, dst *sql.DB, rt rawTable) (n int64, err e
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	marks := make([]string, len(rt.cols))
-	for i := range marks {
-		marks[i] = fmt.Sprintf("$%d", i+1)
-	}
-	ins, err := tx.PrepareContext(ctx, "INSERT INTO "+rt.name+" ("+strings.Join(rt.cols, ", ")+") VALUES ("+strings.Join(marks, ", ")+")")
+	ins, err := tx.PrepareContext(ctx, pq.CopyIn(rt.name, rt.cols...)) // har qatorga alohida sörov uzoqdagi serverda soatlab ketardi
 	if err != nil {
 		return 0, err
 	}
 	defer ins.Close()
-	vals, ptrs := make([]any, len(rt.cols)), make([]any, len(rt.cols))
+	var done bool
+	vals, ptrs := make([]any, len(rt.cols)), []any{&done}
 	for i := range vals {
-		ptrs[i] = &vals[i]
+		ptrs = append(ptrs, &vals[i])
 	}
 	for rows.Next() {
 		if err := rows.Scan(ptrs...); err != nil {
 			return n, err
 		}
-		for i, v := range vals { // matnda notöğri bayt yoki NUL bölsa PostgreSQL butun köçirişni rad etardi (taşqi tizim javobi)
-			if s, ok := v.(string); ok {
-				vals[i] = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "")
+		for i, v := range vals {
+			if b, ok := v.([]byte); ok { // hamma ustun matn yoki son; COPY esa baytni bytea deb yozardi
+				vals[i] = string(b)
 			}
+			s, ok := vals[i].(string)
+			if !ok || utf8.ValidString(s) && !strings.Contains(s, "\x00") {
+				continue
+			}
+			if !done && !slices.Contains(rt.diag, rt.cols[i]) {
+				return n, fmt.Errorf("%s=%v qatorining %s ustunida PostgreSQL saqlay olmaydigan bayt bor (NUL yoki buzuq UTF-8): "+
+					"avval eski bazada bu yozuvni yakunlang yoki bekor qiling", rt.cols[0], vals[0], rt.cols[i])
+			}
+			vals[i] = strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "")
 		}
 		if _, err := ins.ExecContext(ctx, vals...); err != nil {
 			return n, err
@@ -174,6 +216,9 @@ func copyRaw(ctx context.Context, src, dst *sql.DB, rt rawTable) (n int64, err e
 		n++
 	}
 	if err := rows.Err(); err != nil {
+		return n, err
+	}
+	if _, err := ins.ExecContext(ctx); err != nil {
 		return n, err
 	}
 	return n, tx.Commit()
@@ -187,7 +232,7 @@ func verifyRuntime(ctx context.Context, src, dst *sql.DB, have, schema []string,
 		}
 		known := slices.Contains(copiedByEngine, n) || slices.ContainsFunc(rawTables, func(rt rawTable) bool { return rt.name == n })
 		var ns, nd int64
-		if err := src.QueryRowContext(ctx, "SELECT count(*) FROM "+n).Scan(&ns); err != nil {
+		if err := src.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(n)).Scan(&ns); err != nil {
 			return fmt.Errorf("transfer: tekshiruv: %s: %w", n, err)
 		}
 		if ns == 0 {

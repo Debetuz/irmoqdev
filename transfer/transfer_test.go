@@ -328,6 +328,94 @@ func TestTransfer_TargetHasRuntimeTables(t *testing.T) {
 	}
 }
 
+// Ikki köçiriş bir nişonga bir vaqtda: ikkinçisi darhol rad etiladi va birinçisining jadvallariga tegmaydi. Ilgari yutqazgani yiqilib,
+// "özi yaratgan" deb golibning jadvallarini öçirardi (O131).
+func TestTransfer_TwoAtOnce(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, pg, db := testEnv(t)
+	runtimeRows(t, sq)
+	var second error
+	ran := false
+	rep, err := SQLiteToPostgres(ctx, reg, sq, pg, Options{Logf: func(f string, a ...any) {
+		if !ran && strings.Contains(f, "ta jadval yaratilmoqda") { // tekşiruvdan ötdi, hali jadval yöq
+			ran = true
+			_, second = SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db), Options{})
+		}
+	}})
+	if !ran || second == nil || !strings.Contains(second.Error(), "boshqa ko'chirish") {
+		t.Errorf("ikkinçi köçiriş: %v", second)
+	}
+	if err != nil || rep == nil {
+		t.Fatalf("birinçi köçiriş: %v", err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM irmoq_outbox").Scan(&n); err != nil || n != 2 {
+		t.Errorf("birinçisining navbati: %d %v", n, err)
+	}
+	if _, err := SQLiteToPostgres(ctx, reg, sq, pg, Options{}); err == nil || strings.Contains(err.Error(), "boshqa ko'chirish") {
+		t.Errorf("qulf boşamagan yoki töla nişon qabul qilindi: %v", err)
+	}
+}
+
+// search_path dagi keyingi sxemada boşqa baza bor: böş "tenant" sxemasi uni yaşirmaydi (O131).
+func TestTransfer_TargetVisibleInSearchPath(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, _, db := testEnv(t)
+	if _, err := db.Exec("CREATE TABLE irmoq_settings (key text); DROP SCHEMA IF EXISTS tenant CASCADE; CREATE SCHEMA tenant"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = db.Exec("DROP SCHEMA tenant CASCADE") }()
+	dsn := os.Getenv("IRMOQ_TEST_DATABASE_URL")
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	db2, err := sql.Open("postgres", dsn+sep+"search_path=tenant,public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db2.Close()
+	if _, err := SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db2), Options{}); err == nil || !strings.Contains(err.Error(), "irmoq_settings") {
+		t.Errorf("rad etilişi kerak edi: %v", err)
+	}
+}
+
+// Yuborilmagan xabarning tanasi yoki kaliti jimgina özgarmaydi: PostgreSQL uni saqlay olmasa köçiriş sababini aytib töxtaydi. Taşqi tizim
+// javobi va yuborib bölingan xabar esa köçirişga tösiq emas. Nomi tirnoqli eski xizmat jadvali ham (O131).
+func TestTransfer_OddBytes(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, _, db := testEnv(t)
+	runtimeRows(t, sq)
+	run := func(q string, args ...any) {
+		t.Helper()
+		if _, err := sq.DB().Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(`CREATE TABLE "irmoq_eski-v1" (x)`)
+	run(`INSERT INTO "irmoq_eski-v1" VALUES (1)`)
+	run("UPDATE irmoq_outbox SET resp_body = ?, last_error = ?", "a\x00b", "c\xffd")
+	run("UPDATE irmoq_outbox SET body = ? WHERE id = 'm2'", "yuborilgan\x00")
+	for col, was := range map[string]string{"body": "{}", "msg_key": "k1"} {
+		run("UPDATE irmoq_outbox SET "+col+" = ? WHERE id = 'm1'", "x\x00y")
+		if _, err := SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db), Options{}); err == nil || !strings.Contains(err.Error(), "id=m1") || !strings.Contains(err.Error(), col) {
+			t.Errorf("%s: %v", col, err)
+		}
+		run("UPDATE irmoq_outbox SET "+col+" = ? WHERE id = 'm1'", was)
+	}
+	var logs strings.Builder
+	if _, err := SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db), Options{Logf: func(f string, a ...any) { fmt.Fprintf(&logs, f+"\n", a...) }}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "DIQQAT: irmoq_eski-v1") {
+		t.Error("notaniş jadval haqida ogohlantiriş yöq")
+	}
+	var resp, last string
+	if err := db.QueryRow("SELECT resp_body, last_error FROM irmoq_outbox WHERE id = 'm1'").Scan(&resp, &last); err != nil || resp != "ab" || last != "c\uFFFDd" {
+		t.Errorf("diagnostika: %q %q %v", resp, last, err)
+	}
+}
+
 // Yiğindi 64 bitli butun songa siğmasa ham tekşiruv aniq hisoblaydi (M11).
 func TestTransfer_HugeSum(t *testing.T) {
 	ctx := context.Background()

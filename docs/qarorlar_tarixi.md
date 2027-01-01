@@ -7568,7 +7568,8 @@ Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiq
   köçirişdan töxtatib qöymasin.
 - **Bitta umumiy tranzaksiya qilinmadi:** jadvallar va indekslar undan taşqarida yaratiladi. Örniga yiqilganda köçirişdan oldin yöq bölgan öz jadvallari
   öçiriladi, begona jadvalga tegilmaydi.
-- **Matndagi notöğri bayt almaştiriladi** (taşqi tizim javobi): PostgreSQL uni qabul qilmaydi va butun köçiriş yiqilardi.
+- **Matndagi notöğri bayt faqat tarixda almaştiriladi** (taşqi tizim javobi, yuborib bölingan xabar): PostgreSQL uni qabul qilmaydi. Hali yuborilmagan
+  xabarning tanasida yoki kalitida bölsa köçiriş töxtaydi va id ni aytadi: özgartirilgan tölov jim ketib qolmasin (2027-01-02).
 
 ## Zaxira: avval tekşiruv, keyin öçiriş (O144, 2027-01-02)
 

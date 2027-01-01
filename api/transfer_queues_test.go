@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -48,8 +49,8 @@ func TestIntegration_TransferKeepsQueues(t *testing.T) {
 		exDo(t, "sync", "POST", H+"/exchange/Branches/nodes/B1/sync", map[string]any{})
 	}
 	add(H, "yuborilmagan")
-	got := 0
-	ext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { got++; _, _ = w.Write([]byte("ok")) }))
+	var got atomic.Int32
+	ext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { got.Add(1); _, _ = w.Write([]byte("ok")) }))
 	t.Cleanup(ext.Close)
 	exDo(t, "manzil", "PUT", H+"/outbox/endpoints/soliq", map[string]any{"url": ext.URL})
 	_, d := exCall(t, "POST", H+"/documents/Invoice", map[string]any{"header": map[string]any{"title": "A", "amount": "12.50"}, "sections": map[string]any{}})
@@ -66,8 +67,8 @@ func TestIntegration_TransferKeepsQueues(t *testing.T) {
 	t.Cleanup(ts.Close)
 	P := ts.URL + "/api/v1"
 	exDo(t, "yuboriş", "POST", P+"/outbox/deliver", map[string]any{})
-	if got != 1 {
-		t.Errorf("taşqi tizim %d xabar oldi, 1 kutilgan", got)
+	if n := got.Load(); n != 1 {
+		t.Errorf("taşqi tizim %d xabar oldi, 1 kutilgan", n)
 	}
 	for i := range 8 {
 		add(P, fmt.Sprint("keyin ", i))

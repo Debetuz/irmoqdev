@@ -89,7 +89,12 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 		return nil, fmt.Errorf("transfer: DDL generatsiyasi: %w", err)
 	}
 	created := ddlTableNames(ddl.CreateTables)
-	before, err := targetTables(ctx, dst.DB())
+	unlock, err := lockTarget(ctx, dst.DB())
+	if err != nil {
+		return nil, err
+	}
+	defer unlock() // dropNew dan keyin
+	before, err := visibleTables(ctx, dst.DB())
 	if err != nil {
 		return nil, fmt.Errorf("transfer: nishonni tekshirishda xato: %w", err)
 	}
