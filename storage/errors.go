@@ -51,6 +51,17 @@ var (
 	ErrDeadlock = fmt.Errorf("%w (ikki amal bir-birini kutib qoldi)", ErrBusy)
 )
 
+// ChartMarksError - hisobning balansdan taşqari belgisi almaşsa, eski provodka qoidaga zid bölib qoladi: bir tomoni balansda,
+// ikkinçisi balansdan taşqarida yoki balans hisobi yolğiz. Bunday almaştiriş rad etiladi.
+type ChartMarksError struct {
+	Chart, Ledger, Debit, Credit string // Debit, Credit - hisob kodi, "-" - böş tomon
+}
+
+func (e *ChartMarksError) Error() string {
+	return fmt.Sprintf("ChartOfAccounts.%s: off_balance belgisini almaştirib bölmaydi: AccountingRegister.%s da Dt %s Kt %s provodkasi bor, "+
+		"yangi belgi bilan u balansni buzadi. Belgini qaytaring yoki avval şu provodkalarning hujjatlarini bekor qiling", e.Chart, e.Ledger, e.Debit, e.Credit)
+}
+
 // IDError - identifikator örnida boşqa matn (UUID emas). Bunday yozuv bölişi mumkin emas, şuning uçun
 // errors.Is(err, ErrNotFound): PostgreSQL uuid ustunida tur xatosi berardi (400), SQLite esa "topilmadi" (404) -
 // bitta sörovga ikki xil javob (C-F27).
@@ -76,6 +87,9 @@ const ErrTextManyRows = "qiymat örnidagi içki sörov bittadan köp qator qayta
 // ErrDriver - bazaning kutilmagan xatosi (aloqa uzildi, disk tölgan, platforma notöğri SQL yozgan). Matni foydalanuvçiga
 // yaramaydi: API uni 500 bilan umumiy xabarga almaştiradi, asl matn xatolar jurnalida qoladi.
 var ErrDriver = errors.New("bazada kutilmagan xato")
+
+// ErrCommitUnknown - COMMIT javobi kelmadi va baza qaytmadi: özgariş saqlangan ham, saqlanmagan ham bölişi mumkin.
+var ErrCommitUnknown = errors.New("baza javob bermadi, özgariş saqlangani nomaʼlum")
 
 // ErrBadReference — yozuvdagi havola mavjud bo'lmagan yozuvga ishora qiladi (FK buzilishi).
 // *RefError errors.Is(err, ErrBadReference) bilan aniqlanadi; moslik uchun errors.Is(err, ErrNotFound)

@@ -9,12 +9,16 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing/fstest"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -48,17 +52,18 @@ var (
 // dirFiles — papka rejimi.
 type dirFiles struct{ root string }
 
-// full - diskdagi yöl. Papkadan taşqariga çiqadigani rad etiladi: yöl sxemaning özidan ham keladi (`script: <fayl>`).
-func (d dirFiles) full(rel string) (string, error) {
-	p := filepath.FromSlash(rel)
-	if !filepath.IsLocal(p) {
+// local - diskdagi yöl. Papkadan taşqariga çiqadigani rad etiladi: yöl sxemaning özidan ham keladi (`script: <fayl>`).
+func (d dirFiles) local(rel string) (string, error) {
+	if !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return "", fmt.Errorf("%q: %w", rel, fs.ErrInvalid)
 	}
-	return filepath.Join(d.root, p), nil
+	return d.full(rel), nil
 }
 
+func (d dirFiles) full(rel string) string { return filepath.Join(d.root, filepath.FromSlash(rel)) }
+
 func (d dirFiles) Read(rel string) ([]byte, error) {
-	p, err := d.full(rel)
+	p, err := d.local(rel)
 	if err != nil {
 		return nil, err
 	}
@@ -66,18 +71,89 @@ func (d dirFiles) Read(rel string) ([]byte, error) {
 }
 
 func (d dirFiles) Write(rel string, data []byte) error {
-	p, err := d.full(rel)
+	p, err := d.local(rel)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	return replaceFile(p, data)
+}
+
+// replaceFile - faylni butun almaştiradi: yangi mazmun yonidagi vaqtinçalik faylga yozilib, diskka tuşgaç nomi almaşadi. Joyida
+// yozilsa, yarmida uzilgan yoziş (tok öçişi, disk tölişi) buzuq sxema qoldirardi va dastur qayta oçilmasdi.
+func replaceFile(path string, data []byte) (err error) {
+	path = linkTarget(path) // havola örniga oddiy fayl qöyilmasin
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("papka yaratilmadi: %w", err)
 	}
-	return os.WriteFile(p, data, 0o644)
+	// Bor faylning huquqi saqlanadi, yozişga yopiği almaştirilmaydi.
+	perm, have := fs.FileMode(0o644), false
+	switch old, oerr := os.OpenFile(path, os.O_WRONLY, 0); {
+	case oerr == nil:
+		st, serr := old.Stat()
+		if err := errors.Join(serr, old.Close()); err != nil {
+			return err
+		}
+		perm, have = st.Mode().Perm(), true
+	case !errors.Is(oerr, fs.ErrNotExist):
+		return oerr
+	}
+	// Nomi doimiy (yozuvçilar navbatda, schemaWrite), uzilgan yozişdan qolgani öçiriladi. Kengaytmasi .yaml emas va nuqta bilan
+	// boşlanadi - sxemaga ham, versiyalar tarixiga ham kirmaydi. Asl fayldan kengroq huquq bilan bir lahza ham oçilmaydi.
+	tmp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp")
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	first := perm
+	if have {
+		first = 0o600
+	}
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, first)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmp)
+		}
+	}()
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	if have {
+		if err = os.Chmod(tmp, perm); err != nil {
+			return err
+		}
+	}
+	// Windows: faylni muharrir yoki antivirus oçib turgan bölsa almaştiriş rad etiladi, odatda bir lahzaga.
+	for i := 0; ; i++ {
+		if err = os.Rename(tmp, path); err == nil || i == 20 {
+			return err
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// linkTarget - havola körsatgan fayl (u hali yöq bölsa ham).
+func linkTarget(path string) string {
+	for range 40 {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return real
+		}
+		to, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(filepath.Dir(path), to)
+		}
+		path = to
+	}
+	return path
 }
 
 func (d dirFiles) Remove(rel string) error {
-	p, err := d.full(rel)
+	p, err := d.local(rel)
 	if err != nil {
 		return err
 	}
@@ -245,9 +321,16 @@ func (s *Server) schemaWrite(next http.HandlerFunc) http.HandlerFunc {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		s.schemaMu.Lock()
-		defer s.schemaMu.Unlock()
-		next(w, r)
+		// Javob xotirada yiğilib, navbatdan keyin yuboriladi: uni sekin olayotgan mijoz ham boşqalarni kuttirmaydi.
+		rec := httptest.NewRecorder()
+		func() {
+			s.schemaMu.Lock()
+			defer s.schemaMu.Unlock()
+			next(&msgWriter{ResponseWriter: rec, viewer: viewerOf(w)}, r)
+		}()
+		maps.Copy(w.Header(), rec.Header())
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
 	})
 }
 
@@ -286,11 +369,19 @@ func (s *Server) SetIndexProblems(problems []storage.IndexProblem) {
 	s.ixProblems.Store(&lines)
 }
 
-func (s *Server) indexProblems(p *principal) []string {
+func (s *Server) indexProblems(p *principal) []string { return adminList(p, &s.ixProblems) }
+
+// SetChartProblems - sxemadagi balansdan taşqari belgilar bazaga yozilmagan (rad etilgan yoki server uni özi yozmaydi):
+// dastur bazadagi belgilar bilan işlayapti. Administratorga körsatiladi; muvaffaqiyatli "▶" tozalaydi.
+func (s *Server) SetChartProblems(lines []string) { s.markProb.Store(&lines) }
+
+func (s *Server) chartProblems(p *principal) []string { return adminList(p, &s.markProb) }
+
+func adminList(p *principal, list *atomic.Pointer[[]string]) []string {
 	if p != nil && !p.Admin {
 		return nil
 	}
-	if v := s.ixProblems.Load(); v != nil && len(*v) > 0 {
+	if v := list.Load(); v != nil && len(*v) > 0 {
 		return *v
 	}
 	return nil

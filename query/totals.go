@@ -179,7 +179,9 @@ type TotalsResult struct {
 	Columns []storage.PlanColumn `json:"columns"`
 	Totals  []storage.PlanColumn `json:"totals_columns"`
 	// Source — har jamlanma qaysi natija ustunidan hisoblangan (COUNT(*) - -1): UI jamlanmani shu ustun tagida chizadi.
-	Source []int       `json:"totals_source"`
+	Source []int `json:"totals_source"`
+	// Levels - BY darajalari (natija ustunlari nomi), OVERALL'siz.
+	Levels []string    `json:"totals_levels"`
 	Root   *TotalsNode `json:"root"`
 }
 
@@ -199,7 +201,7 @@ func BuildTotalsTree(plan *storage.PlanQuery, res *storage.QueryResult, anc Ance
 	if pt == nil {
 		return nil, fmt.Errorf("query: so'rovda TOTALS yo'q")
 	}
-	out := &TotalsResult{Columns: plan.Columns, Root: &TotalsNode{}}
+	out := &TotalsResult{Columns: plan.Columns, Levels: []string{}, Root: &TotalsNode{}}
 	for _, a := range pt.Aggs {
 		out.Totals = append(out.Totals, storage.PlanColumn{Name: a.Name, Type: a.Type})
 		src := a.Column
@@ -215,6 +217,7 @@ func BuildTotalsTree(plan *storage.PlanQuery, res *storage.QueryResult, anc Ance
 			overall = true
 		} else {
 			levels = append(levels, b)
+			out.Levels = append(out.Levels, b.Name)
 		}
 	}
 	if overall {

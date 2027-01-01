@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +47,23 @@ import (
 
 // errSchemaNeedsDB — sxema o'zgarishi bazani ham o'zgartirishni talab qiladi.
 var errSchemaNeedsDB = errors.New("sxema o'zgarishi baza tuzilishini ham o'zgartiradi")
+
+// errReloadUnfinished - yangi sxema qabul qilingan (baza ham, reyestr ham), lekin undan keyingi qadamlar tugamagan. Boşqa
+// xatolardan farqi: çaqiruvçi fayllarni ortga qaytarmaydi, keyingi "▶" ularni tugatadi.
+var errReloadUnfinished = errors.New("baza yangi sxemaga ötdi va u qabul qilindi, lekin qolgan qadamlar tugamadi, \"▶\" ni yana bosing")
+
+// ErrRestartNeeded - OnSchemaReloaded qaytaradi: sxema qabul qilindi, lekin `migrations:` skriptlari faqat işga tuşişda
+// bajariladi (öqiş va ötkazişlar yöq paytda: registr kaliti almaşib, jamlanmasi noldan quriladi).
+var ErrRestartNeeded = errors.New("konfiguratsiyaning maʼlumot migratsiyasi hali bajarilmagan, eski maʼlumot hisobotlarda töliq çiqmasligi mumkin: dasturni qayta işga tuşiring, migratsiya oçilişda bajariladi")
+
+// reloadUnknownError - migratsiyaning COMMIT javobi yöqoldi va baza qaytmadi: u saqlangan ham bölişi mumkin. Keyingi "▶" qolganini
+// bajaradi, şuning uçun çaqiruvçi uçun errReloadUnfinished kabi.
+type reloadUnknownError struct{ err error }
+
+func (e *reloadUnknownError) Error() string {
+	return "baza yangi sxemaga ötgani nomaʼlum, aloqa tiklangaç \"▶\" ni yana bosing: " + e.err.Error()
+}
+func (e *reloadUnknownError) Unwrap() error { return errReloadUnfinished }
 
 // totalsConfigurer — jamlanmalarni sozlaydigan Engine (postgres/sqlite ikkalasi ham).
 // storage.Engine interfeysida yo'q, shuning uchun ixtiyoriy imkoniyat sifatida.
@@ -93,11 +112,15 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, out)
 }
 
-// reloadSchema — yangi reyestrni qabul qiliş (▶ va BI-3 naşri): migratsiya, indekslar, jamlanmalar, versiya surati.
+// reloadSchema — yangi reyestrni qabul qiliş (▶, taşqi fayl va BI-3 naşri): migratsiya, indekslar, jamlanmalar, versiya surati.
+// Faqat schemaWrite navbatidan çaqiriladi: aks holda sekinroq sörov eski sxemani yangisining ustiga qöyardi.
 func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, allowDestructive bool) (map[string]any, error) {
 	cur := s.reg()
 	backupNote := ""
-	if newReg.Version == cur.Version {
+	// Belgilari bazaga yozilmagan reja (SetChartProblems) sxema özgarmagan bölsa ham qayta qöllanadi: administrator
+	// xalaqit bergan hujjatni bekor qilib yana "▶" bosadi.
+	base := s.reloadFrom.Load() // oldingi "▶" yarmida qolgan: qolgan qadamlar şu sxemaga nisbatan qayta bajariladi
+	if newReg.Version == cur.Version && s.chartProblems(nil) == nil && base == nil && !s.updateDue.Load() && s.layerError() == "" {
 		// Yordam matnlari (B80) sxema versiyasiga kirmaydi: faqat ular o'zgargan bo'lsa reyestr almashtiriladi
 		// (baza tuzilishi, skriptlar va boshqa hamma narsa bir xil - xavfsiz).
 		if !reflect.DeepEqual(newReg.Help, cur.Help) || !reflect.DeepEqual(newReg.HelpWarnings, cur.HelpWarnings) {
@@ -123,14 +146,15 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		// Buzuvçi rejimda nima özgarişini oldindan körsatiş (tekşiruv M1, 2026-12-20): tasdiq oynasi faqat DDL farqini
 		// körsatardi, qaysi ustunlar maʼlumoti bilan öçirilişi esa tasdiqdan keyin bilinardi.
 		plan := ""
-		if cs, perr := s.migrateCatalogsAndDocuments(r.Context(), newReg, true, true); perr == nil && len(cs) > 0 {
-			lines := make([]string, len(cs))
-			for i, c := range cs {
-				lines[i] = "  - " + c.String()
-			}
-			plan = "\nBuzuvçi rejimda bajariladi:\n" + strings.Join(lines, "\n")
+		if cs, perr := s.migrateCatalogsAndDocuments(r.Context(), newReg, true, true); perr == nil {
+			plan = destructivePlan(cs)
 		}
 		return nil, fmt.Errorf("%w: %s. Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi%s", errSchemaNeedsDB, diff, plan)
+	}
+	if s.reloadUnknown.Load() && !allowDestructive {
+		if err := s.checkUnknownMoves(r.Context(), newReg); err != nil {
+			return nil, err
+		}
 	}
 	if allowDestructive {
 		// SQLite: buzuvçi migratsiyadan oldin bazaning töliq nusxasi (tekşiruv M1); PostgreSQL'da - pg_dump administrator işi.
@@ -144,22 +168,43 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	// Reyestr ALMASHTIRILGUNCHA tranzaksiya ichida: xato bo'lsa hech narsa saqlanmaydi
 	// (masalan bitta `id:`ga ikki ustun da'vogar bo'lib qolsa — qo'lda hal qilinsin).
 	changes, err := s.migrateCatalogsAndDocuments(r.Context(), newReg, false, allowDestructive)
+	if marks := (*storage.ChartMarksError)(nil); errors.As(err, &marks) { // buzuvçi rejim ham yordam bermaydi: u taklif qilinmaydi
+		return nil, fmt.Errorf("sxema qabul qilinmadi, hech narsa saqlanmadi: %w", marks)
+	}
+	if errors.Is(err, storage.ErrCommitUnknown) { // fayllar qoladi: baza yangi tuzilmada bölsa, eski sxema unga töğri kelmaydi
+		if base == nil { // eski sxema qaytarilib "▶" bosilsa ham baza unga qayta moslaştiriladi ("özgarmagan" deyilmaydi)
+			s.reloadFrom.Store(cur)
+		}
+		s.reloadUnknown.Store(true)
+		return nil, &reloadUnknownError{err}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: migratsiya muvaffaqiyatsiz, hech narsa saqlanmadi: %v", errSchemaNeedsDB, err)
 	}
-	// Oldindan belgilangan hisoblar (0.44): sxemada qo'shilgan yoki o'zgargan hisob darhol bazaga yoziladi
-	// (1C "Обновить конфигурацию базы данных" kabi). 0.42 gacha bu yo'q edi - hisob faqat yangi bazada yoki
-	// dastur versiyasi o'zgarganda paydo bo'lardi, qayta yuklashdan keyin esa hech qachon.
-	if err := s.seedCharts(r.Context(), newReg); err != nil {
-		return nil, fmt.Errorf("%w: hisoblar rejasi bazaga yozilmadi: %v", errSchemaNeedsDB, err)
+	s.reloadUnknown.Store(false)
+	// Baza endi yangi sxemada: brauzer sörovni uzsa ham (oyna yopildi) qolgan qadamlar oxirigaça bajariladi, aks holda eski
+	// reyestr bilan har yozuv "nomaʼlum ustun" bölardi. Şu sabab qadam yiqilsa ham yangi reyestr qabul qilinadi (failed).
+	ctx := context.WithoutCancel(r.Context())
+	applied := len(changes) > 0 || base != nil
+	if base == nil {
+		base = cur
 	}
+	var failed []error
+	step := func(what string, err error) {
+		if err != nil {
+			failed = append(failed, fmt.Errorf("%s: %w", what, err))
+		}
+	}
+	// Oldindan belgilangan hisoblar (0.44) ham şu migratsiyada yoziladi (storage/*/migrate.go).
 	// E'lon qilingan indekslar (B66). Takrorlar tufayli noyoblik yoqilmasa - yangi sxema qabul qilinmaydi
 	// (administrator shu yerda tuzatadi), indekslar joriy sxemaga qaytariladi.
 	var indexWarn []string
 	if ix, ok := s.Store.(storage.IndexSyncer); ok && s.Store != nil {
-		problems, err := ix.SyncIndexes(r.Context(), newReg, false)
+		problems, err := ix.SyncIndexes(ctx, newReg, false)
 		switch {
-		case err == nil && len(problems) > 0 && len(changes) > 0:
+		case err != nil && applied:
+			step("indekslar sinxronlanmadi", err)
+		case err == nil && len(problems) > 0 && applied:
 			// Migratsiya allaqaçon saqlangan (tekşiruv M1, 2026-12-20): baza yangi sxemada, şuning uçun eski reyestrga
 			// qaytib bölmaydi (har yozuv "noma'lum ustun" bölardi). Yangi sxema qabul qilinadi, noyoblik esa takrorlar
 			// tuzatilgunça yoqilmaydi - işga tuşişdagi kabi administratorga banner.
@@ -175,7 +220,7 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 			err = errors.New(strings.Join(lines, "\n"))
 			fallthrough
 		case err != nil:
-			if _, rerr := ix.SyncIndexes(r.Context(), cur, false); rerr != nil {
+			if _, rerr := ix.SyncIndexes(ctx, cur, false); rerr != nil {
 				err = fmt.Errorf("%w (indekslarni qaytarishda xato: %v)", err, rerr)
 			}
 			return nil, fmt.Errorf("%w: %v", errSchemaNeedsDB, err)
@@ -184,9 +229,7 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		}
 	}
 	if tc, ok := s.Store.(totalsConfigurer); ok && s.Store != nil {
-		if err := tc.ConfigureTotals(newReg); err != nil {
-			return nil, fmt.Errorf("jamlanmalar sozlanmadi: %w", err)
-		}
+		step("jamlanmalar sozlanmadi", tc.ConfigureTotals(newReg))
 	} else if tc, ok := s.Store.(interface {
 		ConfigureTotals(reg *metadata.SchemaRegistry)
 	}); ok && s.Store != nil {
@@ -199,38 +242,51 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	// noto'g'ri chiqar edi (qoldiq 5, jamlanma yoqildi, kirim 2 -> qoldiq 2).
 	if ts, ok := s.Store.(totalsSyncer); ok && s.Store != nil {
 		for _, name := range sortedKeys(newReg.Registers) {
-			if old := cur.Registers[name]; newReg.Registers[name].Totals && (old == nil || !old.Totals) {
-				if err := ts.RebuildTotals(r.Context(), name); err != nil {
-					return nil, fmt.Errorf("%s jamlanmasi qayta qurilmadi: %w", name, err)
-				}
+			if old := base.Registers[name]; newReg.Registers[name].Totals && (old == nil || !old.Totals) {
+				step(name+" jamlanmasi qayta qurilmadi", ts.RebuildTotals(ctx, name))
 			}
 		}
 		for _, name := range sortedKeys(newReg.AccountingRegisters) {
-			if old := cur.AccountingRegisters[name]; newReg.AccountingRegisters[name].Totals && (old == nil || !old.Totals) {
-				if err := ts.RebuildLedgerTotals(r.Context(), name); err != nil {
-					return nil, fmt.Errorf("%s jamlanmasi qayta qurilmadi: %w", name, err)
-				}
+			if old := base.AccountingRegisters[name]; newReg.AccountingRegisters[name].Totals && (old == nil || !old.Totals) {
+				step(name+" jamlanmasi qayta qurilmadi", ts.RebuildLedgerTotals(ctx, name))
 			}
 		}
 		// O'chirilgan jamlanmalar jadvali bo'shatiladi (keyin qayta yoqilsa noldan quriladi).
-		if err := ts.SyncTotals(r.Context()); err != nil {
-			return nil, fmt.Errorf("jamlanmalar sinxronlanmadi: %w", err)
-		}
+		step("jamlanmalar sinxronlanmadi", ts.SyncTotals(ctx))
 	}
 	// `id:` li maydonlar xaritasi (2026-12-19): baza tuzilişi özgarmagan qayta yuklaşda ham yangi `id:` yoziladi.
 	if fs, ok := s.Store.(fieldIDSyncer); ok && s.Store != nil {
-		if err := fs.SyncFieldIDs(r.Context(), newReg); err != nil {
-			return nil, fmt.Errorf("maydon identifikatorlari xaritasi yozilmadi: %w", err)
+		step("maydon identifikatorlari xaritasi yozilmadi", fs.SyncFieldIDs(ctx, newReg))
+	}
+	restart := false
+	if s.OnSchemaReloaded != nil && len(failed) == 0 { // versiya oxirida: yozilmasa dastur keyingi oçilişda qayta moslaştiradi
+		err := s.OnSchemaReloaded(ctx, newReg)
+		if restart = errors.Is(err, ErrRestartNeeded); !restart {
+			step("sxema versiyasi bazaga yozilmadi", err)
 		}
 	}
-	if s.OnSchemaReloaded != nil {
-		if err := s.OnSchemaReloaded(r.Context(), newReg); err != nil {
-			return nil, fmt.Errorf("sxema versiyasi bazaga yozilmadi: %w", err)
-		}
+	if s.chartProblems(nil) != nil || s.layerError() != "" { // işga tuşişda qoldirilgan yangilaş işlovçilari (appupdate.go)
+		s.updateDue.Store(true)
 	}
 	s.regv.Store(newReg)
 	s.setLayerError("")
+	s.SetChartProblems(nil)
+	if len(failed) > 0 {
+		s.reloadFrom.Store(base)
+		return nil, fmt.Errorf("%w: %v", errReloadUnfinished, errors.Join(failed...))
+	}
+	s.reloadFrom.Store(nil)
 	note := "Sxema qayta yuklandi — foydalanuvchi rejimida yangilang (F5)."
+	if restart { // yangilaş işlovçilari ham kutadi: işga tuşişda ular migratsiyadan keyin keladi
+		s.updateDue.Store(true) // keyingi "▶" ham ogohlantiradi
+		note += "\nDIQQAT: " + ErrRestartNeeded.Error()
+	} else if s.updateDue.Load() {
+		if err := s.ApplyAppUpdate(ctx, func(f string, a ...any) { note += "\n" + fmt.Sprintf(f, a...) }); err != nil {
+			note += "\nDIQQAT: " + err.Error()
+		} else {
+			s.updateDue.Store(false)
+		}
+	}
 	if len(changes) > 0 {
 		lines := make([]string, len(changes))
 		for i, c := range changes {
@@ -248,7 +304,7 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	if l, lerr := s.layerMode(); lerr == nil {
 		// Qatlam rejimi (B64e): surat bazadagi qatlam versiyalari tarixiga.
 		l.mu.Lock()
-		_, err := snapshotLayer(r.Context(), l, principalName(r), "▶")
+		_, err := snapshotLayer(ctx, l, principalName(r), "▶")
 		l.mu.Unlock()
 		if err != nil {
 			note += "\n(versiya surati olinmadi: " + err.Error() + ")"
@@ -260,6 +316,44 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		"migrated": len(changes), "note": note}, nil
 }
 
+func destructivePlan(cs []migrateChange) string {
+	if len(cs) == 0 {
+		return ""
+	}
+	lines := make([]string, len(cs))
+	for i, c := range cs {
+		lines[i] = "  - " + c.String()
+	}
+	return "\nBuzuvçi rejimda bajariladi:\n" + strings.Join(lines, "\n")
+}
+
+// checkUnknownMoves - javobi yöqolgan buzuvçi migratsiya saqlangan, administrator esa eski sxemani qaytargan bölişi mumkin.
+// Bunda reyestrlar bir xil, harakat jadvali ustunining bazadagi turi esa boşqa: oddiy rejim uni özgartirmaydi va provodka
+// bilan jamlanma har xil aniqlikda yozilardi. Bunday farq bölsa buzuvçi rejim tasdiği söraladi.
+func (s *Server) checkUnknownMoves(ctx context.Context, newReg *metadata.SchemaRegistry) error {
+	all, err := s.migrateCatalogsAndDocuments(ctx, newReg, true, true)
+	if err != nil {
+		return fmt.Errorf("%w: baza qaysi sxemada ekani aniqlanmadi: %w", errSchemaNeedsDB, err)
+	}
+	if !slices.ContainsFunc(all, migrateChange.RetypesMoves) {
+		return nil
+	}
+	plain, err := s.migrateCatalogsAndDocuments(ctx, newReg, true, false)
+	if err != nil {
+		return fmt.Errorf("%w: baza qaysi sxemada ekani aniqlanmadi: %w", errSchemaNeedsDB, err)
+	}
+	done := map[string]bool{} // matn ustunini kengaytiriş oddiy rejimning özida bajariladi
+	for _, c := range plain {
+		done[c.String()] = true
+	}
+	for _, c := range all {
+		if c.RetypesMoves() && !done[c.String()] {
+			return fmt.Errorf("%w: oldingi \"▶\" bazada saqlangan, undagi tuzilma hozirgi sxemaga mos emas%s", errSchemaNeedsDB, destructivePlan(all))
+		}
+	}
+	return nil
+}
+
 // migrateCatalogsAndDocuments — s.Store'ning HAQIQIY backend'iga qarab
 // storage/{postgres,sqlite}.MigrateSchema'ni chaqiradi. Ikkalasining
 // MigrateChange turi bir xil shaklda (ataylab nusxa), shuning uchun natija
@@ -267,7 +361,7 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metadata.SchemaRegistry, dryRun, destructive bool) ([]migrateChange, error) {
 	switch eng := s.Store.(type) {
 	case *postgres.Engine:
-		cs, err := postgres.MigrateSchemaOpts(ctx, eng.DB(), newReg, dryRun, destructive)
+		cs, err := eng.MigrateSchema(ctx, newReg, dryRun, destructive)
 		if err != nil {
 			return nil, err
 		}
@@ -277,7 +371,12 @@ func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metada
 		}
 		return out, nil
 	case *sqlite.Engine:
-		cs, err := sqlite.MigrateSchemaOpts(ctx, eng, newReg, dryRun, destructive)
+		cs, err := sqlite.MigrateSchemaOpts(ctx, eng, newReg, dryRun, destructive, func(ctx context.Context, tx *sql.Tx) error {
+			if s.OnSchemaMigrated == nil {
+				return nil
+			}
+			return s.OnSchemaMigrated(ctx, tx, newReg)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -291,26 +390,12 @@ func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metada
 	}
 }
 
-// seedCharts — sxemadagi oldindan belgilangan hisoblarni s.Store backend'iga yozadi (idempotent upsert).
-func (s *Server) seedCharts(ctx context.Context, reg *metadata.SchemaRegistry) error {
-	if len(reg.ChartsOfAccounts) == 0 {
-		return nil
-	}
-	switch eng := s.Store.(type) {
-	case *postgres.Engine:
-		return postgres.SeedAllChartsOfAccounts(ctx, eng.DB(), reg)
-	case *sqlite.Engine:
-		return sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg)
-	default:
-		return fmt.Errorf("noma'lum backend turi (%T)", eng)
-	}
-}
-
 // migrateChange — postgres.MigrateChange va sqlite.MigrateChange umumiy shakli
 // (ikkalasi ham bir xil String() beradi — ataylab nusxa, API bir xil hisobot
 // chiqarishi uchun).
 type migrateChange interface {
 	String() string
+	RetypesMoves() bool
 }
 
 // otherDDLChanged — ikki reyestrning Catalog/Document'dan TASHQARIDAGI baza
@@ -339,6 +424,14 @@ func otherDDLChanged(oldReg, newReg *metadata.SchemaRegistry) (string, error) {
 	newDDL, err := postgres.GenerateDDL(strip(newReg))
 	if err != nil {
 		return "", fmt.Errorf("yangi sxema DDL'i: %w", err)
+	}
+	// Rejaga birinçi balansdan taşqari hisob qöşilsa provodkaning debeti yoki krediti böş qolişi mumkin böladi (ikkalasi birdan
+	// emas), oxirgisi olinsa - yana majburiy. Migratsiya buni maʼlumotga tegmasdan bajaradi (çeklov olinadi yoki yumşoq holida qoladi).
+	sides := strings.NewReplacer("debit_account UUID NOT NULL", "debit_account UUID NULL", "credit_account UUID NOT NULL", "credit_account UUID NULL")
+	for _, d := range []postgres.DDL{oldDDL, newDDL} {
+		for i, st := range d.CreateTables {
+			d.CreateTables[i] = sides.Replace(st)
+		}
 	}
 	// 2026-10-02: YANGI jadval/indeks/cheklov qo'shilishi ruxsat etiladi (migratsiya yaratadi); MAVJUD operator
 	// o'zgarsa yoki olib tashlansa — rad etiladi.

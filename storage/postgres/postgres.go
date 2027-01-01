@@ -146,13 +146,18 @@ func isAppendOnly(table string) bool {
 	return strings.HasPrefix(table, "register_") || strings.HasPrefix(table, "ledger_") || strings.HasPrefix(table, "info_") || strings.HasPrefix(table, "calc_") || strings.HasPrefix(table, "sys_")
 }
 
+// hasMovements - jamlanmasi böla oladigan jadval: registr harakatlari yoki provodkalar.
+func hasMovements(table string) bool {
+	return strings.HasPrefix(table, "register_") || strings.HasPrefix(table, "ledger_")
+}
+
 // ---------------------------------------------------------------------------
 // Insert / BulkInsert
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
-	if e.cfg().totals[rec.Table] != nil || e.cfg().ledgerTotals[rec.Table] != nil || e.cfg().history.Touches(rec.Table) {
-		// Jamlanmali registr yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada.
+	if hasMovements(rec.Table) || e.cfg().history.Touches(rec.Table) {
+		// Harakat yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada (jamlanma bor-yöqligi yozuv qulfi bilan aniqlanadi).
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
 			return err
@@ -616,12 +621,18 @@ func normalizeScanned(v any) any {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
-	out, err := batchGetBalances(ctx, e.db, e.cfg().totals[RegisterTable(q.Register)], q)
+	out, err := e.batchGetBalancesOn(ctx, e.db, q)
 	if keys, ok := possibleKeys(ctx, e.db, RegisterTable(q.Register), q.Keys, err); ok {
 		q.Keys = keys
 		return e.BatchGetBalances(ctx, q)
 	}
 	return out, err
+}
+
+func (e *Engine) batchGetBalancesOn(ctx context.Context, conn querier, q storage.BalanceQuery) (map[string]storage.Balance, error) {
+	return steady(e, func(c *totalsConfig) (map[string]storage.Balance, error) {
+		return batchGetBalances(ctx, conn, c.readTotals(RegisterTable(q.Register)), q)
+	})
 }
 
 // possibleKeys - xato qiymati UUID emasligidan bo'lsa, shu qiymatli kalitlarsiz ro'yxat: bunday kalit bo'lishi mumkin
@@ -956,17 +967,25 @@ func scanBalanceRows(ctx context.Context, q querier, query string, args []any, d
 // ListBalances — registr qoldiqlari o'lchov kalitlari bo'yicha sahifalab (qarang
 // storage.ListBalancesQuery). Tartib — o'lchovlar (to'liq, barqaror sahifalash).
 func (e *Engine) ListBalances(ctx context.Context, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
-	return listBalances(ctx, e.db, e.cfg().totals, lq)
+	return e.listBalancesOn(ctx, e.db, lq)
+}
+
+func (e *Engine) listBalancesOn(ctx context.Context, conn querier, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.BalanceRow, error) {
+		return listBalances(ctx, conn, c.readTotals(RegisterTable(lq.Register)), lq)
+	})
 }
 
 // ListBalances — storage.Tx: Engine.ListBalances bilan AYNAN bir xil SQL, USHBU
 // tranzaksiya ichida (FIFO micro-check: qism-kalit bo'yicha partiyalar qulfdan
 // keyin qayta o'qiladi).
 func (t *pgTx) ListBalances(ctx context.Context, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
-	return readIn(ctx, t.tx, riskyDims(lq.Filter), func() ([]storage.BalanceRow, error) { return listBalances(ctx, t.tx, t.totals, lq) })
+	return readIn(ctx, t.tx, riskyDims(lq.Filter), func() ([]storage.BalanceRow, error) {
+		return t.e.listBalancesOn(ctx, t.tx, lq)
+	})
 }
 
-func listBalances(ctx context.Context, q querier, totals map[string]*pgTotals, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
+func listBalances(ctx context.Context, q querier, tt *pgTotals, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
 	if len(lq.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: ListBalances: Resources bo'sh")
 	}
@@ -993,7 +1012,7 @@ func listBalances(ctx context.Context, q querier, totals map[string]*pgTotals, l
 		conds = append(conds, dimEq(pgColumnName(n), lq.Filter[n], &args))
 	}
 	table := RegisterTable(lq.Register)
-	plan := planBalance(totalsForList(totals[table], lq.AsOf, lq.Limit), table, dimCols, resCols, strings.Join(conds, " AND "), args, lq.AsOf)
+	plan := planBalance(totalsForList(tt, lq.AsOf, lq.Limit), table, dimCols, resCols, strings.Join(conds, " AND "), args, lq.AsOf)
 	tail := ""
 	if len(dimCols) > 0 {
 		tail = " ORDER BY " + strings.Join(dimCols, ", ")
@@ -1040,6 +1059,10 @@ func sameKeySet(names []string, m map[string]any) bool {
 // Transaction
 // ---------------------------------------------------------------------------
 
+// readCommitted - bazaning default_transaction_isolation sozlamasi boşqa bölsa ham: qulfdan keyingi öqiş boşqalar Commit
+// qilganini körişi şart (qoldiq tekşiruvi, posting.VerifyEntrySides, checkMarkedEntries). Yangi sörov ketmaydi - BEGIN matnida.
+var readCommitted = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
 	if e.cfg().history.Versioned() {
 		if err := e.ensureVersions(ctx); err != nil {
@@ -1051,18 +1074,18 @@ func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
 			return nil, err
 		}
 	}
-	tx, err := e.db.BeginTx(ctx, nil)
+	tx, err := e.db.BeginTx(ctx, readCommitted)
 	if err != nil {
 		return nil, translateError(err)
 	}
-	return &pgTx{tx: tx, totals: e.cfg().totals, ledgerTotals: e.cfg().ledgerTotals, e: e, hist: storage.NewHistoryDirty(e.cfg().history)}, nil
+	return &pgTx{tx: tx, e: e, hist: storage.NewHistoryDirty(e.cfg().history)}, nil
 }
 
+// pgTx - jamlanma sozlamasi tranzaksiya boşida ESLAB QOLINMAYDI (2027-01-01): Konfigurator "▶" uni oçiq tranzaksiya
+// ustida almaştiradi. Har öqiş joriy sozlama bilan, har yoziş esa harakat jadvalining qulfidan keyingi sozlama bilan.
 type pgTx struct {
-	tx           *sql.Tx
-	totals       map[string]*pgTotals
-	ledgerTotals map[string]*pgLedgerTotals
-	e            *Engine
+	tx *sql.Tx
+	e  *Engine
 	// hist — shu tranzaksiyada o'zgargan tarixli obyektlar (Commit'dan oldin versiya yoziladi).
 	hist *storage.HistoryDirty
 }
@@ -1076,20 +1099,22 @@ type pgTx struct {
 // natijasi.
 // BatchGetLedgerBalances — storage.Tx: Engine'dagi bilan bir xil SQL, USHBU tranzaksiya ichida.
 func (t *pgTx) BatchGetLedgerBalances(ctx context.Context, q storage.LedgerBalanceQuery) (map[string]storage.LedgerBalance, error) {
-	return batchGetLedgerBalances(ctx, t.tx, t.ledgerTotals[LedgerTable(q.Ledger)], q)
+	return t.e.batchGetLedgerBalancesOn(ctx, t.tx, q)
 }
 
 func (t *pgTx) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
 	return readKeys(ctx, t.tx, RegisterTable(q.Register), q.Keys, map[string]storage.Balance{}, func(keys []storage.BalanceKey) (map[string]storage.Balance, error) {
 		q.Keys = keys
-		return batchGetBalances(ctx, t.tx, t.totals[RegisterTable(q.Register)], q)
+		return t.e.batchGetBalancesOn(ctx, t.tx, q)
 	})
 }
 
 func (t *pgTx) FirstNegative(ctx context.Context, q storage.NegativeQuery) (map[string]storage.Balance, error) {
 	return readKeys(ctx, t.tx, RegisterTable(q.Register), q.Keys, map[string]storage.Balance{}, func(keys []storage.BalanceKey) (map[string]storage.Balance, error) {
 		q.Keys = keys
-		return firstNegative(ctx, t.tx, t.totals[RegisterTable(q.Register)], q)
+		return steady(t.e, func(c *totalsConfig) (map[string]storage.Balance, error) {
+			return firstNegative(ctx, t.tx, c.readTotals(RegisterTable(q.Register)), q)
+		})
 	})
 }
 
@@ -1201,12 +1226,13 @@ func (t *pgTx) BulkInsert(ctx context.Context, table string, recs []storage.Reco
 		return writeError(err, table, recs...)
 	}
 	t.hist.OnInsert(table, recs)
-	if tt := t.totals[table]; tt != nil {
-		// Jamlanma harakatlar bilan BIR tranzaksiyada (delta).
-		return tt.applyRecords(ctx, t.tx, recs, +1)
+	// COPY jadval qulfini (ROW EXCLUSIVE) oldi. Jamlanma harakatlar bilan BIR tranzaksiyada (delta).
+	w, behind := t.e.cfg().writer(table)
+	if behind != "" {
+		return t.markBehind(ctx, behind)
 	}
-	if lt := t.ledgerTotals[table]; lt != nil {
-		return lt.applyRecords(ctx, t.tx, recs, +1)
+	if w != nil {
+		return w.applyRecords(ctx, t.tx, recs, +1)
 	}
 	return nil
 }
@@ -1229,11 +1255,22 @@ func (t *pgTx) Update(ctx context.Context, table, id string, fields map[string]a
 // tekshiriladi).
 func (t *pgTx) DeleteWhere(ctx context.Context, table string, where []storage.Condition) (int64, error) {
 	t.hist.OnDelete(table, where)
-	if tt := t.totals[table]; tt != nil {
-		return deleteWithTotals(ctx, t.tx, tt, table, where)
-	}
-	if lt := t.ledgerTotals[table]; lt != nil {
-		return deleteWithTotals(ctx, t.tx, lt, table, where)
+	if hasMovements(table) {
+		if err := assertDeleteAllowed(table, where); err != nil {
+			return 0, err
+		}
+		if _, err := t.tx.ExecContext(ctx, "LOCK TABLE "+table+" IN ROW EXCLUSIVE MODE"); err != nil {
+			return 0, translateError(err)
+		}
+		w, behind := t.e.cfg().writer(table)
+		if behind != "" {
+			if err := t.markBehind(ctx, behind); err != nil {
+				return 0, err
+			}
+		}
+		if w != nil {
+			return deleteWithTotals(ctx, t.tx, w, table, where)
+		}
 	}
 	return deleteWhere(ctx, t.tx, table, where)
 }

@@ -121,9 +121,9 @@ func (s *Server) handleConfiguratorScriptsGet(w http.ResponseWriter, r *http.Req
 
 func scriptSlots(sf schemaFiles, root *yaml.Node, rel string) []scriptSlot {
 	out := []scriptSlot{}
-	base := schemacheck.Where{Kind: schemacheck.KindOf(root, rel), Name: yamlText(root, "name")}
+	base := schemacheck.Where{Kind: schemacheck.KindOf(root, rel), Name: yamlStr(root, "name")}
 	if base.Kind == "document_extension" {
-		base.Name = yamlText(root, "extends")
+		base.Name = yamlStr(root, "extends")
 	}
 	file := ""
 	for _, sc := range schemacheck.Scripts(root, rel) {
@@ -172,7 +172,7 @@ func scriptSlots(sf schemaFiles, root *yaml.Node, rel string) []scriptSlot {
 	return out
 }
 
-func yamlText(m *yaml.Node, key string) string {
+func yamlStr(m *yaml.Node, key string) string {
 	if i := mapKey(m, key); i >= 0 && m.Content[i+1].Kind == yaml.ScalarNode {
 		return strings.TrimSpace(m.Content[i+1].Value)
 	}
@@ -189,13 +189,13 @@ func scriptTitle(root *yaml.Node, at []string) string {
 		if at[n-1] == "on_change" {
 			return at[n]
 		}
-		if p := yamlText(m, "path"); p != "" {
-			return strings.TrimSpace(yamlText(m, "method") + " " + p)
+		if p := yamlStr(m, "path"); p != "" {
+			return strings.TrimSpace(yamlStr(m, "method") + " " + p)
 		}
 		for _, k := range []string{"name", "source", "onec", "code", "title"} {
-			if v := yamlText(m, k); v != "" {
+			if v := yamlStr(m, k); v != "" {
 				if k == "onec" { // bitta 1C ulanişidan bir neça hujjat: nom ularni ajratişi kerak
-					v = strings.TrimSpace(v + " " + yamlText(m, "object"))
+					v = strings.TrimSpace(v + " " + yamlStr(m, "object"))
 				}
 				return v
 			}
@@ -317,7 +317,7 @@ func applyScript(raw []byte, rel string, c scriptChange) ([]byte, error) {
 func scriptPathOK(root *yaml.Node, rel string, at []string) bool {
 	kind := schemacheck.KindOf(root, rel)
 	if len(at) == 1 && slices.Contains(schemacheck.Hooks(kind), at[0]) {
-		return at[0] != "script_inline" || yamlText(root, "script") == ""
+		return at[0] != "script_inline" || yamlStr(root, "script") == ""
 	}
 	if len(at) == 2 && at[0] == "on_change" && kind == "document" {
 		return at[1] != ""

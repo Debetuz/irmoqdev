@@ -6977,7 +6977,7 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
   Endi bitta skript, çiqişi faqat xatolar: uzun jurnal modelga öqilmaydi.
 - **Yiqilgan test yolg'iz qayta yuritiladi, lekin natija yaşil bölmaydi** (çiqiş kodi 3). Jimgina ötkazib yuborilsa, haqiqiy poyga
   xatosi yaşirinardi.
-- **Ikki töliq tekşiruv birga yurmaydi** (qulf `.git/irmoq-check.lock`): vaqtga bog'liq testlar yuk ostida yolg'ondan yiqilardi.
+- **Ikki töliq tekşiruv birga yurmaydi** (qulf `.git/irmoq-check.flock`): vaqtga bog'liq testlar yuk ostida yolg'ondan yiqilardi.
 - **Hook testlarni yuritmaydi**, faqat bir neça soniyalik işlar: sekin hook `--no-verify` ga undaydi. Uzun tire faqat faylda
   köpaygan bölsa xato: eski matnda ular köp.
 - **`.gitattributes` faqat qobiq skriptlari uçun** (LF): `core.autocrlf=true` bölgan Windows'da CRLF hook işga tuşmaydi.
@@ -7204,7 +7204,7 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 
 ## Qator tanlaş va hisoblar rejasi oynasi (2026-12-31)
 
-- **Hodisa.** Ibrohim GishtZavod'da "Bank va kassa" jurnalini oçdi: qatorga bitta bosiş hujjatni oçib yubordi, öçirişga belgilaş yoki
+- **Hodisa.** Mijoz dasturida loyiha egasi "Bank va kassa" jurnalini oçdi: qatorga bitta bosiş hujjatni oçib yubordi, öçirişga belgilaş yoki
   bekor qiliş uçun "⋯" ni bilişi kerak edi. Hisob siyosatida esa hisob brauzerning oddiy röyxatidan tanlanardi, 1C da - "План счетов" dan.
 - **Qaror: hujjatlar röyxati va jurnalda bitta bosiş tanlaydi, ikki marta bosiş oçadi** (1C kabi). Tanlov `state.panelSel` da (yon panel
   bilan bitta joy), amaldan va hujjatdan qaytgandan keyin ham qoladi. Klaviatura: ↑↓ Home End, Enter/F2, Delete.
@@ -7244,6 +7244,105 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
   ustunlar ham şunday çiqadi.
 - Şunday ustun 8 ta va undan köp bölsa qator raqami va birinçi ustun (xodim) gorizontal suriganda joyida qoladi.
 - `list_format` ning `ok` va `muted` uslubi endi kiritiş katagidagi matnga ham taʼsir qiladi (avval faqat `danger`).
+
+## Codex tekşiruvidan keyingi tuzatişlar: 0.67.0 (2026-12-31)
+
+0.67.0 uçun tayyorlangan, hali tekşirilmagan 13 commitni Codex öqidi va 40 ga yaqin joyni körsatdi, tuzatişlarning özini ikkinçi marta
+öqib yana 50 dan ortiqni. Har biri tekşirildi, haqiqiysi tuzatildi. Qayta uçramasligi uçun asosiy sabablar:
+
+- **Balansdan taşqari belgi: baza va sxema ajralib qolmasin.** Hisoblar rejasi migratsiya tranzaksiyasining içida yoziladi: rad etilsa
+  şu tranzaksiyadagi ustunlar ham eskiligiça qoladi (▶ da şu bilan tugaydi). Dastur işga tuşayotganda rad etiş uni oçilmaydigan qilib
+  qöyardi: endi migratsiya bazadagi belgilar bilan qayta yuradi (`KeepChartMarks`), yaʼni qolgan tuzilma özgarişlari qöllanadi,
+  administratorga `chart_problems` çiqadi. Provodka yozilgaç belgilar qayta öqiladi (`VerifyEntrySides`): hisoblar tranzaksiyadan
+  oldin öqiladi, orada ▶ bosilişi mumkin.
+- **Röyxat: bosilgan qator va belgi qöyilgan qator bitta hujjat.** Bitta belgi boşqa qator bosilganda olinadi. Ikki va undan köp belgi
+  qoladi: u guruh amali uçun ataylab qöyilgan.
+- **Sahifa almaşgandan keyin kelgan javob uni qayta çizmaydi** (`formDone`, `refreshRows`): har amal öz sahifasini eslab qoladi.
+- **Forma taymeri va tugmasi bitta tekşiruvdan ötadi** (`formShot`): sörov ketgandan keyin forma özgargan bölsa natija taşlanadi. Taymer
+  özi qayta söraydi, tugma esa odamga aytadi: u ataylab bosilgan, jimgina qayta yuritiş skriptni ikki marta işlatardi.
+- **Maydon turi almaşsa qaysi kalit qolişini sxema yuklovçisining özi aytadi** (`dropStaleKeys`): yuklanmasa, şu maydonning yaşirin
+  kalitlari bittalab sinaladi. Avval qoidalar muharrirda jadval qilib takrorlangan edi - tekşiruvda undan ikki marta kamçilik topildi.
+  Olib taşlangani foydalanuvçiga aytiladi: formula yoki şart jim yöqolsa, buni hujjat notöğri hisoblanganda bilib qolardi. Boşqa
+  maydonning formulasi yoki şartiga tegilmaydi, saqlaş rad etiladi: u yerda nima kerakligini odam biladi. Tekşiruv xotirada, fayl
+  faqat sxema yuklansa yoziladi.
+- **YAML langari (`&`, `*`, `<<`)**: özgargan maydon mustaqil nusxa böladi, qolgan maydonlarning langarlari va ulanişlari özgarmaydi;
+  langarsiz qolgan havola örniga eski qiymati yoziladi (`yamlSettle`, `api/yamlanchor.go`).
+- **`TOTALS` jamlanmasining örnini server belgilaydi** (`placeTotals`, javobda `totals_fields`), ekran, CSV va Excel şuni çizadi. Avval
+  har biri özi topardi va `COUNT(*)` yoki bir ustunning ikkinçi jamlanmasi yöqolardi. Qoida: öz nomidagi ustun, keyin u
+  hisoblangan ustun, u band yoki guruh ustuni bölsa - jadval oxiridagi öz ustuni. Guruh ustuni yaşirilgan bölsa guruh nomi
+  jamlanmasi yöq birinçi ustunga, hammasi band bölsa alohida ustunga yoziladi. Ekranda `decimal` nol böş katak, faylda 0.
+- **Yozuv ketayotganda forma qulflanadi** (`writing`, `inert`): taymer, `on_change` va foydalanuvçi bir vaqtda bitta formani özgartirardi,
+  javobdan keyin forma serverdagi holat bilan çiziladi - orada yozilgani yöqolardi.
+- **Fon sörovi va foydalanuvçi sörovi ajratiladi** (`api(..., bg)`, `quietly`): taymer yurgizgan sörov sessiyani uzaytirmaydi. Hamma forma
+  sörovlarida vaqt çegarasi bor: javobsiz qolgan bitta sörov taymerlarni ham, tugmalarni ham abadiy kutdirardi.
+- **Işlab çiquvçi skriptlari.** `check.sh full` PostgreSQL'siz "ötdi" demaydi (kod 4). Qulf endi papka emas, operatsion tizim qulfi
+  (`scripts/lock.sh`): "eskirgan" qulfni taniş va öçiriş kerak emas, ikki sessiya bir-birining qulfini olib qöya olmaydi. Git for Windows'da
+  `flock` yöq, uning perl'dagi özi işlatiladi. Qulf bitta klondagi hamma worktree uçun umumiy. Hook papkadagi emas, commitga
+  tayyorlangan holatni tekşiradi (go.mod va `go:embed` fayllari ham); farq bölmasa papkaning özida yuradi, çunki nusxada yiğiş keşi sovuq.
+  Skript faqat özi oçgan papkani öçiradi: `mktemp` yiqilganda böş nom joriy papkani öçirişga olib kelardi.
+- **Jamlanmani işlab turgan bazada yoqiş** (`storage.TotalsState`). Uç holat: tayyor, qurilmoqda, yopilmoqda. Sozlama almaşgandan
+  jamlanma qurilib commit bölguniça öqiş harakatlardan boradi, yoziş esa yangi jamlanmaga ham tuşadi; "tayyor" faqat qurgan
+  tranzaksiya commit bölgaç qöyiladi. Oçiq tranzaksiya eski sozlamani eslab qolmaydi: yozişdan oldin jadval qulfini olib qayta öqiydi.
+  Registr va provodka jadvaliga har yoziş tranzaksiyada.
+- **▶ bittalab yuradi** (`schemaWrite`), baza yangi sxemaga ötgaç orqaga yöl yöq. Undan keyingi qadam yiqilsa ham yangi reyestr qabul
+  qilinadi va `reload_unfinished` qaytadi: eski reyestr bilan har yozuv "nomaʼlum ustun" bölardi. Fayllar qaytarilmaydi, versiya
+  yozilmaydi yoki `+tugallanmagan` bilan yoziladi - keyingi ▶ yoki oçiliş davom ettiradi. Sxema faylini yozadigan hamma marşrut şu
+  navbatda: har biri oldingisi yozgan sxema bilan tekşiriladi, aks holda alohida töğri ikki özgariş birga yuklanmasdi.
+- **Javobsiz qolgan COMMIT** (`migrate_commit.go`): migratsiya öz tranzaksiyasida raqamini yozadi (`migrations_done`), aloqa uzilsa şu
+  raqam qidiriladi. Topilmasa va baza ham javob bermasa `ErrCommitUnknown`: taxmin qilinmaydi, fayllar qoladi, keyingi ▶ davom etadi.
+- **Jamlanma belgisi bazada ham turadi** (`storage.TotalsStaleKey`): öçirilganda tozalanmay qolgan yoki ustun turi almaşgan jamlanma
+  qayta işga tuşgandan keyin "tayyor" hisoblanmaydi, qaytadan quriladi. Öqiş davomida jamlanma yopilsa natija harakatlardan
+  qayta olinadi.
+- **Bir martalik işlov** (`oneTimeRun`): yangilaniş işlovçisining yozuvlari va "bajarildi" belgisi bitta tranzaksiyada. Ötkaziş undan keyin,
+  har hujjat uçun almaşuvdagidek `unposted/` yozuvi qoladi: uzilsa hujjat şundan tiklanadi, işlov esa qaytarilmaydi. `dataset.put` ham şu
+  tranzaksiyada: undan oldin ham, keyin ham alohida yozib bölmaydi (oldin - işlov takrorlansa ikki marta qöşiladi, keyin - belgi
+  qöyilib, nusxa yozilmay qoladi). Baza xatosi işlovni yiqitadi, yaroqsiz qator esa avvalgidek jurnalga yoziladi.
+- **Qayta söralgan `on_change` birinçi sörovdagi qiymatlarni eslaydi** (`first`, jadval qatorlari ham): undan keyin foydalanuvçi yozgani
+  uniki bölib qoladi. Jadvalni butunlay almaştiradigan natija yozilganini öçirsa qöyilmaydi, saqlaş bir marta töxtaydi (`loses`).
+  Boşqa skript özgartirgani tahrir hisoblanmaydi (`moveFirst`): ikkita javob yöqolsa, ikkinçisining natijasi ham qöyilişi kerak.
+  Örnini yangi sörov bosgani qaytarilmaydi, sana tugaşini kutib turgani (`held`) ham - `add_row` qatorni ikki marta qöşardi.
+  Jadval almaştirilganda yangi qator asl qiymatni (`first`) foydalanuvçi yozgani bilan bir xil katakdan oladi: ikkinçi almaştirişda
+  ham tahriri yöqolmaydi. 10 soniyada javob bermagan hisob buyruqni kuttirmaydi (`computeSlow`), sörov esa davom etadi.
+- **Hisoblanmagan formula buyruqni töxtatmaydi**: skriptga eski yiğindi emas, böş qiymat boradi. Aloqa xatosi birinçi muvaffaqiyatli
+  hisobgaça qoladi: fondagi qayta uriniş osilsa ham buyruq 3 soniyadan, taymer umuman kutmaydi. Saqlaş esa kutadi. Javobsiz
+  qolgan `on_change` ni ham faqat saqlaş va ötkaziş qayta söraydi: buyruqning özi şu qiymatni tozalaydigan bölişi mumkin.
+- **Programma imkoniyati ustunni yaşirsa, undan hisoblangan jamlanma ham yaşirinadi** (boşqa nom bilan berilgani ham): u şu ustunniki.
+  Körinadigan ustundan hisoblangani esa nomi yaşirilganiga töğri kelsa ham qoladi.
+- **Konfigurator maydonning faqat özgargan kalitini yozadi**: `<<` orqali olingan qolgani meros bölib turaveradi. Meros qiymat olib
+  taşlansa yoki yangi turga töğri kelmasa maydon langardan ajraladi. Faqat öz kaliti töğri kelmagan bölsa meros qoladi.
+- **Sxema fayli joyida qayta yozilmaydi** (`replaceFile`): yonidagi vaqtinçalik faylga yozilib, diskka tuşgaç nomi almaşadi. Navbatda
+  turib yozilgan javob navbatdan keyin yuboriladi - sekin mijoz qulfni uşlab turmasin.
+- **Özgariş avval xotirada tekşiriladi, keyin diskka yoziladi** (`api/schemawrite.go`): oldin fayl yozilib, yuklanmasa qaytarilardi, orada
+  dastur uzilsa buzuq sxema qolardi. Bir neçta fayl (qayta nomlaş, versiyaga qaytiş) uçun reja `.irmoq-history/pending.json` ga oldindan
+  yoziladi; uzilsa `FinishSchemaWrite` uni işga tuşişda, sxema yuklanişidan oldin tugatadi. Rejadan keyin qölda özgartirilgan faylga
+  tegilmaydi. Tartib: avval yozuvlar, keyin öçirişlar - uzilişda nusxa ortiq böladi, yöqolmaydi.
+- **Hal bölmagan DDL eslab qolinadi** (`reloadFrom`): COMMIT javobi yöqolib, keyin foydalanuvçi eski sxemani qaytarib ▶ bossa,
+  solişturiş bazada bölişi mumkin bölgan holatdan boşlanadi. Harakat jadvali ustunining turini oddiy rejim özgartirmaydi: bazadagi
+  tur sxemadagidan boşqa bölsa (`reloadUnknown`, `checkUnknownMoves`) ▶ buzuvçi rejim tasdiğini söraydi, aks holda provodka va jamlanma
+  har xil aniqlikda yozilardi. `migrations:` faqat işga tuşişda yuradi (jamlanma jadvallarini
+  böşatadi), şuning uçun ▶ u kutib turganini aytadi (`ErrRestartNeeded`).
+- **Jamlanmani qurgan COMMIT ning javobi yöqolsa** u "eskirgan" bölib qoladi va qayta quriladi: belgi tranzaksiyadan oldin qöyiladi,
+  muvaffaqiyatli bölgaç olinadi.
+- **Yaşirilgan jami ustuni**: foydalanuvçi yaşirgani hisoblangan ustuniga ötadi (`totals_source`), programma imkoniyati yaşirgani esa
+  çiqmaydi.
+- **Tabel qismidagi xususiyatlar API'da JSON matn** (sarlavhadagisi - obyekt): 0.66.0 dan şunday, taşqi dasturlar şunga tayangan.
+- **Belgisi sxemadan olingan, bazada esa turgan reja:** ildizga yangi balansdan taşqari hisob qöşilmaydi (`DeclaresOffBalance`), keyingi ▶
+  uni balans hisobiga aylantirib qöyardi. Bori ostiga qöşsa böladi.
+- **Harakat jadvallari bir xil tartibda qulflanadi** (turi, keyin nomi böyiça: ötkaziş, bekor qiliş, belgi almaştiriş, migratsiya): aks
+  holda ikki tranzaksiya bir-birini kutib qolardi. Jurnalni öqib, keyin registrga yozadigan ötkazişga tartib yordam bermaydi: migratsiya
+  jadvallarni qisqa kutiş bilan oladi, ulgurmasa hammasini qöyib yuborib qayta uriladi (`lockTables`). Bitta uriniş bazaning
+  `deadlock_timeout` (1 s) idan qisqa. Skripti migratsiya özgartirayotgan maʼlumotnomani öqiydigan ötkaziş hali ham uçraşişi
+  mumkin: PostgreSQL bittasini uzadi va u qayta bosiladi.
+- **`on_change` ham formula kabi:** javobi yöqolsa saqlaş kutadi va qayta söraydi. Fon işi emas - u maydonni özgartiradi.
+- **Konfigurator tekşiruvi paket şartnomasini saqlanmagan matn bilan solişturadi** (`ExpandLayersDraft`): diskdagisi bilan
+  solişturilsa, birga özgarayotgan ikki fayl bir-birini rad etardi.
+- **Rad etilgan taklif:** `version.go` da hali 0.66.0 turgani xato emas - versiya reliz commitida almaşadi.
+- **Ataylab qoldirilgan:** xususiyatdagi vaqt sekundgaça (millisekund tuşib qoladi, kiritiş oynasida u yöq). Öz öqiş usuli yöq
+  tranzaksiya qobig'i bilan provodka yozilmaydi, xato beradi: aks holda hisob belgilari tekşirilmasdi. `query:` hisobotda `columns:`
+  yöq, sxema yuklovçisi rad etadi - shu sabab u yerdagi ustun nomi tarjimasi haqidagi topilma xato emas.
+- **`check.sh`**: oldingi uzilgan tekşiruvdan qolgan PostgreSQL yopilmasa testlar yuradi, lekin natija "yiqildi" böladi. Hook öçirişga
+  tayyorlangan, nusxasi esa papkada qolgan faylni ham körinadi: tekşiruv nusxada (snapshot) boradi. Yangi qulf bilan birga eski
+  versiyaning papkasi (`irmoq-check.lock`) ham olinadi: hali yangilanmagan worktree'dagi tekşiruv ham kutadi.
 
 ## Dizaynerlar eskirgan nusxani saqlamaydi (O114, 2027-01-01)
 

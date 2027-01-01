@@ -88,7 +88,7 @@ async function initI18n() {
 
 // apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
 // (asosiy UI'dagi apiError bilan bir xil qoida; `err.<kod>` sarlavhalari).
-const DETAIL_CODES = new Set(["query_error", "config_protected", "has_data", "duplicate", "schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
+const DETAIL_CODES = new Set(["query_error", "config_protected", "has_data", "duplicate", "schema_db_change", "reload_unfinished", "chart_marks", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;

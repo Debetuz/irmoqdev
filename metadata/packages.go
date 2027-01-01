@@ -77,10 +77,16 @@ const PackageManifest = "package.yaml"
 // ExpandLayers - dastur qatlamlari (asos + B40 qatlamlari) app.yaml `packages:` bilan kengaytiriladi: paket
 // papkalari boğliqlik tartibida eng pastga qöyiladi. Paketlar bo'lmasa dirs özgarişsiz qaytadi.
 func ExpandLayers(dirs []string) ([]string, []PackageInfo, error) {
+	return ExpandLayersDraft(dirs, nil)
+}
+
+// ExpandLayersDraft - ExpandLayers, lekin paketlar röyxati va şartnoma dirs ustiga qöyilgan saqlanmagan fayllar (drafts, nil -
+// yöq) bilan birga tekşiriladi. Qaytgan qatlamlarda drafts yöq.
+func ExpandLayersDraft(dirs []string, drafts fs.FS) ([]string, []PackageInfo, error) {
 	if len(dirs) == 0 {
 		return dirs, nil, nil
 	}
-	names, err := appPackages(dirs)
+	names, err := appPackages(dirsFS(dirs, drafts))
 	if err != nil || len(names) == 0 {
 		return dirs, nil, err
 	}
@@ -120,19 +126,25 @@ func ExpandLayers(dirs []string) ([]string, []PackageInfo, error) {
 		all = append(all, p.Dir)
 	}
 	all = append(all, dirs...)
-	if cerrs := checkContracts(all, order); len(cerrs) > 0 {
+	if cerrs := checkContracts(dirsFS(all, drafts), order); len(cerrs) > 0 {
 		return all, order, cerrs
 	}
 	return all, order, nil
 }
 
-// appPackages - dastur qatlamlaridagi `kind: app` faylining `packages:` röyxati (ildizdagi .yaml fayllar).
-func appPackages(dirs []string) ([]string, error) {
-	layers := make([]fs.FS, len(dirs))
+func dirsFS(dirs []string, drafts fs.FS) fs.FS {
+	layers := make([]fs.FS, len(dirs), len(dirs)+1)
 	for i, d := range dirs {
 		layers[i] = os.DirFS(d)
 	}
-	fsys := NewOverlayFS(layers...)
+	if drafts != nil {
+		layers = append(layers, drafts)
+	}
+	return NewOverlayFS(layers...)
+}
+
+// appPackages - dastur qatlamlaridagi `kind: app` faylining `packages:` röyxati (ildizdagi .yaml fayllar).
+func appPackages(fsys fs.FS) ([]string, error) {
 	ents, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, nil // papka yo'q - xatoni asosiy yuklaş beradi
@@ -240,7 +252,7 @@ func parsePackageManifest(name, dir string, data []byte) (*PackageInfo, error) {
 
 // checkContracts - paket şartnomasi: kutilgan ma'lumotnoma va maydonlar, ma'lumot registrlari, modullar
 // birlaşgan sxemada borligi. Yuklaşdan oldin - "Catalog.Items topilmadi" degan umumiy xato o'rniga aniq xabar.
-func checkContracts(all []string, pkgs []PackageInfo) SchemaErrors {
+func checkContracts(fsys fs.FS, pkgs []PackageInfo) SchemaErrors {
 	need := false
 	for _, p := range pkgs {
 		if p.Contract != nil {
@@ -250,11 +262,6 @@ func checkContracts(all []string, pkgs []PackageInfo) SchemaErrors {
 	if !need {
 		return nil
 	}
-	layers := make([]fs.FS, len(all))
-	for i, d := range all {
-		layers[i] = os.DirFS(d)
-	}
-	fsys := NewOverlayFS(layers...)
 	type obj struct{ fields map[string]bool }
 	catalogs := map[string]obj{}
 	infos := map[string]obj{}

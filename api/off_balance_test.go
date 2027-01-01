@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -55,6 +56,54 @@ func TestSQLite_OffBalance(t *testing.T) {
 			runOffBalance(t, testServerSQLiteReg(t, offBalanceSchema(t, totals), fixedNow, nil))
 		})
 	}
+}
+
+// Sxemadan oxirgi belgi olib taşlangan, bazadagisi esa hali turibdi (server bazadagi belgi bilan oçilgan): ildizga yana bittasini
+// qöşib bölmaydi - keyingi "▶" uni balans hisobiga aylantirib qöyardi. Bori ostiga - mumkin.
+func TestOffBalance_UndeclaredRoot(t *testing.T) {
+	eachMarksServer(t, func(t *testing.T, m *marksServer) {
+		add := func(want int, body map[string]any) map[string]any {
+			t.Helper()
+			resp, a := doJSON(t, http.MethodPost, m.url+"charts/Main", body)
+			if resp.StatusCode != want {
+				t.Fatalf("%v: %d %v", body["code"], resp.StatusCode, a)
+			}
+			return a
+		}
+		add(201, map[string]any{"code": "009", "title": "Guruh", "is_group": true, "off_balance": true})
+		m.write("charts/main.yaml", marksChart("", "", ""))
+		reg, err := metadata.LoadDir(m.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := m.srv.Store.(interface {
+			KeepChartMarks(context.Context, *metadata.SchemaRegistry) ([]string, error)
+		}).KeepChartMarks(context.Background(), reg)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("farq: %v %v", list, err)
+		}
+		m.srv.regv.Store(reg)
+		m.srv.SetChartProblems(list)
+		meta := func() map[string]any {
+			_, b := doJSON(t, http.MethodGet, m.url+"metadata", nil)
+			return b["charts"].([]any)[0].(map[string]any)
+		}
+		if c := meta(); c["off_balance"] != true || c["off_balance_root"] != false {
+			t.Errorf("metadata: %v", c)
+		}
+		if a := add(400, map[string]any{"code": "010", "title": "Ildiz", "off_balance": true}); !strings.Contains(fmt.Sprint(a["error"]), "off_balance: true") {
+			t.Errorf("sabab: %v", a)
+		}
+		if a := add(201, map[string]any{"code": "009.1", "title": "Ostida", "parent": "009"}); a["off_balance"] != true {
+			t.Errorf("guruhdagi hisob: %v", a)
+		}
+		m.write("charts/main.yaml", marksChart("", "", ", off_balance: true"))
+		m.reload(false, 200)
+		if c := meta(); c["off_balance_root"] != true {
+			t.Errorf("belgi qaytgaç: %v", c)
+		}
+		add(201, map[string]any{"code": "010", "title": "Ildiz", "off_balance": true})
+	})
 }
 
 func TestIntegration_OffBalance(t *testing.T) {

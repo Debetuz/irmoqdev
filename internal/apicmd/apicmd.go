@@ -115,6 +115,7 @@ type totalsAdmin interface {
 	EnsureDocumentDates(ctx context.Context, reg *metadata.SchemaRegistry) (int, error)
 	SyncFieldIDs(ctx context.Context, reg *metadata.SchemaRegistry) error
 	RelaxOptionalColumns(ctx context.Context, reg *metadata.SchemaRegistry, before func() error) ([]string, error)
+	KeepChartMarks(ctx context.Context, reg *metadata.SchemaRegistry) ([]string, error)
 }
 
 func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, transferTo string) error {
@@ -125,6 +126,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		return fmt.Errorf("-db majburiy (postgres uchun DSN, sqlite uchun fayl yo'li)")
 	}
 
+	if done, err := api.FinishSchemaWrite(schemaDir); err != nil {
+		log.Printf("DIQQAT: %v", err)
+	} else if done {
+		log.Printf("uzilib qolgan sxema yozişi oxiriga yetkazildi: %s", schemaDir)
+	}
 	reg, err := metadata.LoadDirs(append([]string{schemaDir}, overlayDirs...)...)
 	if err != nil {
 		return fmt.Errorf("sxema yuklashda xato:\n%w", err)
@@ -200,6 +206,18 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		return fmt.Errorf("noma'lum -backend %q (ruxsat etilgan: postgres, sqlite)", backend)
 	}
 
+	// Hisoblarning balansdan taşqari belgisi (2026-12-31): server tuzilmani özi moslaştirmaydi, provodka qoidasi esa bazadagi
+	// belgiga tayanadi. Sxemadagi yangi belgi "▶" da eski provodkalar bilan soliştirilib yoziladi, ungaça - bazadagisi.
+	marks, err := admin.KeepChartMarks(ctx, reg)
+	if err != nil {
+		return err
+	}
+	if len(marks) > 0 {
+		how := marksAdvice(backend, len(overlayDirs) > 0)
+		log.Printf("DIQQAT: hisoblarning balansdan taşqari belgisi (off_balance) sxemada boşqa, bazadagisi işlaydi: %s. %s", strings.Join(marks, "; "), how)
+		marks = append(marks, how)
+	}
+
 	// Hujjat sanasi (2026-12-06, saqlash formati 4): eski bazada ustun qo'shiladi va to'ldiriladi (idempotent).
 	if n, err := admin.EnsureDocumentDates(ctx, reg); err != nil {
 		return fmt.Errorf("hujjat sanasini tayyorlashda xato: %w", err)
@@ -240,6 +258,7 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 
 	srv := api.NewServer(reg, store)
 	srv.SetIndexProblems(indexProblems)
+	srv.SetChartProblems(marks)
 	// SchemaDir (2026-09-18, Konfigurator) — `-schema` HAR DOIM haqiqiy disk
 	// papkasi (irmoqapi go:embed ishlatmaydi, cmd/irmoqdemo'dan farqli),
 	// shuning uchun bu yerda shartsiz o'rnatiladi: `GET /configurator`
@@ -419,6 +438,18 @@ func RunConfigTest(ctx context.Context, schemaDir, name string) (any, error) {
 // PackBase — universal irmoq.exe yo'li (B48d): cmd/irmoq o'rnatadi, Konfiguratorda "Dastur yig'ish" yoqiladi.
 // Alohida irmoqapi.exe da bo'sh (undan tayyor mahsulot chiqmaydi).
 var PackBase string
+
+// marksAdvice - bazaga yozilmagan off_balance belgisini kim yozadi. -overlay rejimida Konfigurator yopiq (SchemaDir böş), dasturning
+// .exe si esa faqat SQLite bazani oçadi.
+func marksAdvice(backend string, overlay bool) string {
+	switch {
+	case !overlay:
+		return "Yangisini Konfiguratordagi ▶ yozadi"
+	case backend == "sqlite":
+		return "Yangisini dasturning .exe si yozadi: irmoq pack bilan yiğib, şu bazani u bilan bir marta oçing (-overlay rejimida Konfigurator yopiq)"
+	}
+	return "Yangisini yoziş uçun qatlam fayllarini asosiy sxema papkasining nusxasiga qöşing, serverni şu papka bilan, -overlay siz oçing va Konfiguratorda ▶ bosing"
+}
 
 // overlayDirs — `-overlay` qatlamlari (B40).
 var overlayDirs []string

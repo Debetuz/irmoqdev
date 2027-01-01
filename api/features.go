@@ -156,8 +156,8 @@ func (st featureState) reportHidden(rep *metadata.ReportDef) map[string]bool {
 
 // hideReportColumns - tayyor hisobot javobidan öçiq opsiya ustunlarini olib taşlaydi (Excel eksporti ham şu javobdan).
 // Ustunda ikki xil qiymat bölsa (opsiya işlatilib, keyin öçirilgan) u qoladi: aks holda bir xil körinadigan
-// qatorlarning qaysi biri nimaga tegişli ekani bilinmaydi.
-func (s *Server) hideReportColumns(ctx context.Context, rep *metadata.ReportDef, res map[string]any) {
+// qatorlarning qaysi biri nimaga tegişli ekani bilinmaydi. Qaytgani - yaşirilgan ustunlar.
+func (s *Server) hideReportColumns(ctx context.Context, rep *metadata.ReportDef, res map[string]any) map[string]bool {
 	hidden := s.featureState(ctx).reportHidden(rep)
 	if rows, ok := res["rows"].([]reportRow); ok {
 		for name := range hidden {
@@ -169,6 +169,7 @@ func (s *Server) hideReportColumns(ctx context.Context, rep *metadata.ReportDef,
 	if cols, ok := res["columns"].([]fieldJSON); ok && len(hidden) > 0 {
 		res["columns"] = filterFieldJSON(cols, hidden)
 	}
+	return hidden
 }
 
 func dropNames(names []string, hidden map[string]bool) []string {

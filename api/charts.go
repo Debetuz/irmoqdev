@@ -219,7 +219,7 @@ func (s *Server) handleChartAccountCreate(w http.ResponseWriter, r *http.Request
 		}
 		off = parentOff
 	}
-	if off && !chart.HasOffBalance() {
+	if off && (!chart.HasOffBalance() || parentID == nil && !chart.DeclaresOffBalance()) {
 		writeError(w, fmt.Errorf("hisoblar rejasi %q da balansdan taşqari hisob yöq: avval sxemada kamida bittasiga off_balance: true yozing", chart.Name))
 		return
 	}

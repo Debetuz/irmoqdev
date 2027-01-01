@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -139,15 +138,12 @@ func (s *Server) snapshotSchema(user, note string) (*configVersion, error) {
 	now := time.Now()
 	v := configVersion{ID: strings.ReplaceAll(now.Format("20060102-150405.000"), ".", "-"), CreatedAt: now.UTC(), User: user, Note: note, Files: len(files), Size: int64(buf.Len())}
 	dir := filepath.Join(s.SchemaDir, historyDir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(filepath.Join(dir, v.ID+".zip"), buf.Bytes(), 0o644); err != nil {
+	if err := replaceFile(filepath.Join(dir, v.ID+".zip"), buf.Bytes()); err != nil {
 		return nil, err
 	}
 	idx = append([]configVersion{v}, idx...)
 	data, _ := json.MarshalIndent(idx, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, "index.json"), data, 0o644); err != nil {
+	if err := replaceFile(filepath.Join(dir, "index.json"), data); err != nil {
 		return nil, err
 	}
 	return &v, nil
@@ -415,33 +411,16 @@ func (s *Server) handleVersionsRollback(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
-	apply := func(files map[string][]byte, remove map[string][]byte) error {
-		for p := range remove {
-			if _, keep := files[p]; !keep {
-				if err := os.Remove(filepath.Join(s.SchemaDir, filepath.FromSlash(p))); err != nil && !os.IsNotExist(err) {
-					return err
-				}
-			}
+	var removes []string
+	for p, data := range cur {
+		if want, keep := target[p]; !keep {
+			removes = append(removes, p)
+		} else if bytes.Equal(want, data) {
+			delete(target, p)
 		}
-		for p, data := range files {
-			dst := filepath.Join(s.SchemaDir, filepath.FromSlash(p))
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return err
-			}
-			if err := os.WriteFile(dst, data, 0o644); err != nil {
-				return err
-			}
-		}
-		return nil
 	}
-	if err := apply(target, cur); err != nil {
-		_ = apply(cur, target)
-		writeError(w, fmt.Errorf("fayllar tiklanmadi, joriy holat qaytarildi: %w", err))
-		return
-	}
-	if _, err := metadata.LoadDir(s.SchemaDir); err != nil {
-		_ = apply(cur, target)
-		writeError(w, fmt.Errorf("%s versiyasi joriy platformada yuklanmadi, joriy holat qaytarildi:\n%w", id, err))
+	if _, err := writeSchemaFilesUndo(dirFiles{root: s.SchemaDir}, id+" versiyasiga qaytilmadi, joriy holat qoldi", target, removes); err != nil {
+		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"restored": id, "before": before.ID,

@@ -520,11 +520,15 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	for l := range byLedger {
 		ledgers = append(ledgers, l)
 	}
-	sort.Strings(ledgers)
+	// Jadval nomi tartibida: sxema yangilaniş ham jurnallarni şu tartibda qulflaydi (storage/postgres, postingOrder).
+	sort.Slice(ledgers, func(i, j int) bool { return postgres.LedgerTable(ledgers[i]) < postgres.LedgerTable(ledgers[j]) })
 
 	for _, l := range ledgers {
 		if err := tx.BulkInsert(ctx, postgres.LedgerTable(l), byLedger[l]); err != nil {
 			return nil, false, fmt.Errorf("posting: %s: BulkInsert (ledger %q): %w", in.Document.Name, l, err)
+		}
+		if err := VerifyEntrySides(ctx, tx, reg, l, byLedger[l]); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 	}
 

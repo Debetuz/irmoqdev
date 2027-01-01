@@ -20,6 +20,12 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 }
 
 func (e *Engine) listRegisterTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.RegisterTurnoverRow, error) {
+		return listRegisterTurnover(ctx, conn, c, q)
+	})
+}
+
+func listRegisterTurnover(ctx context.Context, conn execQuerier, conf *totalsConfig, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: ListRegisterTurnover: Resources bo'sh")
 	}
@@ -53,7 +59,7 @@ func (e *Engine) listRegisterTurnoverOn(ctx context.Context, conn execQuerier, q
 		conds = append(conds, fmt.Sprintf("%s = %s", pgColumnName(n), arg(q.Filter[n])))
 	}
 	table := RegisterTable(q.Register)
-	tt := e.cfg().totals[table]
+	tt := conf.readTotals(table)
 
 	// and — shartlar ro'yxatiga cond'ni qo'shib, " WHERE ..." qaytaradi.
 	where := func(extra ...string) string {

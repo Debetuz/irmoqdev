@@ -1,9 +1,15 @@
 package api
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/fstest"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // ПВХ (xususiyatlar rejasi, 2026-10-02): Items.properties -> ItemProperties (JSON ustun, FK emas).
@@ -12,6 +18,47 @@ func TestSQLite_Characteristics(t *testing.T) { runCharacteristics(t, testServer
 
 func TestIntegration_Characteristics(t *testing.T) {
 	runCharacteristics(t, testServerPostgresDemo(t, nil))
+}
+
+// Xususiyatdagi katta butun son öqişda yaxlitlanmaydi (float64 da 2^53 dan katta son özgarib ketadi): maʼlumotnoma, hujjat
+// sarlavhasi va tabel qismi.
+func TestCharacteristics_BigInt(t *testing.T) {
+	reg, err := metadata.LoadFS(fstest.MapFS{
+		"chars.yaml": rvFile("kind: chart_of_characteristics\nname: Props\ncharacteristics:\n  - {name: serial, type: int}\n"),
+		"cat.yaml":   rvFile("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: props, type: ref, ref: ChartOfCharacteristics.Props}\n"),
+		"doc.yaml": rvFile("kind: document\nname: Doc\nheader:\n  - {name: props, type: ref, ref: ChartOfCharacteristics.Props}\n" +
+			"tabular_sections:\n  rows:\n    - {name: props, type: ref, ref: ChartOfCharacteristics.Props}\nscript_inline: |\n  x := 1\n"),
+	}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const big = "9007199254740993"
+	run := func(t *testing.T, ts *httptest.Server) {
+		props := map[string]any{"serial": json.Number(big)}
+		for path, body := range map[string]map[string]any{
+			"catalogs/Items": {"title": "A", "props": props},
+			"documents/Doc":  {"header": map[string]any{"props": props}, "sections": map[string]any{"rows": []map[string]any{{"props": props}}}},
+		} {
+			resp, made := doJSON(t, http.MethodPost, ts.URL+"/api/v1/"+path, body)
+			if resp.StatusCode != http.StatusCreated {
+				t.Fatalf("%s: %d %v", path, resp.StatusCode, made)
+			}
+			r, err := http.Get(ts.URL + "/api/v1/" + path + "/" + made["id"].(string))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := io.ReadAll(r.Body)
+			r.Body.Close()
+			if strings.Contains(path, "Doc") && !strings.Contains(string(raw), `"props":"{\"serial\":`) {
+				t.Errorf("tabel qismidagi xususiyatlar JSON matn bölişi kerak: %s", raw) // taşqi dasturlar şu şaklga tayangan
+			}
+			if want := strings.Count(path, "Doc") + 1; strings.Count(string(raw), big) != want {
+				t.Errorf("%s: %d marta %s kutilgan: %s", path, want, big, raw)
+			}
+		}
+	}
+	t.Run("SQLite", func(t *testing.T) { run(t, testServerSQLiteReg(t, reg, nil, nil)) })
+	t.Run("PostgreSQL", func(t *testing.T) { run(t, testServerPostgresReg(t, reg, nil, nil)) })
 }
 
 func runCharacteristics(t *testing.T, ts *httptest.Server) {

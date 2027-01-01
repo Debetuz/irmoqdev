@@ -3,6 +3,7 @@ package storage
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -42,6 +43,47 @@ type TotalsSpec struct {
 	PeriodPrecision time.Duration
 }
 
+// TotalsState - jamlanma jadvalining iş vaqtidagi holati (2027-01-01). Jamlanma işlab turgan bazada yoqilsa, u
+// harakatlardan qayta qurilgunça jadval ÇALA: undan öqilmaydi (qoldiq harakatlardan hisoblanadi) va unga delta ham
+// yozilmaydi - aks holda SyncTotals "jadval böş emas" deb uni qurmas, qoldiq esa doimiy notöğri qolar edi. Böş kötargiç -
+// tayyor jamlanma.
+type TotalsState struct{ v atomic.Int32 }
+
+const (
+	totalsReady    = iota // öqiladi, delta yoziladi
+	totalsBuilding        // hali qurilmagan: öqilmaydi, delta yozilmaydi
+	totalsClosing         // qurildi, Commit ketmoqda: harakat jadvalining qulfini olgan yozuvçi delta yozadi, öqiş hali harakatlardan
+)
+
+// NewTotalsState - building: jadval hali harakatlardan qurilmagan.
+func NewTotalsState(building bool) *TotalsState {
+	s := &TotalsState{}
+	if building {
+		s.v.Store(totalsBuilding)
+	}
+	return s
+}
+
+// Readable - qoldiq shu jadvaldan öqilsa böladimi.
+func (s *TotalsState) Readable() bool { return s == nil || s.v.Load() == totalsReady }
+
+// Writable - harakat bilan birga delta yoziladimi. Yozuvçi buni harakat jadvalining qulfini olgandan KEYIN söraydi.
+func (s *TotalsState) Writable() bool { return s == nil || s.v.Load() != totalsBuilding }
+
+// Commit - qayta qurgan tranzaksiyani yakunlaydi (harakat jadvalining qulfi şu tranzaksiyada).
+func (s *TotalsState) Commit(commit func() error) error {
+	if s.Readable() {
+		return commit()
+	}
+	s.v.Store(totalsClosing)
+	if err := commit(); err != nil {
+		s.v.Store(totalsBuilding)
+		return err
+	}
+	s.v.Store(totalsReady)
+	return nil
+}
+
 // TotalsDelta — bitta (o'lchovlar, oy) qatoriga qo'shiladigan ishorali qiymat.
 type TotalsDelta struct {
 	Dims  []any // Spec.Dimensions tartibida
@@ -72,6 +114,10 @@ func TotalsNullableDim(f metadata.FieldDef) bool { return f.Optional && f.Type !
 
 // TotalsCountCol — jamlanma jadvalidagi harakatlar soni ustuni.
 const TotalsCountCol = "mov_count"
+
+// TotalsStaleKey + <jamlanma jadvali> - irmoq_settings dagi belgi: jadval harakatlarga mos bölmasligi mumkin, SyncTotals uni
+// qayta quradi yoki böşatadi.
+const TotalsStaleKey = "totals_stale:"
 
 // TotalsMonthKey — UTC oy kaliti "YYYY-MM". Harakat `period`i "devor soati"
 // (UI `Z` bilan yozadi), shuning uchun oy foydalanuvchi ko'rgan oy bilan bir xil.

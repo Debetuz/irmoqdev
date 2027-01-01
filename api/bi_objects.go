@@ -515,41 +515,28 @@ func (s *Server) handleBIObjectPublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	folder := map[string]string{"chart": "bi_charts", "dashboard": "dashboards"}
-	var written []string
-	revert := func() {
-		for _, rel := range written {
-			_ = sf.Remove(rel)
-		}
-	}
+	writes := map[string][]byte{}
 	sort.SliceStable(objs, func(i, j int) bool { return objs[i].Kind < objs[j].Kind }) // chart'lar avval
 	for _, x := range objs {
 		if rel, ferr := findFile(sf, folder[x.Kind], x.Name); ferr == nil {
-			revert()
 			writeError(w, fmt.Errorf("%w: konfiguratsiyada %s fayli bor", storage.ErrDuplicate, rel))
 			return
 		}
 		data, err := specYAML(x.Spec, x.Kind, x.Name)
 		if err != nil {
-			revert()
 			writeError(w, err)
 			return
 		}
-		rel := folder[x.Kind] + "/" + x.Name + ".yaml"
-		if err := sf.Write(rel, data); err != nil {
-			revert()
-			writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-			return
-		}
-		written = append(written, rel)
+		writes[folder[x.Kind]+"/"+x.Name+".yaml"] = data
 	}
-	newReg, err := sf.Load()
+	revert, err := writeSchemaFilesUndo(sf, "naşr sxemaga mos emas (bekor qilindi)", writes, nil)
 	if err != nil {
-		revert()
-		writeError(w, fmt.Errorf("naşr sxemaga mos emas (bekor qilindi): %w", err))
+		writeError(w, err)
 		return
 	}
-	out, err := s.reloadSchema(r, newReg, false)
-	if err != nil {
+	out, err := s.reloadSchema(r, loadOrNil(sf), false)
+	unfinished := errors.Is(err, errReloadUnfinished) // obyektlar endi sxemada: naşr oxirigaça boradi, qolgan qadamlar aytiladi
+	if err != nil && !unfinished {
 		revert()
 		writeError(w, fmt.Errorf("naşr: sxema qayta yuklanmadi (bekor qilindi): %w", err))
 		return
@@ -560,7 +547,11 @@ func (s *Server) handleBIObjectPublish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	out["published"] = written
+	if unfinished {
+		writeError(w, err)
+		return
+	}
+	out["published"] = slices.Sorted(maps.Keys(writes))
 	writeJSON(w, http.StatusOK, out)
 }
 

@@ -133,7 +133,7 @@ func (s *Server) handleConfiguratorObjectGet(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Request) {
-	full, doc, old, sf, err := objectFile(s, r)
+	full, doc, _, sf, err := objectFile(s, r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -239,13 +239,8 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_ = enc.Close()
-	if err := sf.Write(full, buf.Bytes()); err != nil {
-		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-		return
-	}
-	if _, err := sf.Load(); err != nil {
-		_ = sf.Write(full, old)
-		writeError(w, fmt.Errorf("o'zgarish sxemaga mos emas (bekor qilindi): %w", err))
+	if err := writeSchemaFile(sf, full, buf.Bytes(), "o'zgarish sxemaga mos emas (bekor qilindi)"); err != nil {
+		writeError(w, err)
 		return
 	}
 	props := map[string]any{}

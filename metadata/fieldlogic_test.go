@@ -12,6 +12,7 @@ func loadFL(doc string) (*SchemaRegistry, error) {
 	return LoadFS(fstest.MapFS{
 		"catalogs/units.yaml": {Data: []byte(flUnits)},
 		"documents/inv.yaml":  {Data: []byte(doc)},
+		"specs.yaml":          {Data: []byte("kind: chart_of_characteristics\nname: Specs\ncharacteristics:\n  - {name: color, type: string}\n")},
 	}, ".")
 }
 
@@ -111,6 +112,16 @@ func TestFieldCondition_Compare(t *testing.T) {
 		}
 		if got := cond.Match(map[string]any{"amount": c.v}, fields); got != c.want {
 			t.Errorf("%s %v: %v, kutilgan %v", c.op, c.v, got, c.want)
+		}
+	}
+}
+
+// Bayroqça va ПВХ maydoni "optional" bölmaydi, lekin yaşirilişi mumkin: böş qolsa ham saqlanadi.
+func TestFieldLogic_HiddenBool(t *testing.T) {
+	for _, field := range []string{"{name: urgent, type: bool", "{name: specs, type: ref, ref: ChartOfCharacteristics.Specs"} {
+		doc := strings.Replace(flDoc, "  - {name: rate,", "  - "+field+", visible_when: [{field: kind, equals: goods}]}\n  - {name: rate,", 1)
+		if _, err := loadFL(doc); err != nil {
+			t.Error(err)
 		}
 	}
 }

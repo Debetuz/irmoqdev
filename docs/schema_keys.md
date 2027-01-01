@@ -103,9 +103,10 @@ yöli yoki `format: image` maydoni örinbosari (`"{const.logo}"`); `text` bilan 
 
 `accounts[].off_balance: true` - balansdan taşqari hisob (0.67). Guruhda yozilsa ostidagi hammasiga ötadi. Provodkada
 faqat debet yoki faqat kredit bölişi mumkin; balans hisobi bilan yozişmaydi. Sörovda `account.off_balance` böyiça ajratiladi.
-Işlab turgan bazaga birinçi marta qöşilsa provodkalar jadvali özgaradi: dastur yangilanişida özi bajariladi, Konfiguratorning
-«Play» tugmasi esa migratsiya soraydi. Belgini keyin almaştiriş mumkin, agar mavjud provodkalar qoidaga mos qolsa; aks holda
-xatoda xalaqit bergan provodka (Dt/Kt kodi) aytiladi.
+Provodkasi bor hisobning belgisi eski provodkalarga zid bölsa ▶ rad etiladi, dastur esa bazadagi belgilar bilan işlayveradi.
+Işlab turgan bazaga birinçi marta qöşilsa provodkalar jadvali özgaradi: buni dastur yangilanişi ham, Konfiguratordagi ▶ ham özi
+bajaradi. Belgini keyin almaştiriş mumkin, agar mavjud provodkalar qoidaga mos qolsa; aks holda xatoda xalaqit bergan provodka
+(Dt/Kt kodi) aytiladi.
 
 ## Hisob-kitob registri va taqsimlaş
 

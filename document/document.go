@@ -873,10 +873,11 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	}
 
 	// 4-qadam: DELETE — har bir post_register bo'yicha, FAQAT shu
-	// recorder_id'ga tegishli qatorlar (AGENTS.md rule 8'ning tor istisnosi).
+	// recorder_id'ga tegishli qatorlar (AGENTS.md rule 8'ning tor istisnosi). Tartib (bu yerda va quyida) - ötkazişdagidek, nom
+	// böyiça: sxema yangilaniş ham jadvallarni şunday qulflaydi (storage/postgres, lockMoves).
 	var short, past []*storage.ShortageError
 	warn, _ := ctx.Value(pastCheckKey{}).(func([]*storage.ShortageError))
-	for _, r := range doc.PostRegisterDefs() {
+	for _, r := range slices.SortedFunc(slices.Values(doc.PostRegisterDefs()), func(a, b *metadata.RegisterDef) int { return strings.Compare(a.Name, b.Name) }) {
 		if _, err := tx.DeleteWhere(ctx, postgres.RegisterTable(r.Name), []storage.Condition{
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
 		}); err != nil {
@@ -909,8 +910,12 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 	}
 
-	// 4.5-qadam: xuddi shu narsa — har bir post_ledger bo'yicha.
-	for _, ar := range doc.PostLedgerDefs() {
+	// 4.5-qadam: xuddi shu narsa — har bir post_ledger bo'yicha. Tartib - ötkazişdagidek, jadval nomi böyiça (posting/post.go).
+	ledgers := slices.Clone(doc.PostLedgerDefs())
+	slices.SortFunc(ledgers, func(a, b *metadata.AccountingRegisterDef) int {
+		return strings.Compare(postgres.LedgerTable(a.Name), postgres.LedgerTable(b.Name))
+	})
+	for _, ar := range ledgers {
 		if _, err := tx.DeleteWhere(ctx, postgres.LedgerTable(ar.Name), []storage.Condition{
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
 		}); err != nil {
@@ -923,7 +928,7 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	// ATAYLAB yo'q: ma'lumot registrida qoldiq tushunchasi yo'q, keyingi
 	// hujjatlar bu qatorga tayanmaydi (slice-last shunchaki oldingi qiymatga
 	// qaytadi).
-	for _, ir := range doc.PostInfoRegisterDefs() {
+	for _, ir := range slices.SortedFunc(slices.Values(doc.PostInfoRegisterDefs()), func(a, b *metadata.InformationRegisterDef) int { return strings.Compare(a.Name, b.Name) }) {
 		if _, err := tx.DeleteWhere(ctx, postgres.InfoRegisterTable(ir.Name), []storage.Condition{
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
 		}); err != nil {
@@ -932,7 +937,7 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	}
 
 	// 4.7-qadam (2026-10-02): hisob-kitob registri yozuvlari — shu hujjat yozganlari o'chiriladi.
-	for _, cr := range doc.PostCalcRegisterDefs() {
+	for _, cr := range slices.SortedFunc(slices.Values(doc.PostCalcRegisterDefs()), func(a, b *metadata.CalculationRegisterDef) int { return strings.Compare(a.Name, b.Name) }) {
 		if _, err := tx.DeleteWhere(ctx, postgres.CalcRegisterTable(cr.Name), []storage.Condition{
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
 		}); err != nil {

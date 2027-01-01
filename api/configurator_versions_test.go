@@ -82,6 +82,26 @@ func TestConfigurator_Versions(t *testing.T) {
 	if now, _ := os.ReadFile(units); string(now) != string(orig) {
 		t.Fatal("rad etilgan qaytarishdan keyin joriy holat buzildi")
 	}
+
+	// Obyekt boşqa faylga köçirilgan: eski va yangi fayl birga yuklansa nom takrorlanardi. Joriy sxema buzuq bölsa ham qaytadi.
+	moved := filepath.Join(dir, "catalogs", "zz_units.yaml")
+	for what, text := range map[string]string{"köçirilgan": string(orig), "buzuq": bad} {
+		if err := os.Remove(units); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(moved, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if resp, rb := doJSON(t, http.MethodPost, base+"/"+id1+"/rollback", nil); resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %v", what, resp.StatusCode, rb)
+		}
+		if now, _ := os.ReadFile(units); string(now) != string(orig) {
+			t.Errorf("%s: units.yaml tiklanmadi", what)
+		}
+		if _, err := os.Stat(moved); !os.IsNotExist(err) {
+			t.Errorf("%s: yangi fayl qoldi", what)
+		}
+	}
 }
 
 func TestLineDiff(t *testing.T) {

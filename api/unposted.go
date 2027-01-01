@@ -53,6 +53,7 @@ type unpostedDoc struct {
 	At       time.Time `json:"at"`
 	Origin   string    `json:"origin,omitempty"`   // almaşuv: tiklaş şu tugunga özgariş bölib qaytmaydi
 	Accepted bool      `json:"accepted,omitempty"` // almaşuv xabari yozilgan: hozirgi mazmun ötkaziladi, Fields'da faqat sana
+	First    bool      `json:"first,omitempty"`    // yangilaş işlovçisining hujjati hali heç qaçon ötmagan (oneTimeRun): oddiy ötkaziş, hamma tekşiruvi bilan
 
 	unsure bool // yozuv saqlanayotgan tranzaksiyaning Commit javobi kelmagan: u bazada bölişi ham, bölmasligi ham mumkin
 }
@@ -271,7 +272,7 @@ func checkExactVersion(ctx context.Context, header storage.Record) error {
 
 // restoreUnposted - hujjatning ötkazilgan mazmunini qaytarib, uni ötkazadi. Kelişuv va töliqlik söralmaydi: şu mazmun
 // ötkazilgan edi (withPostedBefore). Hujjat keyin özgargan bölsa unga tegilmaydi - errRestoreChanged. Oraliqdagi Commit javobi
-// yöqolsa yoki hujjatni kimdir şu payt yozsa holat qaytadan öqiladi.
+// yöqolsa yoki hujjatni kimdir şu payt yozsa holat qaytadan öqiladi. u.First hujjati esa birinçi marta ötadi: unda hammasi söraladi.
 func (s *Server) restoreUnposted(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc) error {
 	for try := 1; ; try++ {
 		err := s.awaitRecord(ctx, u)
@@ -312,11 +313,26 @@ func (s *Server) restoreOnce(ctx context.Context, doc *metadata.DocumentDef, u *
 	default:
 		return errRestoreChanged
 	}
-	_, err = s.postStoredCtx(withPostTx(withExactVersion(withPostedBefore(ctx), rec.Version), rec.drop), u.User, doc, u.ID)
+	if rec.First {
+		if err := requirePostable(doc); err != nil {
+			return err
+		}
+	} else {
+		ctx = withPostedBefore(ctx)
+	}
+	_, err = s.postStoredCtx(withPostTx(withExactVersion(ctx, rec.Version), rec.drop), u.User, doc, u.ID)
 	if errors.Is(err, posting.ErrAlreadyPosted) {
 		return nil
 	}
 	return err
+}
+
+// leftAt - queueUnposted dan keyin hujjat qayerda qolgani.
+func (u *unpostedDoc) leftAt() string {
+	if u.First {
+		return "u qoralama qoldi, tekşirib ötkazing"
+	}
+	return "u qayta ötkaziş navbatida"
 }
 
 // changedPrint - heç qaysi mazmunga mos kelmaydigan iz: kelişuv şart bölsa u şu bazada soraladi.
@@ -331,6 +347,9 @@ func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u
 	rec, cur, err := s.currentUnposted(ctx, doc, u)
 	if err != nil || rec == nil {
 		return err
+	}
+	if rec.First { // ilgari ötmagan hujjat navbatga emas, qoralama qoladi - işlov rad javobini olgandagidek
+		return s.inTx(ctx, func(tx storage.Tx) error { return rec.drop(ctx, tx) })
 	}
 	day := docDateOf(cur.Fields)
 	it := repostItem{Doc: doc.Name, ID: u.ID, Period: day, Date: day, Print: rec.Print}
@@ -478,7 +497,7 @@ func (s *Server) restoreLater(ctx context.Context, doc *metadata.DocumentDef, u 
 			return
 		}
 		if qerr := s.queueUnposted(ctx, doc, u, err); qerr == nil {
-			slog.Warn("vaqtinça bekor qilingan hujjat ötmadi, qayta ötkaziş navbatida", "object", doc.Name, "id", u.ID, "err", err)
+			slog.Warn("hujjat ötmadi, "+u.leftAt(), "object", doc.Name, "id", u.ID, "err", err)
 			return
 		}
 	}
@@ -575,7 +594,7 @@ func (s *Server) restoreInterrupted(ctx context.Context, list []unpostedItem, lo
 	})
 	for _, x := range left {
 		if err := s.queueUnposted(ctx, x.doc, x.u, x.err); err == nil {
-			logf("DIQQAT: yarmida uzilgan amal: Document.%s %s qayta ötmadi, u qayta ötkaziş navbatida: %v", x.doc.Name, x.u.ID, x.err)
+			logf("DIQQAT: yarmida uzilgan amal: Document.%s %s ötmadi, %s: %v", x.doc.Name, x.u.ID, x.u.leftAt(), x.err)
 			continue
 		}
 		logf("DIQQAT: yarmida uzilgan amal: Document.%s %s hali qaytarilmadi, urinişlar davom etadi: %v", x.doc.Name, x.u.ID, x.err)

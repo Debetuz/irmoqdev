@@ -16,6 +16,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
@@ -362,6 +363,9 @@ func (j *mappingJob) write(ctx context.Context, keys map[string]storage.LockKey)
 	if len(write) > 0 {
 		if err := tx.BulkInsert(ctx, dstTable, write); err != nil {
 			return nil, nil, fmt.Errorf("ledger %q: yozishda xato: %w", j.dst.Name, err)
+		}
+		if err := posting.VerifyEntrySides(ctx, tx, j.s.reg(), j.dst.Name, write); err != nil {
+			return nil, nil, err
 		}
 	}
 	// Taqiqlaş sanasi: yopilgan davrdagi qatorlar özgarmaydi (yozuvçi kutadi). Sozlamalar qulfi eng oxirida olinadi (AGENTS 86):

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -76,10 +77,90 @@ func (s *Server) runQueryReport(w http.ResponseWriter, r *http.Request, rep *met
 	out := map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": "query", "grouped": false,
 		"columns": fieldsJSON(colDefs), "rows": rows, "totals": nil, "source_rows": len(res.Rows),
-		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep), "query_totals": res.Totals,
+		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep),
 	}
-	s.hideReportColumns(r.Context(), rep, out)
+	out["query_totals"] = placeTotals(rep, res.Totals, s.hideReportColumns(r.Context(), rep, out))
 	writeJSON(w, http.StatusOK, out)
+}
+
+// placedTotals - TOTALS daraxti va har jamlanma turadigan ustun: ekran, CSV va Excel bir xil çizadi.
+type placedTotals struct {
+	*query.TotalsResult
+	// Fields - totals tartibida; turi jamlanmaniki (havola ustunidagi COUNT - son). Natijada bunday nomli ustun bölmasa,
+	// jamlanma jadval oxiridagi öz ustunida turadi. Foydalanuvçi ustunni yaşirsa: app.js totalsRows, xlsxTotals.show.
+	Fields []fieldJSON `json:"totals_fields"`
+	// Groups - Levels tartibida, guruh ustunlari: öçiq opsiya ustunni natijadan yaşirsa ham (hideReportColumns) guruh nomi
+	// öz turida çiqadi.
+	Groups []fieldJSON `json:"totals_groups"`
+}
+
+// placeTotals - jamlanma avval öz nomidagi ustunga, bölmasa u hisoblangan ustunga qöyiladi. Ustunsiz COUNT(*), band ustun
+// (bir ustunning ikkinçi jamlanmasi) va guruh ustuni (unda guruh nomi turadi) uçun öz ustuni oçiladi: heç biri yöqolmaydi.
+// hidden - öçiq opsiya yaşirgan ustunlar: şulardan hisoblangan jamlanma ustuni bilan birga yaşirinadi, boşqasi ularga qöyilmaydi.
+func placeTotals(rep *metadata.ReportDef, res *query.TotalsResult, hidden map[string]bool) *placedTotals {
+	if res == nil {
+		return nil
+	}
+	busy, names := map[string]bool{}, map[string]string{} // names: kiçik harfda -> ustun nomi
+	for _, c := range res.Columns {
+		names[strings.ToLower(c.Name)] = c.Name
+	}
+	for _, l := range res.Levels {
+		busy[l] = true
+	}
+	at := make([]string, len(res.Totals))
+	take := func(i int, col string) {
+		if col != "" && at[i] == "" && !busy[col] {
+			at[i], busy[col] = col, true
+		}
+	}
+	from := func(i int) string { // jamlanma hisoblangan ustun; COUNT(*) - ""
+		if n := res.Source[i]; n >= 0 {
+			return res.Columns[n].Name
+		}
+		return ""
+	}
+	for i, t := range res.Totals {
+		if col := names[strings.ToLower(t.Name)]; !hidden[col] && !hidden[from(i)] {
+			take(i, col)
+		}
+	}
+	out := &placedTotals{TotalsResult: res, Fields: make([]fieldJSON, len(res.Totals))}
+	fields := make([]metadata.FieldDef, len(res.Totals))
+	for i, t := range res.Totals {
+		var src metadata.FieldDef
+		if col := from(i); col != "" {
+			src, _ = rep.Field(col)
+			if take(i, col); at[i] == "" && hidden[col] {
+				at[i] = col
+			}
+		}
+		if at[i] == "" {
+			own := t.Name
+			for names[strings.ToLower(own)] != "" {
+				own += "_total"
+			}
+			names[strings.ToLower(own)] = own
+			take(i, own)
+		}
+		f := src // MIN, MAX - ustunning öz turi
+		switch t.Type.Kind {
+		case storage.ValInt:
+			f = metadata.FieldDef{Type: metadata.TypeInt64}
+		case storage.ValDecimal:
+			f = metadata.FieldDef{Type: metadata.TypeDecimal, Precision: t.Type.Precision, Scale: t.Type.Scale}
+		}
+		f.Name, f.Synonyms = at[i], nil // sarlavha ustunniki, öz ustunida - jamlanma nomi
+		fields[i] = f
+	}
+	out.Fields = fieldsJSON(fields)
+	groups := make([]metadata.FieldDef, len(res.Levels))
+	for i, l := range res.Levels {
+		groups[i], _ = rep.Field(l)
+		groups[i].Name = l
+	}
+	out.Groups = fieldsJSON(groups)
+	return out
 }
 
 // builtinDateParam — hisobot so'rovidagi o'rnatilgan sana parametrlari (2026-12-01,

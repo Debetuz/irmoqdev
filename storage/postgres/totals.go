@@ -59,14 +59,16 @@ type pgTotals struct {
 	totalsTable string // totals_<nom>
 	dimCols     []string
 	resCols     []string
+	state       *storage.TotalsState
 }
 
 // ConfigureTotals — sxemadagi `totals: {enabled: true}` registrlar uchun
 // jamlanmani yoqadi: shundan keyin Tx.BulkInsert/DeleteWhere shu registr
 // jadvallarida jamlanmani ham (bir tranzaksiyada) yangilaydi, qoldiq
-// o'qish esa jamlanmadan foydalanadi. Ishga tushirishda, parallel foydalanishdan
-// OLDIN bir marta chaqiriladi.
+// o'qish esa jamlanmadan foydalanadi. Ishga tushirishda va Konfigurator "▶" da
+// çaqiriladi; yangi yoqilgan jamlanma SyncTotals uni qurgunça işlatilmaydi.
 func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) {
+	prev := e.conf.Load()
 	c := &totalsConfig{}
 	c.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
 	c.audited = map[string]bool{}
@@ -76,28 +78,34 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) {
 		}
 	}
 	c.totalsOff = nil
-	e.configureLedgerTotals(c, reg)
+	e.configureLedgerTotals(c, prev, reg)
 	c.totals = map[string]*pgTotals{}
 	for _, name := range sortedKeys2(reg.Registers) {
 		r := reg.Registers[name]
 		if !r.Totals {
-			c.totalsOff = append(c.totalsOff, RegisterTotalsTable(r.Name))
+			c.off(prev, RegisterTable(r.Name), RegisterTotalsTable(r.Name))
 			continue
 		}
-		tt := &pgTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
-		tt.spec.Register = r.Name
-		tt.spec.PeriodPrecision = time.Microsecond // timestamptz aniqligi
-		for _, d := range r.Dimensions {
-			tt.spec.Dimensions = append(tt.spec.Dimensions, d.Name)
-			tt.dimCols = append(tt.dimCols, pgColumnName(d.Name))
-		}
-		for _, f := range r.Resources {
-			tt.spec.Resources = append(tt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
-			tt.resCols = append(tt.resCols, pgColumnName(f.Name))
-		}
+		tt := newTotals(r)
+		tt.state = prev.totalsState(tt.table)
 		c.totals[tt.table] = tt
 	}
 	e.conf.Store(c)
+}
+
+func newTotals(r *metadata.RegisterDef) *pgTotals {
+	tt := &pgTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
+	tt.spec.Register = r.Name
+	tt.spec.PeriodPrecision = time.Microsecond // timestamptz aniqligi
+	for _, d := range r.Dimensions {
+		tt.spec.Dimensions = append(tt.spec.Dimensions, d.Name)
+		tt.dimCols = append(tt.dimCols, pgColumnName(d.Name))
+	}
+	for _, f := range r.Resources {
+		tt.spec.Resources = append(tt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
+		tt.resCols = append(tt.resCols, pgColumnName(f.Name))
+	}
+	return tt
 }
 
 // applyRecords — yozilgan (sign=+1) yoki o'chiriladigan (sign=−1) qatorlar
@@ -111,18 +119,31 @@ func (tt *pgTotals) applyRecords(ctx context.Context, conn execQuerier, recs []s
 }
 
 // SyncTotals — jamlanmali registrlarda jamlanma bo'sh, lekin harakatlar bor
-// bo'lsa (masalan totals keyin yoqilgan) — bir martalik qayta qurish. Ishga
+// bo'lsa (masalan totals keyin yoqilgan) yoki eskirgan deb belgilangan bölsa (totals_stale.go) — qayta qurish. Ishga
 // tushirishda, DDL'dan keyin chaqiriladi.
 func (e *Engine) SyncTotals(ctx context.Context) error {
-	if err := e.clearDisabledTotals(ctx); err != nil {
-		return err
-	}
-	if err := e.syncLedgerTotals(ctx); err != nil {
-		return err
-	}
 	conf := e.cfg()
+	if len(conf.totals)+len(conf.ledgerTotals)+len(conf.totalsOff) == 0 {
+		return nil
+	}
+	stale, err := e.staleTotals(ctx)
+	if err != nil {
+		return err
+	}
+	if err := e.clearDisabledTotals(ctx, stale); err != nil {
+		return err
+	}
+	if err := e.syncLedgerTotals(ctx, stale); err != nil {
+		return err
+	}
 	for _, name := range sortedKeys2(conf.totals) {
 		tt := conf.totals[name]
+		if !tt.state.Readable() || stale[tt.totalsTable] {
+			if err := e.rebuildTotals(ctx, tt); err != nil {
+				return err
+			}
+			continue
+		}
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+tt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)
@@ -153,17 +174,12 @@ func (e *Engine) RebuildTotals(ctx context.Context, register string) error {
 }
 
 func (e *Engine) rebuildTotals(ctx context.Context, tt *pgTotals) error {
-	tx, err := e.db.BeginTx(ctx, nil)
-	if err != nil {
-		return translateError(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	// Qayta quriş paytida harakat yozilmasin (2026-12-19: Konfigurator "▶" ishlab turgan bazada çaqiradi) - aks holda
-	// şu orada ötkazilgan hujjatning deltasi yo ikki marta, yo umuman hisobga olinmay qolardi.
-	if _, err := tx.ExecContext(ctx, "LOCK TABLE "+tt.table+" IN SHARE MODE"); err != nil {
-		return translateError(err)
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM "+tt.totalsTable); err != nil {
+	return e.rebuild(ctx, tt.table, tt.totalsTable, tt.state, tt.refill)
+}
+
+// refill - jamlanma jadvalini harakatlardan qaytadan töldiradi; harakat jadvalining qulfi - çaqiruvçida.
+func (tt *pgTotals) refill(ctx context.Context, conn execQuerier) error {
+	if _, err := conn.ExecContext(ctx, "DELETE FROM "+tt.totalsTable); err != nil {
 		return translateError(err)
 	}
 	cols := append(append(append([]string{}, tt.dimCols...), totalsMonthCol), tt.resCols...)
@@ -180,10 +196,8 @@ func (e *Engine) rebuildTotals(ctx context.Context, tt *pgTotals) error {
 	q := fmt.Sprintf("INSERT INTO %s (%s) SELECT %s FROM %s GROUP BY %s",
 		tt.totalsTable, strings.Join(cols, ", "), strings.Join(sel, ", "), tt.table,
 		strings.Join(append(append([]string{}, tt.dimCols...), monthExpr), ", "))
-	if _, err := tx.ExecContext(ctx, q); err != nil {
-		return translateError(err)
-	}
-	return translateError(tx.Commit())
+	_, err := conn.ExecContext(ctx, q)
+	return translateError(err)
 }
 
 // CheckTotals — barcha jamlanmali registrlar uchun jamlanma harakatlar

@@ -41,6 +41,12 @@ func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnove
 }
 
 func (e *Engine) listLedgerTurnoverOn(ctx context.Context, conn execQuerier, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.LedgerTurnoverRow, error) {
+		return e.listLedgerTurnoverWith(ctx, conn, c, q)
+	})
+}
+
+func (e *Engine) listLedgerTurnoverWith(ctx context.Context, conn execQuerier, conf *totalsConfig, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: ListLedgerTurnover: Resources bo'sh")
 	}
@@ -88,7 +94,7 @@ func (e *Engine) listLedgerTurnoverOn(ctx context.Context, conn execQuerier, q s
 	// oy boshi (chegara oyidan oldingi), shuning uchun "From'dan oldin" va "To'gacha"
 	// shartlari o'zgarishsiz ishlaydi. To chegara oyidan oldin bo'lsa (noto'g'ri
 	// diapazon) — jamlanmadan foydalanilmaydi (postgres tengdoshi bilan bir xil).
-	lt := e.cfg().ledgerTotals[table]
+	lt := conf.readLedger(table)
 	var cut *time.Time
 	if lt != nil {
 		switch {

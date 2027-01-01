@@ -14,6 +14,18 @@ func DatasetTable(name string) string { return safeIdent("bi", name) }
 
 // ReplaceSnapshot — storage.SnapshotStore: DROP + CREATE + COPY bitta tranzaksiyada.
 func (e *Engine) ReplaceSnapshot(ctx context.Context, table string, fields []metadata.FieldDef, rows []map[string]any) error {
+	tx, err := e.BeginTx(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := tx.(*pgTx).ReplaceSnapshot(ctx, table, fields, rows); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (t *pgTx) ReplaceSnapshot(ctx context.Context, table string, fields []metadata.FieldDef, rows []map[string]any) error {
 	if !strings.HasPrefix(table, "bi_") {
 		return fmt.Errorf("postgres: nusxa jadvali bi_ bilan boşlanişi kerak: %q", table)
 	}
@@ -28,16 +40,10 @@ func (e *Engine) ReplaceSnapshot(ctx context.Context, table string, fields []met
 	if len(cols) == 0 {
 		return fmt.Errorf("postgres: %s: ustunlar yo'q", table)
 	}
-	tx, err := e.BeginTx(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	pt := tx.(*pgTx)
-	if _, err := pt.tx.ExecContext(ctx, "DROP TABLE IF EXISTS "+table); err != nil {
+	if _, err := t.tx.ExecContext(ctx, "DROP TABLE IF EXISTS "+table); err != nil {
 		return translateError(err)
 	}
-	if _, err := pt.tx.ExecContext(ctx, "CREATE TABLE "+table+" (\n  "+strings.Join(cols, ",\n  ")+"\n)"); err != nil {
+	if _, err := t.tx.ExecContext(ctx, "CREATE TABLE "+table+" (\n  "+strings.Join(cols, ",\n  ")+"\n)"); err != nil {
 		return translateError(err)
 	}
 	recs := make([]storage.Record, len(rows))
@@ -48,8 +54,5 @@ func (e *Engine) ReplaceSnapshot(ctx context.Context, table string, fields []met
 		}
 		recs[i] = storage.Record{Table: table, Fields: m}
 	}
-	if err := pt.BulkInsert(ctx, table, recs); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return t.BulkInsert(ctx, table, recs)
 }

@@ -2,11 +2,16 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Maydonlar muharriri (2026-10-08): topshiriq (header), ishlov (params), ПВХ (characteristics) va ma'lumotnoma (attributes)
@@ -21,7 +26,8 @@ var fieldEditTargets = map[string]struct{ folder, key string }{
 	"document":                 {"documents", "header"}, // ?section=<tabel qismi> - tabular_sections.<qism>
 }
 
-var fieldEditKeys = []string{"type", "length", "precision", "scale", "ref", "values"}
+// ownFieldKeys - tur almaşişiga boğliq bölmagan kalitlar: muharrirda körinadiganlari har doim qayta yoziladi, qolgani umumiy.
+var ownFieldKeys = []string{"name", "type", "length", "precision", "scale", "ref", "values", "id", "synonyms"}
 
 type fieldEditPayload struct {
 	Name      string   `json:"name"`
@@ -31,73 +37,98 @@ type fieldEditPayload struct {
 	Scale     int      `json:"scale,omitempty"`
 	Ref       string   `json:"ref,omitempty"`
 	Values    []string `json:"values,omitempty"`
+
+	broken error // diskdagi qiymatlardan biri öqilmadi (fieldPayloads)
 }
 
-// fieldEditFile - fayl, maydonlar ro'yxati turgan xarita (m) va kalit. Hujjatda `?section=<qism>` bo'lsa ro'yxat
-// `tabular_sections.<qism>` da (create - PUT'da yo'q tabel qismini yaratish uchun).
-func fieldEditFile(s *Server, r *http.Request, create bool) (full, key string, m *yaml.Node, doc *yaml.Node, raw []byte, sf schemaFiles, err error) {
-	sf, err = s.schemaFiles()
-	if err != nil {
+// fieldEdit - tahrirlanadigan röyxat. Hujjatda `?section=<qism>` bölsa u `tabular_sections.<qism>` da.
+type fieldEdit struct {
+	sf           schemaFiles
+	full         string
+	doc, top     *yaml.Node
+	key, section string
+	list         *yaml.Node // hozirgi röyxat, `<<` orqali olingani ham; nil - yöq
+}
+
+// set - röyxatni almaştiradi; tabel qismi (yoki tabular_sections ning özi) bölmasa qöşiladi.
+func (e *fieldEdit) set(seq *yaml.Node) {
+	if e.section == "" {
+		setYAMLKey(e.top, e.key, seq)
 		return
+	}
+	ts := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	if v := yamlValue(e.top, "tabular_sections"); v != nil {
+		ts = *v
+		ts.Anchor, ts.Content = "", slices.Clone(v.Content) // langari bölsa, unga ulangan joylar eski holida qoladi
+	}
+	setYAMLKey(&ts, e.section, seq)
+	setYAMLKey(e.top, "tabular_sections", &ts)
+}
+
+func fieldEditFile(s *Server, r *http.Request, create bool) (*fieldEdit, error) {
+	sf, err := s.schemaFiles()
+	if err != nil {
+		return nil, err
 	}
 	target, ok := fieldEditTargets[r.PathValue("kind")]
 	if !ok {
-		err = fmt.Errorf("bu turdagi obyektning maydonlari tahrirlanmaydi")
-		return
+		return nil, fmt.Errorf("bu turdagi obyektning maydonlari tahrirlanmaydi")
 	}
-	if full, err = findFile(sf, target.folder, r.PathValue("name")); err != nil {
-		return
+	e := &fieldEdit{sf: sf, key: target.key, section: r.URL.Query().Get("section"), doc: &yaml.Node{}}
+	if e.full, err = findFile(sf, target.folder, r.PathValue("name")); err != nil {
+		return nil, err
 	}
-	if raw, err = sf.Read(full); err != nil {
-		return
+	raw, err := sf.Read(e.full)
+	if err != nil {
+		return nil, err
 	}
-	doc = &yaml.Node{}
-	if err = yaml.Unmarshal(raw, doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		err = fmt.Errorf("mavjud YAML tahlil qilinmadi")
-		return
+	var whole any // özini öz içiga olgan langarni (`&a [*a]`) faqat töliq oçiş topadi
+	if err := yaml.Unmarshal(raw, &whole); err != nil {
+		return nil, fmt.Errorf("mavjud YAML tahlil qilinmadi: %w", err)
 	}
-	m, key = doc.Content[0], target.key
-	if sec := r.URL.Query().Get("section"); sec != "" {
-		if r.PathValue("kind") != "document" {
-			err = fmt.Errorf("tabel qismi faqat hujjatda bo'ladi")
-			return
-		}
-		if !identLike(sec) {
-			err = fmt.Errorf("tabel qismi nomi noto'g'ri: %q", sec)
-			return
-		}
-		i := mapKey(m, "tabular_sections")
-		if i < 0 {
-			if !create {
-				err = fmt.Errorf("%s hujjatida tabel qismlari yo'q", r.PathValue("name"))
-				return
-			}
-			m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "tabular_sections"}, &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
-			i = len(m.Content) - 2
-		}
-		ts := m.Content[i+1]
-		if ts.Kind != yaml.MappingNode {
-			err = fmt.Errorf("tabular_sections xarita bo'lishi kerak")
-			return
-		}
-		if mapKey(ts, sec) < 0 && !create {
-			err = fmt.Errorf("%s hujjatida %q tabel qismi yo'q", r.PathValue("name"), sec)
-			return
-		}
-		m, key = ts, sec
+	if err := yaml.Unmarshal(raw, e.doc); err != nil || len(e.doc.Content) == 0 || e.doc.Content[0].Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("mavjud YAML tahlil qilinmadi")
 	}
-	return full, key, m, doc, raw, sf, nil
+	e.top = e.doc.Content[0]
+	if e.section == "" {
+		e.list = yamlValue(e.top, e.key)
+		return e, nil
+	}
+	if r.PathValue("kind") != "document" {
+		return nil, fmt.Errorf("tabel qismi faqat hujjatda bo'ladi")
+	}
+	if !identLike(e.section) {
+		return nil, fmt.Errorf("tabel qismi nomi noto'g'ri: %q", e.section)
+	}
+	ts := yamlValue(e.top, "tabular_sections")
+	switch {
+	case ts == nil && !create:
+		return nil, fmt.Errorf("%s hujjatida tabel qismlari yo'q", r.PathValue("name"))
+	case ts == nil:
+		return e, nil
+	case ts.Kind != yaml.MappingNode:
+		return nil, fmt.Errorf("tabular_sections xarita bo'lishi kerak")
+	}
+	if e.list = yamlValue(ts, e.section); mapKey(yamlOwn(ts), e.section) < 0 && !create {
+		return nil, fmt.Errorf("%s hujjatida %q tabel qismi yo'q", r.PathValue("name"), e.section)
+	}
+	return e, nil
 }
 
 // fieldRevs - maydonlar röyxati (sarlavha yoki ?section= qismi), sinonimlar va işlov skripti belgilari.
-func fieldRevs(doc, m *yaml.Node, key string) partRevs {
-	out := topRevs(doc, "synonyms", "script_inline")
+func fieldRevs(e *fieldEdit) partRevs {
+	out := topRevs(e.doc, "synonyms", "script_inline")
+	m, key := e.top, e.key
+	if e.section != "" {
+		m, key = yamlValue(e.top, "tabular_sections"), e.section
+	}
 	out["fields"] = ""
-	if i := mapKey(m, key); i >= 0 {
-		var v any
-		if m.Content[i+1].Decode(&v) == nil {
-			out["fields"] = partRev(v)
-		}
+	if m == nil {
+		return out
+	}
+	var v any
+	if list := yamlValue(m, key); list != nil && list.Decode(&v) == nil {
+		out["fields"] = partRev(v)
 	}
 	return out
 }
@@ -127,33 +158,20 @@ func mapKey(m *yaml.Node, key string) (idx int) {
 
 // GET /api/v1/configurator/fields/{kind}/{name} — diskdagi joriy maydonlar + havola nishonlari.
 func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Request) {
-	_, key, m, doc, _, sf, err := fieldEditFile(s, r, false)
+	e, err := fieldEditFile(s, r, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	out := []fieldEditPayload{}
-	if i := mapKey(m, key); i >= 0 {
-		var list []fieldEditPayload
-		var raw []struct {
-			Name      string   `yaml:"name"`
-			Type      string   `yaml:"type"`
-			Length    int      `yaml:"length"`
-			Precision int      `yaml:"precision"`
-			Scale     int      `yaml:"scale"`
-			Ref       string   `yaml:"ref"`
-			Values    []string `yaml:"values"`
-		}
-		if err := m.Content[i+1].Decode(&raw); err != nil {
-			writeError(w, err)
-			return
-		}
-		for _, f := range raw {
-			list = append(list, fieldEditPayload{f.Name, f.Type, f.Length, f.Precision, f.Scale, f.Ref, f.Values})
-		}
-		out = list
+	out, err := fieldPayloads(e.list)
+	for _, f := range out {
+		err = cmp.Or(err, f.broken)
 	}
-	reg, err := sf.Load()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	reg, err := e.sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
@@ -175,8 +193,8 @@ func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Requ
 	// Hujjat: tabel qismlari nomlari (fayldagi tartibda) - UI har birini alohida tahrirlaydi.
 	sections := []string{}
 	if r.PathValue("kind") == "document" {
-		if i := mapKey(doc.Content[0], "tabular_sections"); i >= 0 && doc.Content[0].Content[i+1].Kind == yaml.MappingNode {
-			ts := doc.Content[0].Content[i+1]
+		if ts := yamlValue(e.top, "tabular_sections"); ts != nil && ts.Kind == yaml.MappingNode {
+			ts = yamlOwn(ts)
 			for j := 0; j+1 < len(ts.Content); j += 2 {
 				sections = append(sections, ts.Content[j].Value)
 			}
@@ -186,19 +204,18 @@ func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Requ
 	if r.PathValue("kind") == "processor" {
 		types = append(types, "file") // 2026-12-08: faqat ishlov parametri
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(doc, m, key), "key": key, "fields": out, "refs": refs, "sections": sections,
-		"synonyms": yamlTopValue(doc, "synonyms"), "script_inline": yamlTopValue(doc, "script_inline"), "script": yamlTopValue(doc, "script"),
+	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(e), "key": cmp.Or(e.section, e.key), "fields": out, "refs": refs, "sections": sections,
+		"synonyms": yamlTopValue(e.doc, "synonyms"), "script_inline": yamlTopValue(e.doc, "script_inline"), "script": yamlTopValue(e.doc, "script"),
 		"types": types})
 }
 
-// PUT /api/v1/configurator/fields/{kind}/{name} — {fields:[...]}: ro'yxat almashtiriladi, xatoda fayl qaytariladi.
+// PUT /api/v1/configurator/fields/{kind}/{name} — {fields:[...]}: ro'yxat almashtiriladi. Fayl faqat sxema yuklansa yoziladi.
 func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Request) {
-	full, key, m, doc, old, sf, err := fieldEditFile(s, r, true)
+	e, err := fieldEditFile(s, r, true)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	top := doc.Content[0]
 	var body struct {
 		Fields   []fieldEditPayload `json:"fields"`
 		Synonyms map[string]any     `json:"synonyms"`      // nil — o'zgarmaydi; bo'sh — olib tashlanadi
@@ -216,114 +233,259 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 	if body.Script != nil && r.PathValue("kind") == "processor" {
 		writes = append(writes, "script_inline")
 	}
-	if err := fieldRevs(doc, m, key).check(body.Rev, full, writes...); err != nil {
+	if err := fieldRevs(e).check(body.Rev, e.full, writes...); err != nil {
 		writeError(w, err)
 		return
 	}
-	idx := mapKey(m, key)
-	existing := map[string]*yaml.Node{}
-	if idx >= 0 && m.Content[idx+1].Kind == yaml.SequenceNode {
-		for _, n := range m.Content[idx+1].Content {
-			if n.Kind == yaml.MappingNode {
-				if j := mapKey(n, "name"); j >= 0 {
-					existing[n.Content[j+1].Value] = n
-				}
-			}
-		}
+	bogus := e.list != nil && e.list.Kind != yaml.SequenceNode // `attributes: matn` - röyxat bilan almaştiriladi
+	if bogus {
+		e.list = nil
 	}
-	seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
-	for _, f := range body.Fields {
-		n := existing[f.Name]
-		if n == nil {
-			n = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: f.Name})
-		}
-		set := func(k string, v *yaml.Node) {
-			if j := mapKey(n, k); j >= 0 {
-				if v == nil {
-					n.Content = append(n.Content[:j], n.Content[j+2:]...)
-				} else {
-					n.Content[j+1] = v
-				}
-			} else if v != nil {
-				n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k}, v)
-			}
-		}
-		str := func(v string) *yaml.Node {
-			if v == "" {
-				return nil
-			}
-			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
-		}
-		num := func(v int) *yaml.Node {
-			if v == 0 {
-				return nil
-			}
-			return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: fmt.Sprint(v)}
-		}
-		if j := mapKey(n, "type"); j >= 0 && n.Content[j+1].Value != f.Type {
-			for k, only := range typeOnlyKeys {
-				if only != f.Type {
-					set(k, nil)
-				}
-			}
-			if f.Type == "bool" {
-				set("optional", nil)
-			}
-		}
-		set("type", str(f.Type))
-		set("length", num(f.Length))
-		set("precision", num(f.Precision))
-		set("scale", num(f.Scale))
-		set("ref", str(f.Ref))
-		var vals *yaml.Node
-		if len(f.Values) > 0 {
-			vals = &yaml.Node{}
-			_ = vals.Encode(f.Values)
-		}
-		set("values", vals)
-		seq.Content = append(seq.Content, n)
+	current, err := fieldPayloads(e.list)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
-	if idx >= 0 {
-		m.Content[idx+1] = seq
-	} else {
-		m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, seq)
+	var retyped []*retypedField
+	if bogus || !slices.EqualFunc(body.Fields, current, fieldEditPayload.same) {
+		seq := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		var items []*yaml.Node
+		if e.list != nil {
+			items, seq = e.list.Content, *e.list
+			seq.Anchor, seq.Content = "", nil
+		}
+		for _, f := range body.Fields {
+			n, old := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, fieldEditPayload{}
+			if i := slices.IndexFunc(current, func(c fieldEditPayload) bool { return c.Name == f.Name }); i >= 0 {
+				n, old = items[i], current[i]
+			} else {
+				setYAMLKey(n, "name", yamlScalar("!!str", f.Name))
+			}
+			if !f.same(old) {
+				n = editFieldNode(n, old, f)
+				if old.Name != "" && (canonicalType(f.Type) != old.Type || f.Ref != old.Ref) {
+					retyped = append(retyped, &retypedField{name: f.Name, node: n, gone: map[string]bool{}})
+				}
+			}
+			seq.Content = append(seq.Content, n)
+		}
+		e.set(&seq)
 	}
 	if body.Synonyms != nil {
-		if err := setTopKey(top, "synonyms", body.Synonyms); err != nil {
+		if err := setTopKey(e.top, "synonyms", body.Synonyms); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
 	if body.Script != nil && r.PathValue("kind") == "processor" {
-		if err := setTopKey(top, "script_inline", *body.Script); err != nil {
+		if err := setTopKey(e.top, "script_inline", *body.Script); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
+	var text []byte
+	dropped, err := dropStaleKeys(retyped, func() error {
+		if text, err = yamlText(e.doc); err != nil {
+			return err
+		}
+		fsys, err := s.checkFS(e.sf, map[string]string{e.full: string(text)})
+		if err != nil {
+			return err
+		}
+		_, err = metadata.LoadFS(fsys, ".")
+		return err
+	})
+	if err != nil {
+		writeError(w, fmt.Errorf("maydonlar sxemaga mos emas (fayl o'zgarmadi): %w", err))
+		return
+	}
+	if err := writeSchemaFiles(e.sf, map[string][]byte{e.full: text}, nil); err != nil { // boşqa server ham yozgan bölişi mumkin
+		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
+		return
+	}
+	note := "Maydonlar yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."
+	if len(dropped) > 0 {
+		note += " Yangi turga töğri kelmagan sozlamalar olib taşlandi: " + strings.Join(dropped, "; ") + "."
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(e), "note": note})
+}
+
+// yamlText - tahrirlangan hujjat matni. doc özgarmaydi: matn bir necha marta sinab olinadi (dropStaleKeys).
+func yamlText(doc *yaml.Node) ([]byte, error) {
+	doc = yamlCopy(doc)
+	yamlSettle(doc)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(doc); err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-	_ = enc.Close()
-	if err := sf.Write(full, buf.Bytes()); err != nil {
-		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-		return
-	}
-	if _, err := sf.Load(); err != nil {
-		_ = sf.Write(full, old)
-		writeError(w, fmt.Errorf("maydonlar sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(doc, m, key), "note": "Maydonlar yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	err := enc.Close()
+	return buf.Bytes(), err
 }
 
-// typeOnlyKeys - faqat bitta turda maʼnosi bor kalitlar (metadata/loader.go tekşiradi). Muharrir ularni körsatmaydi,
-// şuning uçun tur almaşganda server özi olib taşlaydi; type, length, ref kabi körinadiganlari har doim qayta yoziladi.
-var typeOnlyKeys = map[string]string{
-	"multiline": "string", "format": "string", "pattern": "string", "pattern_message": "string",
-	"value_synonyms": "enum", "deadline_warn": "timestamp", "refs": "ref", "choice_filter": "ref", "auto_single": "ref",
+// fieldPayloads - röyxatdagi maydonlar langarlari (`*nom`, `<<`) oçilgan holda, tur nomi muharrir röyxatidagidek. Qiymati
+// öqilmaydigan maydon (`length: bogus`) ham qaytadi: saqlaş uni nomi böyiça topib tuzatadi, xatosi - broken da.
+func fieldPayloads(list *yaml.Node) ([]fieldEditPayload, error) {
+	out := []fieldEditPayload{}
+	if list == nil {
+		return out, nil
+	}
+	if list.Kind != yaml.SequenceNode {
+		return nil, fmt.Errorf("%d-qator: maydonlar röyxat bölişi kerak", list.Line)
+	}
+	for _, n := range list.Content {
+		var f fieldEditPayload
+		if n = yamlOwn(n); n.Kind != yaml.MappingNode {
+			f.broken = fmt.Errorf("%d-qator: maydon taʼrifi emas", n.Line)
+		}
+		get := func(key string, to any) {
+			if v := yamlValue(n, key); v != nil {
+				f.broken = cmp.Or(f.broken, v.Decode(to))
+			}
+		}
+		get("name", &f.Name)
+		get("type", &f.Type)
+		get("length", &f.Length)
+		get("precision", &f.Precision)
+		get("scale", &f.Scale)
+		get("ref", &f.Ref)
+		get("values", &f.Values)
+		f.Type = canonicalType(f.Type)
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// canonicalType - "datetime" va "timestamp" bitta tur. Nomaʼlum nom (işlovdagi "file" ham) özgarişsiz.
+func canonicalType(s string) string {
+	if t, ok := metadata.ParseDataType(s); ok {
+		return t.String()
+	}
+	return s
+}
+
+func (f fieldEditPayload) same(g fieldEditPayload) bool {
+	return f.broken == nil && g.broken == nil && f.Name == g.Name && canonicalType(f.Type) == canonicalType(g.Type) && f.Length == g.Length && f.Precision == g.Precision &&
+		f.Scale == g.Scale && f.Ref == g.Ref && slices.Equal(f.Values, g.Values)
+}
+
+// editFieldNode - özgargan maydonning mustaqil nusxasi (asl tugunga langar orqali boşqa maydonlar ulangan bölişi mumkin). Faqat
+// özgargan kalitlar yoziladi: `<<` orqali olingan qolgani meros bölib turaveradi.
+func editFieldNode(n *yaml.Node, old, f fieldEditPayload) *yaml.Node {
+	if n.Kind == yaml.MappingNode {
+		c := *n
+		c.Anchor, c.Content = "", slices.Clone(n.Content)
+		n = &c
+	} else {
+		n = yamlOwn(n)
+	}
+	set := func(k string, same, empty bool, v any) {
+		if same && old.broken == nil {
+			return
+		}
+		if !empty {
+			node := &yaml.Node{}
+			_ = node.Encode(v)
+			setYAMLKey(n, k, node)
+			return
+		}
+		setYAMLKey(n, k, nil)
+		if yamlValue(n, k) != nil { // meros qiymatni olib taşlab bölmaydi: maydon langardan ajraladi
+			n = yamlOwn(n)
+			setYAMLKey(n, k, nil)
+		}
+	}
+	set("type", canonicalType(f.Type) == old.Type, f.Type == "", f.Type)
+	set("length", f.Length == old.Length, f.Length == 0, f.Length)
+	set("precision", f.Precision == old.Precision, f.Precision == 0, f.Precision)
+	set("scale", f.Scale == old.Scale, f.Scale == 0, f.Scale)
+	set("ref", f.Ref == old.Ref, f.Ref == "", f.Ref)
+	set("values", slices.Equal(f.Values, old.Values), len(f.Values) == 0, f.Values)
+	return n
+}
+
+// retypedField - turi yoki havolasi almaşgan maydon. Uning muharrirda körinmaydigan sozlamalari (pattern, formula,
+// choice_filter, visible_when ...) yangi turga töğri kelmasligi mumkin.
+type retypedField struct {
+	name string
+	node *yaml.Node
+	own  []*yaml.Node // öz kalitlari, `<<` ham (dropStaleKeys)
+	all  []*yaml.Node // hamma kalitlari: `<<` oçilgan
+	gone map[string]bool
+}
+
+// split - kalitlarni ajratadi: olib taşlaş va qaytariş şulardan boşlanadi.
+func (f *retypedField) split() { f.own, f.all = f.node.Content, yamlOwn(f.node).Content }
+
+// apply - `gone` siz maydon. Olib taşlangani faqat öz kaliti bölsa meros (`<<`) qoladi, aks holda maydon langardan ajraladi.
+func (f *retypedField) apply() {
+	merged := &yaml.Node{Kind: yaml.MappingNode}
+	for i := 0; i+1 < len(f.own); i += 2 {
+		if isYAMLMerge(f.own[i]) {
+			merged.Content = append(merged.Content, f.own[i], f.own[i+1])
+		}
+	}
+	src := f.own
+	merged = yamlOwn(merged)
+	for k, gone := range f.gone {
+		if gone && mapKey(merged, k) >= 0 {
+			src = f.all
+		}
+	}
+	f.node.Content = nil
+	for i := 0; i+1 < len(src); i += 2 {
+		if !f.gone[src[i].Value] {
+			f.node.Content = append(f.node.Content, src[i], src[i+1])
+		}
+	}
+}
+
+// dropStaleKeys - sxema yuklanmasa, turi almaşgan maydonlarning yaşirin sozlamalarini bittalab sinaydi va faqat mos kelmaganini
+// olib taşlaydi. Moslikni sxema yuklovçisining özi (check) aytadi: qoidalar bu yerda takrorlanmaydi. Boşqa maydonlarga
+// tegilmaydi: ulardagi formula yoki şart buzilsa, xatosi foydalanuvçiga qaytadi.
+func dropStaleKeys(fields []*retypedField, check func() error) (dropped []string, err error) {
+	if err = check(); err == nil || len(fields) == 0 {
+		return nil, err
+	}
+	for _, f := range fields {
+		f.split()
+		for i := 0; i+1 < len(f.all); i += 2 {
+			if k := f.all[i].Value; !slices.Contains(ownFieldKeys, k) {
+				f.gone[k] = true
+			}
+		}
+		f.apply()
+	}
+	if err = check(); err != nil {
+		return nil, err
+	}
+	for _, f := range fields {
+		var keys []string
+		for k := range f.gone {
+			keys = append(keys, k)
+		}
+		// Şartlar optional va formula'ga tayanadi, şuning uçun oldin şu ikkisi qaytariladi.
+		slices.SortFunc(keys, func(a, b string) int {
+			first := func(k string) int { return slices.Index([]string{"", "formula", "optional"}, k) }
+			return cmp.Or(first(b)-first(a), strings.Compare(a, b))
+		})
+		var lost []string
+		for _, k := range keys {
+			f.gone[k] = false
+			f.apply()
+			if check() == nil {
+				continue
+			}
+			f.gone[k] = true
+			f.apply()
+			if k != "optional" { // ixtiyoriy bölolmaydigan tur (bool) - sozlama yöqolgani emas
+				lost = append(lost, k)
+			}
+		}
+		if len(lost) > 0 {
+			dropped = append(dropped, f.name+" ("+strings.Join(lost, ", ")+")")
+		}
+	}
+	return dropped, check()
 }

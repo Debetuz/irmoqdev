@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -213,5 +214,192 @@ func TestSeed_OffBalanceMarks(t *testing.T) {
 	post("other", "")
 	if err := seed(cash + capital + grp + child); err == nil || !strings.Contains(err.Error(), "Dt 009 Kt -") || marks() != "009" {
 		t.Errorf("yolğiz provodkali hisobdan belgi olindi: %v, %q", err, marks())
+	}
+}
+
+// Tekşiruv yozuv qulfi ostida butun jurnalni öqimaydi: faqat belgisi almaşgan hisoblar, indeks böyiça.
+func TestSeed_MarkedEntriesUseIndex(t *testing.T) {
+	ctx := context.Background()
+	e := openMigTestEngine(t)
+	if _, err := MigrateSchema(ctx, e, offBalanceReg(t, true), false); err != nil {
+		t.Fatal(err)
+	}
+	for _, side := range []string{"debit_account", "credit_account"} {
+		rows, err := e.db.Query("EXPLAIN QUERY PLAN "+markedEntriesSQL("ledger_journal", "chart_main", side, 1), "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var s string
+			if err := rows.Scan(&id, &parent, &unused, &s); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, s)
+		}
+		rows.Close()
+		if got := strings.Join(plan, "\n"); !strings.Contains(got, "SEARCH l USING INDEX") || strings.Contains(got, "SCAN l") {
+			t.Errorf("%s:\n%s", side, got)
+		}
+	}
+}
+
+// Belgi bilan birga kelgan boşqa özgariş rad etilganda saqlanmaydi, belgi almaşişi esa hisobotda körinadi.
+func TestMigrate_MarksInSameTransaction(t *testing.T) {
+	ctx := context.Background()
+	for _, destructive := range []bool{false, true} {
+		e := openMigTestEngine(t)
+		on, off := offBalanceReg(t, true), offBalanceReg(t, false)
+		if _, err := MigrateSchema(ctx, e, on, false); err != nil {
+			t.Fatal(err)
+		}
+		id := on.ChartsOfAccounts["Main"].AccountID("grp").String()
+		insert := "INSERT INTO ledger_journal (id, recorder_id, recorder_type, line_no, period, debit_account, credit_account, amount, created_at) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0001-000000000001', 'X', 1, '2026-01-01T00:00:00Z', ?, NULL, '1.00', '2026-01-01T00:00:00Z')"
+		if _, err := e.db.Exec(insert, id); err != nil {
+			t.Fatal(err)
+		}
+		var marks *storage.ChartMarksError
+		if _, err := MigrateSchemaOpts(ctx, e, off, false, destructive); !errors.As(err, &marks) || marks.Debit != "001" || marks.Credit != "-" {
+			t.Errorf("destructive=%v: %v", destructive, err)
+		}
+		var mark bool
+		if err := e.db.QueryRow("SELECT off_balance FROM chart_main WHERE id = ?", id).Scan(&mark); err != nil || !mark {
+			t.Errorf("destructive=%v: belgi %v, %v", destructive, mark, err)
+		}
+		if _, err := e.db.Exec("DELETE FROM ledger_journal"); err != nil {
+			t.Fatal(err)
+		}
+		cs, err := MigrateSchemaOpts(ctx, e, off, false, destructive)
+		if err != nil || !strings.Contains(fmt.Sprint(cs), "001 endi balans hisobi") {
+			t.Errorf("destructive=%v: %v %v", destructive, cs, err)
+		}
+	}
+}
+
+// Sxemadan olib taşlangan jurnal provodkalari bilan bazada qoladi: belgi ularga ham zid bölmasin, aks holda jurnal
+// qaytarilganda ötgan davr balansi teng çiqmaydi. Yakka rejani yoziş ham şu tekşiruvdan ötadi.
+func TestSeed_MarksCheckDetachedLedger(t *testing.T) {
+	ctx := context.Background()
+	e := openMigTestEngine(t)
+	old, next := offBalanceReg(t, true), offBalanceReg(t, true)
+	if _, err := MigrateSchema(ctx, e, old, false); err != nil {
+		t.Fatal(err)
+	}
+	chart := old.ChartsOfAccounts["Main"]
+	if err := e.Insert(ctx, storage.Record{Table: "ledger_journal", ID: "00000000-0000-0000-0000-000000000001", Fields: map[string]any{
+		"recorder_id": "00000000-0000-0000-0001-000000000001", "recorder_type": "X", "line_no": int64(1), "period": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		"debit_account": chart.AccountID("acc_50").String(), "credit_account": chart.AccountID("acc_85").String(), "subconto_dt": "{}", "subconto_ct": "{}", "amount": "1.00"}}); err != nil {
+		t.Fatal(err)
+	}
+	delete(next.AccountingRegisters, "Journal")
+	cash := next.ChartsOfAccounts["Main"].Accounts["acc_50"]
+	cash.OffBalance, cash.Code = true, "5011"
+	for _, destructive := range []bool{false, true} {
+		var marks *storage.ChartMarksError
+		if _, err := MigrateSchemaOpts(ctx, e, next, false, destructive); !errors.As(err, &marks) || marks.Ledger != "ledger_journal" || marks.Debit != "5010" || marks.Credit != "8500" {
+			t.Errorf("destructive=%v: %v", destructive, err)
+		}
+	}
+	if err := SeedChartOfAccounts(ctx, e.db, next.ChartsOfAccounts["Main"]); !errors.As(err, new(*storage.ChartMarksError)) {
+		t.Errorf("yakka reja: %v", err)
+	}
+}
+
+// Çaqiruvçining tranzaksiyasida rad etilgan belgi: u xatodan keyin qolgan işini saqlasa ham, belgi bazada almaşmaydi
+// (PostgreSQL tengdoşi - TestIntegration_RejectedMarkLeavesNoTrace).
+func TestSeed_RejectedMarkLeavesNoTrace(t *testing.T) {
+	ctx := context.Background()
+	e := openMigTestEngine(t)
+	old, next := offBalanceReg(t, true), offBalanceReg(t, true)
+	if _, err := MigrateSchema(ctx, e, old, false); err != nil {
+		t.Fatal(err)
+	}
+	chart := old.ChartsOfAccounts["Main"]
+	if err := e.Insert(ctx, storage.Record{Table: "ledger_journal", ID: "00000000-0000-0000-0000-000000000001", Fields: map[string]any{
+		"recorder_id": "00000000-0000-0000-0001-000000000001", "recorder_type": "X", "line_no": int64(1), "period": time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		"debit_account": chart.AccountID("acc_50").String(), "credit_account": chart.AccountID("acc_85").String(), "subconto_dt": "{}", "subconto_ct": "{}", "amount": "1.00"}}); err != nil {
+		t.Fatal(err)
+	}
+	next.ChartsOfAccounts["Main"].Accounts["acc_50"].OffBalance = true
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedAllChartsOfAccounts(ctx, tx, next); !errors.As(err, new(*storage.ChartMarksError)) {
+		t.Errorf("zid belgi: %v", err)
+	}
+	if _, err := tx.Exec("UPDATE ledger_journal SET line_no = 2"); err != nil {
+		t.Errorf("çaqiruvçining tranzaksiyasi yaroqsiz: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Error(err)
+	}
+	var off bool
+	if err := e.db.QueryRow("SELECT off_balance FROM chart_main WHERE name = 'acc_50'").Scan(&off); err != nil || off {
+		t.Errorf("rad etilgan belgi saqlandi: %v %v", off, err)
+	}
+}
+
+// Belgilari bazadagidek qoldirilgan rejada mavjud hisob guruhga aylantirilmaydi: yangi hisob oddiy hisob ostiga ham yozilmaydi.
+// Aks holda provodkasi bor hisob ostida subschyot paydo bölib, u guruh ham, barg ham bölib qolardi.
+func TestSeed_KeptParentNotGroup(t *testing.T) {
+	ctx := context.Background()
+	e := openMigTestEngine(t)
+	load := func(group, extra, mark string) *metadata.SchemaRegistry {
+		t.Helper()
+		reg, err := metadata.LoadFS(fstest.MapFS{"chart.yaml": {Data: []byte("kind: chart_of_accounts\nname: Main\naccounts:\n  - {name: cash, code: \"5010\", title: A" + group + "}\n" + extra +
+			"  - {name: rent, code: \"001\", title: C" + mark + "}\n")}}, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reg
+	}
+	if _, err := MigrateSchema(ctx, e, load("", "", ", off_balance: true"), false); err != nil {
+		t.Fatal(err)
+	}
+	next := load(", is_group: true", "  - {name: cash_1, code: \"5011\", title: A1, parent: cash}\n", "")
+	if differ, err := e.KeepChartMarks(ctx, next); err != nil || len(differ) != 1 {
+		t.Fatalf("%v %v", differ, err)
+	}
+	if err := SeedAllChartsOfAccounts(ctx, e.db, next); err != nil {
+		t.Fatal(err)
+	}
+	if skipped, err := SeedMissingChartAccounts(ctx, e.db, next); err != nil || fmt.Sprint(skipped) != "[Main.cash_1]" {
+		t.Errorf("yozilmagan hisob aytilmadi: %v %v", skipped, err)
+	}
+	var n, group int
+	if err := e.db.QueryRow("SELECT COUNT(*), (SELECT is_group FROM chart_main WHERE name = 'cash') FROM chart_main WHERE name = 'cash_1'").Scan(&n, &group); err != nil || n != 0 || group != 0 {
+		t.Errorf("oddiy hisob ostida %d hisob, guruh %d: %v", n, group, err)
+	}
+}
+
+// Belgilari bazadagidek qoldirilgan rejaga keyingi yoziş mavjud hisoblarga tegmaydi: boşqa guruhga köçirilgan hisob yangi
+// guruhda eski belgi bilan qolardi. Yangi hisoblar qöşiladi.
+func TestKeepChartMarks_KeepsHierarchy(t *testing.T) {
+	ctx := context.Background()
+	load := func(leafParent, extra string) *metadata.SchemaRegistry {
+		t.Helper()
+		reg, err := metadata.LoadFS(fstest.MapFS{"chart.yaml": {Data: []byte("kind: chart_of_accounts\nname: Main\naccounts:\n  - {name: off, code: \"001\", title: O, is_group: true, off_balance: true}\n" +
+			"  - {name: on, code: \"10\", title: N, is_group: true}\n  - {name: leaf, code: \"001.1\", title: L, parent: " + leafParent + "}\n" + extra)}}, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reg
+	}
+	e := openMigTestEngine(t)
+	if _, err := MigrateSchema(ctx, e, load("off", ""), false); err != nil {
+		t.Fatal(err)
+	}
+	next := load("on", "  - {name: new, code: \"10.2\", title: Y, parent: on}\n")
+	if got, err := e.KeepChartMarks(ctx, next); err != nil || fmt.Sprint(got) != "[Main: 001.1]" {
+		t.Fatalf("farq: %v %v", got, err)
+	}
+	if _, err := MigrateSchema(ctx, e, next, false); err != nil {
+		t.Fatal(err)
+	}
+	var bad, n int
+	if err := e.db.QueryRow("SELECT COUNT(*), COALESCE(SUM(a.off_balance <> p.off_balance), 0) FROM chart_main a JOIN chart_main p ON p.id = a.parent_id").Scan(&n, &bad); err != nil || n != 2 || bad != 0 {
+		t.Errorf("ota-bola: %d ta, belgisi har xil %d ta (%v)", n, bad, err)
 	}
 }

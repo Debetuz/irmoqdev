@@ -5,14 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
@@ -25,22 +28,80 @@ import (
 // havolalar nom bilan, decimal — Excel soni (matndan, aniqligi o'zgarmaydi), "Jami" qatori.
 // Ruxsatlar va RLS oddiy hisobot bilan bir xil (o'sha handler ishlaydi).
 
+type xlsxColumn struct {
+	Name     string            `json:"name"`
+	Type     string            `json:"type"`
+	Scale    int               `json:"scale"`
+	RefKind  string            `json:"ref_kind"`
+	RefName  string            `json:"ref_name"`
+	Synonyms map[string]string `json:"synonyms"`
+}
+
 type xlsxReport struct {
 	Name     string            `json:"name"`
 	Title    string            `json:"title"`
 	Synonyms map[string]string `json:"synonyms"`
-	Columns  []struct {
-		Name     string            `json:"name"`
-		Type     string            `json:"type"`
-		Scale    int               `json:"scale"`
-		RefKind  string            `json:"ref_kind"`
-		RefName  string            `json:"ref_name"`
-		Synonyms map[string]string `json:"synonyms"`
-	} `json:"columns"`
-	Rows []struct {
+	Columns  []xlsxColumn      `json:"columns"`
+	Rows     []struct {
 		Cells map[string]any `json:"cells"`
 	} `json:"rows"`
-	Totals map[string]any `json:"totals"`
+	Totals      map[string]any `json:"totals"`
+	QueryTotals *xlsxTotals    `json:"query_totals"`
+}
+
+type xlsxTreeColumn struct {
+	Name string `json:"name"`
+}
+
+// xlsxTotals - sörovdagi TOTALS daraxti (placedTotals ning JSON körinişi).
+type xlsxTotals struct {
+	Columns []xlsxTreeColumn  `json:"columns"`
+	Groups  []xlsxColumn      `json:"totals_groups"` // guruh ustunlari, natijada yaşirilgani ham
+	Fields  []xlsxColumn      `json:"totals_fields"` // har jamlanmaning ustuni (placeTotals)
+	Source  []int             `json:"totals_source"` // u hisoblangan ustun (Columns dagi örni), COUNT(*) - -1
+	Root    *query.TotalsNode `json:"root"`
+}
+
+// show - jamlanma turgan natija ustuni cols da yöq (foydalanuvçi yaşirgan), u hisoblangan boşqa ustun esa bor bölsa, jamlanma
+// öşanga ötadi; u ham band bölsa öz ustuni oçiladi. Qaytadi - körinadigan ustunlar. Ekran va CSV - app.js, totalsRows.
+func (t *xlsxTotals) show(cols []xlsxColumn) []xlsxColumn {
+	named := func(list []xlsxColumn, name string) bool {
+		return slices.ContainsFunc(list, func(c xlsxColumn) bool { return c.Name == name })
+	}
+	result := func(name string) bool {
+		return slices.ContainsFunc(t.Columns, func(c xlsxTreeColumn) bool { return c.Name == name })
+	}
+	for i := range t.Fields {
+		f := &t.Fields[i]
+		if named(cols, f.Name) || !result(f.Name) || t.Source[i] < 0 {
+			continue
+		}
+		src := t.Columns[t.Source[i]].Name
+		if !named(cols, src) {
+			continue
+		}
+		if !named(t.Fields, src) && !named(t.Groups, src) {
+			f.Name = src
+			continue
+		}
+		own := f.Name
+		for result(own) || named(t.Fields, own) {
+			own += "_total"
+		}
+		f.Name = own
+		cols = append(cols, *f)
+	}
+	return cols
+}
+
+// own - jamlanmalarning natijada yöq, öz ustunlari.
+func (t *xlsxTotals) own() (out []xlsxColumn) {
+	for _, f := range t.Fields {
+		if !slices.ContainsFunc(t.Columns, func(c xlsxTreeColumn) bool { return c.Name == f.Name }) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 var xlsxTotalWord = map[string]string{"ru": "Итого", "en": "Total", "uz-Latn": "Jami", "uz-Cyrl": "Жами"}
@@ -87,6 +148,13 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("hisobot natijasini o'qib bo'lmadi: %w", err))
 		return
 	}
+	tree := rep.QueryTotals
+	if tree != nil && tree.Root == nil {
+		tree = nil
+	}
+	if tree != nil {
+		rep.Columns = append(rep.Columns, tree.own()...)
+	}
 	if cols != "" {
 		byName := map[string]int{}
 		for i, c := range rep.Columns {
@@ -102,16 +170,29 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 			rep.Columns = picked
 		}
 	}
+	// Guruh nomi va "Jami" sözi turadigan ustun: jamlanmasi yöq birinçisi. Hammasida jamlanma bölsa oldiga nom ustuni qöşiladi.
+	total, nameAt := map[string]xlsxColumn{}, 0
+	if tree != nil {
+		rep.Columns = tree.show(rep.Columns)
+		for _, f := range tree.Fields {
+			total[f.Name] = f
+		}
+		nameAt = slices.IndexFunc(rep.Columns, func(c xlsxColumn) bool { _, ok := total[c.Name]; return !ok })
+		if nameAt < 0 {
+			var titles []string
+			for _, g := range tree.Groups {
+				titles = append(titles, pickSyn(g.Synonyms, lang, g.Name))
+			}
+			nameAt = 0
+			rep.Columns = append([]xlsxColumn{{Synonyms: map[string]string{lang: strings.Join(titles, " / ")}}}, rep.Columns...)
+		}
+	}
 	labels := map[string]map[string]string{}
 	header := make([]string, len(rep.Columns))
 	for i, c := range rep.Columns {
 		header[i] = pickSyn(c.Synonyms, lang, c.Name)
-		if c.RefKind != "" && labels[c.RefKind+"/"+c.RefName] == nil {
-			labels[c.RefKind+"/"+c.RefName] = s.refLabelMap(r.Context(), c.RefKind, c.RefName)
-		}
 	}
-	cell := func(i int, v any, bold bool) xlsx.Cell {
-		c := rep.Columns[i]
+	cell := func(c xlsxColumn, v any, bold bool) xlsx.Cell {
 		if v == nil {
 			return xlsx.Cell{Bold: bold}
 		}
@@ -121,7 +202,11 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 		case "int":
 			return xlsx.Cell{Text: fmt.Sprint(v), Num: true, Bold: bold}
 		case "ref":
-			if l, ok := labels[c.RefKind+"/"+c.RefName][fmt.Sprint(v)]; ok {
+			key := c.RefKind + "/" + c.RefName
+			if labels[key] == nil {
+				labels[key] = s.refLabelMap(r.Context(), c.RefKind, c.RefName)
+			}
+			if l, ok := labels[key][fmt.Sprint(v)]; ok {
 				return xlsx.Cell{Text: closedRefText(l, fmt.Sprint(v)), Bold: bold}
 			}
 		case "timestamp":
@@ -133,27 +218,46 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 				return xlsx.Cell{Text: t.UTC().Format(f), Bold: bold}
 			}
 		}
-		return xlsx.Cell{Text: fmt.Sprint(v), Bold: bold}
+		_, num := v.(json.Number) // matn yoki havola ustunidagi COUNT
+		return xlsx.Cell{Text: fmt.Sprint(v), Num: num, Bold: bold}
 	}
 	rows := make([][]xlsx.Cell, 0, len(rep.Rows)+1)
-	for _, row := range rep.Rows {
+	add := func(cells map[string]any, bold bool) []xlsx.Cell {
 		line := make([]xlsx.Cell, len(rep.Columns))
 		for i, c := range rep.Columns {
-			line[i] = cell(i, row.Cells[c.Name], false)
-		}
-		rows = append(rows, line)
-	}
-	if len(rep.Totals) > 0 && len(rep.Columns) > 0 {
-		line := make([]xlsx.Cell, len(rep.Columns))
-		for i, c := range rep.Columns {
-			if v, ok := rep.Totals[c.Name]; ok {
-				line[i] = cell(i, v, true)
+			if t, ok := total[c.Name]; ok && bold {
+				c = t
 			}
-		}
-		if line[0].Text == "" {
-			line[0] = xlsx.Cell{Text: xlsxTotalWord[lang], Bold: true}
+			line[i] = cell(c, cells[c.Name], bold)
 		}
 		rows = append(rows, line)
+		return line
+	}
+	totals := rep.Totals
+	if tree != nil {
+		totals = walkQueryTotals(tree, func(level string, key any, cells map[string]any) {
+			if level == "" {
+				add(cells, false)
+				return
+			}
+			line, at := add(cells, true), nameAt
+			is := func(c xlsxColumn) bool { return c.Name == level }
+			if i := slices.IndexFunc(rep.Columns, is); i >= 0 {
+				at = i
+			}
+			if i := slices.IndexFunc(tree.Groups, is); i >= 0 && at < len(line) {
+				line[at] = cell(tree.Groups[i], key, true)
+			}
+		})
+	} else {
+		for _, row := range rep.Rows {
+			add(row.Cells, false)
+		}
+	}
+	if len(totals) > 0 && len(rep.Columns) > 0 {
+		if line := add(totals, true); line[nameAt].Text == "" {
+			line[nameAt] = xlsx.Cell{Text: xlsxTotalWord[lang], Bold: true}
+		}
 	}
 	title := pickSyn(rep.Synonyms, lang, rep.Title)
 	if title == "" {
@@ -167,6 +271,49 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.xlsx"; filename*=UTF-8''%s.xlsx`, rep.Name, url.PathEscape(title)))
 	_, _ = w.Write(buf.Bytes())
+}
+
+// walkQueryTotals - TOTALS daraxtining qatorlari ekrandagi tartibda (app.js, totalsRows): guruh qatori (level - ustun nomi, key -
+// guruh qiymati, cells - jami), ostida ajratilgan guruhlar va batafsil qatorlar (level = ""). Natija - umumiy jami (OVERALL).
+func walkQueryTotals(tree *xlsxTotals, emit func(level string, key any, cells map[string]any)) map[string]any {
+	totalAt := func(n *query.TotalsNode) map[string]any {
+		m := map[string]any{}
+		for i, f := range tree.Fields {
+			if i < len(n.Totals) {
+				m[f.Name] = n.Totals[i]
+			}
+		}
+		return m
+	}
+	var walk func(n *query.TotalsNode)
+	walk = func(n *query.TotalsNode) {
+		next := 0 // hali çiqarilmagan birinçi guruh
+		groupsBefore := func(row int) {
+			for ; next < len(n.Children) && n.Children[next].First < row; next++ {
+				c := n.Children[next]
+				emit(c.Level, c.Key, totalAt(c))
+				walk(c)
+			}
+		}
+		for i, r := range n.Rows {
+			if i < len(n.RowIdx) {
+				groupsBefore(n.RowIdx[i])
+			}
+			cells := map[string]any{}
+			for j, c := range tree.Columns {
+				if j < len(r) {
+					cells[c.Name] = r[j]
+				}
+			}
+			emit("", nil, cells)
+		}
+		groupsBefore(math.MaxInt)
+	}
+	walk(tree.Root)
+	if tree.Root.Level != "OVERALL" {
+		return nil
+	}
+	return totalAt(tree.Root)
 }
 
 // refLabelMap — havola qiymatlarining nomlari (çop va xlsx eksport uchun): ma'lumotnoma — nom maydoni,

@@ -62,9 +62,10 @@ type sqlLedgerTotals struct {
 	totalsTable string // ltotals_<nom>
 	resCols     []string
 	resKinds    []column
+	state       *storage.TotalsState
 }
 
-func (e *Engine) configureLedgerTotals(c *totalsConfig, reg *metadata.SchemaRegistry) error {
+func (e *Engine) configureLedgerTotals(c, prev *totalsConfig, reg *metadata.SchemaRegistry) error {
 	c.ledgerTotals = map[string]*sqlLedgerTotals{}
 	for _, name := range sortedKeys2(reg.AccountingRegisters) {
 		r := reg.AccountingRegisters[name]
@@ -72,24 +73,33 @@ func (e *Engine) configureLedgerTotals(c *totalsConfig, reg *metadata.SchemaRegi
 			c.totalsOff = append(c.totalsOff, LedgerTotalsTable(r.Name))
 			continue
 		}
-		lt := &sqlLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}
-		lt.spec.Ledger = r.Name
-		for _, f := range r.Resources {
-			typ, err := sqliteColumnType(f)
-			if err != nil {
-				return err
-			}
-			k, err := parseDeclType(typ)
-			if err != nil {
-				return err
-			}
-			lt.spec.Resources = append(lt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
-			lt.resCols = append(lt.resCols, sqliteColumnName(f.Name))
-			lt.resKinds = append(lt.resKinds, k)
+		lt, err := newLedgerTotals(r)
+		if err != nil {
+			return err
 		}
+		lt.state = prev.totalsState(lt.table)
 		c.ledgerTotals[lt.table] = lt
 	}
 	return nil
+}
+
+func newLedgerTotals(r *metadata.AccountingRegisterDef) (*sqlLedgerTotals, error) {
+	lt := &sqlLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}
+	lt.spec.Ledger = r.Name
+	for _, f := range r.Resources {
+		typ, err := sqliteColumnType(f)
+		if err != nil {
+			return nil, err
+		}
+		k, err := parseDeclType(typ)
+		if err != nil {
+			return nil, err
+		}
+		lt.spec.Resources = append(lt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
+		lt.resCols = append(lt.resCols, sqliteColumnName(f.Name))
+		lt.resKinds = append(lt.resKinds, k)
+	}
+	return lt, nil
 }
 
 func (lt *sqlLedgerTotals) columns() []string {
@@ -376,10 +386,16 @@ func (lt *sqlLedgerTotals) halvesSQL(table string, names []string, scalars []str
 }
 
 // SyncLedger — jamlanma bo'sh, provodkalar bor bo'lsa qayta quradi.
-func (e *Engine) syncLedgerTotals(ctx context.Context) error {
+func (e *Engine) syncLedgerTotals(ctx context.Context, stale map[string]bool) error {
 	conf := e.cfg()
 	for _, name := range sortedKeys2(conf.ledgerTotals) {
 		lt := conf.ledgerTotals[name]
+		if !lt.state.Readable() || stale[lt.totalsTable] {
+			if err := e.rebuildLedgerTotals(ctx, lt); err != nil {
+				return err
+			}
+			continue
+		}
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+lt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)
@@ -414,21 +430,27 @@ func (e *Engine) rebuildLedgerTotals(ctx context.Context, lt *sqlLedgerTotals) e
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	st := tx.(*sqliteTx)
-	if _, err := st.tx.ExecContext(ctx, "DELETE FROM "+lt.totalsTable); err != nil {
-		_ = tx.Rollback(ctx)
+	if err := e.refillLedgerTotals(ctx, st.tx, lt); err != nil {
+		return err
+	}
+	if err := e.clearStale(ctx, st.tx, lt.totalsTable); err != nil {
+		return err
+	}
+	return lt.state.Commit(func() error { return tx.Commit(ctx) })
+}
+
+// refillLedgerTotals - jamlanma jadvalini provodkalardan qaytadan töldiradi.
+func (e *Engine) refillLedgerTotals(ctx context.Context, conn execQuerier, lt *sqlLedgerTotals) error {
+	if _, err := conn.ExecContext(ctx, "DELETE FROM "+lt.totalsTable); err != nil {
 		return translateError(err)
 	}
-	recs, err := e.ledgerRecords(ctx, st.tx, lt, "", nil)
+	recs, err := e.ledgerRecords(ctx, conn, lt, "", nil)
 	if err != nil {
-		_ = tx.Rollback(ctx)
 		return err
 	}
-	if err := lt.applyRecords(ctx, st.tx, recs, +1); err != nil {
-		_ = tx.Rollback(ctx)
-		return err
-	}
-	return tx.Commit(ctx)
+	return lt.applyRecords(ctx, conn, recs, +1)
 }
 
 type ledgerTotalsRow struct {

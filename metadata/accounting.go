@@ -99,6 +99,9 @@ type ChartOfAccountsDef struct {
 
 	byCode map[string]*AccountDef
 	order  []string // deterministik (kod, keyin nom) tartib — DDL/hash uchun
+
+	kept    bool // belgilar bazadagidek qoldirilgan (KeepOffBalance)
+	offKept bool // şunda bazada balansdan taşqari hisob bor (dasturda qöşilgani ham)
 }
 
 // Account — nomi bo'yicha O(1) topadi.
@@ -110,6 +113,9 @@ func (c *ChartOfAccountsDef) Account(name string) (*AccountDef, bool) {
 // HasOffBalance - rejada balansdan taşqari hisob bormi. Yöq bölsa hisoblar jadvalida ustun ham, provodkada böş tomon
 // ham yöq: jadvallar va qoidalar avvalgidek.
 func (c *ChartOfAccountsDef) HasOffBalance() bool {
+	if c.offKept {
+		return true
+	}
 	for _, a := range c.Accounts {
 		if a.OffBalance {
 			return true
@@ -117,6 +123,48 @@ func (c *ChartOfAccountsDef) HasOffBalance() bool {
 	}
 	return false
 }
+
+// DeclaresOffBalance - SXEMADA kamida bitta hisob balansdan taşqari deb yozilganmi. HasOffBalance dan farqi: belgilar bazadagidek
+// qoldirilgan bölsa ham javob özgarmaydi. Yöq bölsa keyingi "▶" hamma belgini oladi.
+func (c *ChartOfAccountsDef) DeclaresOffBalance() bool {
+	for _, a := range c.Accounts {
+		if a.offBalance != nil && *a.offBalance {
+			return true
+		}
+	}
+	return false
+}
+
+// KeepOffBalance - belgilar bazadagidek qoladi: sxemadagisi hali yozilmagan yoki eski provodka tufayli rad etilgan. marks -
+// hisob ID si -> belgi (nil - bazada ustun yöq). Bazada hali yöq hisob otasining belgisini oladi. Belgisi farq qilgan
+// hisoblarning kodi qaytadi. Reyestr hali hamma uçun oçilmagan paytda çaqiriladi: qulf yöq.
+func (c *ChartOfAccountsDef) KeepOffBalance(marks map[string]bool) []string {
+	var mark func(a *AccountDef) bool
+	mark = func(a *AccountDef) bool {
+		if off, ok := marks[c.AccountID(a.Name).String()]; ok || marks == nil {
+			return off
+		}
+		if a.parent != nil {
+			return mark(a.parent)
+		}
+		return a.OffBalance
+	}
+	var differ []string
+	for _, a := range c.OrderedAccounts() {
+		if off := mark(a); off != a.OffBalance {
+			a.OffBalance = off
+			differ = append(differ, a.Code)
+		}
+	}
+	c.kept = len(differ) > 0
+	for _, off := range marks {
+		c.offKept = c.offKept || off
+	}
+	return differ
+}
+
+// Kept - sxemadagi belgilar bazadagidan farq qildi va bazadagilari qoldirildi (KeepOffBalance).
+func (c *ChartOfAccountsDef) Kept() bool { return c.kept }
 
 // AccountByCode — ko'rinadigan kod bo'yicha O(1) topadi.
 func (c *ChartOfAccountsDef) AccountByCode(code string) (*AccountDef, bool) {

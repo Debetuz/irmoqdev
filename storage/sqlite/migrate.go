@@ -30,8 +30,9 @@ func MigrateSchema(ctx context.Context, e *Engine, reg *metadata.SchemaRegistry,
 }
 
 // MigrateSchemaOpts - destructive=true bo'lsa sxemada yo'q ustunlar O'CHIRILADI (ma'lumoti bilan), turi o'zgarganlari
-// o'zgartiriladi (SQLite: faqat hisobot). Qarang migrate_destructive.go.
-func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegistry, dryRun, destructive bool) ([]MigrateChange, error) {
+// o'zgartiriladi (SQLite: faqat hisobot). Qarang migrate_destructive.go. marker - tuzilma özgargan bölsa Commit'dan oldin, öşa
+// tranzaksiyada çaqiriladi: çaqiruvçi bazaga "yarim qöllangan" belgisini tuzilma bilan birga yozadi (xatosi hammasini bekor qiladi).
+func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegistry, dryRun, destructive bool, marker ...func(context.Context, *sql.Tx) error) ([]MigrateChange, error) {
 	var tx *sql.Tx
 	var err error
 	// Sxemadan olib taşlangan NOT NULL ustunlar (migrate_orphans.go): ularni bösatiş jadvalni qayta qurişni, demak
@@ -104,6 +105,9 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 		return nil, err
 	}
 	changes = append(changes, newTables...)
+	if err := markStaleTotals(ctx, tx, offTotals(reg)); err != nil {
+		return nil, err
+	}
 
 	orph, optional, err := staleNotNull(ctx, tx, reg)
 	if err != nil {
@@ -171,9 +175,20 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 		}
 	}
 
+	// Hisoblar rejasi şu tranzaksiyada va ustunlar öçirilişidan OLDIN: eski provodkaga zid belgi rad etilsa, tuzilma ham
+	// özgarmay qoladi; keyin yozilsa, buzuvçi rejim off_balance ustunini eski belgi soliştirilmasdan öçirib yuborardi.
+	marks, err := seedCharts(ctx, tx, sortedCharts(reg), reg)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, marks...)
+
 	if destructive {
 		ds, err := migrateDestructive(ctx, tx, reg, touched)
 		if err != nil {
+			return nil, err
+		}
+		if err := e.refillRetyped(ctx, tx, reg, ds); err != nil {
 			return nil, err
 		}
 		changes = append(changes, ds...)
@@ -208,6 +223,14 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 
 	if dryRun {
 		return changes, nil
+	}
+	for _, fn := range marker {
+		if fn == nil || len(changes) == 0 {
+			continue
+		}
+		if err := fn(ctx, tx); err != nil {
+			return nil, fmt.Errorf("migrate: holat belgisi yozilmadi: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, translateError(err)
@@ -250,6 +273,8 @@ const (
 	MigrateEnumValues MigrateChangeKind = "enum_values"
 	// MigrateOrphanTable - sxemada yöq maʼlumotnoma/hujjat jadvali yozuvlari bilan bazada qoldi (2026-12-20, tekşiruv M9).
 	MigrateOrphanTable MigrateChangeKind = "orphan_table"
+	// MigrateAccountMark - mavjud hisobning balansdan taşqari belgisi almaşdi (Column - hisob kodi, To - yangi belgi).
+	MigrateAccountMark MigrateChangeKind = "account_mark"
 )
 
 type MigrateChange struct {
@@ -258,6 +283,11 @@ type MigrateChange struct {
 	Column string
 	From   string
 	To     string
+}
+
+// RetypesMoves - harakat jadvali (ötkaziş yozadigan) ustunining turi özgaradi.
+func (c MigrateChange) RetypesMoves() bool {
+	return c.Kind == MigrateRetypeColumn && isAppendOnly(c.Table)
 }
 
 func (c MigrateChange) String() string {
@@ -278,6 +308,11 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: maydon ixtiyoriy - ustun endi NULL qabul qiladi (maʼlumot özgarmadi)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
+	case MigrateAccountMark:
+		if c.To == "true" {
+			return fmt.Sprintf("%s: %s endi balansdan taşqari hisob", c.Table, c.Column)
+		}
+		return fmt.Sprintf("%s: %s endi balans hisobi", c.Table, c.Column)
 	case MigrateOrphanTable:
 		return fmt.Sprintf("DIQQAT: %s sxemada yöq, lekin bazada %s ta yozuv bilan qoldi - maʼlumotnoma, hujjat yoki tabel qismi qayta nomlangan bölsa, maʼlumot yangi jadvalga köçirilmadi (yangi jadval böş)", c.Table, c.To)
 	case MigrateEnumValues:

@@ -29,8 +29,8 @@ import (
 //
 // `visible_when` / `required_when` / `readonly_when` — hujjat sarlavhasi va ma'lumotnoma rekvizitlarida; shartlar
 // shu obyektning boshqa maydonlariga (VA bilan). required_when serverda tekshiriladi (faqat `optional: true`
-// maydonda ma'noli), visible_when faqat optional yoki formula maydonda (yashirin majburiy maydonni to'ldirib
-// bo'lmasdi), readonly_when - faqat interfeys.
+// maydonda ma'noli), visible_when optional, formula, bool va xususiyatlar (ChartOfCharacteristics) maydonida (boşqa
+// yashirin majburiy maydonni to'ldirib bo'lmasdi), readonly_when - faqat interfeys.
 
 // Shart operatorlari.
 const (
@@ -206,7 +206,9 @@ func checkFieldLogic(el errorList, reg *SchemaRegistry, fileOf map[string]string
 				}
 			}
 		}
-		if len(f.VisibleWhen) > 0 && !f.Optional && f.Formula == nil {
+		_, chars := f.RefChartOfCharacteristics()
+		neverEmpty := f.Type == TypeBool || chars // bularda optional bölmaydi: bayroqça har doim true/false, xususiyatlar özi ixtiyoriy
+		if len(f.VisibleWhen) > 0 && !f.Optional && f.Formula == nil && !neverEmpty {
 			fel.addf(fmt.Sprintf("%s[%d].visible_when", path, i), "%s: %q yashirilishi mumkin - optional: true bo'lishi kerak (yashirin majburiy maydonni to'ldirib bo'lmaydi)", obj, f.Name)
 		}
 		if len(f.RequiredWhen) > 0 && !f.Optional {

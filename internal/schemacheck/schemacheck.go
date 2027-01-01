@@ -7,6 +7,7 @@ package schemacheck
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"testing/fstest"
 
 	"gopkg.in/yaml.v3"
 
@@ -120,19 +122,55 @@ func CheckText(fsys fs.FS, src string, w Where) []Problem {
 }
 
 // DirFS - sxema papkalari (asos va qatlamlar) app.yaml `packages:` paketlari bilan bitta körinişda.
-func DirFS(dirs ...string) (fs.FS, error) {
-	all, _, err := metadata.ExpandLayers(dirs)
+func DirFS(dirs ...string) (fs.FS, error) { return DraftFS(nil, nil, dirs...) }
+
+// DraftFS - DirFS, lekin hali diskka yozilmagan özgariş bilan: drafts eng ustida turadi, removed esa eng yuqori papkadan olib
+// taşlangan. Paketlar röyxati va şartnomasi ham şular bilan tekşiriladi.
+func DraftFS(drafts map[string][]byte, removed []string, dirs ...string) (fs.FS, error) {
+	top, gone := fstest.MapFS{}, map[string]bool{}
+	for p, data := range drafts {
+		top[p] = &fstest.MapFile{Data: data, Mode: 0o644}
+	}
+	shadow := maps.Clone(top) // olib taşlangan fayl paketlar uçun - böş fayl
+	for _, p := range removed {
+		gone[p], shadow[p] = true, &fstest.MapFile{Mode: 0o644}
+	}
+	all, _, err := metadata.ExpandLayersDraft(dirs, shadow)
 	if err != nil {
 		return nil, err
 	}
-	layers := make([]fs.FS, len(all))
+	layers := make([]fs.FS, len(all), len(all)+1)
 	for i, d := range all {
 		layers[i] = os.DirFS(d)
+	}
+	if n := len(layers) - 1; len(gone) > 0 && n >= 0 {
+		layers[n] = withoutFS{layers[n], gone}
+	}
+	if len(top) > 0 {
+		layers = append(layers, top)
 	}
 	if len(layers) == 1 {
 		return layers[0], nil
 	}
 	return metadata.NewOverlayFS(layers...), nil
+}
+
+// withoutFS - fs.FS, hidden dagi fayllarsiz.
+type withoutFS struct {
+	fs.FS
+	hidden map[string]bool
+}
+
+func (w withoutFS) Open(name string) (fs.File, error) {
+	if w.hidden[name] {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+	return w.FS.Open(name)
+}
+
+func (w withoutFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	ents, err := fs.ReadDir(w.FS, name)
+	return slices.DeleteFunc(ents, func(e fs.DirEntry) bool { return w.hidden[path.Join(name, e.Name())] }), err
 }
 
 // treeReader - fayl yöli -> YAML ildiz tuguni (öqilmasa nil), natija eslab qolinadi.

@@ -27,62 +27,69 @@ func migrateEnumChecks(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegi
 		if table == "" {
 			continue
 		}
-		want := storage.EnumChecks(stmt)
-		if len(want) == 0 {
-			continue
+		diffs, err := enumCheckDiffs(ctx, tx, table, stmt)
+		if err != nil {
+			return nil, err
 		}
-		var exists bool
-		if err := tx.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&exists); err != nil {
-			return nil, translateError(err)
-		}
-		if !exists {
-			continue
-		}
-		for _, col := range sortedKeys2(want) {
-			w := want[col]
-			rows, err := tx.QueryContext(ctx, `SELECT c.conname, pg_get_constraintdef(c.oid)
-				FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-				WHERE c.conrelid = $1::regclass AND c.contype = 'c' AND array_length(c.conkey, 1) = 1 AND a.attname = $2`, table, w.Column)
-			if err != nil {
-				return nil, translateError(err)
+		for _, d := range diffs {
+			w := d.want
+			if removed := storage.RemovedValues(d.have, w.Values); len(removed) > 0 {
+				var n int
+				if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table+` WHERE `+w.Column+`::text = ANY($1)`, pq.Array(removed)).Scan(&n); err != nil {
+					return nil, translateError(err)
+				}
+				if n > 0 {
+					return nil, fmt.Errorf("migrate %s.%s: olib taşlangan qiymat (%s) %d ta yozuvda bor - avval şu yozuvlarni boşqa qiymatga özgartiring yoki qiymatni sxemaga qaytaring",
+						table, w.Column, strings.Join(removed, ", "), n)
+				}
 			}
-			type con struct{ name, def string }
-			var cons []con
-			for rows.Next() {
-				var c con
-				if err := rows.Scan(&c.name, &c.def); err != nil {
-					rows.Close()
-					return nil, err
+			for _, q := range []string{
+				`ALTER TABLE ` + table + ` DROP CONSTRAINT "` + d.name + `"`,
+				`ALTER TABLE ` + table + ` ADD CONSTRAINT "` + d.name + `" ` + w.Text,
+			} {
+				if _, err := tx.ExecContext(ctx, q); err != nil {
+					return nil, fmt.Errorf("migrate %s.%s: ruxsat etilgan qiymatlar: %w", table, w.Column, translateError(err))
 				}
-				cons = append(cons, c)
 			}
-			rows.Close()
-			for _, c := range cons {
-				have := storage.QuotedValues(c.def)
-				if len(have) == 0 || storage.SameValues(have, w.Values) {
-					continue
-				}
-				if removed := storage.RemovedValues(have, w.Values); len(removed) > 0 {
-					var n int
-					if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table+` WHERE `+w.Column+`::text = ANY($1)`, pq.Array(removed)).Scan(&n); err != nil {
-						return nil, translateError(err)
-					}
-					if n > 0 {
-						return nil, fmt.Errorf("migrate %s.%s: olib taşlangan qiymat (%s) %d ta yozuvda bor - avval şu yozuvlarni boşqa qiymatga özgartiring yoki qiymatni sxemaga qaytaring",
-							table, w.Column, strings.Join(removed, ", "), n)
-					}
-				}
-				for _, q := range []string{
-					`ALTER TABLE ` + table + ` DROP CONSTRAINT "` + c.name + `"`,
-					`ALTER TABLE ` + table + ` ADD CONSTRAINT "` + c.name + `" ` + w.Text,
-				} {
-					if _, err := tx.ExecContext(ctx, q); err != nil {
-						return nil, fmt.Errorf("migrate %s.%s: ruxsat etilgan qiymatlar: %w", table, w.Column, translateError(err))
-					}
-				}
-				changes = append(changes, MigrateChange{Table: table, Kind: MigrateEnumValues, Column: w.Column})
-			}
+			changes = append(changes, MigrateChange{Table: table, Kind: MigrateEnumValues, Column: w.Column})
 		}
 	}
 	return changes, nil
+}
+
+type enumCheckDiff struct {
+	name string // bazadagi çeklov
+	have []string
+	want storage.EnumCheck
+}
+
+// enumCheckDiffs - jadvalning röyxati sxemadagidan farq qiladigan çeklovlari; jadval yöq bölsa böş.
+func enumCheckDiffs(ctx context.Context, q rowQuerier, table, stmt string) ([]enumCheckDiff, error) {
+	want := storage.EnumChecks(stmt)
+	var out []enumCheckDiff
+	for _, col := range sortedKeys2(want) {
+		w := want[col]
+		rows, err := q.QueryContext(ctx, `SELECT c.conname, pg_get_constraintdef(c.oid)
+			FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+			WHERE c.conrelid = to_regclass($1) AND c.contype = 'c' AND array_length(c.conkey, 1) = 1 AND a.attname = $2`, table, w.Column)
+		if err != nil {
+			return nil, translateError(err)
+		}
+		for rows.Next() {
+			var name, def string
+			if err := rows.Scan(&name, &def); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if have := storage.QuotedValues(def); len(have) > 0 && !storage.SameValues(have, w.Values) {
+				out = append(out, enumCheckDiff{name: name, have: have, want: w})
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, translateError(err)
+		}
+	}
+	return out, nil
 }

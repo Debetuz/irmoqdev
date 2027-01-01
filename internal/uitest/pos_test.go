@@ -164,7 +164,6 @@ func TestUI_PosPayWaitsForItem(t *testing.T) {
 		t.Error("tovar topilmagan, tölov oynasi oçildi")
 	}
 
-	p.slowPos("/catalogs/Items", 700)
 	p.fill("qidiruv", posSearch, "Nok")
 	p.key("Enter", 13)
 	p.key("F2", 113)

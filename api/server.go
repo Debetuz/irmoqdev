@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"github.com/Debetuz/irmoqdev/autobackup"
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
@@ -134,11 +135,17 @@ type Server struct {
 	LayerLocked bool
 	layerErr    atomic.Pointer[string]
 	ixProblems  atomic.Pointer[[]string] // B66: yoqilmagan noyob indekslar
+	markProb    atomic.Pointer[[]string] // bazaga yozilmagan balansdan taşqari belgilar
 	layerMu     sync.Mutex
 	schemaMu    sync.Mutex // sxema fayllarini öqib-yozadigan sörovlar navbati (schemaWrite)
 
+	// OnSchemaMigrated - "▶" baza tuzilmasini özgartirganda öşa tranzaksiya içida (faqat SQLite): standalone bazaga "sxema töliq
+	// qöllanmagan" belgisini yozadi, OnSchemaReloaded uni oxirida oladi. Ixtiyoriy.
+	OnSchemaMigrated func(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry) error
+
 	// OnSchemaReloaded — Konfigurator "▶" yangi reyestrni qabul qilgach chaqiriladi (standalone baza
-	// faylidagi sxema versiyasini yangilaydi). Ixtiyoriy.
+	// faylidagi sxema versiyasini yangilaydi). Ixtiyoriy. ErrRestartNeeded - qadam tugadi, maʼlumot migratsiyasi esa keyingi
+	// oçilişni kutadi.
 	OnSchemaReloaded func(ctx context.Context, reg *metadata.SchemaRegistry) error
 
 	// PackBase - universal irmoq.exe yo'li (B48d): berilgan bo'lsa Konfiguratorda "Dastur yig'ish" ishlaydi.
@@ -181,6 +188,13 @@ type Server struct {
 	// orqali oladi — almashtirish boshqa goroutine'da bo'lgani uchun Reg
 	// maydonini to'g'ridan-to'g'ri o'qish data race bo'lardi.
 	regv atomic.Pointer[metadata.SchemaRegistry]
+	// reloadFrom - "▶" bazani moslaştirgan, lekin qolgan qadamlari tugamagan bölsa oldingi reyestr (configurator_reload.go).
+	reloadFrom atomic.Pointer[metadata.SchemaRegistry]
+	// reloadUnknown - migratsiyaning Commit javobi yöqolgan: baza qaysi sxemada ekani nomaʼlum (keyingi migratsiyagaça).
+	reloadUnknown atomic.Bool
+	// updateDue - belgilarni yoki qatlam tuzatilişini kutgan yangilaş işlovçilari hali bajarilmagan: keyingi "▶" ham ularni
+	// sinaydi.
+	updateDue atomic.Bool
 }
 
 // reg — joriy sxema reyestri: issiq qayta yuklangani bo'lsa o'sha, aks holda
@@ -296,7 +310,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/configurator/layer/export", s.withAuth(s.handleLayerExport)) // B64e
 	mux.HandleFunc("POST /api/v1/configurator/layer/import", s.schemaWrite(s.handleLayerImport))
 	mux.HandleFunc("GET /api/v1/configurator/versions", s.withAuth(s.handleVersionsList)) // B54: versiyalar tarixi
-	mux.HandleFunc("POST /api/v1/configurator/versions", s.withAuth(s.handleVersionsCreate))
+	mux.HandleFunc("POST /api/v1/configurator/versions", s.schemaWrite(s.handleVersionsCreate))
 	mux.HandleFunc("GET /api/v1/configurator/versions/{id}/diff", s.withAuth(s.handleVersionsDiff))
 	mux.HandleFunc("POST /api/v1/configurator/versions/{id}/rollback", s.schemaWrite(s.handleVersionsRollback))
 	mux.HandleFunc("GET /api/v1/onec/sources", s.withAuth(s.handleOneCSources)) // 1C ulanishi (2026-12-06), admin

@@ -74,7 +74,7 @@ func expandChars(m map[string]any, names []string) map[string]any {
 		}
 		obj := map[string]any{}
 		dec := json.NewDecoder(strings.NewReader(raw))
-		dec.UseNumber() // int64 float64'ga siğmaydi
+		dec.UseNumber() // butun son float64 dan ötmasin: 2^53 dan kattasi özgarib ketardi
 		if err := dec.Decode(&obj); err != nil || obj == nil {
 			obj = map[string]any{}
 		}

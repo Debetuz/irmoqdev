@@ -299,13 +299,8 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	_ = enc.Close()
-	if err := sf.Write(full, buf.Bytes()); err != nil {
-		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
-		return
-	}
-	if _, err := sf.Load(); err != nil {
-		_ = sf.Write(full, old)
-		writeError(w, fmt.Errorf("rol sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
+	if err := writeSchemaFile(sf, full, buf.Bytes(), "rol sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
+		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rev": topRevs(&doc, roleRevKeys...), "note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})

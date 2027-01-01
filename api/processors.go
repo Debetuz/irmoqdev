@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -283,6 +284,7 @@ func decodeFileParam(name string, v any) (map[string]any, error) {
 // qilish e'tiborsiz (tranzaksiya oxirigacha boradi, aks holda yarim natija bo'lardi).
 func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, params map[string]any, j *bgJob) (map[string]any, error) {
 	name := p.Name
+	ctx, once := takeOneTime(ctx)
 	consts, err := posting.LoadConstants(ctx, s.reg(), s.Store)
 	if err != nil {
 		return nil, err
@@ -366,7 +368,28 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
-	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 || len(tgMsgs) > 0 {
+	putDatasets := func(store any) (put []string, _ error) { // BI-1: dataset.put
+		for _, dp := range res.Datasets {
+			ds, ok := s.reg().Datasets[dp.Name]
+			if !ok || ds.Source != "script" {
+				res.Log = append(res.Log, fmt.Sprintf("dataset.put: Dataset.%s yo'q yoki source: script emas", dp.Name))
+				continue
+			}
+			meta, err := s.refreshDatasetIn(ctx, store, ds, &biInput{Rows: dp.Rows}, "processor "+name)
+			if err != nil {
+				if once != nil && noReply(err) {
+					return nil, fmt.Errorf("dataset.put: %w", err)
+				}
+				res.Log = append(res.Log, fmt.Sprintf("dataset.put: %v", err))
+				continue
+			}
+			put = append(put, ds.Name)
+			res.Log = append(res.Log, fmt.Sprintf("Dataset.%s: %d qator yuklandi", ds.Name, meta.Rows))
+		}
+		return put, nil
+	}
+	var put []string // yangilangan nusxalar
+	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 || len(tgMsgs) > 0 || once != nil {
 		recs := make([]storage.Record, len(res.Creates))
 		for i, c := range res.Creates {
 			id, err := scriptRecordID(c.ID)
@@ -400,23 +423,23 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 					return err
 				}
 			}
+			if once != nil { // nusxa ham belgi bilan bitta tranzaksiyada: yo ikkalasi bor, yo işlovçi takrorlanadi
+				if put, err = putDatasets(tx); err != nil {
+					return err
+				}
+				return once.commit(ctx, tx, docs)
+			}
 			return nil
 		})
 		if err != nil {
 			return nil, fmt.Errorf("processor %q: natijani yozishda xato: %w", name, err)
 		}
 	}
-	for _, dp := range res.Datasets { // BI-1: dataset.put
-		ds, ok := s.reg().Datasets[dp.Name]
-		if !ok || ds.Source != "script" {
-			res.Log = append(res.Log, fmt.Sprintf("dataset.put: Dataset.%s yo'q yoki source: script emas", dp.Name))
-			continue
-		}
-		if meta, err := s.refreshDataset(ctx, ds, &biInput{Rows: dp.Rows}, "processor "+name); err != nil {
-			res.Log = append(res.Log, fmt.Sprintf("dataset.put: %v", err))
-		} else {
-			res.Log = append(res.Log, fmt.Sprintf("Dataset.%s: %d qator yuklandi", ds.Name, meta.Rows))
-		}
+	if once == nil {
+		put, _ = putDatasets(s.Store) // xatosi natija matnida
+	}
+	for _, n := range put {
+		s.datasetChanged(n)
 	}
 	for _, b := range bcasts {
 		if err := s.tgBroadcastSave(ctx, b.rec, b.file); err != nil {
@@ -440,9 +463,17 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 			pctx, row := withActedRow(pctx)
 			period, perr := time.Time{}, requirePostable(d.doc)
 			if perr == nil {
+				if d.pending != nil {
+					pctx = withPostTx(pctx, d.pending.drop)
+				}
 				period, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
 			}
 			if perr != nil {
+				if d.pending != nil && !noReply(perr) { // hujjat rad etildi; baza javob bermagan bölsa yozuv qoladi va hujjat keyin ötadi
+					if err := s.inTx(ctx, func(tx storage.Tx) error { return d.pending.drop(ctx, tx) }); err != nil {
+						slog.Warn("işlov hujjatining tiklaş yozuvi öçirilmadi", "object", d.doc.Name, "id", d.id, "err", err)
+					}
+				}
 				item["posted"], item["post_error"] = false, s.causeText(ctx, perr)
 				notPosted++
 			} else {
@@ -500,6 +531,7 @@ type scriptDoc struct {
 	header   map[string]any
 	sections map[string][]map[string]any
 	post     bool
+	pending  *unpostedDoc // bir martalik işlov (oneTimeRun): ötkaziş uzilsa hujjat şu yozuvdan tiklanadi
 }
 
 // coerceScriptDocuments — `documents.X.add` buferini qo'lda saqlash bilan bir xil tekshiruvdan o'tkazadi

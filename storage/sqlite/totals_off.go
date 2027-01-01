@@ -15,9 +15,24 @@ func (e *Engine) clearDisabledTotals(ctx context.Context) error {
 		if !exists {
 			continue
 		}
-		if _, err := e.db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-			return translateError(err)
+		if err := e.clearTotals(ctx, table); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func (e *Engine) clearTotals(ctx context.Context, table string) error {
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return translateError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+		return translateError(err)
+	}
+	if err := e.clearStale(ctx, tx, table); err != nil {
+		return err
+	}
+	return translateError(tx.Commit())
 }

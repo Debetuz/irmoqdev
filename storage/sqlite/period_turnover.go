@@ -39,6 +39,12 @@ func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.Regis
 }
 
 func (e *Engine) listRegisterPeriodTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
+	return steady(e, func(c *totalsConfig) ([]storage.RegisterPeriodTurnoverRow, error) {
+		return e.listRegisterPeriodTurnoverWith(ctx, conn, c, q)
+	})
+}
+
+func (e *Engine) listRegisterPeriodTurnoverWith(ctx context.Context, conn execQuerier, conf *totalsConfig, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: ListRegisterPeriodTurnover: Resources bo'sh")
 	}
@@ -110,7 +116,7 @@ func (e *Engine) listRegisterPeriodTurnoverOn(ctx context.Context, conn execQuer
 	recorder := q.Period == storage.PeriodRecorder
 	if q.WithBalances {
 		stride = 5
-		query, args = e.periodBalancesSQL(q, pk, dimCols, res, scalars, filterConds, filterArgs)
+		query, args = conf.periodBalancesSQL(q, pk, dimCols, res, scalars, filterConds, filterArgs)
 	} else {
 		var conds []string
 		if q.From != nil {
@@ -242,9 +248,9 @@ func sqliteLimit(limit, offset int) string {
 // oylar + oy dumi (yoki From'dan oldingi barcha harakatlar) davr kaliti ” bilan, [From, To]
 // harakatlari davr kaliti bilan; GROUP BY (davr, o'lchovlar); boshlang'ich qoldiq — oldingi
 // qatorlar yig'indisi (SUM OVER, SQLite 3.25+). "?" belgilari SQL matni tartibida to'ldiriladi.
-func (e *Engine) periodBalancesSQL(q storage.RegisterPeriodTurnoverQuery, pk string, dimCols, res, scalars, filterConds []string, filterArgs []any) (string, []any) {
+func (conf *totalsConfig) periodBalancesSQL(q storage.RegisterPeriodTurnoverQuery, pk string, dimCols, res, scalars, filterConds []string, filterArgs []any) (string, []any) {
 	table := RegisterTable(q.Register)
-	tt := e.cfg().totals[table]
+	tt := conf.readTotals(table)
 	var args []any
 	branch := func(from, colsSQL string, extra []string, extraArgs []any) string {
 		all := append(append([]string{}, extra...), filterConds...)

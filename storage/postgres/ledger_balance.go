@@ -12,7 +12,13 @@ import (
 )
 
 func (e *Engine) BatchGetLedgerBalances(ctx context.Context, q storage.LedgerBalanceQuery) (map[string]storage.LedgerBalance, error) {
-	return batchGetLedgerBalances(ctx, e.db, e.cfg().ledgerTotals[LedgerTable(q.Ledger)], q)
+	return e.batchGetLedgerBalancesOn(ctx, e.db, q)
+}
+
+func (e *Engine) batchGetLedgerBalancesOn(ctx context.Context, conn querier, q storage.LedgerBalanceQuery) (map[string]storage.LedgerBalance, error) {
+	return steady(e, func(c *totalsConfig) (map[string]storage.LedgerBalance, error) {
+		return batchGetLedgerBalances(ctx, conn, c.readLedger(LedgerTable(q.Ledger)), q)
+	})
 }
 
 // batchGetLedgerBalances — BatchGetBalances'ning ledger (AccountingRegister)
