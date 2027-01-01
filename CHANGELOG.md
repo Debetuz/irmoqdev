@@ -51,6 +51,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   faylni öqiyotganda xotira tugab butunlay yopilardi. Endi fayl nomi va kaliti bilan oddiy sxema xatosi çiqadi.
 - **Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni ham hisobga oladi (O60).** `<<: {view: input}` yozilgan konfiguratsiya uçun eski
   platforma ham yetarli deb hisoblanardi. Ustunlik avvalgidek: oçiq yozilgan qiymat langardagisidan ustun.
+- **Skriptda röyxat va lug'at içidagi decimal ham qiymat böyiça tenglaştiriladi (O61).** `[5] == [decimal("5")]` va `{a: 5} == {a: decimal("5")}`
+  false berardi, teskari tartibda esa true. Endi ikkala tartib bir xil, içma-iç qiymatlarda ham; `find_rows` ham şu qoida bilan qidiradi.
+  `matn[:1] == decimal("5")` kabi kesma ham töğri solişturiladi. Decimal qatnaşmagan tenglik özgarmaydi.
+- Skriptda özini öz içiga olgan ikki qiymat (`a.x = a`) `==` bilan solişturilganda dastur butunlay yopilardi, endi soliştiriş tugaydi (O61).
 
 ## 0.69.0 (2027-01-02)
 

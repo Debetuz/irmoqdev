@@ -164,6 +164,50 @@ func TestScript_DecimalEqualityBothSides(t *testing.T) {
 	}
 }
 
+// O61: röyxat va lug'at içidagi decimal ham qiymat böyiça solişturiladi, operandlar tartibi va çuqurlikdan qatʼi nazar.
+func TestScript_DecimalEqualityInside(t *testing.T) {
+	reg := &metadata.SchemaRegistry{Modules: map[string]string{"m": "export {same: func(a, b) { return a == b }}"}}
+	const vars = "d := decimal(\"5.00\")\nn := 5\nl := [4, 5]\nm := {a: 5, b: \"x\"}\nrow := {list: [5, {q: 5}]}\nf := func(x) { return x }\n"
+	for pair, want := range map[[2]string]string{
+		{`[5]`, `[d]`}: "true", {`["5.0"]`, `[d]`}: "true", {`[6]`, `[d]`}: "false", {`["abc"]`, `[d]`}: "false", {`[5.0]`, `[d]`}: "false", {`[undefined]`, `[d]`}: "false",
+		{`{a: 5}`, `{a: d}`}: "true", {`{a: 6}`, `{a: d}`}: "false", {`{b: 5}`, `{a: d}`}: "false", {`{a: 5, b: 1}`, `{a: d}`}: "false",
+		{`l`, `[decimal("4"), d]`}: "true", {`l`, `[d, decimal("4")]`}: "false", {`l`, `[d]`}: "false", {`m`, `{b: "x", a: d}`}: "true",
+		{`[[5], {k: [1, n]}]`, `[[d], {k: [1, d]}]`}: "true", {`[[5], {k: [1, 6]}]`, `[[d], {k: [1, d]}]`}: "false", {`row`, `{list: [d, {q: d}]}`}: "true",
+		{`[5, d]`, `[d, 5]`}: "true", {`immutable([5])`, `[d]`}: "true", {`immutable({a: 5})`, `{a: d}`}: "true", {`[immutable([5])]`, `[[d]]`}: "true",
+		{`f([5])`, `[d]`}: "true", {`l[1:]`, `[d]`}: "true", {`(l)`, `f([4, d])`}: "true", {`row.list[0:1]`, `[d]`}: "true", {`"5abc"[:1]`, `d`}: "true",
+		{`[5]`, `d`}: "false", {`[5]`, `{a: d}`}: "false", {`{}`, `[]`}: "false", {`[n == d]`, `[true]`}: "true",
+		// Decimal'siz tenglik özgarmaydi.
+		{`[5]`, `["5"]`}: "false", {`[5]`, `[5.0]`}: "false", {`{a: undefined}`, `{b: undefined}`}: "false", {`{a: undefined}`, `{a: undefined}`}: "true", {`[1, "a"]`, `[1, "a"]`}: "true",
+	} {
+		not := map[string]string{"true": "false", "false": "true"}[want]
+		for expr, want := range map[string]string{
+			pair[0] + " == " + pair[1]: want, pair[1] + " == " + pair[0]: want, pair[0] + " != " + pair[1]: not, pair[1] + " != " + pair[0]: not,
+			`import("m").same(` + pair[0] + ", " + pair[1] + ")": want,
+		} {
+			_, err := safeRun(reg, vars+"reject(string("+expr+"))")
+			if err == nil || !strings.Contains(err.Error(), "rad etdi: "+want+"\n") {
+				t.Errorf("%s: %v, kutilgan %q", expr, err, want)
+			}
+		}
+	}
+	for _, src := range []string{`x := 1 == [1, "a", {k: true}]`, `x := [1] == []`, `x := [1] == {}`} { // literalda Decimal yöq: matn özgarmaydi
+		if got := safeSource(src); got != src {
+			t.Errorf("%s -> %s", src, got)
+		}
+	}
+	// find_rows ham şu qoida bilan qidiradi.
+	if _, err := safeRun(reg, vars+`reject(string(len(find_rows([{k: [5]}, {k: [6]}, {k: 5}], {k: [d]}))))`); err == nil || !strings.Contains(err.Error(), "rad etdi: 1\n") {
+		t.Errorf("find_rows: %v", err)
+	}
+	// Özini öz içiga olgan qiymat: soliştiriş tugaydi (ilgari butun dastur yopilardi).
+	for expr, want := range map[string]string{"a == b": "true", "a == c": "false", "[a, 5] == [b, d]": "true", "l2 == l2": "true"} {
+		_, err := safeRun(reg, vars+"a := {n: 5}\na.x = a\nb := {n: d}\nb.x = {n: 5, x: b}\nc := {n: 6}\nc.x = c\nl2 := [1]\nl2[0] = l2\nreject(string("+expr+"))")
+		if err == nil || !strings.Contains(err.Error(), "rad etdi: "+want+"\n") {
+			t.Errorf("%s: %v, kutilgan %q", expr, err, want)
+		}
+	}
+}
+
 // Tengo parseri `for a, b, c in x` ni ötkazib yuboradi, kompilyatori unda panic beradi: fon vazifasida bu serverni yiqitardi.
 func TestScript_ThreeNamesInLoop(t *testing.T) {
 	src := "x := 1\nfor a, b, c in [1] { x = 2 }"
