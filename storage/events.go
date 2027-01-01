@@ -17,7 +17,7 @@ type ObjectEvent struct {
 	Kind     string    `json:"kind"`   // catalog | document
 	Object   string    `json:"object"` // obyekt turi nomi (masalan Sale)
 	ObjectID string    `json:"object_id"`
-	Action   string    `json:"action"` // create | update | post | unpost | mark | unmark | state | state_off
+	Action   string    `json:"action"` // create | update | post | unpost | mark | unmark | state | state_off | file_add | file_delete | ...
 	User     string    `json:"user"`
 	At       time.Time `json:"at"`
 	Detail   string    `json:"detail,omitempty"`

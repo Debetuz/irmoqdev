@@ -3766,9 +3766,10 @@ async function downloadAuthed(url) {
 }
 
 // attachmentsSection (2026-12-12, OneBase kabi): hujjat formasining pastida "Вложения" bölimi - röyxat va yuklaş.
-function attachmentsSection(kind, name, id, readOnly) {
+// keep - ötkazilgan hujjat: fayl qöşiladi, lekin öçirilmaydi (server ham rad etadi).
+function attachmentsSection(kind, name, id, readOnly, keep) {
   const head = h("h2", null, t("files.title"));
-  const panel = attachmentsPanel(kind, name, id, readOnly, (n) => { head.textContent = n ? `${t("files.title")} (${n})` : t("files.title"); });
+  const panel = attachmentsPanel(kind, name, id, readOnly, (n) => { head.textContent = n ? `${t("files.title")} (${n})` : t("files.title"); }, keep);
   panel.refresh();
   return h("section", { class: "card attachments-card", "data-cmd": "attachments" }, h("div", { class: "card-head" }, head), panel.el);
 }
@@ -3793,7 +3794,7 @@ function attachmentsButton(kind, name, id, readOnly) {
 }
 
 // attachmentsPanel - fayllar röyxati va yuklaş (oyna va bölim uçun umumiy). onCount(n) - fayllar soni özgarganda.
-function attachmentsPanel(kind, name, id, readOnly, onCount) {
+function attachmentsPanel(kind, name, id, readOnly, onCount, keep) {
   const base = `/api/v1/${kind}/${enc(name)}/${enc(id)}/attachments`;
   const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.ceil(n / 1024)) + " KB");
   // Yuklab olish token bilan (Authorization sarlavhasi) - fetch + Blob orqali.
@@ -3824,7 +3825,7 @@ function attachmentsPanel(kind, name, id, readOnly, onCount) {
           h("td", null,
             /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(a.content_type)
               ? h("button", { type: "button", class: "btn small", onclick: () => fetchFile(a, true).catch((err) => toast(err, "err")) }, t("files.view")) : null,
-            readOnly ? null : h("button", { type: "button", class: "btn small danger", onclick: async () => {
+            readOnly || keep ? null : h("button", { type: "button", class: "btn small danger", onclick: async () => {
               if (!confirm(t("files.confirm_delete", { name: a.file_name }))) return;
               try { await api("DELETE", `${base}/${enc(a.id)}`); refresh(); } catch (err) { toast(err, "err"); }
             } }, "✕"))))))
@@ -8165,7 +8166,7 @@ async function documentForm(name, id) {
   const approvalEl = id && doc.approval ? approvalBox(doc, name, id, posted || deleted, () => data.header.version) : null;
 
   const effects = posted ? await documentEffects(doc, id) : null;
-  const attachEl = id ? attachmentsSection("documents", name, id) : null;
+  const attachEl = id ? attachmentsSection("documents", name, id, false, posted) : null;
   // Tugmalar paneli joyi (2026-12-06, app.yaml `ui.form_actions`): panel - o'ngdagi qotirilgan panel (2026-12-08,
   // standart: holat, bosqich, kelişuv, amallar, so'nggi tarix), bottom - pastda, top - tepada, both - ikkalasida.
   const fa = uiPrefs.form_actions;

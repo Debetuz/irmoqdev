@@ -923,6 +923,8 @@
   "history.approval_approve": "Kelişildi",
   "history.approval_reject": "Rad etildi",
   "history.approval_reset": "Kelişuv bekor böldi: hujjat özgartirilgan",
+  "history.file_add": "Fayl biriktirildi",
+  "history.file_delete": "Fayl öçirildi",
   "history.external": "Taşqi tizim tasdiqladi",
   "history.external_rejected": "Taşqi tizim rad etdi",
   "history.external_reset": "Taşqi tizimga sörov holati tozalandi",

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -16,6 +17,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
@@ -101,6 +104,66 @@ func (s *Server) handleAttachmentList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
+// attachmentGuard - hujjat faylini özgartiriş qoidasi (loyiha qarori, 2027-01-02): fayl buxgalteriya hujjatining asosi, şuning
+// uçun ötkazilgan hujjatdan fayl öçirilmaydi (administrator ham - avval ötkaziş bekor qilinadi), qöşiş esa oçiq: skaner
+// nusxasi odatda keyin keladi. Yopilgan davrda ikkalasi ham yopiq. done yoziş tugagunça hujjatni ushlab turadi: öçirişda
+// yolg'iz, aks holda tekşiruv bilan öçiriş orasida hujjat ötkazilib qolişi mumkin. Boşqa obyektlarda çeklov yöq.
+func (s *Server) attachmentGuard(r *http.Request, del bool) (done func(), err error) {
+	if !strings.HasPrefix(r.URL.Path, "/api/v1/documents/") {
+		return func() {}, nil
+	}
+	doc, err := s.lookupDocument(r.PathValue("name"))
+	if err != nil {
+		return nil, err
+	}
+	ctx, id := r.Context(), r.PathValue("id")
+	if del {
+		if err := s.externalLocked(ctx, doc, id); err != nil {
+			return nil, err
+		}
+		done, err = s.docs.edit(id)
+	} else {
+		done, err = s.docs.use(id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = s.attachmentAllowed(ctx, doc, id, del); err != nil {
+		done()
+		return nil, err
+	}
+	return done, nil
+}
+
+func (s *Server) attachmentAllowed(ctx context.Context, doc *metadata.DocumentDef, id string, del bool) error {
+	if err := s.gate.blocked(id); err != nil { // qayta ötkaziş uni vaqtinça bekor qilgan, bu qoralama emas
+		return err
+	}
+	header, err := s.fetchHeader(ctx, doc, id)
+	if err != nil {
+		return err
+	}
+	if posted, _ := header.Fields["posted"].(bool); posted && del {
+		return fmt.Errorf("%w: ötkazilgan hujjatning fayli öçirilmaydi, avval ötkazişni bekor qiling", document.ErrAlreadyPosted)
+	}
+	if d := docDateOf(header.Fields); !d.IsZero() {
+		return storage.CheckPeriodLock(ctx, s.Store, d)
+	}
+	return nil
+}
+
+// attachmentEvent - fayl qöşilgani va öçirilgani obyekt tarixiga yoziladi: kim, qaçon, qaysi fayl (mazmun belgisi bilan -
+// bir xil nomli boşqa fayl bilan almaştirilgani ham körinadi).
+func (s *Server) attachmentEvent(r *http.Request, a storage.Attachment, action string) {
+	kind := map[string]string{"catalogs": "catalog", "documents": "document"}[strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/", 2)[0]]
+	el, ok := s.Store.(storage.EventLog)
+	if !ok || kind == "" { // vazifalarda tarix yöq
+		return
+	}
+	s.appendEventQuiet(r.Context(), el, storage.ObjectEvent{Kind: kind, Object: r.PathValue("name"), ObjectID: a.ObjectID, Action: action,
+		User: storage.AuditUser(r.Context()), Detail: fmt.Sprintf("%s (sha256 %.12s)", a.FileName, a.SHA256)})
+}
+
 // cleanFileName - yo'lsiz, boshqaruv belgilarisiz, 200 belgigacha nom.
 func cleanFileName(n string) string {
 	n = strings.ReplaceAll(n, "\\", "/")
@@ -173,10 +236,17 @@ func (s *Server) handleAttachmentUpload(w http.ResponseWriter, r *http.Request) 
 		if p := principalOf(r); p != nil {
 			a.CreatedBy = p.Name
 		}
+		done, err := s.attachmentGuard(r, false) // tana öqilgandan keyin: sekin yuklaş hujjatni band qilib turmaydi
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		defer done()
 		if err := as.AddAttachment(r.Context(), a, data); err != nil {
 			writeError(w, err)
 			return
 		}
+		s.attachmentEvent(r, a, "file_add")
 		writeJSON(w, http.StatusCreated, a)
 		return
 	}
@@ -234,9 +304,16 @@ func (s *Server) handleAttachmentDelete(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	done, err := s.attachmentGuard(r, true)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer done()
 	if err := as.DeleteAttachment(r.Context(), a.ID); err != nil {
 		writeError(w, err)
 		return
 	}
+	s.attachmentEvent(r, a, "file_delete")
 	writeJSON(w, http.StatusNoContent, nil)
 }

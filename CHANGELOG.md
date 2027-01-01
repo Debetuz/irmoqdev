@@ -25,6 +25,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   ikki bosqiçli kiriş sozlamasi ham 5 ta xatodan keyin bir daqiqaga yopiladi - IP va hisob böyiça.
 - Sörov tanasi 16 MB dan katta bölsa server uni xotiraga olmaydi va 413 (`request_too_large`) qaytaradi; avval çegara faqat ayrim yöllarda edi.
   Almaşuv (256 MB), konfiguratsiya arxivi (32 MB), ilova fayl (20 MB) va jadval importi (64 MB) öz çegarasi bilan qoldi.
+- Ötkazilgan hujjatga biriktirilgan faylni öçirib bölmaydi (administrator ham - avval ötkaziş bekor qilinadi), qöşiş oçiq qoldi; davr yopilgan bölsa
+  hujjatga fayl qöşilmaydi ham, öçirilmaydi ham. Maʼlumotnoma va hujjat faylini qöşiş va öçiriş endi obyekt tarixida körinadi.
 
 ## 0.68.1 (2027-01-01)
 
