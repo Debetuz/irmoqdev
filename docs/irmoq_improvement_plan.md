@@ -302,9 +302,11 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
 - [ ] O70. Örtaça. Konfigurator, öqişda: (tuzatildi, 2026-12-31: maydon turi almaştirilganda eski turning xossalari ham ketardi); bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
   muharririda `on_open: |` kabi blok içida yordam skriptniki emas; til maʼlumotnomasida yangi hodisalar inglizça va lotinça yöq.
-- [ ] O71. Örtaça, qaror kerak. Skript matni yaşirilgan maydonni körsatib qöyişi mumkin: `before_delete`, `before_unpost` dagi `reject` va
+- [x] O71 (2027-01-01). Örtaça. Skript matni yaşirilgan maydonni körsatib qöyişi mumkin: `before_delete`, `before_unpost` dagi `reject` va
   `user_message`, `on_open` dagi `query.run` natijasi maydon taqiqidan ötmaydi (`before_write` da ham şunday). Variantlar: şunday
   qoldirib hujjatda yoziş yoki skriptga yaşirin maydonni bermaslik (unda tekşiruvlar buziladi).
+  **Loyiha qarori (2027-01-01):** O119 bilan bir xil - skript özgarişsiz, `irmoq check` ogohlantiradi. Çegara: `query.run` natijasi (jumladan `on_open` da)
+  aytilmaydi.
 - [ ] O72. Örtaça. Hodisalar (O66), öqişda: ikkita oxirgi omborni bitta `DELETE` yoki ikki parallel belgi öçiradi, çunki skript tranzaksiyadan
   oldin sanaydi; hujjat boşqa hududga ötayotganda skript eski sarlavha va yangi qatorlarni körişi mumkin; skript konteksti sörov
   uzilganini bilmaydi (öz muhlatigaça işlaydi); rad etiş davr qulfi xatosidan oldin çiqadi; yarimta qoralamada skript xatosi

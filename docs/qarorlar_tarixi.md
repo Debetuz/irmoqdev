@@ -7509,5 +7509,6 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   yoki datasetga ruxsat bersa ham aytiladi. Maydonning özini oçadigan rol bilan birga esa yaşiradigan narsa qolmaydi.
 - **Nişon maydonini öşa rol ham yaşirsa - ogohlantiriş yöq.** Solişturiş (`cost > 5`) va `COUNT` ham qiymatni aytmaydi.
 - **Forma skriptlari va çop maketi tekşirilmaydi:** birinçisiga qiymatni forma beradi, ikkinçisiga yaşirin maydon olib taşlangan holda beriladi.
+- **O71 ham şu qaror bilan yopildi:** `before_delete`, `before_unpost`, `before_write` dagi xabar aytiladi, `on_open` dagi sörov natijasi esa yöq.
 - **Çegara:** sörov natijasi, modul funksiyasi va qayta yozilgan özgaruvçi orqali kelgan qiymat aytilmaydi. Yolg'on ogohlantiriş ötkazib yuborilganidan
   yomonroq: odam hammasini öqimay qöyadi.
