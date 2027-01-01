@@ -28,6 +28,9 @@ Matn. `buyruq` ham mumkin.
 - Har post doim ikki yozuvda: avval özbek kirill, `===` qatoridan keyin yangi lotin. Bittasi yöq bölsa xato.
 - Rasmsiz post bitta xabar bölib ketadi (ikkala matn birga 4096 belgigaça). Rasmli post ikki xabar: kirill matni
   va lotin matni, har biri öz rasmi bilan (matn 1024 belgigaça); lotini bildirişnomasiz.
+- **Reliz posti 0.68.0 dan boşlab rasmli:** `rasm` yozilmaydi, `reliz_kirill.jpg` va `reliz_lotin.jpg` andozasiga reliz raqamini
+  `tools/tgpost` tegdan özi yozadi. Şuning uçun har yozuvdagi matn 1024 belgidan oşmasin (`go test ./tools/tgpost` aytadi).
+  Körib çiqiş: `IRMOQ_COVER_DIR=<papka> go test -run TestCover ./tools/tgpost`. Andoza almaşsa, çiziq ostidagi joy böş qolsin.
 - `rasm` - kirill matn uçun, interfeys özbek kirillda; `rasm_lotin` - lotin matn uçun, interfeys yangi lotinda. Rusça
   interfeys rasmi qöyilmaydi. Rasm yangi platformada yiğilgan dasturdan, öylab topilgan maʼlumot bilan olinadi.
 - Post çiqqaç uni tuzatiş uçun `xabar:` qatoriga kanaldagi xabar raqamlari yoziladi (havola oxiridagi son:
