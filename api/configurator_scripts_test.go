@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -297,15 +298,24 @@ func TestConfiguratorScripts_ModuleFile(t *testing.T) {
 		t.Errorf("qator oxiri: %q", b)
 	}
 
-	if err := os.WriteFile(filepath.Join(filepath.Dir(dir), "secret.txt"), []byte("maxfiy"), 0o644); err != nil {
+	secret := filepath.Join(filepath.Dir(dir), "secret.txt")
+	if err := os.WriteFile(secret, []byte("maxfiy"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{"../secret.txt", `..\secret.txt`, "a/../../secret.txt"} {
+	outside := []string{"../secret.txt", "a/../../secret.txt"}
+	if runtime.GOOS == "windows" { // boşqa tizimda `\` - oddiy harf: bu papka içidagi fayl nomi
+		outside = append(outside, `..\secret.txt`)
+	}
+	for _, rel := range outside {
 		if b, err := (dirFiles{root: dir}).Read(rel); err == nil {
 			t.Errorf("%s papkadan taşqarida öqildi: %s", rel, b)
 		}
 		if (dirFiles{root: dir}).Write(rel, []byte("x")) == nil || (dirFiles{root: dir}).Remove(rel) == nil {
 			t.Errorf("%s papkadan taşqarida yozildi", rel)
 		}
+	}
+	_ = (dirFiles{root: dir}).Write(`..\secret.txt`, []byte("x"))
+	if b, err := os.ReadFile(secret); string(b) != "maxfiy" {
+		t.Errorf("taşqaridagi fayl özgardi: %q %v", b, err)
 	}
 }
