@@ -60,13 +60,33 @@ func TestUI_ConfigStale(t *testing.T) {
 		t.Errorf("fayl:\n%s", s)
 	}
 
+	// Boşqa oynada şu vkladkaning boşqa xossasi özgargan: teginilmagan kalit yuborilmaydi, ziddiyat yöq.
+	write(strings.Replace(read(), "interactive_create: false\n", "", 1))
+	p.do(addOrder + `.click()`)
+	p.click("saqlaş", `document.querySelector(".ow-save")`)
+	p.until("yuborildi", `gates.length === 4`)
+	p.do(`gates[3]()`)
+	p.until("qayta oçilmoqda", `gates.length === 5`)
+	p.do(`gates[4]()`)
+	p.until("saqlandi", `!designerDirty() && document.querySelector(".ow-save")?.disabled`)
+	if s := read(); strings.Contains(s, "interactive_create") || len(p.dialogs()) != 0 {
+		t.Errorf("begona xossa qaytdi yoki ziddiyat: %v\n%s", p.dialogs(), s)
+	}
+	p.do(byHand + `.click()`)
+	p.click("saqlaş", `document.querySelector(".ow-save")`)
+	p.until("yuborildi", `gates.length === 6`)
+	p.do(`gates[5]()`)
+	p.until("qayta oçilmoqda", `gates.length === 7`)
+	p.do(`gates[6]()`)
+	p.until("saqlandi", `!designerDirty() && document.querySelector(".ow-save")?.disabled`)
+
 	// Xossa boşqa oynada özgargan.
 	p.do(byHand + `.click()`)
 	write(strings.Replace(read(), "interactive_create: false\n", "", 1))
 	p.expectError("409")
 	p.click("saqlaş", `document.querySelector(".ow-save")`)
-	p.until("yuborildi", `gates.length === 4`)
-	p.do(`gates[3]()`)
+	p.until("yuborildi", `gates.length === 8`)
+	p.do(`gates[7]()`)
 	p.until("rad etildi", `!document.querySelector(".ow-save").disabled && designerDirty()`)
 	if d := p.dialogs(); len(d) != 1 || !strings.Contains(d[0], "documents/opened.yaml") {
 		t.Errorf("ogohlantiriş: %v", d)
@@ -91,25 +111,42 @@ func TestUI_ConfigStale(t *testing.T) {
 	p.do(`owShowTab("scripts")`)
 	p.until("alohida qoralama", `document.querySelectorAll('[data-slot^="form_commands/"]').length === 3 && document.querySelector(".sc-item.active").dataset.slot.endsWith("~") && ow.editors[0]?.getValue() === "x := 5\n"`)
 	p.screenshot("lost_draft")
+	// Boşqa skript saqlanadi, qoralama joyida qoladi.
+	p.click("hodisa", `document.querySelector('.sc-item[data-slot="before_write"]')`)
+	p.until("yozildi", `ow.editors[0].getValue() === "" && (ow.editors[0].setValue("w := 1\n"), true)`)
+	p.do(`ow.saveScripts()`)
+	p.until("saqlandi", `!document.querySelector('.sc-item[data-slot="before_write"]').classList.contains("dirty") && document.querySelectorAll('[data-slot$="~"]').length === 1 && document.querySelector("[data-scripts-save]").disabled`)
+	if !strings.Contains(read(), "w := 1") {
+		t.Error("boşqa skript saqlanmadi")
+	}
 	p.click("b", `document.querySelector('.sc-item[data-slot="form_commands/1/script"]')`)
 	p.until("b öz matni bilan", `ow.editors[0].getValue() === "y := 1\n"`)
 	p.click("qoralamani olib taşlaş", `document.querySelector('.sc-item[data-slot$="~"] .ow-del')`)
 	p.until("toza", `!scriptsDirty() && document.querySelectorAll('[data-slot^="form_commands/"]').length === 2`)
 
 	// Matn muharriri: boşqa joyda özgargan fayl ustidan yozilmaydi; saqlaş paytida yozilgani yöqolmaydi.
-	p.do(`openText("documents/opened.yaml")`)
+	p.hold("configurator/file")
+	p.do(`void openText("documents/opened.yaml"), void openFile("documents/opened.yaml")`)
+	p.until("ikki sörov", `gates.length === 2`)
+	p.do(`gates[1]()`)
+	p.until("oçildi", `state.tabs.has("documents/opened.yaml") && (window.orig = state.tabs.get("documents/opened.yaml").model.getValue(), state.tabs.get("documents/opened.yaml").model.setValue("name: tahrir\n"), true)`)
+	p.do(`gates[0]()`)
+	p.settle()
+	if got := p.str(`state.tabs.get("documents/opened.yaml").model.getValue()`); got != "name: tahrir\n" {
+		t.Errorf("keçikkan javob tahrirni öçirdi: %.40q", got)
+	}
+	p.do(`editor.setValue(window.orig)`)
 	p.until("matn", `!ow.open && state.activePath === "documents/opened.yaml" && editor.getValue().includes("name: Opened")`)
 	p.do(`editor.setValue(editor.getValue() + "# uzb\n")`)
-	p.hold("configurator/file")
 	p.do(`void saveActive()`)
-	p.until("yuborildi", `gates.length === 1`)
+	p.until("yuborildi", `gates.length === 3`)
 	p.do(`editor.setValue(editor.getValue() + "# ikki\n")`)
-	p.do(`gates[0]()`)
+	p.do(`gates[2]()`)
 	p.until("ikkinçi qator saqlanmagan", `state.tabs.get(state.activePath).dirty && !state.tabs.get(state.activePath).saving`)
 	write(read() + "# begona\n")
 	p.do(`void saveActive()`)
-	p.until("yuborildi", `gates.length === 2`)
-	p.do(`gates[1]()`)
+	p.until("yuborildi", `gates.length === 4`)
+	p.do(`gates[3]()`)
 	p.until("rad etildi", `!state.tabs.get(state.activePath).saving && state.tabs.get(state.activePath).dirty`)
 	if s := read(); !strings.Contains(s, "# uzb\n") || !strings.HasSuffix(s, "# begona\n") {
 		t.Errorf("begona özgariş yöqoldi:\n%s", s[len(s)-60:])

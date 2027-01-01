@@ -23,6 +23,8 @@ async function modelFor(path) {
   const tab = state.tabs.get(path);
   if (tab) return tab.model;
   const res = await api("GET", `/api/v1/configurator/file?path=${enc(path)}`);
+  const opened = state.tabs.get(path); // javob kelguniça oçilib, tahrirlangan bölişi mumkin
+  if (opened) return opened.model;
   const uri = modelUri(path);
   const m = monaco.editor.getModel(uri);
   if (!m) return monaco.editor.createModel(res.content, languageFor(path), uri);

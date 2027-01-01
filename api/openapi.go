@@ -112,11 +112,13 @@ func oaQueryOp() map[string]any {
 	example := func(summary, q string, params map[string]any) map[string]any {
 		return map[string]any{"summary": summary, "value": map[string]any{"query": q, "params": params}}
 	}
-	id := "00000000-0000-0000-0000-000000000001"
+	// Misollar hamma konfiguratsiyada işlasin: jadval örniga parametrdagi qatorlar.
+	const from = "SELECT r.n FROM &Rows(n int) AS r"
+	rows := []any{map[string]any{"n": 1}, map[string]any{"n": 2}}
 	op["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["examples"] = map[string]any{
-		"scalar": example("Oddiy qiymat", "SELECT i.id FROM Catalog.Items AS i WHERE i.id = &Id", map[string]any{"Id": id}),
-		"list":   example("Massiv", "SELECT i.id FROM Catalog.Items AS i WHERE i.id IN (&Ids)", map[string]any{"Ids": []string{id}}),
-		"rows":   example("Qatorlar jadvali", "SELECT r.qty FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r", map[string]any{"Rows": []any{map[string]any{"item": id, "qty": "2.500"}}}),
+		"scalar": example("Oddiy qiymat", from+" WHERE r.n = &N", map[string]any{"Rows": rows, "N": 1}),
+		"list":   example("Massiv", from+" WHERE r.n IN (&List)", map[string]any{"Rows": rows, "List": []int{1, 2}}),
+		"rows":   example("Qatorlar jadvali", "SELECT SUM(r.qty) AS qty FROM &Rows(item string, qty decimal(15,3)) AS r", map[string]any{"Rows": []any{map[string]any{"item": "A", "qty": "2.500"}}}),
 	}
 	return op
 }

@@ -3,8 +3,10 @@ package api
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path"
+	"slices"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -86,7 +88,7 @@ func (s *Server) handlePrintPreview(w http.ResponseWriter, r *http.Request) {
 	default:
 		out["values"] = s.textExtras(r, src, pf, lang)
 		record := src.record()
-		out["record"], out["refs"] = record, s.printRefs(r, o, record)
+		out["record"], out["refs"], out["hidden"] = record, s.printRefs(r, o, record), slices.Sorted(maps.Keys(src.hidden))
 	}
 	if err == nil && src.incomplete {
 		if info := s.draftInfo(principalOf(r), src.blanks, incompleteInfoMax); info != nil {

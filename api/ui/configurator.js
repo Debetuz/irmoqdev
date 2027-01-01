@@ -1586,6 +1586,7 @@ let editor = null;
 async function ensureEditor() {
   if (editor) return editor;
   const monaco = await loadMonaco();
+  if (editor) return editor; // kutiş paytida boşqa çaqiruv yaratgan
   $editorHost.replaceChildren();
   editor = monaco.editor.create($editorHost, {
     theme: monacoTheme(), automaticLayout: true, minimap: { enabled: false },
@@ -3159,13 +3160,21 @@ async function owLoadProps(pane) {
 
 function owDirty(btn) { ow.mainDirty = true; if (btn && !btn.dataset.busy) btn.disabled = false; }
 
+// propNorm - böş qiymat va yöq kalit bir xil (server ham şunday qaraydi); false alohida: interactive_create uçun u maʼnoli.
+function propNorm(v) { return v === undefined || v === "" || (Array.isArray(v) && !v.length) ? null : v; }
+
 // owSaveClick - "Saqlaş": collect() yuboriladigan kalitlarni yiğadi. old - tahrir boşlangan qiymatlar: boşqa joyda özgargan
 // kalit ustidan yozilmaydi (409). Javob kutilayotganda qilingan özgariş saqlanmagan bölib qoladi.
 function owSaveClick(btn, collect, done) {
   btn.addEventListener("click", async () => {
     if (btn.dataset.busy) return;
-    const obj = ow.obj, set = collect(), sent = JSON.stringify(set), old = {};
-    for (const k of Object.keys(set)) old[k] = (obj.props || {})[k] === undefined ? null : obj.props[k];
+    const obj = ow.obj, all = collect(), sent = JSON.stringify(all), set = {}, old = {};
+    const same = (a, b) => JSON.stringify(propNorm(a)) === JSON.stringify(propNorm(b));
+    for (const k of Object.keys(all)) { // teginilmagan kalit yuborilmaydi: u boşqa oynada özgargan bölişi mumkin
+      const was = (obj.props || {})[k];
+      if (!same(all[k], was)) { set[k] = all[k]; old[k] = was === undefined ? null : was; }
+    }
+    if (!Object.keys(set).length) { btn.disabled = true; ow.mainDirty = false; if (done) done(); return; }
     btn.dataset.busy = "1";
     btn.disabled = true;
     let r = null;

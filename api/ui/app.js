@@ -2690,7 +2690,8 @@ async function printPreviewBody(group, objName) {
   if (d.sheet) return h("div", { class: "print-preview" }, warn, sheetView(d.sheet));
   if (!d.record) return h("div", { class: "print-preview" }); // tozalangan
   const refs = new Map(Object.entries(d.refs || {}).map(([k, v]) => [k, new Map(Object.entries(v))]));
-  return h("div", { class: "print-preview" }, warn, await simplePrintPage(printMeta(group, objName), d.form, d.record, d.values || {}, refs));
+  const doc = printMeta(group, objName), hidden = d.hidden || []; // sarlavhasi ham körinmaydi, haqiqiy çop etişdagidek
+  return h("div", { class: "print-preview" }, warn, await simplePrintPage({ ...doc, header: doc.header.filter((f) => !hidden.includes(f.name)) }, d.form, d.record, d.values || {}, refs));
 }
 
 // ---------------------------------------------------------------------------

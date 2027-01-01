@@ -107,6 +107,13 @@ func TestSet_KeepsKeyCommentAndBOM(t *testing.T) {
 	if got = edit(t, got, "on_change/item", "x := 1"); got != src {
 		t.Errorf("qayta qöşiş:\n%q", got)
 	}
+	// Bir qatorli yozuvning izohi va birinçi kalit bilan birga turgan BOM ham qoladi.
+	if got = edit(t, "name: A\non_change: {item: \"x := 1\"} # izoh\nheader: []\n", "on_change/item", ""); got != "name: A\non_change: # izoh\nheader: []\n" {
+		t.Errorf("bir qatorli bölim izohi:\n%q", got)
+	}
+	if got = edit(t, "\ufeffbefore_write: |\n  x := 1\nname: A\n", "before_write", ""); got != "\ufeffname: A\n" {
+		t.Errorf("birinçi kalit:\n%q", got)
+	}
 	for _, src := range []string{"\ufeffname: A\non_change: {item: \"x := 1\"}\n", "\ufeffname: A\nbefore_write: |\n  x := 1\n"} {
 		path := "on_change/item"
 		if strings.Contains(src, "before_write") {

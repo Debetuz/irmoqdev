@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -22,6 +23,27 @@ func TestFromBlank_HiddenOutside(t *testing.T) {
 	}
 	if notes["hidden"] != "XFD; 9000" {
 		t.Errorf("yaşirin: %q", notes["hidden"])
+	}
+}
+
+// Töliq yaşirin yoki çop sohasidan taşqaridagi birlaşmalar çegarani ham, iş hajmini ham oşirmaydi.
+func TestFromBlank_UnseenMerges(t *testing.T) {
+	d, _ := notesOf(t, `<cols><col min="16384" max="16384" width="9" hidden="1"/></cols><sheetData><row r="1">`+cellXML("A1", 0, "bor")+cellXML("XFD1", 0, "yaşirin")+
+		`</row></sheetData><mergeCells><mergeCell ref="XFD1:XFD2"/></mergeCells>`, nil)
+	if len(d.Layout.Columns) != 1 || len(d.Layout.Areas[0].Rows) != 1 {
+		t.Errorf("maket: %+v", d.Layout)
+	}
+	rows := []int{1}
+	f := &fromBlank{b: &xlsx.Blank{Rows: map[int]*xlsx.BlankRow{}}, colAt: map[int]int{}}
+	for c := range 1000 {
+		f.cols, f.colAt[c] = append(f.cols, c), c
+	}
+	for i := range 6000 {
+		f.b.Merges = append(f.b.Merges, xlsx.BlankRange{R1: 1, R2: 1, C1: 1000 + 2*i, C2: 1001 + 2*i})
+	}
+	f.cells(rows, "")
+	if f.work > 1000 {
+		t.Errorf("körinmaydigan birlaşmalar işi: %d", f.work)
 	}
 }
 
@@ -110,6 +132,19 @@ func TestGrowBlock_CrossingSpan(t *testing.T) {
 }
 
 // Böşliq faqat butun son içida bölinmaydi: kod va artikulda u oddiy böşliq.
+// Bir joyda bölingan ikki katak: birinçisiga qöşilgan qator ikkinçisining davomiga ham kiradi.
+func TestCutSpans_TwoCells(t *testing.T) {
+	lines := make([]string, 12)
+	tall, fill := Cell{Lines: lines}, Cell{Col: 1}
+	tall.RowSpan, fill.RowSpan, fill.Fill = 2, 3, "#eeeeee"
+	items := []item{{Row: Row{Height: 20, Cells: []Cell{tall, fill}}}, {Row: Row{Height: 30}}, {Row: Row{Height: 10}}}
+	got := cutSpans(items, 0, 1, 30, 9)
+	rest := got[1].Cells
+	if len(got) < 4 || len(rest) != 2 || 1+rest[1].RowSpan != len(got) {
+		t.Errorf("qatorlar %d, davomi: %+v", len(got), rest)
+	}
+}
+
 func TestThousands(t *testing.T) {
 	for text, want := range map[string]bool{"3 600": true, "-3 600,50": true, "(3 600)": true, "jami 3 600.": true, "R1 234X": false, "R1 234": false, "1 234X": false, "2026 100": false, "1 2345": false} {
 		s := []rune(text)

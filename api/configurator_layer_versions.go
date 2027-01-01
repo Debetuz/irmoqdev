@@ -316,6 +316,9 @@ func (s *Server) handleLayerImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, layerArchiveMax))
+	if tooLarge(w, err, layerArchiveMax) {
+		return
+	}
 	if err != nil {
 		writeError(w, fmt.Errorf("arxiv o'qilmadi: %w", err))
 		return

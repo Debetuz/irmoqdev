@@ -20,14 +20,28 @@ function qcListParam(q, text, name) {
   const tb = q.tables.find((x) => x.sub === undefined && x.path.startsWith("&" + name + "("));
   if (tb) return JSON.stringify([Object.fromEntries((tb.columns || []).map((c) => [c, "..."]))]);
   const code = qcCode(text), at = (re) => new RegExp(re + "(?![\\p{L}\\p{N}_])", "iu").test(code);
-  const inner = "(?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*"; // IN (LOWER('A'), &Ids): röyxat elementida funksiya bölişi mumkin
-  return at("\\bIN\\s*\\((?!\\s*SELECT\\b)" + inner + "&" + name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
+  return qcInList(code, name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
+}
+// qcInList - parametr `IN (...)` röyxatining özida: element funksiya içida (LOWER(&x)) yoki içki sörovda bölsa - yöq.
+function qcInList(code, name) {
+  const stack = [];
+  let prev = "";
+  for (const m of code.matchAll(/[()]|[&.]?[\p{L}_][\p{L}\p{N}_]*/gu)) {
+    const w = m[0].toUpperCase();
+    if (w === "(") stack.push(prev === "IN");
+    else if (w === ")") stack.pop();
+    else if (w === "SELECT") stack[stack.length - 1] = false;
+    else if (w === "&" + name.toUpperCase() && stack[stack.length - 1]) return true;
+    prev = w;
+  }
+  return false;
 }
 // qcJSON - qölda yozilgan JSON; sonlar matnga aylanadi: JS ularni yaxlitlab yuborardi, server esa matnni ustun turiga qarab öqiydi.
 // JSON'da yöq yozuv (01) tegilmaydi - uni JSON.parse rad etadi.
 function qcJSON(s) { return JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*/g, (m) => (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(m) ? '"' + qcPlain(m) + '"' : m))); }
 // qcPlain - darajali JSON soni oddiy yozuvda ("1.5e3" - "1500"): server butun ustun matnida daraja belgisini qabul qilmaydi.
 function qcPlain(s) {
+  if (s.length > 200) return s; // ustunga baribir siğmaydi, server aytadi
   const m = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(s), e = m && Number(m[4]);
   if (!m || Math.abs(e) > 100) return s;
   const d = "0".repeat(Math.max(0, 1 - m[2].length - e)) + m[2] + (m[3] || "") + "0".repeat(Math.max(0, e - (m[3] || "").length));

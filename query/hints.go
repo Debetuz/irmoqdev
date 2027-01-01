@@ -191,13 +191,19 @@ func dropsNull(e Expr) bool {
 	case *Path:
 		return true // mantiqiy ustun
 	case *Binary:
-		return x.Op != "OR" && col(x.L, x.R)
-	case *In:
-		return col(x.X)
+		return x.Op != "OR" && x.Op != "AND" && col(x.L, x.R)
+	case *Unary:
+		if in, ok := x.X.(*In); ok && !in.Not {
+			return x.Op == "NOT" && dropsNull(&In{X: in.X, Not: true, List: in.List, Sub: in.Sub})
+		}
+		return x.Op == "NOT" && dropsNull(x.X)
+	case *In: // `NOT IN` böş massiv yoki böş içki sörov bilan hamma qatorni qoldiradi
+		unknown := x.Sub != nil || slices.ContainsFunc(x.List, func(e Expr) bool { _, ok := e.(*Param); return ok })
+		return col(x.X) && !(x.Not && unknown)
 	case *Between:
 		return col(x.X)
 	case *Like:
-		return col(x.X)
+		return col(x.X, x.Pattern)
 	}
 	return false
 }

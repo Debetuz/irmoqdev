@@ -261,7 +261,7 @@ func TestConfiguratorAsset(t *testing.T) {
 		{"templates/con.png", logo, 200, "templates/con_.png"}, // Windows qurilma nomi
 		{"chala.png", logo[:len(logo)-20], 400, "rasm buzilgan"},
 		{"a.svg", []byte("<svg/>"), 400, "faqat .xlsx"},
-		{"big.png", make([]byte, maxAssetSize+1), 400, "5 MB"},
+		{"big.png", make([]byte, maxAssetSize+1), 413, "5 MB"},
 	} {
 		if code, got := send(c.path, c.data); code != c.code || !strings.Contains(got, c.want) {
 			t.Errorf("%s: %d %q (%d %q kutilgandi)", c.path, code, got, c.code, c.want)

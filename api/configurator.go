@@ -281,7 +281,7 @@ type fileWriteRequest struct {
 // sameText - ikki matn bir xilmi. Muharrir BOM va qator oxirini saqlamaydi, oxirgi böş qatorni esa server qöşadi.
 func sameText(a, b string) bool {
 	norm := func(s string) string {
-		return strings.TrimSuffix(strings.ReplaceAll(strings.TrimPrefix(s, "\ufeff"), "\r\n", "\n"), "\n")
+		return strings.TrimSuffix(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(strings.TrimPrefix(s, "\ufeff")), "\n")
 	}
 	return norm(a) == norm(b)
 }

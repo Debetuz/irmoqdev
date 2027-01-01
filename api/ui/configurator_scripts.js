@@ -16,6 +16,9 @@ const SCRIPT_GROUPS = { on_change: "cfg.ot_on_change", form_commands: "cfg.sc_co
 function scriptsDirty() { return !!ow.scripts && ow.scripts.slots.some(slotDirty); }
 function slotDirty(s) { return s.isNew || s.text !== s.base; }
 
+// savable - joyi yöqolgan qoralama (lost) yuborilmaydi: u boşqa skriptlarni saqlaşga ham xalaqit berardi.
+function savable(s) { return slotDirty(s) && !s.read_only && !s.lost; }
+
 function dropScripts() {
   if (!ow.scripts) return;
   for (const s of ow.scripts.slots) if (s.model) s.model.dispose();
@@ -119,7 +122,7 @@ async function owScripts(pane) {
         select("@module");
       } }, "+ " + st.module.path)] : []),
       ...groups.flatMap((g) => [el("div", { class: "sc-group" }, SCRIPT_GROUPS[g] ? t(SCRIPT_GROUPS[g]) : g), ...st.slots.filter((s) => s.where.parent === g).map(row), add(g)].filter(Boolean)));
-    save.disabled = !scriptsDirty();
+    save.disabled = !st.slots.some(savable);
   };
   const onText = (text) => {
     const s = current();
@@ -183,13 +186,13 @@ async function owScripts(pane) {
     if (s.model) s.model.dispose();
   };
   const doSave = async () => {
-    if (!scriptsDirty() || save.disabled) return;
+    if (save.disabled) return;
     const textTab = state.tabs.get(st.path);
     const modTab = st.module && state.tabs.get(st.module.path);
     for (const [tab, path] of [[textTab, st.path], [modTab, st.module && st.module.path]]) {
       if (tab && tab.dirty) { setStatus(t("cfg.save_first"), "err"); alert(t("cfg.sc_text_dirty", { path })); return; }
     }
-    const sent = st.slots.filter((s) => slotDirty(s) && !s.read_only).map((s) => ({ s, text: s.text }));
+    const sent = st.slots.filter(savable).map((s) => ({ s, text: s.text }));
     save.disabled = true;
     setStatus(t("cfg.saving"));
     let r;
@@ -209,7 +212,7 @@ async function owScripts(pane) {
       if (cur) {
         Object.assign(cur, { model: s.model, view: s.view, text: s.text, base: done ? done.text : s.base });
         if (st.sel === s.id) st.sel = cur.id;
-      } else if (s.model && !(done && done.text === s.text)) next.push(s); else if (s.model) s.model.dispose();
+      } else if (s.lost || s.model && !(done && done.text === s.text)) next.push(s); else if (s.model) s.model.dispose();
     }
     st.slots = next;
     if (!current()) st.sel = (next[0] || {}).id;

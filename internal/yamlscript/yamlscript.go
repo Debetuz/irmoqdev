@@ -174,9 +174,13 @@ func Set(raw []byte, path []string, code string) ([]byte, error) {
 		owner, i := parent, keyIndex(parent, key)
 		if len(path) == 2 && len(parent.Content) == 2 {
 			top := keyIndex(doc.Content[0], path[0])
-			if t.hasComment(doc.Content[0].Content[top], parent) {
-				t.removeKey(owner, i) // bölimda izoh bor: kaliti böş qoladi
-				doc.Content[0].Content[top+1] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}
+			if t.hasComment(doc.Content[0].Content[top], parent) { // bölimda izoh bor: kaliti böş qoladi
+				if k := doc.Content[0].Content[top]; parent.Style&yaml.FlowStyle != 0 {
+					t.splice(k.Line-1, k.Line, []string{scalarKey(k.Value) + ": " + parent.LineComment})
+				} else {
+					t.removeKey(owner, i)
+				}
+				doc.Content[0].Content[top+1] = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", LineComment: parent.LineComment}
 				break
 			}
 			owner, i = doc.Content[0], top
@@ -242,6 +246,14 @@ type text struct {
 }
 
 const bom = "\ufeff"
+
+// withBOM - asl faylda BOM bölsa, u natijada ham bitta bölib qoladi.
+func (t *text) withBOM(out []byte) []byte {
+	if !t.bom || bytes.HasPrefix(out, []byte(bom)) {
+		return out
+	}
+	return append([]byte(bom), out...)
+}
 
 func newText(raw []byte) *text {
 	t := &text{lines: strings.SplitAfter(string(raw), "\n"), eol: "\n", bom: bytes.HasPrefix(raw, []byte(bom))}
@@ -320,7 +332,7 @@ func (t *text) blockIndent(v *yaml.Node, column int) int {
 // hasComment - m xaritasining izohi bormi: kaliti (key) qatorida yoki qatorlari orasida alohida turgan.
 func (t *text) hasComment(key, m *yaml.Node) bool {
 	if m.Style&yaml.FlowStyle != 0 {
-		return false
+		return m.LineComment != "" && t.end(key.Line-1, key.Column-1) == key.Line
 	}
 	if m.Line > key.Line && strings.Contains(t.lines[key.Line-1], "#") {
 		return true
@@ -452,7 +464,7 @@ func scalarKey(s string) string {
 // finish - qatorlar böyiça natija want bilan bir xil öqilsa şu, aks holda daraxtning özi qayta yoziladi.
 func (t *text) finish(want *yaml.Node) ([]byte, error) {
 	if t.out != nil {
-		out := []byte(strings.Join(t.out, ""))
+		out := t.withBOM([]byte(strings.Join(t.out, "")))
 		if got, err := parse(out); err == nil && same(got, want) {
 			return out, nil
 		}
@@ -467,16 +479,14 @@ func (t *text) finish(want *yaml.Node) ([]byte, error) {
 		return nil, err
 	}
 	_ = enc.Close()
-	if t.bom {
-		buf = *bytes.NewBuffer(append([]byte(bom), buf.Bytes()...))
-	}
-	if got, err := parse(buf.Bytes()); err != nil || !same(got, want) {
+	out := t.withBOM(buf.Bytes())
+	if got, err := parse(out); err != nil || !same(got, want) {
 		return nil, errors.New("skriptni YAML'ga xatosiz yozib bölmadi - uni YAML matnida özgartiring")
 	}
 	if t.eol == "\n" {
-		return buf.Bytes(), nil
+		return out, nil
 	}
-	return bytes.ReplaceAll(buf.Bytes(), []byte("\n"), []byte(t.eol)), nil
+	return bytes.ReplaceAll(out, []byte("\n"), []byte(t.eol)), nil
 }
 
 // same - ikki daraxtning maʼnosi bir xilmi (izoh va yozuv uslubi hisobga olinmaydi).

@@ -221,14 +221,22 @@ func (s *Server) schemaFiles() (schemaFiles, error) {
 	return nil, errConfiguratorDisabled
 }
 
+// tooLarge - tana çegaradan (max bayt) katta bölsa 413 yozadi.
+func tooLarge(w http.ResponseWriter, err error, max int) bool {
+	if !errors.As(err, new(*http.MaxBytesError)) {
+		return false
+	}
+	writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: fmt.Sprintf("yuborilgan maʼlumot %d MB dan katta", max>>20), Code: "invalid_request"})
+	return true
+}
+
 // schemaWrite - sxema fayllarini yozadigan yöllar uçun: öqiş, tekşiriş va yoziş bitta navbatda, bir vaqtda kelgan ikki saqlaş
 // bir-birining özgarişini öçirmaydi. Tana navbatdan oldin öqiladi - sekin mijoz boşqalarni kuttirmaydi.
 func (s *Server) schemaWrite(next http.HandlerFunc) http.HandlerFunc {
 	return s.withAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, layerArchiveMax+1<<20))
-			if errors.As(err, new(*http.MaxBytesError)) {
-				writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: fmt.Sprintf("sörov tanasi %d MB dan katta", layerArchiveMax>>20), Code: "invalid_request"})
+			if tooLarge(w, err, layerArchiveMax) {
 				return
 			}
 			if err != nil {

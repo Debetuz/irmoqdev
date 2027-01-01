@@ -7140,6 +7140,8 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
   Maydonlar, rol, hisobot, forma va jurnal dizaynerlari hali tekşirmaydi (O114).
 - **Siljigan qoralama**: matni özgarmagan element nomi böyiça yangi raqamidan topiladi; matni ham özgargan bölsa qoralama alohida qator bölib qoladi.
   `onec` asosida nomga hujjat ham kiradi - bitta ulanişdan bir neça hujjat kelişi mumkin.
+- **Aynan takrorlangan JSON kaliti (rad etildi).** `{"qty":1,"qty":2}` da JSON öqigiç oxirgisini oladi: bu JSON'ning umumiy qoidasi, hamma API yöli şunday
+  işlaydi. Xato faqat katta-kiçik harfi bilan farq qiladigan kalitlarda beriladi, çünki ularni til bir ustun deb biladi.
 - **Jurnalda bir xil idʼli ikki turdagi hujjat (rad etildi).** Amal paytida ikkalasining tugmasi ham kutadi: `rowBusy` kaliti - id. Bunday jurnal faqat
   1C'dan köçirilgan bazada böladi, taʼsiri bir neça soniya kutiş; kalitni almaştiriş beşta röyxat kodiga tegadi.
 - **Symlink tekşirilmaydi (rad etildi).** Sxema papkasiga havola qöyiş uçun diskka yoziş huquqi kerak, u bor odamga Konfigurator himoyasi kerak emas;

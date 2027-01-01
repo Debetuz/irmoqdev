@@ -375,6 +375,7 @@ func paginate(items []item, usable, base float64) ([]Row, error) {
 // cutSpans - blok r-qatordan oldin bölinadi: r'ni kesib ötgan kataklar ikkiga ajraladi, siğmagan matni davomida. Davomiga blokning
 // qolgan qatorlari yetmasa, yangi qatorlar qöşiladi.
 func cutSpans(items []item, from, r int, page, base float64) []item {
+	added := len(items[r].Cells)
 	for q := from; q < r; q++ {
 		for k := range items[q].Cells {
 			c := &items[q].Cells[k]
@@ -392,17 +393,20 @@ func cutSpans(items []item, from, r int, page, base float64) []item {
 			rest.setLines(c.Lines[n:])
 			c.setLines(c.Lines[:n])
 			items[r].Cells = append(items[r].Cells, rest)
-			have := 0.0
-			for _, x := range items[r : r+rest.RowSpan] {
-				have += x.Height
-			}
-			if d := rest.textHeight(base) - have; d > 0 {
-				end := r + rest.RowSpan
-				more := math.Min(d, math.Max(page-items[end-1].Height, 0))
-				items[end-1].Height += more
-				if d -= more; d > eps {
-					items = growBlock(items, r, end, d, page)
-				}
+		}
+	}
+	// Qator hamma davom köçgandan keyin qöşiladi: growBlock ularning hammasini uzaytiradi.
+	for k := added; k < len(items[r].Cells); k++ {
+		rest := items[r].Cells[k]
+		end, have := r+rest.RowSpan, 0.0
+		for _, x := range items[r:end] {
+			have += x.Height
+		}
+		if d := rest.textHeight(base) - have; d > 0 {
+			more := math.Min(d, math.Max(page-items[end-1].Height, 0))
+			items[end-1].Height += more
+			if d -= more; d > eps {
+				items = growBlock(items, r, end, d, page)
 			}
 		}
 	}

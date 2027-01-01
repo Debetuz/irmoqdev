@@ -33,6 +33,11 @@ func TestHints(t *testing.T) {
 		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price IN (100, 200)`, "p.price IN", fmt.Sprintf(slice, 0, "price")},
 		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price BETWEEN 1 AND 2`, "p.price BETWEEN", fmt.Sprintf(slice, 0, "price")},
 		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price > 5 OR p.item IS NULL`, "", ""},
+		// Böş massivli NOT IN qatorni qoldiradi: massiv sörov matnidan bilinmaydi, şuning uçun eslatma yöq.
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price NOT IN (&P)`, "", ""},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price NOT IN (5, 6)`, "p.price NOT", fmt.Sprintf(slice, 0, "price")},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE NOT p.price > 5`, "p.price >", fmt.Sprintf(slice, 0, "price")},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE NOT (p.price > 5 AND p.item IS NOT NULL)`, "", ""},
 		{`SELECT i.title FROM Catalog.Items AS i WHERE EXISTS (SELECT price FROM InfoRegister.Prices.SliceLast(NULL) WHERE title = &T)`, "", ""},
 	} {
 		reg := demo

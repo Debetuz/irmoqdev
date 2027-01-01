@@ -146,7 +146,7 @@ func TestPrintCatalog(t *testing.T) {
 		srv.SchemaDir = t.TempDir()
 		pv := must(admin, "POST", "configurator/print-preview/catalog/Items/"+id+"?lang=ru", map[string]any{"user": "pcnorth", "form": map[string]any{"name": "New", "fields": []string{"title", "cost"}}})
 		head := pv["record"].(map[string]any)["header"].(map[string]any)
-		if head["title"] != "Non" || head["cost"] != nil || pv["refs"].(map[string]any)["Units"] == nil {
+		if head["title"] != "Non" || head["cost"] != nil || pv["refs"].(map[string]any)["Units"] == nil || fmt.Sprint(pv["hidden"]) != "[cost]" {
 			t.Errorf("köriş: %v %v", head, pv["refs"])
 		}
 		// Metadata: UI menyuni şundan quradi.

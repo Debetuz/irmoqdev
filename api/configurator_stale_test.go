@@ -1,6 +1,9 @@
 package api
 
 import (
+	"bytes"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -49,6 +52,11 @@ func TestConfigurator_StaleSave(t *testing.T) {
 	put("boşqa kalit özgargani xalaqit bermaydi", obj, http.StatusOK, map[string]any{"set": map[string]any{"interactive_create": false}, "old": map[string]any{"interactive_create": true}})
 	put("javobdagi asos bilan", obj, http.StatusOK, map[string]any{"set": map[string]any{"print_forms": form("B")}, "old": map[string]any{"print_forms": saved}})
 
+	// Eski Mac qator oxiri (CR) ham muharrirda almaşadi.
+	if !sameText("a\rb\r", "a\nb\n") {
+		t.Error("CR begona özgariş deb sanaldi")
+	}
+
 	// Bitta 1C ulanişidan ikki hujjat: örni almaşsa skript boşqasiga yozilmaydi.
 	raw, _ := os.ReadFile(file)
 	entry := func(o string) string {
@@ -82,6 +90,17 @@ func TestConfigurator_BigBodyAndQuerySpec(t *testing.T) {
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("katta tana: %d %v", resp.StatusCode, b)
 	}
+	for _, path := range []string{"assets?path=templates/a.png"} {
+		r, err := http.Post(ts.URL+"/api/v1/configurator/"+path, "application/octet-stream", bytes.NewReader(make([]byte, maxAssetSize+1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg, _ := io.ReadAll(r.Body)
+		_ = r.Body.Close()
+		if r.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(msg), "5 MB") {
+			t.Errorf("%s: %d %s", path, r.StatusCode, msg)
+		}
+	}
 	_, spec := doJSON(t, http.MethodGet, ts.URL+"/api/v1/openapi.json", nil)
 	op, _ := spec["paths"].(map[string]any)["/api/v1/query"].(map[string]any)
 	if op == nil {
@@ -93,6 +112,9 @@ func TestConfigurator_BigBodyAndQuerySpec(t *testing.T) {
 		t.Errorf("misollar: %v", examples)
 	}
 	for name, x := range examples {
+		if strings.Contains(fmt.Sprint(x), "Catalog.") { // maʼlumotnomasiz konfiguratsiyada ham işlasin
+			t.Errorf("%s misoli sxemaga boğliq: %v", name, x)
+		}
 		if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/query", x.(map[string]any)["value"].(map[string]any)); resp.StatusCode != http.StatusOK {
 			t.Errorf("%s misoli: %d %v", name, resp.StatusCode, b)
 		}

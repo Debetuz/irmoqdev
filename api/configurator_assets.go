@@ -46,8 +46,11 @@ func (s *Server) handleConfiguratorAsset(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAssetSize))
+	if tooLarge(w, err, maxAssetSize) {
+		return
+	}
 	if err != nil {
-		badRequest(w, fmt.Sprintf("fayl öqilmadi yoki %d MB dan katta", maxAssetSize>>20))
+		writeError(w, fmt.Errorf("fayl öqilmadi: %w", err))
 		return
 	}
 	rel, err := s.saveAsset(sf, r.URL.Query().Get("path"), data)

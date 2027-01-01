@@ -271,6 +271,16 @@ func visible(c *xlsx.BlankCell) bool {
 
 func columnName(c int) string { return strings.TrimRight(xlsx.CellRef(0, c), "0") }
 
+// shown - oraliqda yaşirin bölmagan qator yoki ustun bormi.
+func shown(from, to int, hidden func(int) bool) bool {
+	for i := from; i <= to; i++ {
+		if !hidden(i) {
+			return true
+		}
+	}
+	return false
+}
+
 // used - çop etiladigan qatorlar va ustunlar: çop etiş sohasi yoki işlatilgan kataklar.
 func (f *fromBlank) used() ([]int, error) {
 	b := f.b
@@ -293,7 +303,8 @@ func (f *fromBlank) used() ([]int, error) {
 			}
 		}
 		for _, m := range b.Merges { // birlaşgan katakning matni birinçisida, eni esa oxirigaça
-			if row := b.Rows[m.R1]; row != nil && visible(row.Cells[m.C1]) {
+			seen := shown(m.C1, m.C2, hidden) && shown(m.R1, m.R2, func(r int) bool { return b.Rows[r] != nil && b.Rows[r].Hidden })
+			if row := b.Rows[m.R1]; seen && row != nil && visible(row.Cells[m.C1]) {
 				area.R2, area.C2 = max(area.R2, m.R2), max(area.C2, m.C2)
 			}
 		}
@@ -441,6 +452,9 @@ func (f *fromBlank) cells(rows []int, each string) []placed {
 	}
 	for _, m := range f.b.Merges {
 		var rs, cs []int
+		if len(f.cols) == 0 || m.C2 < f.cols[0] || m.C1 > f.cols[len(f.cols)-1] { // çop sohasidan taşqarida
+			continue
+		}
 		for _, r := range rows {
 			if r >= m.R1 && r <= m.R2 {
 				rs = append(rs, r)
