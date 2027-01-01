@@ -38,18 +38,19 @@ var (
 	bulletRe = regexp.MustCompile(`(?m)^(🔹|✅) `)
 	headRe   = regexp.MustCompile(`^\*\*([^*\n]+)\*\*\n*`)
 	sectRe   = regexp.MustCompile(`(?m)^## (\S+)(?: \((\d{4}-\d{2}-\d{2})\))?.*$`)
+	oldRusRe = regexp.MustCompile(`\(https://t\.me/irmoqdev/\d+\)$`)
 	itemRe   = regexp.MustCompile(`^\s*(- |\* |\d+\. |\||>|#)`)
 )
 
 // split - Telegram matnidan GitHub uçun sarlavha va tana: belgili qatorlar röyxat böladi, yuklab oliş havolasi sahifaning
-// özida bor, şuning uçun uning qatori olib taşlanadi.
+// özida bor, şuning uçun uning qatori olib taşlanadi. Kanaldagi avvalgi xabarga havola qatori ham.
 func split(s string) (title, body string) {
 	if m := headRe.FindStringSubmatch(s); m != nil {
 		title, s = m[1], s[len(m[0]):]
 	}
 	var out []string
 	for _, par := range strings.Split(bulletRe.ReplaceAllString(s, "- "), "\n\n") {
-		if strings.HasSuffix(par, repoURL+"/releases") {
+		if strings.HasSuffix(par, repoURL+"/releases") || oldRusRe.MatchString(par) {
 			continue
 		}
 		out = append(out, strings.TrimSpace(par))
@@ -152,7 +153,7 @@ func newsPages(root string) (map[string]string, error) {
 	}
 	posts = slices.DeleteFunc(posts, func(p post) bool {
 		_, err := time.Parse(time.DateOnly, p.date)
-		return p.ru == "" || err != nil || p.date > last
+		return p.ru == "" || p.rusOnly || err != nil || p.date > last
 	})
 	slices.SortStableFunc(posts, func(a, b post) int {
 		if c := strings.Compare(b.date, a.date); c != 0 || !releaseRe.MatchString(a.name) || !releaseRe.MatchString(b.name) {
