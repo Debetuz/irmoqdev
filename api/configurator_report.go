@@ -179,9 +179,13 @@ func mergeReport(old []byte, next reportFile, params map[string]bool) ([]byte, e
 		if v != nil {
 			_ = v.Decode(&nv)
 		}
-		if partRev(nv) != partRev(whole[k]) {
+		if partRev(canonKey(k, nv)) != partRev(canonKey(k, whole[k])) {
 			if v != nil && slices.Contains(nameKeys, k) {
-				v = mergeNames(yamlValue(top, k), v)
+				was := yamlValue(top, k)
+				if k == "chart" {
+					omitSeriesDefaults(was, v)
+				}
+				v = mergeNames(was, v)
 			}
 			setYAMLKey(top, k, v)
 		}
@@ -200,7 +204,43 @@ func mergeReport(old []byte, next reportFile, params map[string]bool) ([]byte, e
 }
 
 // nameKeys - içma-iç birlaştiriladigan kalitlar.
-var nameKeys = []string{"synonyms", "column_synonyms", "param_synonyms", "calculated", "columns"}
+var nameKeys = []string{"synonyms", "column_synonyms", "param_synonyms", "calculated", "columns", "drill", "chart"}
+
+// canonKey - yozilişi boşqa, maʼnosi bir qiymatlar: diagrammaning standart turi va öqi, bitta drill qoidasi xarita bölib.
+// Forma ularni özgarmagan kalit deb bilişi uçun; asl matn joyida qoladi.
+func canonKey(k string, v any) any {
+	switch m, _ := v.(map[string]any); {
+	case k == "drill" && m != nil:
+		return []any{m}
+	case k == "chart" && m != nil:
+		series, _ := m["series"].([]any)
+		if len(series) == 0 {
+			return m
+		}
+		out := maps.Clone(m)
+		if out["type"] == nil {
+			out["type"] = "bar"
+		}
+		list := make([]any, len(series))
+		for i, x := range series {
+			s, ok := x.(map[string]any)
+			if !ok {
+				return m
+			}
+			s = maps.Clone(s)
+			if s["type"] == nil {
+				s["type"] = out["type"]
+			}
+			if s["axis"] == nil {
+				s["axis"] = "left"
+			}
+			list[i] = s
+		}
+		out["series"] = list
+		return out
+	}
+	return v
+}
 
 // flowNames - yangi {til: nom} xaritalari qölda yozilgandek bir qatorda.
 func flowNames(doc *yaml.Node) {
@@ -222,10 +262,63 @@ func flowNames(doc *yaml.Node) {
 			flow(yamlValue(item, "synonyms"))
 		}
 	}
+	if list := yamlValue(doc, "drill"); list != nil && list.Kind == yaml.SequenceNode {
+		for _, item := range list.Content {
+			flow(yamlValue(item, "filter"))
+		}
+	}
+	if chart := yamlValue(doc, "chart"); chart != nil {
+		if series := yamlValue(chart, "series"); series != nil {
+			for _, item := range series.Content {
+				flow(item)
+			}
+		}
+	}
+}
+
+// omitSeriesDefaults - faylda yozilmagan standart tur va öq (forma ularni töldirib yuboradi) qöşib qöyilmaydi.
+func omitSeriesDefaults(old, next *yaml.Node) {
+	if old == nil || old.Kind != yaml.MappingNode {
+		return
+	}
+	was, now := yamlValue(old, "series"), yamlValue(next, "series")
+	if was == nil || now == nil {
+		return
+	}
+	kind := "bar"
+	if v := yamlValue(next, "type"); v != nil {
+		kind = v.Value
+	}
+	text := func(n *yaml.Node, k string) string {
+		if v := yamlValue(n, k); v != nil {
+			return v.Value
+		}
+		return ""
+	}
+	for _, item := range now.Content {
+		i := slices.IndexFunc(was.Content, func(x *yaml.Node) bool {
+			if x.Kind == yaml.AliasNode {
+				x = x.Alias
+			}
+			return x.Kind == yaml.MappingNode && text(x, "value") == text(item, "value")
+		})
+		if i < 0 {
+			continue
+		}
+		prev := was.Content[i]
+		if prev.Kind == yaml.AliasNode {
+			prev = prev.Alias
+		}
+		for k, def := range map[string]string{"type": kind, "axis": "left"} {
+			if yamlValue(prev, k) == nil && text(item, k) == def {
+				setYAMLKey(item, k, nil)
+			}
+		}
+	}
 }
 
 // mergeNames - yangi qiymat eski tugun ustiga qöyiladi: özgarmagan qismi, izohlar va yozilişi ({..}, qöştirnoq) qoladi.
-// Xarita kalit böyiça, röyxat elementi name (yoki qiymati) böyiça topiladi.
+// Xarita kalit böyiça, röyxat elementi name, column (drill), value (diagramma qatori) yoki özi böyiça topiladi.
 func mergeNames(old, next *yaml.Node) *yaml.Node {
 	if old == nil {
 		return next
@@ -235,6 +328,8 @@ func mergeNames(old, next *yaml.Node) *yaml.Node {
 		return old
 	}
 	switch {
+	case old.Kind == yaml.MappingNode && next.Kind == yaml.SequenceNode && len(next.Content) == 1: // drill: bitta qoida xarita bölib
+		return mergeNames(old, next.Content[0])
 	case old.Kind == yaml.MappingNode && next.Kind == yaml.MappingNode:
 		out := yamlOwn(old)
 		var content []*yaml.Node
@@ -258,8 +353,10 @@ func mergeNames(old, next *yaml.Node) *yaml.Node {
 				n = n.Alias
 			}
 			if n.Kind == yaml.MappingNode {
-				if v := yamlValue(n, "name"); v != nil {
-					return v.Value
+				for _, k := range []string{"name", "column", "value"} {
+					if v := yamlValue(n, k); v != nil {
+						return v.Value
+					}
 				}
 			}
 			return n.Value
@@ -369,7 +466,45 @@ func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Requ
 		}
 		current = p
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "report": current, "sources": reportSources(reg)})
+	writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "report": current, "sources": reportSources(reg), "targets": drillTargets(reg)})
+}
+
+// drillTargets - bosganda oçiladigan jurnal va hisobotlar hamda ularning filtrlari (O123). Manbali hisobot filtrlaridan
+// timestamp va davr oralig'i berilmaydi: bitta qiymat «dan/gaça» juftligiga tuşmaydi.
+func drillTargets(reg *metadata.SchemaRegistry) []map[string]any {
+	out := []map[string]any{}
+	for _, n := range slices.Sorted(maps.Keys(reg.Journals)) {
+		j := reg.Journals[n]
+		fields, seen := []fieldJSON{}, map[string]bool{}
+		for _, name := range slices.Concat(j.Filters, j.Columns) {
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			f := fieldJSON{Name: name}
+			for _, d := range j.Documents {
+				if doc := reg.Documents[d]; doc != nil {
+					if i := slices.IndexFunc(doc.HeaderFields, func(x metadata.FieldDef) bool { return x.Name == name }); i >= 0 {
+						f = fieldsJSON(doc.HeaderFields[i : i+1])[0]
+						break
+					}
+				}
+			}
+			fields = append(fields, f)
+		}
+		out = append(out, map[string]any{"open": "Journal." + n, "synonyms": synJSON(j.Synonyms), "fields": fields})
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Reports)) {
+		rp := reg.Reports[n]
+		fields := []fieldJSON{}
+		for _, f := range reportFilterFields(rp) {
+			if rp.Query != "" || (f.Type != "timestamp" && f.Name != turnoverMomentField) {
+				fields = append(fields, f)
+			}
+		}
+		out = append(out, map[string]any{"open": "Report." + n, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "fields": fields})
+	}
+	return out
 }
 
 // reportSources — hisobot manbalari: "Tur.Nom" va maydonlari (metadata.

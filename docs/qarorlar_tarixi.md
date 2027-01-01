@@ -7502,3 +7502,16 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **`param_synonyms` yuborilmasa fayldagisi qoladi, böş bölsa olib taşlanadi**: eski mijoz (va AI yordamçi) uni bilmaydi, saqlaganda öçib ketmasin.
 - **Sörovli hisobotda ustun tartibi va körinişi jadvalda yöq**: ular sörov matnida, ikki joydan boşqarilsa qaysi biri ustunligi tuşunarsiz bölardi.
 - **Tartib tanlanmagandagidek bölsa `columns:` yozilmaydi**: manbaga yangi maydon qöşilsa hisobotda özi paydo bölaveradi.
+
+## Hisobot dizaynerida drill va diagramma (O123, 2027-01-01)
+
+- **Nişonlar röyxatini server beradi** (`targets`): jurnal filtrlari va ustunlari, sörovli hisobot parametrlari, manbali hisobot filtrlari
+  (davr va `moment` siz). UI öz qoidasini tuzsa, sxema tekşiruvi bilan ajralib qolardi.
+- **Nomi bir xil juftliklar nişon tanlanganda bir marta taklif qilinadi.** Har çizişda qayta taklif qilinsa, öçirilgan boğlanişni qaytarib
+  bölmasdi. Nom boşqa bölsa - «+ Boğlaniş».
+- **Köriş oynasida qator bosilsa ötilmaydi**: nişon saqlanmagan hisobotdan taşqarida, ötilsa köriş yöqolardi. Nima oçilişi va qaysi
+  qiymatlar bilan ekani yozib körsatiladi.
+- **Dizayner YAML'ni öz körinişiga keltirib yubormaydi**: bitta `drill` xaritasi röyxatga aylanmaydi, yozilmagan `type` va `axis` qöşilmaydi.
+  Özgarmagan `drill` va `chart` baytma-bayt qoladi.
+- **Bitta qiymat va qatorlar - bitta formaning ikki holati.** «+ Qator» mavjud qiymatni birinçi qator qiladi, hamma qator olib taşlansa
+  `value` ga qaytadi. Öq yozuvi faqat u çiziladigan holatda (qatorlar yoki bitta yuza) taklif qilinadi.

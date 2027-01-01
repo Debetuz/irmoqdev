@@ -9310,7 +9310,8 @@ async function reportView(name, draft = null) {
     const root = res.query_totals && res.query_totals.root; // qator bölmasa ham umumiy jami bor (COUNT(*) = 0)
     csv.disabled = xlsxBtn.disabled = !res.rows.length && !(root && root.level === "OVERALL");
     lastQs = qs;
-    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(allColumns(res), st), limit: draft ? PREVIEW_ROWS : 0, onRow: draft ? null : reportDrillFor(res, vals) || drillFor(res) }));
+    const drillNote = draft && h("p", { class: "muted small", "data-drill-note": "1" });
+    out.replaceChildren(...(draft ? [drillNote] : []), renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(allColumns(res), st), limit: draft ? PREVIEW_ROWS : 0, onRow: draft ? drillPreview(res, refs, drillNote) : reportDrillFor(res, vals) || drillFor(res) }));
   });
   const missing = () => rep.query && !entries.some((e) => halfIn(e.inp.el)) && entries.some((e) => e.inp.blank());
   run.addEventListener("click", () => {
@@ -9621,12 +9622,28 @@ function takeReportPrefill(name) {
   return p.filters;
 }
 
+// drillRule - qatorga mos qoida: ustuni böş bölmagan birinçisi.
+const drillRule = (res, row) => res.drill.find((x) => row.cells[x.column] != null && row.cells[x.column] !== "") || res.drill[0];
+
+// drillPreview - «Köriş» da qator bosilsa ötilmaydi: nima oçilişi va qaysi qiymatlar bilan ekani yoziladi.
+function drillPreview(res, refs, note) {
+  if (!(res.drill || []).length) return null;
+  return (row) => {
+    const d = drillRule(res, row);
+    const values = Object.entries(d.filter || {}).map(([k, col]) => {
+      const f = res.columns.find((c) => c.name === col);
+      const x = f ? fmt(f, row.cells[col], refs) : row.cells[col];
+      return `${k} = ${x instanceof Node ? x.textContent : x ?? ""}`;
+    });
+    note.textContent = t("report.drill_preview", { target: `${d.kind === "report" ? "Report" : "Journal"}.${d.name}`, values: values.join(", ") || "-" });
+  };
+}
+
 // reportDrillFor — hisobotdagi `drill:` (qator bosilganda); current - joriy filtrlar (davr uzatiladi).
 function reportDrillFor(res, current) {
-  const ds = res.drill || [];
-  if (!ds.length) return null;
+  if (!(res.drill || []).length) return null;
   return (row) => {
-    const d = ds.find((x) => row.cells[x.column] != null && row.cells[x.column] !== "") || ds[0];
+    const d = drillRule(res, row);
     const filters = {};
     for (const [k, col] of Object.entries(d.filter || {})) filters[k] = row.cells[col];
     if (d.kind === "report") {

@@ -18,6 +18,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Nomlar 4 tilda, ustunlar körinişi va tartibi (O121).** Hisobot konstruktorida «Ustunlar» jadvali: körinsinmi, texnik nom, har tildagi nom va
   ↑↓. Parametrlar uçun ham şunday jadval, hisobot nomi ham tillarda yoziladi. Böş katakda maydonning öz nomi kulrang turadi. Hamma röyxatda
   «Miqdor (quantity)» köriniş. Sörovli hisobotda tarkib va tartib sörovning özida, jadvalda faqat nomlar. YAML'dagi izohlar joyida qoladi.
+- **Bosganda oçiliş va köp qatorli diagramma dizaynerda (O123).** «Bosganda oçilsin» bölimida ustun, oçiladigan jurnal yoki hisobot va
+  qaysi ustun qaysi tanlovga ötişi röyxatdan tanlanadi; nomi bir xillari özi boğlanadi. Diagrammada 6 tagaça qator, har biriga turi
+  (ustun, çiziq, yuza) va öqi (çap, öng), ustma-ust holati va öq yozuvi. «Köriş» da natija darrov çiqadi, qator bosilsa ötilmaydi, nima
+  oçilişi yozib körsatiladi. Saqlaganda bu bölimlardagi izoh va yoziliş joyida qoladi.
 
 **Tuzatildi**
 

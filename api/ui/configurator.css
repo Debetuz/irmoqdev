@@ -167,6 +167,8 @@ body {
 .ow-pane #form-designer:has(.rd-split), .ow-pane .rd-split { overflow: visible; }
 .rd-note { white-space: pre-line; margin: 0 0 10px; }
 .rd-row select.rd-gone { border-color: var(--err); color: var(--err); }
+.rd-drill { border-left: 2px solid var(--border); padding-left: 8px; margin-bottom: 8px; }
+.rd-row.rd-pair { margin-left: 16px; }
 .rd-names-wrap { overflow-x: auto; }
 .rd-names { border-collapse: collapse; font-size: 12px; width: 100%; }
 .rd-names th { text-align: left; color: var(--muted); font-weight: 400; padding: 2px 4px; }

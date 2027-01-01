@@ -425,6 +425,10 @@ Hisobot konstruktori (2027-01-01):
   YAML'ga qöl tekkizmasdan hisobot 4 tilda töğri nomlanadi, izohlar joyida qoladi.
   Bajarildi: `mergeNames` (izoh va yozilişni saqlaydi), `metadata.MergeSynonyms`, UI'da `rdColumnsBlock` va parametr jadvali. Testlar:
   `TestConfiguratorReport_NamesKeepComments`, `TestConfiguratorReport_ParamNames`, `TestLoadFS_Report_SynonymsOverOwn`, `TestUI_ReportNames`.
+- [x] O123. (2027-01-01) Örtaça. `[Sonnet 5.6, high]` Hisobot dizaynerida drill va köp qatorli diagramma: `drill:` va `series` faqat YAML'da
+  yozilardi. Tayyor belgisi: YAML'da yoziladigan hamma oçiliş va diagramma sozlamasi dizaynerda ham bor, natija köriş oynasida darrov körinadi.
+  Bajarildi: `rdDrillBlock`, `rdChartBlock` (qatorlar), `drillTargets`, köriş oynasida `drillPreview`; `mergeNames` drill va chart izohini saqlaydi.
+  Testlar: `TestConfiguratorReport_DrillTargets`, `TestConfiguratorReport_DrillChartKeepComments`, `TestUI_ReportDrillChart`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
