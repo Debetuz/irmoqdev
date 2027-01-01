@@ -881,7 +881,7 @@ func planBalance(tt *pgTotals, table string, dimCols, resCols []string, cond str
 }
 
 // balanceSQL — qoldiq generatori: BatchGetBalances ham, ListBalances ham shu
-// funksiya orqali SQL quradi (Ibrohim qarori 2026-09-19: bitta generator —
+// funksiya orqali SQL quradi (loyiha qarori 2026-09-19: bitta generator -
 // ikki yo'l ajralib ketmasligi uchun). tail — ORDER BY/LIMIT/OFFSET (bo'sh
 // bo'lishi mumkin).
 func balanceSQL(p balancePlan, dimCols, resCols []string, hideZero bool, tail string) string {

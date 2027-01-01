@@ -210,7 +210,7 @@ type NegativeQuery struct {
 // chaqiruvchi beradi; bu yerda esa kalitlar registrning o'zidan olinadi
 // (GROUP BY o'lchovlar), shuning uchun "barcha qoldiqlar" ro'yxati uchun.
 //
-// Qoldiq generatori BITTA (Ibrohim qarori): BatchGetBalances va ListBalances
+// Qoldiq generatori BITTA (loyiha qarori): BatchGetBalances va ListBalances
 // bir xil SQL quruvchidan foydalanadi (yo'nalish bo'yicha ishoralangan
 // yig'indi), shuning uchun natijalari hech qachon ajralib ketmaydi.
 type ListBalancesQuery struct {

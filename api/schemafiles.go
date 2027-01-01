@@ -30,7 +30,7 @@ import (
 //   - bazadagi qatlam (Savdo.exe va boshqa yig'ilgan dasturlar): asos konfiguratsiya dastur ichida
 //     (faqat o'qish), o'zgarishlar `irmoq_config_layer` jadvaliga yoziladi. Asos faylini o'zgartirish
 //     uning nusxasini qatlamga yozadi (asosdagi xeshi bilan - yetkazuvchi yangilanishida ziddiyatni
-//     aniqlash uchun). Asos faylini O'CHIRIB bo'lmaydi (Ibrohim qarori), qulflangan (pullik) nashrda
+//     aniqlash uchun). Asos faylini O'CHIRIB bo'lmaydi (loyiha qarori), qulflangan (pullik) nashrda
 //     asos fayli umuman qatlamga nusxalanmaydi - faqat yangi fayllar.
 //
 // Yo'llar - nisbiy, "/" bilan (catalogs/Items.yaml); tekshiruvi resolveSchemaFile'da.

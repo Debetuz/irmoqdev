@@ -147,7 +147,7 @@ type rawRegister struct {
 	Totals     *rawTotals        `yaml:"totals"`      // ixtiyoriy oylik aylanma jamlanmalari (2026-09-19)
 }
 
-// rawTotals — `totals: {enabled: true}` (OneBase namunasi, Ibrohim qarori).
+// rawTotals - `totals: {enabled: true}` (OneBase namunasi, loyiha qarori).
 type rawTotals struct {
 	Enabled bool `yaml:"enabled"`
 }

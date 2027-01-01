@@ -11,7 +11,7 @@ import (
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
-// Registr jamlanmalari ("totals", 2026-09-19, Ibrohim qarori — OneBase namunasi).
+// Registr jamlanmalari ("totals", 2026-09-19, loyiha qarori - OneBase namunasi).
 //
 // `totals: {enabled: true}` yoqilgan balance registr uchun `totals_<Nom>` jadvali
 // yuritiladi: o'lchovlar x OY (UTC, "YYYY-MM") x oylik SOF ishorali aylanma

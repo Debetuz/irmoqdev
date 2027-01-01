@@ -9,7 +9,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Buxgalteriya registri jamlanmalari (2026-09-19, Ibrohim qarori — registr
+// Buxgalteriya registri jamlanmalari (2026-09-19, loyiha qarori - registr
 // jamlanmalari bilan bir xil falsafa, qarang totals.go).
 //
 // `totals: {enabled: true}` yoqilgan AccountingRegister uchun `ltotals_<Nom>`
