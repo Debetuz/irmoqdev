@@ -7075,7 +7075,7 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 
 ## Qator tanlaş va hisoblar rejasi oynasi (2026-12-31)
 
-- **Hodisa.** Ibrohim GishtZavod'da "Bank va kassa" jurnalini oçdi: qatorga bitta bosiş hujjatni oçib yubordi, öçirişga belgilaş yoki
+- **Hodisa.** Mijoz dasturida loyiha egasi "Bank va kassa" jurnalini oçdi: qatorga bitta bosiş hujjatni oçib yubordi, öçirişga belgilaş yoki
   bekor qiliş uçun "⋯" ni bilişi kerak edi. Hisob siyosatida esa hisob brauzerning oddiy röyxatidan tanlanardi, 1C da - "План счетов" dan.
 - **Qaror: hujjatlar röyxati va jurnalda bitta bosiş tanlaydi, ikki marta bosiş oçadi** (1C kabi). Tanlov `state.panelSel` da (yon panel
   bilan bitta joy), amaldan va hujjatdan qaytgandan keyin ham qoladi. Klaviatura: ↑↓ Home End, Enter/F2, Delete.
