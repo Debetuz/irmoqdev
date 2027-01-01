@@ -72,6 +72,7 @@ type ChildContains struct {
 	Key    string
 	Column string
 	Needle string
+	Member string // böş bölmasa: Column - JSON (xususiyatlar), şu kalitining qiymati Needle ga teng (OpJSONHas qoidasi)
 }
 
 // Condition — bitta WHERE sharti. StorageEngine buni o'z dialektiga tarjima

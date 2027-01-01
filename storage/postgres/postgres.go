@@ -336,9 +336,16 @@ func buildWhereAt(conds []storage.Condition, base int) (string, []any, error) {
 			if !ok || !plainIdent.MatchString(cc.Table) || !plainIdent.MatchString(cc.Key) || !plainIdent.MatchString(cc.Column) {
 				return "", nil, fmt.Errorf("postgres: OpChildContains qiymati noto'g'ri")
 			}
-			where = append(where, fmt.Sprintf("%s IN (SELECT %s FROM %s WHERE strpos(lower(%s::text), lower($%d)) > 0)",
-				colID, cc.Key, cc.Table, pgColumnName(cc.Column), i))
-			args = append(args, cc.Needle)
+			match, arg := "strpos(lower(%s::text), lower($%d)) > 0", cc.Needle
+			if cc.Member != "" {
+				js, err := json.Marshal(map[string]string{cc.Member: cc.Needle})
+				if err != nil {
+					return "", nil, err
+				}
+				match, arg = "%s @> $%d::jsonb", string(js)
+			}
+			where = append(where, fmt.Sprintf("%s IN (SELECT %s FROM %s WHERE "+match+")", colID, cc.Key, cc.Table, pgColumnName(cc.Column), i))
+			args = append(args, arg)
 			continue
 		case storage.OpJSONHas:
 			kv, ok := c.Value.([2]any)

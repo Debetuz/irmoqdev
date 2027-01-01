@@ -604,8 +604,15 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 			if !ok || !plainIdent.MatchString(cc.Table) || !plainIdent.MatchString(cc.Key) || !plainIdent.MatchString(cc.Column) {
 				return "", nil, fmt.Errorf("sqlite: OpChildContains qiymati noto'g'ri")
 			}
-			where = append(where, fmt.Sprintf("%s IN (SELECT %s FROM %s WHERE instr(irm_lower(%s), irm_lower(?)) > 0)",
-				colID, cc.Key, cc.Table, sqliteColumnName(cc.Column)))
+			match := "instr(irm_lower(%s), irm_lower(?)) > 0"
+			if cc.Member != "" {
+				jp, err := json.Marshal(cc.Member)
+				if err != nil {
+					return "", nil, err
+				}
+				match, args = "json_extract(%s, ?) = ?", append(args, "$."+string(jp))
+			}
+			where = append(where, fmt.Sprintf("%s IN (SELECT %s FROM %s WHERE "+match+")", colID, cc.Key, cc.Table, sqliteColumnName(cc.Column)))
 			args = append(args, cc.Needle)
 			continue
 		}

@@ -3,12 +3,15 @@ package api
 import (
 	"bytes"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -20,13 +23,14 @@ func imageAccessReg(t *testing.T) *metadata.SchemaRegistry {
 	const img = "type: string, format: image, optional: true}\n"
 	reg, err := metadata.LoadFS(fstest.MapFS{
 		"constants/main.yaml": f("kind: constants\nconstants:\n  - {name: logo, type: string, format: image}\n"),
-		"charts_of_characteristics/props.yaml": f("kind: chart_of_characteristics\nname: Props\ncharacteristics:\n  - {name: color, type: string, length: 20}\n" +
+		"charts_of_characteristics/props.yaml": f("kind: chart_of_characteristics\nname: Props\ncharacteristics:\n  - {name: color, type: string, length: 40}\n" +
 			"  - {name: scan, type: string, format: image}\n"),
 		"catalogs/goods.yaml": f("kind: catalog\nname: Goods\nhistory: true\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: region, type: string, length: 5}\n" +
 			"  - {name: kind, type: string, length: 5, optional: true}\n  - {name: photo, " + img + "  - {name: secret, " + img +
 			"  - {name: props, type: ref, ref: ChartOfCharacteristics.Props}\n"),
-		"documents/act.yaml": f("kind: document\nname: Act\nheader:\n  - {name: region, type: string, length: 5}\n  - {name: photo, " + img +
-			"tabular_sections:\n  rows:\n    - {name: note, type: string, length: 20}\n    - {name: photo, " + img),
+		"documents/act.yaml": f("kind: document\nname: Act\nhistory: true\nheader:\n  - {name: region, type: string, length: 5}\n  - {name: photo, " + img + "  - {name: stamp, " + img +
+			"tabular_sections:\n  rows:\n    - {name: note, type: string, length: 40}\n    - {name: photo, " + img +
+			"    - {name: props, type: ref, ref: ChartOfCharacteristics.Props}\n    - {name: stamp, type: string, length: 40, optional: true}\n"),
 		"information_registers/shelf.yaml": f("kind: information_register\nname: Shelf\ndimensions:\n  - {name: region, type: string, length: 5}\nfields:\n  - {name: plan, " + img),
 		"processors/pick.yaml": f("kind: processor\nname: Pick\nparams:\n  - {name: own, type: string, format: image, optional: true}\nresult:\n  - {name: pic, type: string, format: image}\n" +
 			"  - {name: mine, type: string, format: image}\nscript_inline: |\n  for r in query.privileged.run(\"SELECT g.photo AS photo FROM Catalog.Goods AS g WHERE g.title = 'Hidden'\", {}) {\n" +
@@ -133,17 +137,20 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 		}
 		call("tovar", "POST", "catalogs/Goods", admin, body)
 	}
-	act := func(region, header, row string) {
+	act := func(region, header, row string, more ...map[string]any) string {
 		t.Helper()
 		h := map[string]any{"region": region}
 		if header != "" {
 			h["photo"] = header
 		}
-		r := map[string]any{"note": "x"}
+		r := map[string]any{"note": "x", "props": map[string]any{}}
 		if row != "" {
 			r["photo"] = row
 		}
-		call("hujjat", "POST", "documents/Act", admin, map[string]any{"header": h, "sections": map[string]any{"rows": []any{r}}})
+		for _, m := range more {
+			maps.Copy(r, m)
+		}
+		return call("hujjat", "POST", "documents/Act", admin, map[string]any{"header": h, "sections": map[string]any{"rows": []any{r}}})["id"].(string)
 	}
 
 	id := upload(admin)
@@ -177,6 +184,14 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 	check("begona hujjat qatori", id, "reader", "masked")
 	act("N", "", id)
 	check("öz hujjati qatori", id, "reader", "masked", "north", "mixed")
+	id = upload(admin)
+	act("N", "", "", map[string]any{"props": map[string]any{"scan": id}})
+	check("öz hujjati qatoridagi xususiyat", id, "reader", "masked", "north", "mixed")
+	id = upload(admin)
+	plain := act("N", "", "", map[string]any{"note": id, "stamp": id, "props": map[string]any{"color": id, "scan": upload(admin)}})
+	check("rasm bölmagan maydon va xususiyatdagi id", id, "reader")
+	call("tarix", "GET", "history/document/Act/"+plain+"/versions", tokens["north"], nil)
+	check("tarixda ham faqat rasm maydoni oçiladi", id, "reader")
 
 	id = upload(admin)
 	call("registr", "POST", "info-registers/Shelf", admin, map[string]any{"region": "S", "period": "2026-12-01T00:00:00Z", "plan": id})
@@ -233,6 +248,13 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 		t.Errorf("tarixni oçmagan hisob: %d, kutilgan 404", code)
 	}
 
+	// Huquq almaşsa, tarix bergan vaqtinça ruxsat ham tugaydi.
+	call("rol almaşdi", "PUT", "users/imnorth", admin, map[string]any{"roles": []string{"Nobody"}})
+	if code := again(); code != http.StatusNotFound {
+		t.Errorf("huquqi olingan hisob: %d, kutilgan 404", code)
+	}
+	call("rol qaytdi", "PUT", "users/imnorth", admin, map[string]any{"roles": []string{"North"}})
+
 	// Işlov natijasi: skript bergan rasm körinadi, foydalanuvçi özi yuborgan id esa qaytib kelgani uçun oçilmaydi.
 	id, own := upload(admin), upload(admin)
 	call("yopiq tovar", "POST", "catalogs/Goods", admin, map[string]any{"title": "Hidden", "region": "S", "photo": id})
@@ -248,6 +270,30 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 	}
 	if code := get(north, own).StatusCode; code != http.StatusNotFound {
 		t.Errorf("foydalanuvçi özi yuborgan id: %d, kutilgan 404", code)
+	}
+}
+
+// Vaqtinça ruxsatlar soni çegaradan oşmaydi: bitta javobda undan köp rasm kelsa ham.
+func TestImageGrants_Limit(t *testing.T) {
+	var g imageGrants
+	now := time.Now()
+	add := func(p *principal, from, n int) {
+		ids := map[string]bool{}
+		for i := range n {
+			ids[strconv.Itoa(from+i)] = true
+		}
+		g.add(p, ids, now)
+	}
+	a, b := &principal{Name: "a"}, &principal{Name: "b"}
+	add(a, 0, 10)
+	add(b, 0, imageGrantMax-10)
+	add(b, 0, imageGrantMax-10) // takrori joy olmaydi
+	if !g.has(a, "5", now) || len(g.m) != imageGrantMax {
+		t.Errorf("takroriy ruxsat boşqalarnikini öçirdi: %d", len(g.m))
+	}
+	add(b, 0, imageGrantMax+50)
+	if len(g.m) > imageGrantMax {
+		t.Errorf("çegara %d, ruxsat %d ta", imageGrantMax, len(g.m))
 	}
 }
 

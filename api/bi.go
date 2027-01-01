@@ -185,7 +185,7 @@ func (s *Server) runBI(r *http.Request, ds *metadata.DatasetDef, req bi.Request)
 		}
 		rows[i] = reportRow{Cells: cells}
 	}
-	s.grantImages(r, imageFieldNames(fields), rows)
+	s.grantImages(r, imageNamesOf(fields), rows)
 	return map[string]any{"name": ds.Name, "title": ds.Title, "synonyms": synJSON(ds.Synonyms), "source": "dataset", "grouped": true,
 		"columns": fieldsJSON(fields), "bi_columns": cols, "rows": rows, "total": res.Total, "source_rows": res.Total, "chart": nil}, nil
 }

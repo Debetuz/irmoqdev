@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -86,7 +87,7 @@ func (s *Server) imageAllowed(r *http.Request, a storage.Attachment) (bool, erro
 	if p == nil || p.Admin || a.CreatedBy == p.accountKey() { // yuklagan kişi: forma hali saqlanmagan bölişi mumkin
 		return true, nil
 	}
-	if s.imageGrants.has(p.accountKey(), a.ID, time.Now()) { // server uni şu hisobga hozirgina bergan: tarix, işlov natijasi
+	if s.imageGrants.has(p, a.ID, time.Now()) { // server uni şu hisobga hozirgina bergan: tarix, işlov natijasi
 		return true, nil
 	}
 	sites := imageSites(s.reg(), a.ID)
@@ -142,29 +143,23 @@ func (s *Server) imageInScope(r *http.Request, p *principal, st imageSite, id st
 		recs, err := s.Store.Find(ctx, storage.Query{Table: st.table, Where: []storage.Condition{st.where, cond}, Limit: 1})
 		return len(recs) > 0, err
 	}
-	sc := p.scope(st.group, st.object, metadata.ActionRead)
-	conds, deny, conflict := sc.conditions()
-	if deny {
-		return false, nil
-	}
-	q := storage.Query{Table: st.table, Where: []storage.Condition{st.where}}
+	q := storage.Query{Table: st.table, Where: []storage.Condition{st.where}, Limit: 1}
 	if st.docTable != "" { // doira - hujjatniki: qator va sarlavha bitta sörovda, 100 000 hujjatdagi logotip ham bitta javob
-		q = storage.Query{Table: st.docTable, Where: []storage.Condition{{Op: storage.OpChildContains,
-			Value: storage.ChildContains{Table: st.table, Key: "doc_id", Column: st.where.Column, Needle: id}}}}
+		in := storage.ChildContains{Table: st.table, Key: "doc_id", Column: st.where.Column, Needle: id}
+		if kv, ok := st.where.Value.([2]any); ok {
+			in.Member, _ = kv[0].(string)
+		}
+		q.Table, q.Where = st.docTable, []storage.Condition{{Op: storage.OpChildContains, Value: in}}
 	}
-	if conflict == nil {
-		q.Where, q.Limit = append(q.Where, conds...), 1
-		recs, err := s.Store.Find(ctx, q)
-		return len(recs) > 0, err
-	}
-	// Bir neçta rolning har xil maydonli qoidalari bitta SQL şartiga aylanmaydi: yozuvlar öqilib, matches bilan tekşiriladi.
-	recs, err := s.Store.Find(ctx, q)
-	if err != nil {
-		return false, err
-	}
-	for _, rec := range recs {
-		if sc.matches(rec.Fields) {
-			return true, nil
+	// Rollar YOKI bilan qöşiladi: har birining şartlari bitta qatorni qidiradi, maydonlari har xil bölsa ham.
+	for _, set := range p.scope(st.group, st.object, metadata.ActionRead).sets {
+		one := q
+		one.Where = slices.Clone(q.Where)
+		for _, c := range set {
+			one.Where = append(one.Where, storage.Condition{Column: c.Field, Op: storage.OpEq, Value: c.Value})
+		}
+		if recs, err := s.Store.Find(ctx, one); err != nil || len(recs) > 0 {
+			return err == nil, err
 		}
 	}
 	return false, nil
@@ -177,13 +172,13 @@ func (s *Server) imageInConstants(r *http.Request, id string) (bool, error) {
 	for i, c := range consts {
 		fields[i] = c.Field
 	}
-	names := imageFieldNames(fields)
-	if len(names) == 0 {
+	names := imageNamesOf(fields)
+	if len(names.fields) == 0 {
 		return false, nil
 	}
 	st, err := s.constantsState(r)
 	if err != nil {
 		return false, err
 	}
-	return imageIDs(names, st.Values, false)[id], nil
+	return names.ids(st.Values, "")[id], nil
 }

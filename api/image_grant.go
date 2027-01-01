@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -21,116 +22,191 @@ const (
 
 type imageGrantKey struct{ account, id string }
 
-type imageGrants struct {
-	mu sync.Mutex
-	m  map[imageGrantKey]time.Time // -> tugaş vaqti
+// imageGrant - who: ruxsat berilgandagi huquqlar. Rol yoki atribut almaşsa ruxsat ham tugaydi.
+type imageGrant struct {
+	till time.Time
+	who  *principal
 }
 
-func (g *imageGrants) add(account string, ids map[string]bool, now time.Time) {
+type imageGrants struct {
+	mu sync.Mutex
+	m  map[imageGrantKey]imageGrant
+}
+
+func (g *imageGrants) add(p *principal, ids map[string]bool, now time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.m == nil {
-		g.m = map[imageGrantKey]time.Time{}
+		g.m = map[imageGrantKey]imageGrant{}
 	}
-	if len(g.m)+len(ids) > imageGrantMax {
-		for k, till := range g.m {
-			if !till.After(now) {
-				delete(g.m, k)
-			}
+	fresh := 0
+	for id := range ids {
+		if _, ok := g.m[imageGrantKey{p.accountKey(), id}]; !ok {
+			fresh++
 		}
-		if len(g.m)+len(ids) > imageGrantMax {
+	}
+	if len(g.m)+fresh > imageGrantMax {
+		maps.DeleteFunc(g.m, func(_ imageGrantKey, x imageGrant) bool { return !x.till.After(now) })
+		if len(g.m)+fresh > imageGrantMax {
 			clear(g.m) // xotira çegarasi: eng yomoni - kimdir sahifani qayta oçadi
 		}
 	}
 	for id := range ids {
-		g.m[imageGrantKey{account, id}] = now.Add(imageGrantTTL)
+		if len(g.m) >= imageGrantMax {
+			return
+		}
+		g.m[imageGrantKey{p.accountKey(), id}] = imageGrant{now.Add(imageGrantTTL), p}
 	}
 }
 
-func (g *imageGrants) has(account, id string, now time.Time) bool {
+func (g *imageGrants) has(p *principal, id string, now time.Time) bool {
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.m[imageGrantKey{account, id}].After(now)
+	x, ok := g.m[imageGrantKey{p.accountKey(), id}]
+	g.mu.Unlock()
+	return ok && x.till.After(now) && sameRights(x.who, p)
 }
 
-// imageFieldNames - rasm turişi mumkin bölgan maydonlar (xususiyatlar rejasi ham, içida rasm xususiyati bölsa).
-func imageFieldNames(groups ...[]metadata.FieldDef) map[string]bool {
-	names := map[string]bool{}
-	for _, fields := range groups {
-		for _, f := range fields {
-			if f.Format == metadata.FormatImage {
-				names[f.Name] = true
-			}
-			if ch, ok := f.RefChartOfCharacteristics(); ok && f.Type == metadata.TypeRef && len(imageFieldNames(ch.Characteristics)) > 0 {
-				names[f.Name] = true
+// imageNames - rasm turişi mumkin bölgan maydonlar. Kalit - maydon nomi, tabel qismida "qism.maydon"; qiymat - xususiyatlar
+// rejasining rasm turidagi xususiyatlari, nil - maydonning özi rasm.
+type imageNames struct {
+	fields   map[string][]string
+	sections map[string]bool
+}
+
+func (n *imageNames) add(prefix string, fields []metadata.FieldDef) {
+	for _, f := range fields {
+		if f.Format == metadata.FormatImage {
+			n.fields[prefix+f.Name] = nil
+		}
+		ch, ok := f.RefChartOfCharacteristics()
+		if !ok || f.Type != metadata.TypeRef {
+			continue
+		}
+		for _, c := range ch.Characteristics {
+			if c.Format == metadata.FormatImage {
+				n.fields[prefix+f.Name] = append(n.fields[prefix+f.Name], c.Name)
 			}
 		}
 	}
-	return names
 }
 
-func docImageFields(d *metadata.DocumentDef) map[string]bool {
-	groups := [][]metadata.FieldDef{d.HeaderFields}
+func imageNamesOf(fields []metadata.FieldDef) imageNames {
+	n := imageNames{fields: map[string][]string{}, sections: map[string]bool{}}
+	n.add("", fields)
+	return n
+}
+
+func docImageNames(d *metadata.DocumentDef) imageNames {
+	n := imageNamesOf(d.HeaderFields)
 	for _, sec := range d.TabularOrder {
-		groups = append(groups, d.TabularSections[sec])
+		n.sections[sec] = true
+		n.add(sec+".", d.TabularSections[sec])
 	}
-	return imageFieldNames(groups...)
+	return n
 }
 
-// imageIDs - v içida names maydonlarida turgan rasm idʼlari; all - hamma joydagi UUID.
-func imageIDs(names map[string]bool, v any, all bool) map[string]bool {
+// ids - v içida rasm maydonlarida turgan idʼlar. section - v ning özi şu tabel qismi qatori bölsa.
+func (n imageNames) ids(v any, section string) map[string]bool {
 	out := map[string]bool{}
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return out
+	take := func(x any) {
+		if id, ok := x.(string); ok && uuidRe.MatchString(id) {
+			out[strings.ToLower(id)] = true
+		}
 	}
-	var tree any
-	if json.Unmarshal(raw, &tree) != nil {
-		return out
-	}
-	var walk func(v any, in bool)
-	walk = func(v any, in bool) {
+	var walk func(v any, prefix string)
+	walk = func(v any, prefix string) {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, c := range x {
-				walk(c, in || names[k])
+				chars, image := n.fields[prefix+k]
+				switch {
+				case !image:
+					if n.sections[k] && prefix == "" {
+						walk(c, k+".")
+					} else {
+						walk(c, prefix)
+					}
+				case chars == nil:
+					take(c)
+				default:
+					props, ok := c.(map[string]any)
+					if raw, isText := c.(string); !ok && isText { // xususiyatlar bazadan JSON matn bölib kelgan
+						_ = json.Unmarshal([]byte(raw), &props)
+					}
+					for _, name := range chars {
+						take(props[name])
+					}
+				}
 			}
 		case []any:
 			for _, c := range x {
-				walk(c, in)
-			}
-		case string:
-			if !in {
-				return
-			}
-			if uuidRe.MatchString(x) {
-				out[strings.ToLower(x)] = true
-			} else if strings.HasPrefix(x, "{") { // xususiyatlar bazadan JSON matn bölib kelgan
-				var inner map[string]any
-				if json.Unmarshal([]byte(x), &inner) == nil {
-					walk(inner, true)
-				}
+				walk(c, prefix)
 			}
 		}
 	}
-	walk(tree, all)
+	if section != "" {
+		section += "."
+	}
+	walk(jsonTree(v), section)
+	return out
+}
+
+func jsonTree(v any) (tree any) {
+	if raw, err := json.Marshal(v); err == nil {
+		_ = json.Unmarshal(raw, &tree)
+	}
+	return tree
+}
+
+// allIDs - v içidagi hamma UUID, qaysi maydonda bölişidan qatʼi nazar.
+func allIDs(v any) map[string]bool {
+	out := map[string]bool{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for _, c := range x {
+				walk(c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c)
+			}
+		case string:
+			var inner map[string]any
+			if uuidRe.MatchString(x) {
+				out[strings.ToLower(x)] = true
+			} else if strings.HasPrefix(x, "{") && json.Unmarshal([]byte(x), &inner) == nil {
+				walk(inner)
+			}
+		}
+	}
+	walk(jsonTree(v))
 	return out
 }
 
 // grantImages - javobdagi rasmlarni şu hisobga vaqtinça oçadi. sent - sörovda foydalanuvçining özi yuborgani: undagi id
 // qaytib kelgani huquq bermaydi.
-func (s *Server) grantImages(r *http.Request, names map[string]bool, v any, sent ...any) {
+func (s *Server) grantImages(r *http.Request, names imageNames, v any, sent ...any) {
+	s.grantRowImages(r, names, v, "", nil, sent...)
+}
+
+// grantRowImages - grantImages, qöşimça: row - section tabel qismining qatori (on_change javobidagi joriy qator).
+func (s *Server) grantRowImages(r *http.Request, names imageNames, v any, section string, row any, sent ...any) {
 	p := principalOf(r)
-	if p == nil || p.Admin || len(names) == 0 {
+	if p == nil || p.Admin || len(names.fields) == 0 {
 		return
 	}
-	ids := imageIDs(names, v, false)
+	ids := names.ids(v, "")
+	if section != "" {
+		maps.Copy(ids, names.ids(row, section))
+	}
 	for _, x := range sent {
-		for id := range imageIDs(nil, x, true) {
+		for id := range allIDs(x) {
 			delete(ids, id)
 		}
 	}
 	if len(ids) > 0 {
-		s.imageGrants.add(p.accountKey(), ids, time.Now())
+		s.imageGrants.add(p, ids, time.Now())
 	}
 }

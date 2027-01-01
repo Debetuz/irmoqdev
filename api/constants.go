@@ -250,7 +250,9 @@ func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *meta
 	if !fc.Open { // on_open xabarlarini forma javob tanasidan oladi: boşqa hujjatga ötilganda yopiladi
 		addUserMessages(r.Context(), res.Messages)
 	}
-	s.grantImages(r, docImageFields(doc), res, header, sections, fc.Row)
+	rest := *res
+	rest.Row = nil
+	s.grantRowImages(r, docImageNames(doc), rest, fc.Section, res.Row, header, sections, fc.Row)
 	writeJSON(w, http.StatusOK, res)
 }
 
