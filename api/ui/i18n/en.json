@@ -148,6 +148,7 @@
   "cfg.ft.unplaced": "Not on the form",
   "cfg.ft.unsaved": "not saved",
   "cfg.ft.width": "Width (chars)",
+  "cfg.auth_not_admin": "«{name}» is not an administrator. Sign in with an administrator account.",
   "cfg.auth_prompt": "This base is password-protected. Sign in as an administrator to open the Configurator.",
   "cfg.close": "Close",
   "cfg.confirm_unsaved": "There are unsaved changes. Close anyway?",

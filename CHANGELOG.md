@@ -61,6 +61,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «saqlandi» derdi, lekin faylda bittasi qolardi. Endi sxemani yozadigan hamma amal, «▶» va BI naşri ham navbat bilan bajariladi.
 - **Konfiguratorga ikki bosqiçli kod bilan kiriladi (O112).** Kodi yoqilgan administrator Konfiguratorni töğridan-töğri oça olmasdi: avval
   dasturning öziga kirişi kerak edi. Endi öz kiriş oynasi bor: parol yaşirin yoziladi, kerak bölsa kod söraladi, xato şu oynada aytiladi.
+  Administrator bölmagan hisob bilan kirilsa, oyna buni aytadi va yopilmaydi. Fayl yuklaş, eksport va bosma şaklni köriş ham sessiya
+  tugaganda şu oynani oçadi va kirilgandan keyin davom etadi.
 - **Rasm yozuvning öz huquqi bilan oçiladi (O113).** Rasm manzilini (idʼsini) bilgan har kirgan foydalanuvçi uni yuklab ola olardi: yozuv unga
   yopiq yoki rasm maydoni yaşirin bölsa ham. Endi rasm turgan obyektni öqiş huquqi, yaşirin maydonlar va qator çeklovi tekşiriladi, mos kelmasa
   javob «topilmadi». Yuklagan kişi rasmini forma saqlanmasdan ham köradi, konstantadagi logotip hammaga oçiq. Tarixdagi eski rasm va işlov natijasidagi

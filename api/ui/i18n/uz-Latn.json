@@ -148,6 +148,7 @@
   "cfg.ft.unplaced": "Formada yöq",
   "cfg.ft.unsaved": "saqlanmagan",
   "cfg.ft.width": "En (belgi)",
+  "cfg.auth_not_admin": "«{name}» administrator emas. Administrator hisobi bilan kiring.",
   "cfg.auth_prompt": "Baza parol bilan himoyalangan. Konfiguratorni oçiş uçun administrator nomidan kiring.",
   "cfg.close": "Yopiş",
   "cfg.confirm_unsaved": "Saqlanmagan özgarişlar bor. Yopilsinmi?",

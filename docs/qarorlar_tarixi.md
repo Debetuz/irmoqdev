@@ -7378,3 +7378,13 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
   köradi); maketda skript bergan rasm (bu matn kabi skript muallifining tanlovi); xususiyat içidagi xususiyatlar rejasi (qiymatning özi ham öqilmaydi).
 - **Ataylab qolgani:** idʼni bilgan va biror rasm maydoniga yoza oladigan kişi uni öz yozuviga qöyib, rasmni oçişi mumkin. Saqlaşda rad etiş skript yoki
   «asosida kiritiş» töldirgan rasmni ham tösardi; qöyilgani tarixi yoqilgan (`history`) obyektda körinadi.
+
+## Konfiguratorga kiriş oynasi (O112, 2027-01-01)
+
+- **Hodisa.** Konfigurator login va parolni brauzer savoli (`prompt`) bilan sörardi: parol oçiq körinardi, ikki bosqiçli kod esa umuman söralmasdi.
+- **Qaror: öz oynasi (`cfgLogin`), sahifa ostida joyida qoladi.** Saqlanmagan tahrir yöqolmaydi, kutayotgan sörov kirilgandan keyin aynan
+  avvalgi tanasi bilan qayta ketadi (`authFetch`; fayl yuklaş va eksport ham şu orqali).
+- **Administratorlik kirişda tekşiriladi** (`/auth/me`): aks holda oddiy foydalanuvçining tokeni saqlanib, har bir sörov 403 berardi va
+  boşqa hisob bilan kiriş yöli qolmasdi. Bunday sessiya darhol yopiladi.
+- **Bekor qilingan uriniş hisobga olinmaydi**: keçikkan javob oynani yopmaydi va token yozmaydi. Javob 20 soniyada kelmasa uriniş töxtaydi.
+- **Oyna oçiqligida orqadagi sahifa `inert`**, Esc sahifa darajasida eşitiladi: öçirilgan tugmada fokus yöqolib, Esc işlamay qolardi.

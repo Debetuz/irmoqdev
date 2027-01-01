@@ -75,3 +75,89 @@ func TestUI_ConfigLogin(t *testing.T) {
 	p.click("bekor", `document.querySelector(".cfg-login .cfg-modal-head button")`)
 	p.until("rad etildi", `window.res === 401 && !document.querySelector(".cfg-login")`)
 }
+
+// Kiriş oynasining çetki hollari: bekor qilingan urinişning keçikkan javobi, qayta yuborilgan sörov tanasi, administrator bölmagan
+// hisob, hisob almaşganda kod maydoni, tarmoq xatosi va fokus (Codex, O112).
+func TestUI_ConfigLoginEdges(t *testing.T) {
+	a := startApp(t)
+	const pass = "uitest-parol-1"
+	a.call("POST", "/users", map[string]any{"name": "boss", "password": pass, "roles": []string{"admin"}}, nil)
+	var login struct {
+		Token string `json:"token"`
+	}
+	a.call("POST", "/auth/login", map[string]any{"username": "boss", "password": pass}, &login)
+	a.token = login.Token
+	a.call("POST", "/users", map[string]any{"name": "kassir", "password": pass, "roles": []string{}}, nil)
+
+	p := newPage(t, a.url)
+	p.expectError("401", "sinov")
+	p.open("/configurator")
+	user, pw, code := `document.getElementById("login-user")`, `document.getElementById("login-pass")`, `document.getElementById("login-code")`
+	submit, alert, dialogs := `document.querySelector(".cfg-login button[type=submit]")`, `document.querySelector(".cfg-login .err")`, `document.querySelectorAll(".cfg-login").length`
+	p.until("oyna", dialogs+` === 1`)
+	enter := func(name string) {
+		p.fill("login", user, name)
+		p.fill("parol", pw, pass)
+		p.click("kiriş", submit)
+	}
+
+	// Oddiy foydalanuvçi: sababi aytiladi, token saqlanmaydi, oyna boşqa hisob uçun oçiq.
+	enter("kassir")
+	p.until("administrator emas", alert+`.textContent === t("cfg.auth_not_admin", { name: "kassir" })`)
+	p.screenshot("not-admin")
+	if p.str(`localStorage.getItem("irmoq_token")`) != "null" || p.str(dialogs) != "1" {
+		t.Error("oddiy foydalanuvçi tokeni saqlandi yoki oyna yopildi")
+	}
+	enter("boss")
+	p.until("kirdi", dialogs+` === 0 && !!state.meta && document.querySelectorAll("#tree .tl").length > 5`)
+	if p.str(`[...document.body.children].some((n) => n.inert)`) != "false" {
+		t.Error("sahifa qulflangan qoldi")
+	}
+
+	// Sessiya tugagan: yuborilgan tana kirişdan keyin ham öşa, oradagi özgariş kirmaydi.
+	p.do(`(() => { window.real = window.fetch; window.sent = []; window.held = null;
+	  window.fetch = async (u, o) => {
+	    if (String(u).includes("/configurator/format")) sent.push(o.body);
+	    const r = await real(u, o);
+	    if (String(u).includes("/auth/login") && window.holdLogin) { await new Promise((go) => { window.held = go; }); }
+	    return r; }; })()`)
+	p.do(`localStorage.removeItem("irmoq_token"), window.body = { text: "a := 1" }, void api("POST", "/api/v1/configurator/format", body).then(() => { window.res = "ok"; }, (e) => { window.res = e.message; }), body.text = "a := 2"`)
+	p.until("yana söraldi", dialogs+` === 1`)
+	p.until("fokus oynada", `document.activeElement === `+user+` && document.getElementById("tree").closest("[inert]") !== null`)
+	enter("boss")
+	p.until("qayta ketdi", `sent.length === 2 && !!window.res`)
+	if p.str(`sent[0] === sent[1]`) != "true" {
+		t.Errorf("qayta yuborilgan tana boşqa: %s", p.str(`sent.join(" | ")`))
+	}
+
+	// Bekor qilingan uriniş keçikib muvaffaqiyatli tugadi: token yozilmaydi, yangi oyna bitta.
+	p.do(`localStorage.removeItem("irmoq_token"), window.holdLogin = true, void api("GET", "/api/v1/configurator/tree").catch(() => { window.first = "rad"; })`)
+	p.until("oyna", dialogs+` === 1`)
+	enter("boss")
+	p.until("javob uşlandi", `!!held`)
+	p.key("Escape", 27)
+	p.until("bekor", dialogs+` === 0 && window.first === "rad"`)
+	p.do(`void api("GET", "/api/v1/configurator/tree").catch(() => {})`)
+	p.until("yangi oyna", dialogs+` === 1`)
+	p.do(`window.holdLogin = false, held()`)
+	p.settle()
+	p.do(`void api("GET", "/api/v1/configurator/tree").catch(() => {})`)
+	p.settle()
+	if got := p.str(`localStorage.getItem("irmoq_token")`); got != "null" || p.str(dialogs) != "1" {
+		t.Errorf("bekor qilingan kiriş: token %v, oynalar %s", got != "null", p.str(dialogs))
+	}
+
+	// Kod söralgandan keyin parol almaşsa kod bosqiçi yopiladi; tarmoq xatosi tuşunarli aytiladi.
+	p.do(`window.fetch = async (u, o) => (String(u).includes("/auth/login") ? new Response(JSON.stringify({ error: "sinov", code: "totp_required" }), { status: 401 }) : real(u, o))`)
+	enter("boss")
+	p.until("kod söraldi", `!!`+code+`.offsetParent`)
+	p.fill("parol", pw, "boşqa")
+	p.until("kod yopildi", `!`+code+`.offsetParent && !`+code+`.required`)
+	p.do(`window.fetch = async (u, o) => { if (String(u).includes("/auth/login")) throw new TypeError("Failed to fetch"); return real(u, o); }`)
+	p.click("kiriş", submit)
+	p.until("aloqa yöq", alert+`.textContent === t("errors.no_connection") && !`+submit+`.disabled`)
+	// JSON bölmagan 401 ham kiriş oynasini oçadi.
+	p.click("yopiş", `document.querySelector(".cfg-login .cfg-modal-head button")`)
+	p.do(`window.fetch = async (u, o) => (String(u).includes("/configurator/tree") ? new Response("<html>", { status: 401 }) : real(u, o)), void api("GET", "/api/v1/configurator/tree").catch(() => {})`)
+	p.until("HTML 401", dialogs+` === 1`)
+}

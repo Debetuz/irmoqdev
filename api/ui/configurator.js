@@ -40,10 +40,7 @@ function showLayerMode(cl) {
 
 // B64e: qatlamni zip qilib yuklab olish va zip'dan yuklash (Bearer token bilan, shuning uchun fetch orqali).
 async function layerExport() {
-  const headers = {};
-  const token = localStorage.getItem("irmoq_token");
-  if (token) headers["Authorization"] = "Bearer " + token;
-  const r = await fetch("/api/v1/configurator/layer/export", { headers });
+  const r = await authFetch("/api/v1/configurator/layer/export");
   if (!r.ok) throw apiError(await r.json().catch(() => null), r.status);
   const cd = r.headers.get("Content-Disposition") || "";
   const m = cd.match(/filename="([^"]+)"/);
@@ -54,10 +51,7 @@ async function layerExport() {
 }
 
 async function layerImport(file) {
-  const headers = { "Content-Type": "application/zip" };
-  const token = localStorage.getItem("irmoq_token");
-  if (token) headers["Authorization"] = "Bearer " + token;
-  const r = await fetch("/api/v1/configurator/layer/import", { method: "POST", headers, body: file });
+  const r = await authFetch("/api/v1/configurator/layer/import", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file });
   const data = await r.json().catch(() => null);
   if (!r.ok) throw apiError(data, r.status);
   return data;
@@ -186,59 +180,107 @@ const $ctx = document.getElementById("ctxmenu");
 // ---------------------------------------------------------------------------
 
 async function api(method, path, body) {
-  const opts = { method, headers: {} };
-  const token = localStorage.getItem("irmoq_token");
-  if (token) opts.headers["Authorization"] = "Bearer " + token;
-  if (body !== undefined) {
-    opts.headers["Content-Type"] = "application/json";
-    opts.body = JSON.stringify(body);
-  }
-  const resp = await fetch(path, opts);
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // Matn bir marta olinadi: kirişdan keyin aynan avval yuborilgani qayta ketadi, oradagi tahrir saqlanmagan bölib qoladi.
+  const resp = await authFetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await resp.text();
-  const data = text ? JSON.parse(text) : null;
-  if (resp.status === 401) {
-    // Javob kelguniça boşqa sörov kirib bölgan bölsa, oyna qayta oçilmaydi.
-    if (localStorage.getItem("irmoq_token") !== token || await cfgLogin()) return api(method, path, body);
-    throw Object.assign(new Error(t("errors.auth_required")), { status: 401 });
-  }
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (err) { if (resp.ok) throw err; } // xato sahifasi (proksi) JSON emas
   if (!resp.ok) throw apiError(data, resp.status);
   return data;
 }
 
+// authFetch - token bilan fetch. 401 da kiriş oynasi oçiladi va öşa sörov qayta yuboriladi; bekor qilinsa xato (status 401).
+async function authFetch(path, opts = {}) {
+  const token = localStorage.getItem("irmoq_token");
+  let resp;
+  try {
+    resp = await fetch(path, { ...opts, headers: { ...opts.headers, ...(token ? { Authorization: "Bearer " + token } : {}) } });
+  } catch (err) { throw err instanceof TypeError ? new Error(t("errors.no_connection")) : err; }
+  if (resp.status !== 401) return resp;
+  // Javob kelguniça boşqa sörov kirib bölgan bölsa, oyna qayta oçilmaydi.
+  if (localStorage.getItem("irmoq_token") !== token || await cfgLogin()) return authFetch(path, opts);
+  throw Object.assign(new Error(t("errors.auth_required")), { status: 401 });
+}
+
 // cfgLogin - kiriş oynasi (app.js loginDialog kabi): parol töğri bölib, server kod sörasa (totp_required), kod maydoni oçiladi.
-// Bir vaqtda bitta oyna; true - kirildi, false - bekor qilindi.
+// Bir vaqtda bitta oyna; true - kirildi, false - bekor qilindi. Bekor qilingan urinişning keçikkan javobi hisobga olinmaydi.
+const LOGIN_TIMEOUT = 20000;
 let cfgLoginWait = null;
 function cfgLogin() {
   if (!cfgLoginWait) cfgLoginWait = new Promise((resolve) => {
     const err = el("p", { class: "err", role: "alert", hidden: true });
-    const user = el("input", { type: "text", id: "login-user", autocomplete: "username", value: "admin", required: true });
-    const pass = el("input", { type: "password", id: "login-pass", autocomplete: "current-password", required: true });
-    const code = el("input", { type: "text", id: "login-code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", pattern: "[0-9]{6}" });
+    const user = el("input", { type: "text", id: "login-user", name: "username", autocomplete: "username", value: "admin", required: true });
+    const pass = el("input", { type: "password", id: "login-pass", name: "password", autocomplete: "current-password", required: true });
+    const code = el("input", { type: "text", id: "login-code", name: "code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", pattern: "[0-9]{6}" });
     const codeRow = el("div", { class: "cfg-login-row", hidden: true }, el("label", { for: "login-code" }, t("auth.totp_code")), code);
     const submit = el("button", { type: "submit", class: "primary" }, t("auth.submit"));
-    const done = (ok) => { overlay.remove(); cfgLoginWait = null; resolve(ok); };
-    const form = el("form", { class: "cfg-modal cfg-login", onsubmit: async (e) => {
+    const before = document.activeElement;
+    let attempt = null; // ketayotgan uriniş (AbortController)
+    const done = (ok) => {
+      if (attempt) attempt.abort();
+      attempt = null;
+      document.removeEventListener("keydown", onKey, true);
+      overlay.remove();
+      for (const n of behind) n.inert = false;
+      if (before && before.isConnected) before.focus();
+      cfgLoginWait = null;
+      resolve(ok);
+    };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(false); } }; // sahifada: öçirilgan tugmada fokus yöqoladi
+    const askCode = (on) => { codeRow.hidden = !on; code.required = on; code.value = ""; if (on) code.focus(); };
+    for (const i of [user, pass]) i.addEventListener("input", () => { if (!codeRow.hidden) askCode(false); }); // boşqa hisob: avval parol
+    const send = async (my, path, opts) => {
+      let r;
+      try { r = await fetch(path, { ...opts, signal: my.signal }); } catch (e) { throw new Error(t("errors.no_connection")); }
+      return { r, data: await r.json().catch(() => null) };
+    };
+    const form = el("form", { class: "cfg-modal cfg-login", role: "dialog", "aria-modal": "true", "aria-label": t("auth.title"), onsubmit: async (e) => {
       e.preventDefault();
+      if (attempt) return;
+      const my = attempt = new AbortController(), timer = setTimeout(() => my.abort(), LOGIN_TIMEOUT);
       submit.disabled = true;
       err.hidden = true;
       try {
-        const resp = await fetch("/api/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+        const { r, data } = await send(my, "/api/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username: user.value.trim(), password: pass.value, code: code.value.trim() }) });
-        const data = await resp.json().catch(() => null);
-        if (resp.ok) { localStorage.setItem("irmoq_token", data.token); done(true); return; }
-        if (data && data.code === "totp_required") { codeRow.hidden = false; code.required = true; code.focus(); }
-        throw apiError(data, resp.status);
+        if (attempt !== my) return;
+        if (!r.ok || !data) {
+          if (data && data.code === "totp_required") askCode(true); else code.value = "";
+          throw apiError(data, r.status);
+        }
+        // Konfigurator faqat administratorniki: boşqa hisobning tokeni saqlanmaydi, oyna boşqa hisob uçun oçiq qoladi.
+        const me = await send(my, "/api/v1/auth/me", { headers: { Authorization: "Bearer " + data.token } });
+        if (attempt !== my) return;
+        if (!me.r.ok || !me.data) throw apiError(me.data, me.r.status);
+        if (!me.data.admin) {
+          fetch("/api/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + data.token } }).catch(() => {});
+          askCode(false);
+          throw new Error(t("cfg.auth_not_admin", { name: user.value.trim() }));
+        }
+        localStorage.setItem("irmoq_token", data.token);
+        attempt = null;
+        done(true);
       } catch (x) {
+        if (attempt !== my) return;
         err.textContent = x.message;
         err.hidden = false;
-      } finally { submit.disabled = false; }
+      } finally {
+        clearTimeout(timer);
+        if (attempt === my) attempt = null;
+        submit.disabled = false;
+      }
     } }, el("div", { class: "cfg-modal-head" }, el("b", null, t("auth.title")), el("button", { type: "button", "aria-label": t("common.cancel"), onclick: () => done(false) }, "✕")),
       el("div", { class: "cfg-login-body" }, el("p", { class: "muted small" }, t("cfg.auth_prompt")), err,
         el("div", { class: "cfg-login-row" }, el("label", { for: "login-user" }, t("auth.username")), user),
         el("div", { class: "cfg-login-row" }, el("label", { for: "login-pass" }, t("auth.password")), pass), codeRow,
         el("div", { class: "ow-actions" }, submit)));
     const overlay = el("div", { class: "cfg-overlay cfg-login-overlay" }, form);
+    const behind = [...document.body.children].filter((n) => !n.inert); // fokus oynadan orqadagi sahifaga çiqmaydi
+    for (const n of behind) n.inert = true;
     document.body.append(overlay);
+    document.addEventListener("keydown", onKey, true);
     user.focus();
     user.select();
   });
@@ -3392,8 +3434,7 @@ function owTemplates(pane) {
     ow.loadXlsx = (file) => loadXlsx(list[sel], file);
     const saveXlsx = async (path) => {
       try {
-        const token = localStorage.getItem("irmoq_token");
-        const r = await fetch("/api/v1/configurator/assets?path=" + enc(path), { headers: token ? { Authorization: "Bearer " + token } : {} });
+        const r = await authFetch("/api/v1/configurator/assets?path=" + enc(path));
         if (!r.ok) throw apiError(await r.json().catch(() => null), r.status);
         const url = URL.createObjectURL(await r.blob());
         el("a", { href: url, download: path.split("/").pop() }).click();
@@ -3528,11 +3569,8 @@ function printPreview(current) {
     send();
   };
   const file = async (format) => {
-    const headers = { "Content-Type": "application/json" };
-    const token = localStorage.getItem("irmoq_token");
-    if (token) headers["Authorization"] = "Bearer " + token;
     try {
-      const r = await fetch(url(format), { method: "POST", headers, body: JSON.stringify(payload()) });
+      const r = await authFetch(url(format), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload()) });
       if (!r.ok) throw apiError(await r.json().catch(() => null), r.status);
       const m = (r.headers.get("Content-Disposition") || "").match(/filename\*=UTF-8''([^;]+)/);
       const a = el("a", { href: URL.createObjectURL(await r.blob()), download: m ? decodeURIComponent(m[1]) : name + "." + format });
@@ -3581,10 +3619,7 @@ function printPreview(current) {
 
 // uploadAsset - bosma şakl fayli (rasm, Excel blank) sxema papkasiga; javob - yozilgan yöl.
 async function uploadAsset(file) {
-  const headers = { "Content-Type": "application/octet-stream" };
-  const token = localStorage.getItem("irmoq_token");
-  if (token) headers["Authorization"] = "Bearer " + token;
-  const r = await fetch("/api/v1/configurator/assets?path=" + enc("templates/" + file.name), { method: "POST", headers, body: file });
+  const r = await authFetch("/api/v1/configurator/assets?path=" + enc("templates/" + file.name), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
   const d = await r.json().catch(() => null);
   if (!r.ok) throw apiError(d, r.status);
   return d.path;
