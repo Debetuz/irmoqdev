@@ -27,7 +27,7 @@ drcr := query("SELECT l.debit_account.code AS dt, l.credit_account.code AS kt, l
 assert.ok(len(drcr) == 3, "3 ta provodka korrespondensiyasi bor")
 
 assert.ok(len(reports.ManagementBalance.run()) > 0, "ManagementBalance ishladi")
-assert.ok(len(reports.CashCorrespondence.run()) > 0, "CashCorrespondence ishladi")
+assert.ok(len(reports.CashCorrespondence.run({From: "2026-12-01T00:00:00Z", To: "2027-01-01T00:00:00Z"})) > 0, "CashCorrespondence ishladi")
 
 // v10: BI - dataset, diagramma, ABC (oyna funksiyalari).
 fin := api.get("/api/v1/bi/charts/FinByMonth/data?start=2026-12-01T00:00:00Z&end=2027-01-01T00:00:00Z&unit=month")
