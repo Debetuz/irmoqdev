@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -31,11 +32,14 @@ func runOutboxAnyResponse(t *testing.T, ts *httptest.Server, clk *testClock) {
 		"windows-1251": "\xcf\xf0\xe8\xed\xff\xf2\xee",
 		"oddiy":        `{"ok":true}`,
 	}
+	var mu sync.Mutex
 	hits := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Title string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
+		mu.Lock()
 		hits[in.Title]++
+		mu.Unlock()
 		_, _ = w.Write([]byte(bodies[in.Title]))
 	}))
 	defer srv.Close()
@@ -56,8 +60,9 @@ func runOutboxAnyResponse(t *testing.T, ts *httptest.Server, clk *testClock) {
 	if len(list) != len(bodies) {
 		t.Fatalf("xabarlar: %d", len(list))
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	for _, m := range list {
-
 		var in struct{ Title string }
 		_ = json.Unmarshal([]byte(m["body"].(string)), &in)
 		got, _ := m["response_body"].(string)

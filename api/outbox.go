@@ -137,8 +137,24 @@ func (s *Server) deliverOutbox(ctx context.Context) (int, error) {
 		if len(batch) == 0 {
 			return total, nil
 		}
-		for _, m := range batch {
+		for _, c := range batch {
+			// Navbat uzoq: oldingilari yuborilguniça bu xabar bekor qilingan yoki matni almaşgan (qayta ötkazilgan) bölişi mumkin.
+			now, err := ob.GetOutbox(ctx, c.ID)
+			if errors.Is(err, storage.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return total, err
+			}
+			m := *now
+			if m.Status != storage.OutboxSending {
+				if err := ob.FinishOutbox(ctx, m.ID, storage.OutboxResult{Status: storage.OutboxCanceled, NextAt: s.now()}); err != nil { // yuborilmaydi
+					return total, err
+				}
+				continue
+			}
 			r := s.sendOutbox(ctx, m)
+			r.Path, r.Body = m.Path, m.Body
 			if err := ob.FinishOutbox(ctx, m.ID, r); err != nil {
 				// Natija yozilmasa xabar ijara tugagaç qayta yuborilardi: taşqi matnsiz yana bir uriniladi. Bu ham yozilmasa baza işlamayapti -
 				// navbatdagilar yuborilmaydi.
