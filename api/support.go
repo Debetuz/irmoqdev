@@ -41,6 +41,8 @@ type incident struct {
 	Stack   string    `json:"stack,omitempty"`
 	// Restricted - matnda foydalanuvçi köra olmaydigan nom bor: matn faqat administratorga beriladi (0.58).
 	Restricted bool `json:"restricted,omitempty"`
+	// Owner - xatoni olgan hisob (principal.accountKey); "" - nomaʼlum (panic, kirişdan oldin) yoki oçiq rejim.
+	Owner string `json:"-"`
 }
 
 type incidentLog struct {
@@ -124,10 +126,14 @@ func (s *Server) handleSupportInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := r.URL.Query().Get("incident"); code != "" {
 		if in, ok := incidents.get(code); ok {
-			if p := principalOf(r); in.Restricted && p != nil && !p.Admin {
+			p := principalOf(r)
+			all := p == nil || p.Admin
+			if !all && (in.Restricted || in.Owner == "") {
 				in.Message, in.Detail, in.Stack = "", "", ""
 			}
-			out["incident"] = in
+			if all || in.Owner == "" || in.Owner == p.accountKey() { // boşqa odamniki bölsa - kod topilmagandek javob
+				out["incident"] = in
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

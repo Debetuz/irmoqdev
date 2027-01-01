@@ -99,7 +99,7 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 			detail = raw // javobda yöq qismi (drayver matni, yopiq nomlar): administrator uni kod böyiça xatolar jurnalida köradi
 		}
 		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: detail, Stack: stack,
-			Restricted: info != nil && (info.Restricted || info.shortHidden)})
+			Restricted: info != nil && (info.Restricted || info.shortHidden), Owner: viewerOf(w).account()})
 	}
 	writeJSON(w, status, body)
 }

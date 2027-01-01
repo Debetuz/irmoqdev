@@ -171,6 +171,14 @@ func (s *Server) setViewer(r *http.Request) {
 	}
 }
 
+// account - xatoni köradigan hisob kaliti; "" - nomaʼlum yoki oçiq rejim.
+func (v *errorViewer) account() string {
+	if v == nil {
+		return ""
+	}
+	return principalOf(v.r).accountKey()
+}
+
 func (v *errorViewer) info(err error) *errorInfo {
 	if v == nil {
 		return nil

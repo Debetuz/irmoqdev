@@ -470,6 +470,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   xizmat uçun yopiq `<nom>-service.dsn` (`internal/secfile`, `internal/winsvc`).
 - [x] O163 (2027-01-02). Proksi yoki tunnel ortida 5 ta xato parol hammani bloklamaydi: `-trusted-proxy` (mijoz manzili X-Forwarded-For dan), bayroqsiz esa
   `127.0.0.1` uçun hisob böyiça çeklov (`api/clientaddr.go`).
+- [x] O164 (2027-01-02). Xato kodi böyiça tafsilotni faqat xatoni olgan foydalanuvçi va administrator köradi; boşqalar uçun kod topilmagandek
+  (`api/support.go`). Kod qisqaligiça qoldi: u telefonda aytiladi, taxmin qilişdan esa endi foyda yöq.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

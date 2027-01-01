@@ -80,6 +80,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Proksi yoki tunnel ortida bitta odam hammani taşqarida qoldira olmaydi (O163).** Cloudflare Tunnel, ngrok yoki nginx orqali oçilgan bazada hamma
   bitta manzildan kelardi va 5 ta xato parol butun ofisni bir daqiqaga bloklardi. Endi urinişlar har hisob uçun alohida sanaladi. `-trusted-proxy
   127.0.0.1` yozilsa, çeklov har mijozning öz manzili böyiça işlaydi - internetga oçilgan baza uçun şu tavsiya etiladi.
+- **Boşqa odamning xato matni oçilmaydi (O164).** Xato kodini (`E-3F7A2C`) bilgan yoki taxmin qilgan har qanday foydalanuvçi «Xato haqida xabar beriş»
+  orqali boşqa xodimning xato matnini öqiy olardi. Endi uni faqat xatoni olgan foydalanuvçi va administrator köradi.
 
 ## 0.69.0 (2027-01-02)
 
