@@ -9,6 +9,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Savdo hisobotlari katta bazada ham oçiladi (O145).** «Tovar qoldiqlari», «Oylar böyiça sotuv», «Xaridorlar böyiça rentabellik» va registrga
+  tayangan boşqa guruhlangan hisobotlar 100 000 dan ortiq harakatda «filtr bering» deb rad etilardi. Endi yiğindi bazaning özida hisoblanadi: 122 000
+  harakat fayl bazada 0,3 soniya, PostgreSQL'da 0,05 soniya. Natija, filtrlar va qator çeklovi avvalgidek.
 - **Avtomatik zaxira butun nusxalarni saqlab qoladi (O144).** Eski nusxa endi faqat yangisi tekşiruvdan ötgaç öçiriladi: ilgari bir neça kunlik buzuq nusxa
   hamma butunini siqib çiqarardi. Foydalanuvçilar fayli ham nusxa bilan birga olinadi va S3 ga yuklanadi (`irmoq run` va PostgreSQL'da ham):
   usiz tiklangan baza parolsiz oçilardi. Diskda ikki nusxalik joy bölmasa nusxa boşlanmaydi; böş joy «Zaxira» sahifasida, xato esa

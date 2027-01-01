@@ -458,6 +458,8 @@ Global tahlil topilmalari (2027-01-01):
   `TestCheck_AIToolReadExternal`.
 - [x] O144 (2027-01-02). Muhim. `[Opus 5.6, high]` Zaxira (global tahlil, M5, M6, T5): foydalanuvçilar fayli, tekşiruvdan keyin öçiriş, böş joy. Yeçim: `autobackup`
   (`Auth`, `Need`, `rotate`, `Command`), `internal/diskfree`. Testlar: `autobackup/keep_test.go`, `TestUI_BackupProblem`.
+- [x] O145 (2027-01-02). Muhim. `[Opus 5.6, high]` Guruhlangan registr hisoboti 100 000 harakatdan oşsa oçilmasdi (global tahlil, T1). Yeçim:
+  `groupedInDB` (`api/reports_group.go`), sabab `docs/qarorlar_tarixi.md` da. Testlar: `TestSQLite_ReportGroupedInDB`, `TestIntegration_ReportGroupedInDB`.
 - [ ] O146. Örtaça. `[Opus 5.6, medium]` `http.post(url, {to: "Karimov"})` JSON emas, Tengo matnini (`{to: "Karimov"}`) yuboradi: `businesslogic/http_client.go`
   argumentni `tengo.ToString` qiladi. `http.call` da töğri. Map va massiv JSON bölib ketsin.
 

@@ -23,9 +23,8 @@ import (
 // hisoblaydi (taqqoslash ham decimal — brauzerda arifmetika yo'q).
 //
 // Cheklov: manbaning barcha mos qatorlari xotiraga olinadi (reportMaxRows
-// dan oshsa — aniq xato, filtr berish kerak). DB darajasidagi agregatsiya
-// (GROUP BY) — kelajakdagi optimizatsiya, storage kontraktini kengaytirishni
-// talab qiladi.
+// dan oshsa - aniq xato, filtr berish kerak). Guruhlangan registr hisoboti
+// bundan mustasno: uning yig'indisi bazada hisoblanadi (reports_group.go).
 
 const reportMaxRows = 100000
 
@@ -164,6 +163,12 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 	// to'liq (yig'indi sahifaga bog'liq bo'lmasligi kerak).
 	q.Limit, q.Offset = reportMaxRows+1, 0
 
+	if !denyAll { // jami bazada hisoblansa harakatlar öqilmaydi (reports_group.go)
+		if recs, n, ok := s.groupedInDB(r.Context(), rep, q.Where); ok {
+			s.writeReport(w, r, rep, recs, n)
+			return
+		}
+	}
 	var recs []storage.Record
 	if !denyAll {
 		var err error
@@ -177,13 +182,18 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.writeReport(w, r, rep, recs, len(recs))
+}
+
+// writeReport - manba qatorlaridan (yoki bazada yig'ilgan guruhlardan) hisobot javobi. sourceRows - manbadagi qatorlar soni.
+func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef, recs []storage.Record, sourceRows int) {
 	if rep.SourceKind == "register" {
 		if reg, ok := s.reg().Registers[rep.SourceName]; ok {
 			signRegisterResources(reg, recs)
 		}
 	}
 
-	res, err := buildReportResult(rep, recs)
+	res, err := buildReportResult(rep, recs, sourceRows)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -261,7 +271,7 @@ func reportRangeFilters(rep *metadata.ReportDef, in url.Values) ([]storage.Condi
 	return conds, rest, nil
 }
 
-func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[string]any, error) {
+func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRows int) (map[string]any, error) {
 	cols := rep.EffectiveColumns()
 	colDefs := make([]metadata.FieldDef, len(cols))
 	for i, c := range cols {
@@ -285,7 +295,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 	}
 
 	if rep.PivotField != "" && rep.Grouped() {
-		return buildPivotResult(rep, rows, len(recs))
+		return buildPivotResult(rep, rows, sourceRows)
 	}
 	if len(rep.Calculated) > 0 {
 		for _, row := range rows {
@@ -325,7 +335,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 	}
 	return map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": rep.Source, "grouped": rep.Grouped(),
-		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": len(recs),
+		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": sourceRows,
 		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep),
 	}, nil
 }

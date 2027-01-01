@@ -7576,3 +7576,11 @@ Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiq
   soati orqaga surilgan bölişi mumkin). Buzuq nusxa darhol öçirilmaydi: boşqasi bölmasa undan ham nimadir tiklanadi.
 - **Ikki nusxalik joy kerak**, bir nusxalik emas: nusxadan keyin bazaning özi ham yozişda davom etadi. Böş joyni bilib bölmasa nusxa olinaveradi.
 - **Foydalanuvçilar fayli nusxa yonida turadi** (`<nusxa>.auth.json`), içida emas: nusxa oddiy SQLite yoki pg_dump fayli bölib qoladi.
+
+## Registr hisoboti yiğindisi bazada (O145, 2027-01-02)
+
+- **Savdo hisobotlari `query:` ga ötkazilmadi**, platforma tuzatildi. `query:` hisoboti qator çeklovi bor foydalanuvçiga oçilmaydi, unda foydalanuvçi
+  guruhlaşi, pivot va hisoblanadigan körsatkiçlar (marja) yöq: ötkaziş mavjud imkoniyatlarni olib qöyardi. Mijoz özi yozgan hisobotlar ham tuzalmay qolardi.
+- **Sörov tili orqali** (`Register.X` böyiça `SUM ... GROUP BY`), alohida SQL emas: ikkala baza, aniq decimal va davr boşi u yerda bor. Yönaliş
+  (`movement_kind`) ham guruhga kiradi, işora avvalgi `signRegisterResources` da qöyiladi.
+- **Sig'magan hol eski yölda** (harakatlarni öqib yiğiş, 100 000 çegarasi bilan): aniq vaqt böyiça guruh, qidiruv filtri, boşqa manbalar.

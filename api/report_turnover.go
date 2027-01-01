@@ -113,7 +113,7 @@ func (s *Server) runTurnoverReport(w http.ResponseWriter, r *http.Request, rep *
 		}
 		recs[i] = storage.Record{Fields: fields}
 	}
-	res, err := buildReportResult(rep, recs)
+	res, err := buildReportResult(rep, recs, len(recs))
 	if err != nil {
 		writeError(w, err)
 		return
