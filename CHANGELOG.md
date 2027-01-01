@@ -29,6 +29,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hujjatga fayl qöşilmaydi ham, öçirilmaydi ham. Maʼlumotnoma va hujjat faylini qöşiş va öçiriş endi obyekt tarixida körinadi.
 - Bir bazada A guruhi B içiga, boşqasida B guruhi A içiga köçirilsa, almaşuvdan keyin ikkala guruh ham daraxtdan yöqolib qolmaydi: bittasi eng yuqori
   darajaga çiqadi, hamma baza bir xil holatga keladi va uçraşuv almaşuv sahifasida körinadi. Avval hosil bölgan aylana ham keyingi almaşuvda oçiladi.
+- Savdo: partiyalar registriga jamlanma yoqildi - sotuv ötkaziş tarix uzaygan sari sekinlaşmaydi. 5 qatorli sotuv, tovarda 10 000 harakat: SQLite'da
+  639 ms örniga 27 ms, PostgreSQL'da 170 ms örniga 28 ms; böş bazada farq yöq. Mavjud bazada jamlanma birinçi işga tuşişda özi töladi.
 
 ## 0.68.1 (2027-01-01)
 
