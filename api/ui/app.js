@@ -5728,7 +5728,38 @@ async function trashView() {
       h("p", { class: "muted" }, t("trash.hint")),
       items.length ? h("div", { class: "form-actions" }, count, del) : null),
     out,
-    h("section", { class: "card flush" }, list));
+    h("section", { class: "card flush" }, list),
+    unusedImagesCard());
+}
+
+// Işlatilmagan rasmlar (O167): forma saqlanmay yopilgan yoki rasm almaştirilgan. Qidiruv butun bazani öqiydi - sahifa oçilganda
+// emas, tugma bosilganda yuradi; öçirişni ham dastur emas, administrator boşlaydi.
+function unusedImagesCard() {
+  const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
+  const slot = h("div");
+  const found = h("span", { class: "muted", role: "status" });
+  const check = h("button", { type: "button", class: "btn" }, t("trash.images_check"));
+  const del = h("button", { type: "button", class: "btn danger", hidden: true }, t("trash.images_delete"));
+  let last = null;
+  const show = (r) => {
+    last = r;
+    found.textContent = r.count ? t("trash.images_found", { n: r.count, size: size(r.size) }) : t("trash.images_none");
+    del.hidden = !r.count;
+  };
+  check.addEventListener("click", () => act(slot, [check, del], async () => show(await api("GET", "/api/v1/trash/images"))));
+  del.addEventListener("click", () => {
+    if (!confirm(t("trash.images_confirm", { n: last.count, size: size(last.size) }))) return;
+    act(slot, [check, del], async () => {
+      const r = await api("POST", "/api/v1/trash/images/delete");
+      toast(t("trash.images_done", { n: r.deleted, size: size(r.size) }));
+      show({ count: 0 });
+    });
+  });
+  return h("section", { class: "card trash-images" },
+    h("h2", null, t("trash.images")),
+    h("p", { class: "muted" }, t("trash.images_hint")),
+    slot,
+    h("div", { class: "form-actions" }, check, del, found));
 }
 
 // "Сообщить об ошибке" (B47, 2026-12-01; OneBase bugreport namunasi): foydalanuvchi uch savolga javob

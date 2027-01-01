@@ -450,6 +450,8 @@ func (s *Server) Routes() http.Handler {
 	// Savat va belgilanganlarni o'chirish (B39) - faqat admin (authz ro'yxatida yo'q marshrut).
 	mux.HandleFunc("GET /api/v1/trash", s.withAuth(s.handleTrashList))
 	mux.HandleFunc("POST /api/v1/trash/delete", s.withAuth(s.handleTrashDelete))
+	mux.HandleFunc("GET /api/v1/trash/images", s.withAuth(s.handleUnusedImages)) // O167: heç bir yozuvda turmagan rasmlar
+	mux.HandleFunc("POST /api/v1/trash/images/delete", s.withAuth(s.handleUnusedImagesDelete))
 	mux.HandleFunc("POST /api/v1/import/parse", s.withAuth(s.handleImportParse))
 	mux.HandleFunc("POST /api/v1/import/bank-statement", s.withAuth(s.handleBankStatementImport))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}/import", s.withAuth(s.handleCatalogImport))

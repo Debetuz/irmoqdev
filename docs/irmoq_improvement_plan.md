@@ -476,6 +476,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   (`api/oidc.go`, `POST /auth/oidc/session`).
 - [x] O166 (2027-01-02). Asosiy sahifa, Konfigurator va Launcher boşqa sayt içiga joylaştirilmaydi (`frame-ancestors 'self'`, `api/ui.go`,
   `launcher/server.go`).
+- [x] O167 (2027-01-02). Rasm yuklaş uçun yoziş huquqi talab qilinadi; işlatilmagan rasmlarni administrator «Belgilanganlarni öçiriş» sahifasida körib öçiradi
+  (`storage/attachments_unused.go`, `api/images_unused.go`). Testlar: `TestSQLite_ImageAccess`, `TestSQLite_UnusedImages`, `TestIntegration_UnusedImages`,
+  `TestUI_UnusedImages`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

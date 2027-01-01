@@ -1,6 +1,12 @@
 package uitest
 
-import "testing"
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/storage"
+)
 
 // «Удаление помеченных объектов» (A7, 0.59): röyxatdan havola orqali oçiladi, öçmagan yozuvning sababi - unga havola
 // qilgan aniq hujjat (raqam va sana, bosib oçiladi), texnik nomsiz; hujjat ham belgilansa ikkalasi öçadi.
@@ -38,4 +44,32 @@ func TestUI_TrashReasons(t *testing.T) {
 	p.click("öçiriş", del)
 	p.until("böşadi", `document.querySelector("main").textContent.includes(t("trash.empty"))`)
 	p.screenshot("done")
+}
+
+// O167: işlatilmagan rasmlar tugma bosilganda qidiriladi, soni va hajmi körinadi, tasdiqdan keyin öçiriladi.
+func TestUI_UnusedImages(t *testing.T) {
+	a := startApp(t)
+	for i, id := range []string{"01945b6e-7c1a-7f00-8a3b-0000000000a1", "01945b6e-7c1a-7f00-8a3b-0000000000a2"} {
+		if err := a.eng.AddAttachment(context.Background(), storage.Attachment{ID: id, Table: "irmoq_images", FileName: "a.png", ContentType: "image/png",
+			Size: int64(i+1) << 20, CreatedAt: time.Now().Add(-48 * time.Hour)}, []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := newPage(t, a.url)
+	p.open("/#/trash")
+	card := `document.querySelector(".trash-images")`
+	del := `document.querySelector(".trash-images .btn.danger")`
+	p.until("oçildi", `!!`+card+` && `+del+`.hidden`)
+	p.click("qidiriş", byText(".trash-images button", `t("trash.images_check")`))
+	p.until("topildi", card+`.textContent.includes(t("trash.images_found", { n: 2, size: "3.0 MB" })) && !`+del+`.hidden`)
+	p.screenshot("unused")
+	_ = p.eval(`window.confirm = (m) => { window.asked = m; return true; }`, nil)
+	p.click("öçiriş", del)
+	p.until("öçdi", card+`.textContent.includes(t("trash.images_none")) && `+del+`.hidden`)
+	if got, want := p.str("window.asked"), p.str(`t("trash.images_confirm", { n: 2, size: "3.0 MB" })`); got != want {
+		t.Errorf("tasdiq: %q, kutilgan %q", got, want)
+	}
+	if list, err := a.eng.ListAttachments(context.Background(), "irmoq_images", ""); err != nil || len(list) != 0 {
+		t.Errorf("bazada qoldi: %v %v", list, err)
+	}
 }

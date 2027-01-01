@@ -7765,3 +7765,15 @@ kişi sezdirmay uning hisobiga ötib qolardi va yozganlari öşa hisobga tuşard
 - Sahifa boşqa nom bilan oçilgan bölsa (`localhost`, IdP esa domenga qaytaradi), kiriş avval `redirect_url` dagi manzilga ötadi: cookie
   öşa yerda kerak. Proksi `Host` ni almaştirsa aylanib qolmasligi uçun bu bir marta qilinadi.
 - Sahifa xotirasidagi belgi (sessionStorage) tanlanmadi: IdP portalidagi tugma kirişni töğridan-töğri boşlaydi, sahifa bundan bexabar.
+
+## Rasm yuklaş huquqi va işlatilmagan rasmlar (2027-01-02)
+
+Faqat öqiydigan foydalanuvçi ham rasm yuklay olardi, yuklangani esa heç qaçon öçmasdi: sinovda 6 ta fayl bazaga 31,8 MB qöşdi.
+
+- Yuklaş uçun rasmni qöyadigan joy kerak: rasm maydoni bor obyektni yoziş huquqi (maydon yaşirin bölmasin) yoki rasm parametrli işlov.
+- **Dastur rasmni özi öçirmaydi.** Tahlil "24 soatdan keyin avtomatik öçiriş" ni taklif qilgan edi. Rasm idʼsi maydon qiymatida turadi,
+  havola (FK) yöq: qidiruvdagi bitta xato mijoz rasmlarini sezdirmay yöq qilardi. Şuning uçun administrator sonini va hajmini körib,
+  tugmani özi bosadi («Belgilanganlarni öçiriş» sahifasi).
+- Qidiruv sxemadagi rasm maydonlariga emas, bazaning hamma jadvaliga qaraydi: sxemadan olib taşlangan maydon, tarix versiyasi, almaşuv
+  navbati ham hisobga olinadi. Bitta jadval öqilmasa, heç narsa öçirilmaydi. 500 000 qatorli jadval SQLite'da 1 soniyada öqiladi.
+- Qolgan xavf: bir kundan ortiq oçiq turgan forma aynan qidiruv paytida saqlansa, rasmi öçişi mumkin.

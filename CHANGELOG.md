@@ -86,6 +86,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sozlanmagan bölsa ham. Endi SSO kirişi faqat uni boşlagan brauzerda tugaydi, token manzilda körinmaydi. `oidc.json` ni özgartiriş kerak emas.
 - **Dastur sahifasi boşqa sayt içiga joylaştirilmaydi (O166).** Begona sayt dasturni körinmaydigan oynada oçib, kirgan foydalanuvçiga bilmagan
   tugmasini bostira olardi. Konfiguratordagi jonli köriniş avvalgidek işlaydi.
+- - **Faqat öqiydigan foydalanuvçi bazaga rasm yuklay olmaydi (O167).** Rasm maydoni bor obyektni yoziş huquqi kerak. Ilgari bunday hisob bazani
+  çeklovsiz kattalaştira olardi. - **Işlatilmagan rasmlarni öçiriş.** «Belgilanganlarni öçiriş» sahifasida administrator heç bir yozuvda va saqlangan
+  versiyada turmagan, bir kundan oldin yuklangan rasmlar sonini va hajmini körib, öçira oladi. Dastur ularni özi öçirmaydi.
 
 ## 0.69.0 (2027-01-02)
 

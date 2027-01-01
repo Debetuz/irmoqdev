@@ -81,6 +81,34 @@ func imageSites(reg *metadata.SchemaRegistry, id string) []imageSite {
 	return out
 }
 
+// imageUploadAllowed - rasmni qöyadigan joyi bormi (O167): rasm maydoni bor ma'lumotnoma, hujjat, ma'lumot registri yoki topşiriqni
+// yoza oladi, yoki rasm parametrli işlovni yurita oladi. Faqat öqiydigan hisob bazani rasm bilan töldira olmaydi.
+// Konstantalarni faqat administrator yozadi, hisob registrlarini esa hujjat - ular bu yerda huquq bermaydi.
+func (s *Server) imageUploadAllowed(p *principal) bool {
+	if p == nil || p.Admin {
+		return true
+	}
+	for _, st := range imageSites(s.reg(), "") {
+		switch st.group {
+		case metadata.PermCatalogs, metadata.PermDocuments, metadata.PermInfoRegisters, metadata.PermTasks:
+		default:
+			continue
+		}
+		if st.field != "" && p.hiddenSet(st.group, st.object)[st.field] {
+			continue
+		}
+		if p.can(st.group, st.object, metadata.ActionWrite) {
+			return true
+		}
+	}
+	for name, d := range s.reg().Processors {
+		if p.can(metadata.PermProcessors, name, metadata.ActionRun) && len(imageNamesOf(d.Params).fields) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // imageAllowed - foydalanuvçi a rasmini köra oladimi. Hamma rasm maydonini çeklovsiz köradigan kişi uçun baza qidirilmaydi.
 func (s *Server) imageAllowed(r *http.Request, a storage.Attachment) (bool, error) {
 	p := principalOf(r)
