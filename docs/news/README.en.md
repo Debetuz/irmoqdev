@@ -11,6 +11,21 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.68.1 (2027-01-01)
+
+This version fixes errors that could lose data or affect access rights
+
+- A list refresh no longer wipes the receipt being entered at the cash desk
+- While you are typing a date in a document, an automatic calculation does not erase it
+- No new work starts while the application is updating: before, it was cut off halfway
+- A cancelled task no longer writes anything to the database
+- Exchange between databases now carries over the "based on" link between documents
+- Stricter checks that an employee sees only the rows allowed to them
+- The Configurator saves several files together: a failure does not leave half of them new
+- `irmoq check` warns when a script may reveal a hidden field
+
+If your databases exchange data, update both. Back up your database before updating.
+
 ## 0.68.0 (2027-01-01)
 
 Print forms are prepared entirely in the Configurator, queries are faster, access rights are stricter

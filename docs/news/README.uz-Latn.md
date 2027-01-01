@@ -11,6 +11,21 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.68.1 (2027-01-01)
+
+Bu versiya maʼlumot yöqolişi va huquqlarga oid xatolarni tuzatadi
+
+- Kassa oçiq turganda röyxatning yangilanişi yiğilgan çekni öçirib yubormaydi
+- Hujjatda sana yozib turganingizda avtomatik hisob uni öçirmaydi
+- Dastur yangilanayotganda yangi iş boşlanmaydi: ilgari u örtada uzilib qolardi
+- «Bekor qilindi» deyilgan iş keyin bazaga yozmaydi
+- Bazalar almaşganda hujjatlar orasidagi «asosida kiritilgan» bog'laniş ham ötadi
+- Xodimga faqat ruxsat etilgan qatorlar körinişi aniqroq tekşiriladi
+- Konfiguratorda bir neça fayl birga saqlanadi: örtada uzilsa, yarmisi yangi bölib qolmaydi
+- `irmoq check` yaşirin maydon skript orqali körinib qolişidan ogohlantiradi
+
+Bazalar almaşayotgan bölsa, ikkalasini ham yangilang. Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.68.0 (2027-01-01)
 
 Bosma şakllar Konfiguratorda töliq tayyorlanadi, sörovlar tezlaşdi, huquqlar qattiqroq
