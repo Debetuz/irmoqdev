@@ -551,7 +551,8 @@ func TestLock_KilledOwner(t *testing.T) {
 	r := newRepo(t)
 	start := func(after string) (*exec.Cmd, *bufio.Reader, string) {
 		// os.Process.Kill Git'ning bash.exe öramasini öldirardi, qulf esa içki jarayonda: uning Windows raqami alohida olinadi.
-		c := exec.Command("bash", "-c", "cat /proc/$$/winpid 2>/dev/null || echo $$; . scripts/lock.sh; exec 9>>.git/qulf; os_lock 9 nowait || os_lock 9; echo olindi; "+after)
+		c := exec.Command("bash", "-c", "cat /proc/$$/winpid 2>/dev/null || echo $$; . scripts/lock.sh; exec 9>>.git/qulf; os_lock 9 nowait; rc=$?; "+
+			"[ $rc != 1 ] || { echo band; os_lock 9; rc=$?; }; [ $rc = 0 ] || exit $rc; echo olindi; "+after)
 		c.Dir = r.dir
 		if _, err := c.StdinPipe(); err != nil {
 			t.Fatal(err)
@@ -577,9 +578,14 @@ func TestLock_KilledOwner(t *testing.T) {
 	done := make(chan string, 2)
 	for range 2 {
 		c, in, _ := start(":")
+		if line, err := in.ReadString('\n'); err != nil || strings.TrimSpace(line) != "band" { // qulf bandligini kördi, endi kutadi
+			t.Fatalf("band qulf: %q %v", line, err)
+		}
 		go func() {
 			line, _ := in.ReadString('\n')
-			_ = c.Wait()
+			if err := c.Wait(); err != nil {
+				line += " " + err.Error()
+			}
 			done <- strings.TrimSpace(line)
 		}()
 	}

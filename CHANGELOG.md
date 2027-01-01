@@ -7,6 +7,55 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi reliz
 
+**Tuzatildi**
+
+- **Ötkaziş bilan birga yoziladigan belgi va tarix yöqolmaydi (O150).** Orqa sanali hujjat ketma-ketlikni buzgani va kim nima qilgani (obyekt tarixi)
+  hujjatning öz tranzaksiyasida yoziladi. Ilgari bular ötkazişdan keyin alohida yozilardi: aloqa şu payt uzilsa, belgi qöyilmay qolib, oyni yopiş
+  tekşiruvi buzilgan tartibni körmasdi.
+- **Yozilgani savolsiz yöqolmaydi (O151).** Ötkazilgan hujjatda miqdor özgartirilib, saqlamasdan «Отменить проведение», «Пометить на удаление» yoki
+  «Ввести на основании» bosilsa, dastur avval söraydi. Ilgari forma bazadagi holatiga jimgina qaytardi.
+- **Kassa savati yöqolmaydi (O151).** Kassir boşqa sahifaga ötib qaytsa yoki sahifani yangilasa, savat va tanlangan kassa joyida turadi; oyna
+  yopilayotganda dastur söraydi. Tölov paytida aloqa uzilsa, qayta uriniş ikkinçi çek yaratmaydi. Konstantalar sahifasi ham saqlanmagan qiymatni
+  savolsiz öçirmaydi.
+- **Uzilgan birinçi sörov fayl, tarix va takroriy sörovni buzmaydi (O152).** Yangi bazada birinçi fayl yoki Idempotency-Key li sörov öşa payt uzilsa,
+  şu imkoniyat dastur qayta oçilguniça xato berardi. Bitta PostgreSQL bazaga ulangan ikki server jadvalni bir vaqtda yaratsa ham xato bölardi.
+- **Konfigurator: maydon majburiyligi jadvalda belgilanadi (O153).** Yangi maydon doim majburiy bölib yozilardi, şuning uçun 1C bilan sinxronlanadigan
+  maʼlumotnomaga (mahsulot, ombor, kontragent) Konfiguratordan maydon qöşib bölmasdi. Endi har qatorda «Majburiy» belgisi bor va u yangi maydonda
+  öçiq. 1C'ga moslanmagan bayroqça (bool) maydon ham qöşiladi: 1C'dan kelgan yangi elementda u `false`.
+- **Konfigurator foydalanuvçi tilida gapiradi (O156).** Saqlaş, ▶ va xato xabarlari interfeys tilidan qatʼi nazar özbekça texnik matnda edi. Endi ular
+  4 tilda: server kod va qiymatlarni beradi (`notes`, xatoda `info.notes`), baza özgarişlari ham şunday. Sxema xatosining javob kodi -
+  `schema_invalid` (avval `invalid_request`). Maydonlar jadvalida ustun sarlavhalari, «Nomi» ustuni va turlarning oddiy nomlari bor, yangi maydonning
+  identifikatori nomidan özi tuziladi («Цвет товара» - `tsvet_tovara`).
+- Hisobotlar va boş sahifa körsatkiçlari tezroq: SQLite bazasida pul va miqdor yiğindisi bir neça marta tez hisoblanadi, qoldiq va aylanma
+  jadvallarida faqat sörovga kerakli ustunlar hisoblanadi. Natija özgarmaydi (O159).
+- SQLite bazasi sekinroq kattalaşadi: özgarişlar tarixidagi nusxalar siqib yoziladi. Tarix töliq qoladi, eski yozuvlar avvalgidek öqiladi. Baza
+  birinçi oçilişda 5-formatga ötadi (oldin özi nusxa oladi), şundan keyin uni oldingi versiyadagi dastur oçmaydi (O160).
+- **Windows xizmati öz hisobida işlaydi (O161).** `service install` xizmatni LocalSystem örniga `NT SERVICE\<nom>` hisobida örnatadi: u faqat dastur,
+  baza va sxema papkalariga yozadi. Ilgari `.exe` ni almaştira olgan har kim tizim huquqini olardi. Foydalanuvçilar fayli (`<baza>.auth.json`) endi
+  faqat xizmat va administratorlarga oçiq. Dastur disk ildizida yoki iş stolida tursa, uni alohida papkaga köçiring. Boşqa papkaga yoziladigan zaxira
+  uçun ruxsatni qölda bering. Örnatilgan xizmatlar özgarmaydi, eski tartib - `-account system`.
+- **PostgreSQL paroli buyruq satrida körinmaydi (O162).** Uni şu kompyuterdagi har kim jarayonlar röyxatida körardi. Launcher va zaxira (`pg_dump`)
+  endi parolni muhit özgaruvçisida beradi, `service install` esa ulaniş satrini faqat xizmat va administratorlarga oçiq `<nom>-service.dsn` fayliga
+  yozadi. Qölda işga tuşirganda `-db @fayl` yoki `-db env:NOM` yozsa böladi. Örnatilgan xizmatda parolni yaşiriş uçun uni öçirib, qayta örnating.
+- **Proksi yoki tunnel ortida bitta odam hammani taşqarida qoldira olmaydi (O163).** Cloudflare Tunnel, ngrok yoki nginx orqali oçilgan bazada hamma
+  bitta manzildan kelardi va 5 ta xato parol butun ofisni bir daqiqaga bloklardi. Endi urinişlar har hisob uçun alohida sanaladi. `-trusted-proxy
+  127.0.0.1` yozilsa, çeklov har mijozning öz manzili böyiça işlaydi - internetga oçilgan baza uçun şu tavsiya etiladi.
+- **Boşqa odamning xato matni oçilmaydi (O164).** Xato kodini (`E-3F7A2C`) bilgan yoki taxmin qilgan har qanday foydalanuvçi «Xato haqida xabar beriş»
+  orqali boşqa xodimning xato matnini öqiy olardi. Endi uni faqat xatoni olgan foydalanuvçi va administrator köradi.
+- **Havola orqali begona hisobga kiritib qöyiş yopildi (O165).** `#oidc_token=...` li havolani oçgan odam sezdirmay boşqa hisobga ötib qolardi, SSO
+  sozlanmagan bölsa ham. Endi SSO kirişi faqat uni boşlagan brauzerda tugaydi, token manzilda körinmaydi. `oidc.json` ni özgartiriş kerak emas.
+- **Dastur sahifasi boşqa sayt içiga joylaştirilmaydi (O166).** Begona sayt dasturni körinmaydigan oynada oçib, kirgan foydalanuvçiga bilmagan
+  tugmasini bostira olardi. Konfiguratordagi jonli köriniş avvalgidek işlaydi.
+- **Faqat öqiydigan foydalanuvçi bazaga rasm yuklay olmaydi (O167).** Rasm maydoni bor obyektni yoziş huquqi kerak. Ilgari bunday hisob bazani
+  çeklovsiz kattalaştira olardi.
+- **Işlatilmagan rasmlarni öçiriş.** «Belgilanganlarni öçiriş» sahifasida administrator heç bir yozuvda va saqlangan versiyada turmagan, bir kundan
+  oldin yuklangan rasmlar sonini va hajmini körib, öçira oladi. Dastur ularni özi öçirmaydi.
+- **Skript xabari foydalanuvçi tilida (O168).** `reject`, `user_message` va `ask` matn örniga `{ru: "...", "uz-Cyrl": "...", en: "..."}` jadvalini ham
+  oladi: har kim xabarni interfeys tilida köradi. Oddiy matnli eski konfiguratsiyalar avvalgidek işlaydi. `irmoq check` bitta tilda qolgan xabarlarni
+  aytadi.
+
+## 0.70.0 (2027-01-02)
+
 **Yangi**
 
 - **Telegram boti bir neça tilda (O124).** `telegram_bots` da `languages: [uz-Cyrl, ru]` yozilsa, bot `/start` da tilni özi söraydi va mijoz
@@ -45,53 +94,16 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   oxirgi kuni bilan körinadi; API'da `&To` avvalgidek keyingi kun boşi.
 - Köp ustunli guruh (`form.groups[].columns: 2..4`, hisobot filtri): joy yetmasa ustunlar soni özi kamayadi, oyna kengaysa qaytadi.
   Ilgari uzun nomli maydonlar oddiy 1366 px ekranda ham 53 px ga, 800 px da 18 px ga siqilib, kartadan çiqib ketardi.
+  Hisobot otborida şart tanlovi (teng, katta, röyxatda) yonidagi qiymat ham hisobga olinadi: 800 px da unga 47 px qolardi. Yaşirin maydon
+  (`visible_when`) ustunlarni kamaytirmaydi, `required_when` yulduzçasi çiqqanda ustunlar qayta hisoblanadi.
 - **Özini özi qöşgan langar dasturni yiqitmaydi (O60).** Nusxa (`kind: dataset`) faylida `measures: &a {<<: *a, ...}` kabi yozuv bölsa, platforma
   faylni öqiyotganda xotira tugab butunlay yopilardi. Endi fayl nomi va kaliti bilan oddiy sxema xatosi çiqadi.
 - **Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni ham hisobga oladi (O60).** `<<: {view: input}` yozilgan konfiguratsiya uçun eski
   platforma ham yetarli deb hisoblanardi. Ustunlik avvalgidek: oçiq yozilgan qiymat langardagisidan ustun.
-- **Ötkaziş bilan birga yoziladigan belgi va tarix yöqolmaydi (O150).** Orqa sanali hujjat ketma-ketlikni buzgani va kim nima qilgani (obyekt tarixi)
-  hujjatning öz tranzaksiyasida yoziladi. Ilgari bular ötkazişdan keyin alohida yozilardi: aloqa şu payt uzilsa, belgi qöyilmay qolib, oyni yopiş
-  tekşiruvi buzilgan tartibni körmasdi.
-- **Yozilgani savolsiz yöqolmaydi (O151).** Ötkazilgan hujjatda miqdor özgartirilib, saqlamasdan «Отменить проведение», «Пометить на удаление» yoki
-  «Ввести на основании» bosilsa, dastur avval söraydi. Ilgari forma bazadagi holatiga jimgina qaytardi.
-- **Kassa savati yöqolmaydi (O151).** Kassir boşqa sahifaga ötib qaytsa yoki sahifani yangilasa, savat va tanlangan kassa joyida turadi; oyna
-  yopilayotganda dastur söraydi. Tölov paytida aloqa uzilsa, qayta uriniş ikkinçi çek yaratmaydi. Konstantalar sahifasi ham saqlanmagan qiymatni
-  savolsiz öçirmaydi.
-- **Uzilgan birinçi sörov fayl, tarix va takroriy sörovni buzmaydi (O152).** Yangi bazada birinçi fayl yoki Idempotency-Key li sörov öşa payt uzilsa,
-  şu imkoniyat dastur qayta oçilguniça xato berardi. Bitta PostgreSQL bazaga ulangan ikki server jadvalni bir vaqtda yaratsa ham xato bölardi.
-- **Konfigurator: maydon majburiyligi jadvalda belgilanadi (O153).** Yangi maydon doim majburiy bölib yozilardi, şuning uçun 1C bilan sinxronlanadigan
-  maʼlumotnomaga (mahsulot, ombor, kontragent) Konfiguratordan maydon qöşib bölmasdi. Endi har qatorda «Majburiy» belgisi bor va u yangi maydonda
-  öçiq. 1C'ga moslanmagan bayroqça (bool) maydon ham qöşiladi: 1C'dan kelgan yangi elementda u `false`.
-- **Konfigurator foydalanuvçi tilida gapiradi (O156).** Saqlaş, ▶ va xato xabarlari interfeys tilidan qatʼi nazar özbekça texnik matnda edi. Endi ular
-  4 tilda: server kod va qiymatlarni beradi (`notes`, xatoda `info.notes`), baza özgarişlari ham şunday. Sxema xatosining javob kodi -
-  `schema_invalid` (avval `invalid_request`). Maydonlar jadvalida ustun sarlavhalari, «Nomi» ustuni va turlarning oddiy nomlari bor, yangi maydonning
-  identifikatori nomidan özi tuziladi («Цвет товара» - `tsvet_tovara`).
-- Hisobotlar va boş sahifa körsatkiçlari tezroq: SQLite bazasida pul va miqdor yiğindisi bir neça marta tez hisoblanadi, qoldiq va aylanma
-  jadvallarida faqat sörovga kerakli ustunlar hisoblanadi. Natija özgarmaydi (O159).
-- SQLite bazasi sekinroq kattalaşadi: özgarişlar tarixidagi nusxalar siqib yoziladi. Tarix töliq qoladi, eski yozuvlar avvalgidek öqiladi. Baza
-  birinçi oçilişda 5-formatga ötadi (oldin özi nusxa oladi), şundan keyin uni oldingi versiyadagi dastur oçmaydi (O160).
-- **Windows xizmati öz hisobida işlaydi (O161).** `service install` xizmatni LocalSystem örniga `NT SERVICE\<nom>` hisobida örnatadi: u faqat dastur,
-  baza va sxema papkalariga yozadi. Ilgari `.exe` ni almaştira olgan har kim tizim huquqini olardi. Foydalanuvçilar fayli (`<baza>.auth.json`) endi
-  faqat xizmat va administratorlarga oçiq. Dastur disk ildizida yoki iş stolida tursa, uni alohida papkaga köçiring. Boşqa papkaga yoziladigan zaxira
-  uçun ruxsatni qölda bering. Örnatilgan xizmatlar özgarmaydi, eski tartib - `-account system`.
-- **PostgreSQL paroli buyruq satrida körinmaydi (O162).** Uni şu kompyuterdagi har kim jarayonlar röyxatida körardi. Launcher va zaxira (`pg_dump`)
-  endi parolni muhit özgaruvçisida beradi, `service install` esa ulaniş satrini faqat xizmat va administratorlarga oçiq `<nom>-service.dsn` fayliga
-  yozadi. Qölda işga tuşirganda `-db @fayl` yoki `-db env:NOM` yozsa böladi. Örnatilgan xizmatda parolni yaşiriş uçun uni öçirib, qayta örnating.
-- **Proksi yoki tunnel ortida bitta odam hammani taşqarida qoldira olmaydi (O163).** Cloudflare Tunnel, ngrok yoki nginx orqali oçilgan bazada hamma
-  bitta manzildan kelardi va 5 ta xato parol butun ofisni bir daqiqaga bloklardi. Endi urinişlar har hisob uçun alohida sanaladi. `-trusted-proxy
-  127.0.0.1` yozilsa, çeklov har mijozning öz manzili böyiça işlaydi - internetga oçilgan baza uçun şu tavsiya etiladi.
-- **Boşqa odamning xato matni oçilmaydi (O164).** Xato kodini (`E-3F7A2C`) bilgan yoki taxmin qilgan har qanday foydalanuvçi «Xato haqida xabar beriş»
-  orqali boşqa xodimning xato matnini öqiy olardi. Endi uni faqat xatoni olgan foydalanuvçi va administrator köradi.
-- **Havola orqali begona hisobga kiritib qöyiş yopildi (O165).** `#oidc_token=...` li havolani oçgan odam sezdirmay boşqa hisobga ötib qolardi, SSO
-  sozlanmagan bölsa ham. Endi SSO kirişi faqat uni boşlagan brauzerda tugaydi, token manzilda körinmaydi. `oidc.json` ni özgartiriş kerak emas.
-- **Dastur sahifasi boşqa sayt içiga joylaştirilmaydi (O166).** Begona sayt dasturni körinmaydigan oynada oçib, kirgan foydalanuvçiga bilmagan
-  tugmasini bostira olardi. Konfiguratordagi jonli köriniş avvalgidek işlaydi.
-- - **Faqat öqiydigan foydalanuvçi bazaga rasm yuklay olmaydi (O167).** Rasm maydoni bor obyektni yoziş huquqi kerak. Ilgari bunday hisob bazani
-  çeklovsiz kattalaştira olardi. - **Işlatilmagan rasmlarni öçiriş.** «Belgilanganlarni öçiriş» sahifasida administrator heç bir yozuvda va saqlangan
-  versiyada turmagan, bir kundan oldin yuklangan rasmlar sonini va hajmini körib, öçira oladi. Dastur ularni özi öçirmaydi.
-- - **Skript xabari foydalanuvçi tilida (O168).** `reject`, `user_message` va `ask` matn örniga `{ru: "...", "uz-Cyrl": "...", en: "..."}` jadvalini
-  ham oladi: har kim xabarni interfeys tilida köradi. Oddiy matnli eski konfiguratsiyalar avvalgidek işlaydi. `irmoq check` bitta tilda qolgan
-  xabarlarni aytadi.
+- **Skriptda röyxat va lug'at içidagi decimal ham qiymat böyiça tenglaştiriladi (O61).** `[5] == [decimal("5")]` va `{a: 5} == {a: decimal("5")}`
+  false berardi, teskari tartibda esa true. Endi ikkala tartib bir xil, içma-iç qiymatlarda ham; `find_rows` ham şu qoida bilan qidiradi.
+  `matn[:1] == decimal("5")` kabi kesma ham töğri solişturiladi. Decimal qatnaşmagan tenglik özgarmaydi.
+- Skriptda özini öz içiga olgan ikki qiymat (`a.x = a`) `==` bilan solişturilganda dastur butunlay yopilardi, endi soliştiriş tugaydi (O61).
 
 ## 0.69.0 (2027-01-02)
 

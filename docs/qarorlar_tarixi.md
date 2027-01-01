@@ -7684,6 +7684,16 @@ O132-O140.
 - Eski şoxçadagi skript hali eskiça kutadi: yangisi bilan birga yurişi mumkin, lekin ikkita eski kutuvçi yana qotişi mumkin.
 - Test: `TestLock_KilledOwner` (`internal/devtools`).
 
+## Skriptda tenglik: röyxat va lug'at içi ham qiymat böyiça (2027-01-02)
+
+- **Savol (O61).** `5 == decimal("5")` true, `[5] == [decimal("5")]` esa false edi, teskari tartibda true. Yo içini ham qiymat böyiça
+  solişturiş, yo şunday qoldirib hujjatda yoziş kerak edi.
+- **Qaror.** Içi ham qiymat böyiça. Natija tartibga bog'liq bölsa, xato körinmaydi: skript jim boşqa yöldan ketadi. Faqat false berib,
+  teskarisi true bergan joylar özgaradi; Decimal qatnaşmagan tenglik (`5 == "5"`, `5 == 5.0`) avvalgidek false.
+- **Qanday.** `sameValue` (`businesslogic/safeops.go`) Tengo tengligini özi aylanadi va körilgan juftliklarni eslab qoladi: özini öz içiga olgan
+  qiymatda Tengo'niki töxtamay, Go stekini töldirib dasturni yopardi. Literal bilan tenglik (`x == []`) avvalgidek Tengo'da.
+- Test: `TestScript_DecimalEqualityInside`.
+
 ## Ketma-ketlik belgisi va tarix hodisasi hujjatning öz tranzaksiyasida (2027-01-02)
 
 - **Nima bor edi.** Ötkazişda avval harakatlar Commit bölardi, keyin alohida tranzaksiyalarda ketma-ketlik belgisi (`sequence_from`) va tarix

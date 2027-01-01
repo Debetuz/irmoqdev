@@ -219,7 +219,7 @@ func valuesEqual(a, b tengo.Object) bool {
 		_, ok2 := b.(*tengo.Undefined)
 		return ok2
 	}
-	return a.Equals(b)
+	return sameValue(a, b, nil)
 }
 
 // compareValues — saralash: ikkalasi son — son sifatida, ikkalasi matn — leksik (RFC3339 sanalar to'g'ri
