@@ -1,6 +1,9 @@
 package metadata
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // `query:` manbali hisobot (2026-09-23) — hisobot manbasi sifatida so'rov tili
 // matni (docs/query_language.md). `source:` manbalaridan farqi:
@@ -109,12 +112,11 @@ func ParseReportSpec(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
 		return nil, sortErrors(errs)
 	}
 	own := *reg
-	own.Reports = map[string]*ReportDef{r.Name: r} // boşqa hisobotlar umumiy: faqat drill nişoni sifatida öqiladi
-	for _, d := range r.Drill {
-		if t := reg.Reports[d.Name]; d.Kind == "report" && t != nil && own.Reports[d.Name] == nil {
-			own.Reports[d.Name] = t
-		}
+	own.Reports = maps.Clone(reg.Reports) // drill saqlaşdagidek tekşiriladi: nişonlarning nişonlari ham kerak
+	if own.Reports == nil {
+		own.Reports = map[string]*ReportDef{}
 	}
+	own.Reports[r.Name] = r
 	var known bool
 	if r.Query != "" {
 		known = resolveQueryReport(el, &own, r)

@@ -122,3 +122,19 @@ func TestConfiguratorReport_ParamNames(t *testing.T) {
 		t.Errorf("böş param_synonyms öçirmadi:\n%s", out)
 	}
 }
+
+// O121 (Codex): yangi hisobotda ham sörovdan ketgan parametrning nomi yozilmaydi - aks holda na köriş, na saqlaş ötadi.
+func TestConfiguratorReport_NewReportDropsStaleParamNames(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	url := ts.URL + "/api/v1/configurator/reports/Yangi"
+	rep := map[string]any{"query": "SELECT i.title AS title FROM Catalog.Items AS i", "param_synonyms": map[string]any{"Min": map[string]any{"ru": "Мин"}}}
+	if _, pv := doJSON(t, http.MethodPost, url+"/preview", map[string]any{"report": rep}); pv["error"] != nil {
+		t.Errorf("köriş: %v", pv["error"])
+	}
+	if resp, b := doJSON(t, http.MethodPut, url, rep); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("PUT: %d %v", resp.StatusCode, b)
+	}
+	if out, _ := os.ReadFile(filepath.Join(dir, "reports", "Yangi.yaml")); strings.Contains(string(out), "param_synonyms") {
+		t.Errorf("ketgan parametr nomi yozildi:\n%s", out)
+	}
+}

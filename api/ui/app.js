@@ -9233,7 +9233,8 @@ async function reportView(name, draft = null) {
       filterRows.push([h("span", { class: "filter-range-label" }, lbl(f)), rangeEl]);
     } else {
       const auto = f.default && savedF[f.name] == null ? builtinDate(f.name) : null;
-      const e = { param: f.name, label: lbl(f), inp: input(f, auto || (savedF[f.name] ?? (f.default || undefined)), { label: lbl(f), noCreate: true }) };
+      // Köriş hech narsa yozmaydi: rasm parametriga fayl yuklanmaydi.
+      const e = { param: f.name, label: lbl(f), inp: input(f, auto || (savedF[f.name] ?? (f.default || undefined)), { label: lbl(f), noCreate: true, disabled: !!draft && f.format === "image" }) };
       if (auto) {
         e.auto = e.inp.el.value;
         // Qölda yoki davr tugmasi bilan qöyilgan sana standartga teng bölsa ham - foydalanuvçi tanlovi.
@@ -9481,13 +9482,16 @@ async function reportView(name, draft = null) {
     const end = rep.query ? next : new Date(next.getTime() - 1000); // manbali: kun oxiri 23:59:59 ham kiradi
     setInputValue({ type: "timestamp" }, fromE.inp, iso(start));
     if (toE) setInputValue({ type: "timestamp" }, toE.inp, iso(end));
-    if (!missing()) load();
+    if (!missing() && !(draft && draft.wait)) load(); // köriş kutayotgan bölsa sörov faqat «Körsatiş» bilan ketadi
   };
   const presets = fromE ? h("div", { class: "presets" },
     ["day", "month", "year"].map((k) => h("button", { type: "button", class: "btn small", onclick: preset(k) }, t("report.preset_" + k)))) : null;
   if (presets && rangeEl) { presets.classList.add("presets-inline"); rangeEl.append(presets); }
   const buttons = draft ? [run] : [run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel];
-  if (draft) draft.values = () => snapshot().filters;
+  // Köriş taʼrifi yangilanganda yozilgani ötadi: çala yoki xato yozilgani ham matnicha, yangi taʼrifni töxtatmaydi.
+  if (draft) draft.values = () => Object.fromEntries(entries.filter((e) => !e.inp.blank() && !isAuto(e)).map((e) => {
+    try { return [e.param, e.inp.get()]; } catch { return [e.param, e.inp.raw ? e.inp.raw() : e.inp.el.value || undefined]; }
+  }).filter(([, v]) => v !== undefined));
   const filterCard = filters.length
     ? h("section", { class: "card report-filter" },
       formGrid(filterRows, filterCols), rangeEl ? null : presets, h("div", { class: "form-actions" }, buttons))

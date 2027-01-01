@@ -154,12 +154,12 @@ func mergeReport(old []byte, next reportFile, params map[string]bool) ([]byte, e
 		return nil, err
 	}
 	flowNames(&fresh)
-	if len(bytes.TrimSpace(old)) == 0 {
-		return yamlText(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{&fresh}})
-	}
-	doc, err := parseYAMLMap(old) // buzuq fayl ustidan yozilmaydi: undagi matn izsiz yöqolardi
-	if err != nil {
-		return nil, err
+	doc, isNew := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{&fresh}}, len(bytes.TrimSpace(old)) == 0
+	if !isNew {
+		var err error
+		if doc, err = parseYAMLMap(old); err != nil { // buzuq fayl ustidan yozilmaydi: undagi matn izsiz yöqolardi
+			return nil, err
+		}
 	}
 	var whole map[string]any
 	if err := doc.Decode(&whole); err != nil {
@@ -170,6 +170,9 @@ func mergeReport(old []byte, next reportFile, params map[string]bool) ([]byte, e
 		keys = append(slices.Clone(keys), "param_synonyms") // sörov parametrlari faqat sörovli hisobotda
 	}
 	top := doc.Content[0]
+	if isNew {
+		keys = nil // yangi faylda hammasi yangi; pastdagi tozalaş unga ham tegişli
+	}
 	for _, k := range keys {
 		v := yamlValue(&fresh, k)
 		var nv any

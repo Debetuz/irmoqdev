@@ -2024,7 +2024,7 @@ function rdOwn(name) {
 
 function rdLabel(name) {
   const bare = name.split(":")[0];
-  const syn = { ...rdOwn(bare), ...((rd.p.column_synonyms || {})[bare] || {}) };
+  const syn = { ...rdOwn(bare), ...rdOf(rd.p.column_synonyms, bare) };
   const s = syn[i18n.lang] || syn.en;
   return s && s !== bare ? `${s} (${name})` : name;
 }
@@ -2055,9 +2055,12 @@ function rdShows(lang, own, typed, name) {
   return (own || {})[lang] || (lang !== "en" && (typed || {}).en) || (own || {}).en || name;
 }
 
+// rdOf - nomlar xaritasidagi öz kaliti: `constructor` degan ustun JavaScript'ning meros xossasini olmasin.
+const rdOf = (map, key) => (map && Object.hasOwn(map, key) ? map[key] : undefined);
+
 // rdSetName - p[kind][key][lang]; böş nom va böş xarita olib taşlanadi.
 function rdSetName(kind, key, lang, value) {
-  const all = rd.p[kind] || (rd.p[kind] = {}), m = all[key] || (all[key] = {});
+  const all = rd.p[kind] || (rd.p[kind] = {}), m = Object.hasOwn(all, key) ? all[key] : (all[key] = {});
   if (value) m[lang] = value; else delete m[lang];
   if (!Object.keys(m).length) delete all[key];
 }
@@ -2065,11 +2068,11 @@ function rdSetName(kind, key, lang, value) {
 // rdNameCells - ustun (kind "column_synonyms") yoki sörov parametri ("param_synonyms") nomining hamma tildagi katagi. Ifodaning
 // nomi özida turadi (calculated[i].synonyms).
 function rdNameCells(kind, name) {
-  const calc = kind === "column_synonyms" && !(rd.p.column_synonyms || {})[name] && (rd.p.calculated || []).find((c) => c.name === name);
+  const calc = kind === "column_synonyms" && !rdOf(rd.p.column_synonyms, name) && (rd.p.calculated || []).find((c) => c.name === name);
   const ph = (lang) => () => {
     const param = () => (((rd.def && rd.def.filters) || []).find((f) => f.name === name) || {}).synonyms || {};
     const own = calc ? {} : kind === "param_synonyms" ? param() : rdOwn(name);
-    return rdShows(lang, own, calc ? calc.synonyms : (rd.p[kind] || {})[name], name);
+    return rdShows(lang, own, calc ? calc.synonyms : rdOf(rd.p[kind], name), name);
   };
   return rdLangs().map((lang) => el("td", null, calc
     ? rdNameInput("calculated:" + name, lang, calc.synonyms, (l, v) => {
@@ -2077,7 +2080,7 @@ function rdNameCells(kind, name) {
       if (v) m[l] = v; else delete m[l];
       if (!Object.keys(m).length) delete calc.synonyms;
     }, ph(lang))
-    : rdNameInput(kind + ":" + name, lang, (rd.p[kind] || {})[name], (l, v) => rdSetName(kind, name, l, v), ph(lang))));
+    : rdNameInput(kind + ":" + name, lang, rdOf(rd.p[kind], name), (l, v) => rdSetName(kind, name, l, v), ph(lang))));
 }
 
 function rdNameTable(first, last, rows) {

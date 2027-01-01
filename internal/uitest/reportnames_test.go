@@ -96,7 +96,7 @@ column_synonyms:
 
 	// Sörov hisoboti: parametr nomi, tartib körsatilmaydi.
 	p.do(`closeReportDesigner()`)
-	q := "kind: report\nname: Nq\nquery: SELECT i.title AS title FROM Catalog.Items AS i WHERE i.price >= &Min\n"
+	q := "kind: report\nname: Nq\nquery: SELECT i.title AS title, i.title AS constructor FROM Catalog.Items AS i WHERE i.price >= &Min\n"
 	if err := os.WriteFile(filepath.Join(a.schema, "reports", "nq.yaml"), []byte(q), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -107,6 +107,8 @@ column_synonyms:
 	typeIn(min, "Eng kam narx")
 	typeIn(cell("title", "uz-Latn"), "Nomi")
 	p.until("fokus qoldi", `rd.body?.param_synonyms?.Min?.["uz-Latn"] === "Eng kam narx" && rd.body.column_synonyms.title["uz-Latn"] === "Nomi" && document.activeElement === `+cell("title", "uz-Latn"))
+	typeIn(cell("constructor", "uz-Latn"), "Quruvçi") // JavaScript'dagi meros kalit bilan bir xil nom
+	p.until("constructor nomi", `rd.body?.column_synonyms && Object.hasOwn(rd.body.column_synonyms, "constructor")`)
 	p.screenshot("query")
 	p.do(`saveReportDesigner()`)
 	p.until("saqlandi", `!rd.dirty`)
@@ -114,7 +116,7 @@ column_synonyms:
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Min: {uz-Latn: Eng kam narx}", "title: {uz-Latn: Nomi}"} {
+	for _, want := range []string{"Min: {uz-Latn: Eng kam narx}", "title: {uz-Latn: Nomi}", "constructor: {uz-Latn: Quruvçi}"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("faylda %q yöq:\n%s", want, out)
 		}
