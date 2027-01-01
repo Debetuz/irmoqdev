@@ -141,6 +141,14 @@ type pendingWrite struct {
 }
 
 func (d dirFiles) prepare(writes map[string][]byte, removes []string) (apply, undo func() error, err error) {
+	if len(writes)+len(removes) == 0 {
+		none := func() error { return nil }
+		return none, none, nil
+	}
+	// Avvalgi yozuvdan qolgan reja oldin tugatiladi: yangi yozuv uni öçirardi va fayllar yarim yangi qolardi.
+	if _, err := FinishSchemaWrite(d.root); err != nil {
+		return nil, nil, err
+	}
 	old := map[string][]byte{}
 	var added []string
 	for _, rel := range append(slices.Sorted(maps.Keys(writes)), removes...) {

@@ -28,6 +28,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   töliq almaşuvni har bir filial bilan alohida bajaring.
 - **Qator çeklovi: bitta maydonga ikki şart (O116 tekşiruvi).** Rolda bir registr ölçovi uçun ikki xil qiymat talab qilinsa, davr böyiça aylanma hisoboti
   oxirgi şartnigina qöllab, qolgan qatorlarni körsatardi. Endi zid şartlarda natija böş.
+- **Konfigurator: qolib ketgan tiklaş rejasi yöqolmaydi (O117 tekşiruvi).** Fayl band bölib özgariş bekor qilinmay qolsa, keyingi saqlaş tiklaş rejasini
+  öçirardi va fayllar yarim yangi qolardi. Endi keyingi saqlaş avval rejani tugatadi. Ikki serverda işlaganda esa bekor qiliş boşqa server şu orada
+  saqlagan faylni bosib ketmaydi.
 
 ## 0.68.0 (2027-01-01)
 

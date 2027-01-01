@@ -422,6 +422,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   **Loyiha qarori (2027-01-01):** skript avvalgidek işlaydi, `irmoq check` ogohlantiradi. `businesslogic/hiddencheck.go`, `internal/schemacheck/hidden.go`,
   `storage.ColumnSources`. Aytilmaydi: sörov natijasi, modul funksiyasi yoki qayta yozilgan özgaruvçi orqali kelgan qiymat, yopiq maydonga yoziş.
   Test: `internal/schemacheck/hidden_test.go`.
+- [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
+  orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
+  `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

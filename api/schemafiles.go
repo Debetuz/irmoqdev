@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing/fstest"
@@ -259,6 +260,7 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 	}
 	var back []storage.ConfigLayerFile
 	var added []string
+	wrote := map[string][]byte{} // yozilgan mazmun; öçirilgani bu yerda yöq
 	apply = func() error {
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -271,6 +273,7 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 			return err
 		}
 		for _, f := range puts {
+			wrote[f.Path] = f.Content
 			if old, ok := m[f.Path]; ok {
 				back = append(back, old)
 			} else {
@@ -288,7 +291,37 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 		}
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		return l.store.ChangeConfigLayerFiles(context.Background(), back, added)
+		m, err := l.files()
+		if err != nil {
+			return err
+		}
+		// Şu orada boşqa server özgartirgan fayl uniki: eski nusxa bilan bosilmaydi.
+		var others []string
+		ours := func(rel string) bool {
+			now, have := m[rel]
+			data, put := wrote[rel]
+			if have == put && bytes.Equal(now.Content, data) {
+				return true
+			}
+			others = append(others, rel)
+			return false
+		}
+		var puts []storage.ConfigLayerFile
+		for _, f := range back {
+			if ours(f.Path) {
+				puts = append(puts, f)
+			}
+		}
+		var drop []string
+		for _, rel := range added {
+			if ours(rel) {
+				drop = append(drop, rel)
+			}
+		}
+		if err := l.store.ChangeConfigLayerFiles(context.Background(), puts, drop); err != nil || len(others) == 0 {
+			return err
+		}
+		return fmt.Errorf("%w: boşqa serverda özgartirilgan: %s", storage.ErrStaleState, strings.Join(others, ", "))
 	}
 	return apply, undo, nil
 }

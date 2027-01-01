@@ -291,3 +291,30 @@ func TestFinishSchemaWrite(t *testing.T) {
 		t.Errorf("muvaffaqiyatdan keyin reja qoldi: %v %v", done, err)
 	}
 }
+
+// Tiklaş rejasi qolgan bölsa, keyingi saqlaş uni yöqotmaydi: böş saqlaş tegmaydi, boşqasi avval uni tugatadi.
+func TestSchemaWrite_KeepsPendingPlan(t *testing.T) {
+	d := dirFiles{root: t.TempDir()}
+	plan := `{"writes":{"a.md":"ZXNraQ=="}}` // "eski"
+	old := time.Now().Add(-time.Minute)
+	if err := errors.Join(d.Write("a.md", []byte("yangi")), os.Chtimes(d.full("a.md"), old, old), d.Write(pendingFile, []byte(plan))); err != nil {
+		t.Fatal(err)
+	}
+	save := func(writes map[string][]byte) {
+		t.Helper()
+		if _, err := swapSchemaFiles(d, writes, nil, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(nil)
+	if _, err := d.Read(pendingFile); err != nil {
+		t.Errorf("böş saqlaş rejani öçirdi: %v", err)
+	}
+	save(map[string][]byte{"b.md": []byte("b")})
+	if a, _ := d.Read("a.md"); string(a) != "eski" {
+		t.Errorf("reja tugallanmadi: %q", a)
+	}
+	if _, err := d.Read(pendingFile); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("reja qoldi: %v", err)
+	}
+}

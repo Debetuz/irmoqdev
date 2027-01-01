@@ -118,3 +118,23 @@ func (m *memLayer) PutConfigLayerFile(ctx context.Context, f storage.ConfigLayer
 func (m *memLayer) DeleteConfigLayerFile(ctx context.Context, p string) error {
 	return m.ChangeConfigLayerFiles(ctx, nil, []string{p})
 }
+
+// Yozuvdan keyin boşqa server saqlagan faylni bekor qiliş bosib ketmaydi.
+func TestLayer_UndoKeepsOthersChange(t *testing.T) {
+	m := &memLayer{files: map[string]storage.ConfigLayerFile{"help/a.ru.md": {Path: "help/a.ru.md", Content: []byte("eski")}}}
+	l := layerFiles{base: os.DirFS(t.TempDir()), store: m, mu: new(sync.Mutex)}
+	undo, err := swapSchemaFiles(l, map[string][]byte{"help/a.ru.md": []byte("A"), "help/b.ru.md": []byte("A"), "help/c.ru.md": []byte("A")}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"help/a.ru.md", "help/b.ru.md"} {
+		m.files[p] = storage.ConfigLayerFile{Path: p, Content: []byte("B")}
+	}
+	err = undo(errors.New("sabab"))
+	if err == nil || !strings.Contains(err.Error(), "sabab") || !strings.Contains(err.Error(), "help/a.ru.md, help/b.ru.md") {
+		t.Errorf("xato: %v", err)
+	}
+	if len(m.files) != 2 || string(m.files["help/a.ru.md"].Content) != "B" || string(m.files["help/b.ru.md"].Content) != "B" {
+		t.Errorf("fayllar: %v", m.files)
+	}
+}
