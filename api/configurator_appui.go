@@ -167,7 +167,7 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": p, "note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"path": p}, noteSaved))
 }
 
 func appUIText(v any) string {

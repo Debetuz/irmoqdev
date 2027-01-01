@@ -245,7 +245,7 @@ func (s *Server) handleConfiguratorScriptsPut(w http.ResponseWriter, r *http.Req
 		case m == nil:
 			err = fmt.Errorf("%s: bu turdagi obyektning moduli bölmaydi", r.PathValue("kind"))
 		case code == "":
-			err = fmt.Errorf("%s: modul böş bölmaydi - keraksiz bölsa faylni öçiring", m.Path)
+			err = cfgFail(fmt.Errorf("%s: modul böş bölmaydi - keraksiz bölsa faylni öçiring", m.Path), "empty_module", "file", m.Path)
 		case m.Locked:
 			err = errLockedBaseFile
 		case yamlscript.Text(m.Code) != yamlscript.Text(c.Old):
@@ -270,9 +270,9 @@ func (s *Server) handleConfiguratorScriptsPut(w http.ResponseWriter, r *http.Req
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": full, "slots": scriptSlots(sf, doc.Content[0], full),
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"path": full, "slots": scriptSlots(sf, doc.Content[0], full),
 		"module": findModule(sf, r.PathValue("kind"), r.PathValue("name")), "problems": s.checkFiles(sf, nil, check...),
-		"note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	}, noteSaved))
 }
 
 func applyScript(raw []byte, rel string, c scriptChange) ([]byte, error) {

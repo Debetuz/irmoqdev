@@ -169,10 +169,10 @@ var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func validateNewName(name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return fmt.Errorf("nom bo'sh bo'lishi mumkin emas")
+		return cfgFail(errors.New("nom bo'sh bo'lishi mumkin emas"), "no_name")
 	}
 	if !identRe.MatchString(name) || len(name) > 48 {
-		return fmt.Errorf("nom identifikator bo'lishi kerak (harf/raqam/pastki chiziq, harf bilan boshlanadi, <=48 belgi): %q", name)
+		return cfgFail(fmt.Errorf("nom identifikator bo'lishi kerak (harf/raqam/pastki chiziq, harf bilan boshlanadi, <=48 belgi): %q", name), "bad_name", "name", name, "max", 48)
 	}
 	return nil
 }
@@ -187,7 +187,7 @@ func writeNewSchemaFile(sf schemaFiles, folder, name, content string) error {
 	if fsys, err := sf.FS(); err != nil {
 		return err
 	} else if _, err := fs.Stat(fsys, rel); err == nil {
-		return fmt.Errorf("%w: %s allaqachon mavjud", storage.ErrDuplicate, rel)
+		return cfgFail(fmt.Errorf("%w: %s allaqachon mavjud", storage.ErrDuplicate, rel), "exists", "file", rel)
 	}
 	return writeSchemaFile(sf, rel, []byte(content), "yangi sxema noto'g'ri (fayl bekor qilindi)")
 }
@@ -222,10 +222,9 @@ attributes:
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	writeJSON(w, http.StatusCreated, withNotes(map[string]any{
 		"name": req.Name, "path": "catalogs/" + req.Name + ".yaml",
-		"note": "Yangi Catalog yozildi. ▶ (qayta yuklash) bilan kuchga kiradi: bazaga yangi jadval qo'shiladi.",
-	})
+	}, noteCreated))
 }
 
 // POST /api/v1/configurator/documents {"name": "Order"} — yangi, bitta
@@ -258,10 +257,9 @@ header:
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	writeJSON(w, http.StatusCreated, withNotes(map[string]any{
 		"name": req.Name, "path": "documents/" + req.Name + ".yaml",
-		"note": "Yangi Document yozildi. ▶ (qayta yuklash) bilan kuchga kiradi: bazaga yangi jadval qo'shiladi.",
-	})
+	}, noteCreated))
 }
 
 // fileRequest — GET/PUT /configurator/file so'rovi umumiy qismi.
@@ -360,11 +358,10 @@ func (s *Server) handleConfiguratorFilePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{
 		"path":     rel,
 		"problems": s.checkFiles(sf, nil, rel), // skript xatolari saqlaşni töxtatmaydi, lekin körsatiladi
-		"note":     "Yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing; baza tuzilishi o'zgargan bo'lsa — yangi baza kerak.",
-	})
+	}, noteSaved))
 }
 
 // newObjectTemplates — POST /configurator/objects: kind -> (papka, boshlang'ich YAML shabloni; %s — nom).
@@ -428,9 +425,5 @@ func (s *Server) handleConfiguratorNewObject(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	note := "Yangi obyekt yozildi. ▶ (qayta yuklash) bilan kuchga kiradi; kerak bo'lsa bazaga yangi jadval qo'shiladi."
-	if req.Kind == "processor" || req.Kind == "role" || req.Kind == "http_service" {
-		note = "Yangi obyekt yozildi. ▶ (qayta yuklash) bilan darhol kuchga kiradi."
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"name": req.Name, "path": tpl.folder + "/" + req.Name + ".yaml", "note": note})
+	writeJSON(w, http.StatusCreated, withNotes(map[string]any{"name": req.Name, "path": tpl.folder + "/" + req.Name + ".yaml"}, noteCreated))
 }

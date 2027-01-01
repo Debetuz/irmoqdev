@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -16,7 +17,7 @@ import (
 
 // Maydonlar muharriri (2026-10-08): topshiriq (header), ishlov (params), ПВХ (characteristics) va ma'lumotnoma (attributes)
 // maydon ro'yxatini vizual tahrirlash. Server fayldagi MAVJUD maydon tugunlarini nom bo'yicha topib faqat tahrirlanadigan
-// kalitlarni (type, length, precision, scale, ref, values, optional) yangilaydi — id, synonyms, choice_filter va h.k. saqlanadi.
+// kalitlarni (type, length, precision, scale, ref, values, optional, synonyms) yangilaydi — id, synonyms, choice_filter va h.k. saqlanadi.
 
 var fieldEditTargets = map[string]struct{ folder, key string }{
 	"task":                     {"tasks", "header"},
@@ -39,6 +40,8 @@ type fieldEditPayload struct {
 	Values    []string `json:"values,omitempty"`
 	// Optional - `optional:` kaliti. GET doim beradi; PUT'da nil - özgarmaydi (eski mijoz va kaliti yöq turlar: bool, ПВХ).
 	Optional *bool `json:"optional,omitempty"`
+	// Synonyms - foydalanuvçi köradigan nomlar (til -> nom). PUT'da nil - özgarmaydi, böş xarita - olib taşlanadi.
+	Synonyms map[string]string `json:"synonyms,omitempty"`
 	// Was - PUT: fayldagi nomi. Nomi almaşgan maydon öz tugunida qoladi: id, sinonim va boşqa sozlamalari bilan. "" - yangi maydon:
 	// nomi fayldagi boşqa (öçirilgan yoki nomi almaşgan) maydonniki bölsa ham uning sozlamalarini olmaydi. nil - eski mijoz: nomi böyiça.
 	Was *string `json:"was,omitempty"`
@@ -321,11 +324,12 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
 		return
 	}
-	note := "Maydonlar yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."
+	notes := []noteItem{noteSaved}
 	if len(dropped) > 0 {
-		note += " Yangi turga töğri kelmagan sozlamalar olib taşlandi: " + strings.Join(dropped, "; ") + "."
+		list := strings.Join(dropped, "; ")
+		notes = append(notes, mkNote("fields_dropped", "Yangi turga töğri kelmagan sozlamalar olib taşlandi: "+list+".", "list", list))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(e).only(writes...), "note": note})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"rev": fieldRevs(e).only(writes...)}, notes...))
 }
 
 // yamlText - tahrirlangan hujjat matni. doc özgarmaydi: matn bir necha marta sinab olinadi (dropStaleKeys).
@@ -371,6 +375,9 @@ func fieldPayloads(list *yaml.Node) ([]fieldEditPayload, error) {
 		get("values", &f.Values)
 		f.Optional = new(bool)
 		get("optional", f.Optional)
+		if v := yamlValue(n, "synonyms"); v != nil && v.Decode(&f.Synonyms) != nil {
+			f.Synonyms = nil // buzilgan sinonim jadvalni oçişga xalaqit bermaydi: xatosini sxema tekşiruvi aytadi
+		}
 		f.Type = canonicalType(f.Type)
 		out = append(out, f)
 	}
@@ -387,7 +394,8 @@ func canonicalType(s string) string {
 
 func (f fieldEditPayload) same(g fieldEditPayload) bool {
 	return f.broken == nil && g.broken == nil && f.Name == g.Name && canonicalType(f.Type) == canonicalType(g.Type) && f.Length == g.Length && f.Precision == g.Precision &&
-		f.Scale == g.Scale && f.Ref == g.Ref && slices.Equal(f.Values, g.Values) && (f.Optional == nil || f.optional() == g.optional())
+		f.Scale == g.Scale && f.Ref == g.Ref && slices.Equal(f.Values, g.Values) && (f.Optional == nil || f.optional() == g.optional()) &&
+		(f.Synonyms == nil || maps.Equal(f.Synonyms, g.Synonyms))
 }
 
 // editFieldNode - özgargan maydonning mustaqil nusxasi (asl tugunga langar orqali boşqa maydonlar ulangan bölişi mumkin). Faqat
@@ -422,7 +430,41 @@ func editFieldNode(n *yaml.Node, old, f fieldEditPayload) *yaml.Node {
 	if f.Optional != nil {
 		set("optional", f.optional() == old.optional(), !f.optional(), true)
 	}
+	if f.Synonyms != nil && !maps.Equal(f.Synonyms, old.Synonyms) {
+		setYAMLKey(n, "synonyms", synonymsNode(yamlValue(n, "synonyms"), f.Synonyms))
+	}
 	return n
+}
+
+// synonymsNode - sinonimlar: faylda bori öz yozilişi va tartibida qoladi, yangisi bir qatorda. Böş bölsa nil.
+func synonymsNode(cur *yaml.Node, want map[string]string) *yaml.Node {
+	if len(want) == 0 {
+		return nil
+	}
+	out := yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle}
+	if cur != nil && cur.Kind == yaml.MappingNode {
+		cur = yamlOwn(cur)
+		out.Style = cur.Style
+		for i := 0; i+1 < len(cur.Content); i += 2 {
+			if k := yamlKey(cur.Content[i]); want[k] != "" {
+				v := cur.Content[i+1]
+				if v.Value != want[k] {
+					v = yamlScalar("!!str", want[k])
+					v.Style = cur.Content[i+1].Style
+				}
+				out.Content = append(out.Content, cur.Content[i], v)
+			}
+		}
+	}
+	langs := slices.Concat([]string{"ru", "uz-Cyrl", "uz-Latn", "en"}, slices.Sorted(maps.Keys(want)))
+	for _, l := range langs {
+		if want[l] != "" && mapKey(&out, l) < 0 {
+			v := yamlScalar("!!str", want[l])
+			v.Style = yaml.DoubleQuotedStyle
+			out.Content = append(out.Content, yamlScalar("!!str", l), v)
+		}
+	}
+	return &out
 }
 
 // retypedField - turi yoki havolasi almaşgan maydon. Uning muharrirda körinmaydigan sozlamalari (pattern, formula,

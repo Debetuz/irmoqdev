@@ -122,5 +122,5 @@ func (s *Server) handleConfiguratorHelpPut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"key": key, "note": "▶ (qayta yuklash) dan keyin dasturda ko'rinadi"})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"key": key}, noteSaved))
 }

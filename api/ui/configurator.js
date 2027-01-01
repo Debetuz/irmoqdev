@@ -80,9 +80,18 @@ async function initI18n() {
   document.documentElement.lang = i18n.lang;
 }
 
+// noteText - Konfigurator xabari foydalanuvçi tilida: server kod va qiymatlarni beradi (api/cfgnote.go), matn - `cfg.note_<kod>`.
+// Kodsiz yoki tarjimasi yöq qator serverning öz matni bilan körsatiladi.
+const noteLine = ({ code, args, text }) => {
+  const key = "cfg.note_" + code, s = code ? t(key, args) : key;
+  return s === key ? text : s + (code.startsWith("se_") && args.file ? ` (${args.file})` : "");
+};
+const noteText = (res) => (res.notes ? res.notes.map(noteLine).join("\n") : res.note);
+
 // apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
 // (asosiy UI'dagi apiError bilan bir xil qoida; `err.<kod>` sarlavhalari).
 const DETAIL_CODES = new Set(["query_error", "config_protected", "has_data", "duplicate", "schema_db_change", "reload_unfinished", "chart_marks", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
+const NOTE_HEADS = new Set(["schema_invalid", "schema_db_change"]); // qolganida qator özi töliq gap
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;
@@ -90,6 +99,8 @@ function apiError(data, status) {
   if (code && code !== "rejected") {
     const head = t("err." + code);
     if (head !== "err." + code) msg = DETAIL_CODES.has(code) ? `${head}: ${raw}` : head;
+    const notes = data.info && data.info.notes;
+    if (notes) msg = NOTE_HEADS.has(code) ? `${head}:\n${noteText({ notes })}` : noteText({ notes });
   }
   const err = new Error(msg);
   err.code = code;
@@ -330,7 +341,7 @@ async function designerSend(me, live, method, url, make, pack) {
   res = res || {};
   if (res.rev) me.rev = { ...me.rev, ...res.rev }; // faqat yozilgan qismlar: qolgani ekranda eski, belgisi ham eski qolişi şart
   if (res.props && body.set) for (const k of Object.keys(body.set)) { me.was = { ...me.was, [k]: res.props[k] }; if (me.base) me.base[k] = JSON.parse(sent)[k]; }
-  if (res.note) setStatus(res.note, "ok");
+  if (res.note) setStatus(noteText(res), "ok");
   if (!live()) return null;
   me.dirty = JSON.stringify(make()) !== sent;
   return res;
@@ -413,7 +424,7 @@ async function applySchema(okText) {
   try {
     const res = await api("POST", "/api/v1/configurator/reload");
     await loadTree();
-    setStatus(okText || res.note, "ok");
+    setStatus(okText || noteText(res), "ok");
     return true;
   } catch (err) {
     // Baza tuzilishi o'zgargan (ustun olib tashlangan va h.k.): foydalanuvchi tasdiqlasa — buzuvchi migratsiya.
@@ -421,7 +432,7 @@ async function applySchema(okText) {
       try {
         const res = await api("POST", "/api/v1/configurator/reload", { allow_destructive: true });
         await loadTree();
-        setStatus(okText || res.note, "ok");
+        setStatus(okText || noteText(res), "ok");
         return true;
       } catch (err2) {
         setStatus(err2.message, "err");
@@ -448,7 +459,7 @@ async function showLayerChanges() {
     if (keep === "vendor" && !confirm(t("cfg.layer_vendor_confirm", { path }))) return;
     try {
       const r = await api("POST", "/api/v1/configurator/layer/resolve", { path, keep });
-      setStatus(r.note, "ok");
+      setStatus(noteText(r), "ok");
       await render();
       refreshLayerBadge();
     } catch (err) { setStatus(err.message, "err"); }
@@ -489,7 +500,7 @@ async function showLayerChanges() {
       const f = picker.files && picker.files[0];
       picker.value = "";
       if (!f || !confirm(t("cfg.layer_import_confirm", { name: f.name }))) return;
-      try { const res = await layerImport(f); setStatus(res.note, "ok"); await render(); refreshLayerBadge(); }
+      try { const res = await layerImport(f); setStatus(noteText(res), "ok"); await render(); refreshLayerBadge(); }
       catch (err) { setStatus(err.message, "err"); diffBox.textContent = err.message; }
     });
     const imp = el("button", { type: "button", title: t("cfg.layer_import_title") }, t("cfg.layer_import"));
@@ -644,7 +655,7 @@ async function showVersions() {
       const rb = el("button", { type: "button" }, t("cfg.versions_rollback"));
       rb.addEventListener("click", async () => {
         if (!confirm(t("cfg.versions_rollback_confirm", { id: v.id }))) return;
-        try { const r = await api("POST", "/api/v1/configurator/versions/" + encodeURIComponent(v.id) + "/rollback"); setStatus(r.note, "ok"); close(); } catch (err) { setStatus(err.message, "err"); }
+        try { const r = await api("POST", "/api/v1/configurator/versions/" + encodeURIComponent(v.id) + "/rollback"); setStatus(noteText(r), "ok"); close(); } catch (err) { setStatus(err.message, "err"); }
       });
       return el("tr", null, el("td", null, new Date(v.created_at).toLocaleString(i18n.lang === "en" ? "en-GB" : "ru-RU")), el("td", null, v.user || ""), el("td", null, v.note || ""), el("td", null, String(v.files)), el("td", null, cmp, " ", rb));
     });
@@ -1000,6 +1011,7 @@ async function packProgram() {
 
 function setStatus(msg, kind) {
   $status.textContent = msg;
+  $status.title = msg || "";
   $status.className = "status " + (kind || "");
 }
 
@@ -1077,7 +1089,7 @@ async function createGeneric(kind, ask) {
   if (!name) return;
   try {
     const res = await api("POST", "/api/v1/configurator/objects", { kind, name: name.trim() });
-    setStatus(res.note, "ok");
+    setStatus(noteText(res), "ok");
     await loadTree();
     openText(res.path);
   } catch (err) {
@@ -1090,7 +1102,7 @@ async function createObject(kind) {
   if (!name) return;
   try {
     const res = await api("POST", `/api/v1/configurator/${kind === "catalog" ? "catalogs" : "documents"}`, { name });
-    setStatus(res.note, "ok");
+    setStatus(noteText(res), "ok");
     await loadTree();
     openText(res.path);
   } catch (err) {
@@ -1872,7 +1884,7 @@ async function saveActive() {
     renderTabs();
     code.seq++;
     setProblems(res.problems || []);
-    setStatus(res.note, "ok");
+    setStatus(noteText(res), "ok");
   } catch (err) {
     const msg = err.code === "stale_state" ? t("cfg.file_conflict", { path }) : err.message;
     setStatus(msg, "err");
@@ -2841,6 +2853,7 @@ async function openFieldsEditor(kind, name, section, inWin) {
   if (isNew) res = Object.assign({}, res, { key: sec, fields: [] });
   fe = { kind, name, rev: isNew ? { ...res.rev, fields: "" } : res.rev, section: sec, inWin: !!inWin, key: res.key, fields: res.fields, refs: res.refs, types: res.types, dirty: isNew, synonyms: res.synonyms || {}, script: res.script_inline == null ? null : res.script_inline, scriptFile: res.script || "" };
   fe.was = new Map(fe.fields.map((f) => [f, f.name]));
+  fe.auto = new Set(); // yangi maydonlar: identifikatori nomidan tuziladi, qölda yozilgunça
   fe.base = partsBase(feParts(fe));
   if (isNew) delete fe.base.fields; // yangi qism böş bölsa ham yoziladi
   $editorHost.hidden = true;
@@ -2863,32 +2876,47 @@ function renderFieldsEditor() {
     el("strong", null, `${fe.name} · ${fe.key}` + (fe.dirty ? " •" : "")),
     el("button", { type: "button", onclick: saveFieldsEditor }, t("cfg.save")),
     el("button", { type: "button", onclick: closeFieldsEditor }, t("cfg.close")));
-  const num = (f, k, w) => el("input", { type: "number", min: "0", value: f[k] || "", style: `width:${w}px`, title: k,
+  const num = (f, k, w) => el("input", { type: "number", min: "0", value: f[k] || "", style: `width:${w}px`, "data-k": k, placeholder: t("cfg.fe_" + k), title: t("cfg.fe_" + k),
     oninput: (ev) => { f[k] = parseInt(ev.target.value || "0", 10); fe.dirty = true; } });
+  const last = fe.fields.length - 1;
+  const swap = (i, j) => feChange(() => { [fe.fields[i], fe.fields[j]] = [fe.fields[j], fe.fields[i]]; });
   const rows = fe.fields.map((f, i) => {
-    const typ = el("select", { onchange: (ev) => feChange(() => { f.type = ev.target.value; }) },
-      fe.types.map((x) => el("option", { value: x, selected: x === f.type }, x)));
+    const ident = el("input", { type: "text", "data-k": "name", value: f.name, placeholder: "name", title: t("cfg.fe_ident_hint"),
+      oninput: (ev) => { f.name = ev.target.value; fe.auto.delete(f); fe.dirty = true; } });
+    const title = el("input", { type: "text", "data-k": "title", value: (f.synonyms || {})[i18n.lang] || "", placeholder: synText(f), "aria-label": t("cfg.fe_title"), oninput: (ev) => {
+      f.synonyms = { ...f.synonyms, [i18n.lang]: ev.target.value };
+      if (fe.auto.has(f)) ident.value = f.name = feIdent(ev.target.value, fe.fields.filter((x) => x !== f).map((x) => x.name));
+      fe.dirty = true;
+    } });
+    const typ = el("select", { "data-k": "type", onchange: (ev) => feChange(() => { f.type = ev.target.value; }) },
+      fe.types.map((x) => el("option", { value: x, selected: x === f.type, title: x }, t("cfg.ft_" + x))));
     const extra = [];
-    if (f.type === "string") extra.push(num(f, "length", 70));
-    if (f.type === "decimal") extra.push(num(f, "precision", 60), num(f, "scale", 50));
-    if (f.type === "ref") extra.push(el("select", { onchange: (ev) => feChange(() => { f.ref = ev.target.value; }) },
-      [el("option", { value: "" }, "—")].concat(fe.refs.map((r) => el("option", { value: r, selected: r === f.ref }, r)))));
-    if (f.type === "enum") extra.push(el("input", { type: "text", placeholder: "a, b, c", value: (f.values || []).join(", "),
+    if (f.type === "string") extra.push(num(f, "length", 90));
+    if (f.type === "decimal") extra.push(num(f, "precision", 90), num(f, "scale", 90));
+    if (f.type === "ref") extra.push(el("select", { "data-k": "ref", onchange: (ev) => feChange(() => { f.ref = ev.target.value; }) },
+      [el("option", { value: "" }, "—")].concat(fe.refs.map((r) => el("option", { value: r, selected: r === f.ref }, feRefLabel(r))))));
+    if (f.type === "enum") extra.push(el("input", { type: "text", "data-k": "values", placeholder: "a, b, c", title: t("cfg.fe_values"), value: (f.values || []).join(", "),
       oninput: (ev) => { f.values = ev.target.value.split(",").map((v) => v.trim()).filter(Boolean); fe.dirty = true; } }));
-    if (feHasOptional(fe, f)) extra.push(el("label", { class: "rd-check fe-req" }, el("input", { type: "checkbox", checked: !f.optional,
-      onchange: (ev) => { f.optional = !ev.target.checked; fe.dirty = true; } }), t("cfg.fe_required")));
-    return el("div", { class: "rd-row fe-row" },
-      el("input", { type: "text", value: f.name, placeholder: "name", oninput: (ev) => { f.name = ev.target.value; fe.dirty = true; } }),
-      typ, ...extra,
-      el("button", { type: "button", disabled: i === 0, onclick: () => feChange(() => { [fe.fields[i - 1], fe.fields[i]] = [fe.fields[i], fe.fields[i - 1]]; }) }, "↑"),
-      el("button", { type: "button", disabled: i === fe.fields.length - 1, onclick: () => feChange(() => { [fe.fields[i + 1], fe.fields[i]] = [fe.fields[i], fe.fields[i + 1]]; }) }, "↓"),
-      el("button", { type: "button", onclick: () => feChange(() => { fe.fields.splice(i, 1); }) }, "✕"));
+    const btn = (k, sign, off, run) => el("button", { type: "button", title: t(k), "aria-label": t(k), disabled: off, onclick: run }, sign);
+    return el("tr", { class: "fe-row" }, el("td", null, title), el("td", null, ident), el("td", null, typ), el("td", null, el("div", { class: "fe-extra" }, ...extra)),
+      el("td", { class: "fe-req" }, feHasOptional(fe, f) ? el("input", { type: "checkbox", checked: !f.optional, "aria-label": t("cfg.fe_required"),
+        onchange: (ev) => { f.optional = !ev.target.checked; fe.dirty = true; } }) : null),
+      el("td", { class: "fe-act" }, btn("cfg.up", "↑", i === 0, () => swap(i, i - 1)), btn("cfg.down", "↓", i === last, () => swap(i, i + 1)),
+        btn("cfg.remove", "✕", false, () => feChange(() => { fe.fields.splice(i, 1); }))));
   });
-  const add = el("button", { type: "button", class: "fe-add", onclick: () => feChange(() => { fe.fields.push({ name: "", type: "string", length: 100, optional: true }); }) }, "+ " + t("cfg.fe_add"));
+  const head = el("tr", null, el("th", null, t("cfg.fe_title")), el("th", { title: t("cfg.fe_ident_hint") }, t("cfg.fe_ident")), el("th", null, t("cfg.fe_type")),
+    el("th", null, t("cfg.fe_params")), fe.fields.some((f) => feHasOptional(fe, f)) ? el("th", null, t("cfg.fe_required")) : el("th", null), el("th", null));
+  const table = el("div", { class: "fe-wrap" }, el("table", { class: "fe-table" }, el("thead", null, head), el("tbody", null, ...rows)));
+  const add = el("button", { type: "button", class: "fe-add", onclick: () => {
+    const f = { name: "", type: "string", length: 100, optional: true };
+    fe.auto.add(f);
+    feChange(() => { fe.fields.push(f); });
+    [...$formDesigner.querySelectorAll('[data-k="title"]')].at(-1).focus();
+  } }, "+ " + t("cfg.fe_add"));
   const syn = el("div", { class: "rd-block" }, el("h3", null, t("cfg.fe_synonyms")),
     ["ru", "uz-Cyrl", "uz-Latn", "en"].map((lang) => el("div", { class: "rd-row" }, el("span", null, lang),
       el("input", { type: "text", value: fe.synonyms[lang] || "", oninput: (ev) => { fe.synonyms[lang] = ev.target.value; fe.dirty = true; } }))));
-  const parts = [bar, el("div", { class: "rd-block" }, ...rows, add)];
+  const parts = [bar, el("div", { class: "rd-block" }, rows.length ? table : null, add)];
   if (!fe.inWin && !fe.section) parts.push(syn);
   if (fe.kind === "processor") {
     parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.fe_script")),
@@ -2900,7 +2928,25 @@ function renderFieldsEditor() {
 
 // Faqat bitta turga tegişli xossalar. Tur almaşganda qiymat muharrirda qoladi (qaytarilsa yöqolmaydi), saqlaşga yuborilmaydi.
 const FE_TYPE_KEYS = { length: "string", precision: "decimal", scale: "decimal", ref: "ref", values: "enum" };
-const feSaved = (m, f) => Object.fromEntries(Object.entries(f).filter(([k]) => k === "optional" ? feHasOptional(m, f) : !FE_TYPE_KEYS[k] || FE_TYPE_KEYS[k] === f.type));
+const feSaved = (m, f) => Object.fromEntries(Object.entries(f.synonyms ? { ...f, synonyms: feSynonyms(f) } : f).filter(([k]) => k === "optional" ? feHasOptional(m, f) : !FE_TYPE_KEYS[k] || FE_TYPE_KEYS[k] === f.type));
+
+// feIdent - nomdan identifikator: "Цвет товара" -> "tsvet_tovara". taken - band nomlar.
+const FE_LATIN = Object.fromEntries("а a б b в v г g д d е e ё yo ж j з z и i й y к k л l м m н n о o п p р r с s т t у u ф f х x ц ts ч ch ш sh щ sch ъ - ы y ь - э e ю yu я ya ў o қ q ғ g ҳ h ş sh ç ch ö o ğ g ʼ - ' -"
+  .split(" ").reduce((a, x, i, all) => (i % 2 ? a : a.concat([[x, all[i + 1].replace("-", "")]])), []));
+function feIdent(text, taken) {
+  let s = [...text.toLowerCase()].map((c) => (c in FE_LATIN ? FE_LATIN[c] : c)).join("").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "_").replace(/^_+/, "").slice(0, 40).replace(/_+$/, "");
+  if (/^[0-9]/.test(s)) s = "f_" + s;
+  const free = (x) => !taken.some((n) => n.toLowerCase() === x);
+  for (let base = s, i = 2; s && !free(s); i++) s = `${base}_${i}`;
+  return s;
+}
+
+const FE_REF_KINDS = { Catalog: "catalog", Document: "document", ChartOfCharacteristics: "chart_of_characteristics", ChartOfAccounts: "chart_of_accounts" };
+function feRefLabel(ref) {
+  const [k, name] = ref.split("."), syn = synText(metaObj(FE_REF_KINDS[k], name));
+  return syn ? `${syn} (${ref})` : ref;
+}
 
 // feHasOptional - "Majburiy" belgisi maʼnoli maydon: bool doim ha/yöq, ПВХ havolasi va xarakteristikaning özi doim ixtiyoriy.
 const feHasOptional = (m, f) => m.kind !== "chart_of_characteristics" && f.type !== "bool" && !(f.type === "ref" && (f.ref || "").startsWith("ChartOfCharacteristics."));
@@ -3773,7 +3819,7 @@ function owSaveClick(btn, collect, done) {
       setStatus(msg, "err"); alert(msg);
     }
     delete btn.dataset.busy;
-    if (r) setStatus(r.note, "ok");
+    if (r) setStatus(noteText(r), "ok");
     if (ow.obj !== obj || !btn.isConnected) return; // boşqa obyekt yoki vkladka oçilgan
     if (r) for (const k of Object.keys(diff.set)) obj.props = { ...obj.props, [k]: (r.props || {})[k] }; // qolgani ekranda eski: keyingi saqlaşda ham eski bilan solişturiladi
     if (!r || JSON.stringify(collect()) !== sent) { btn.disabled = false; return; }

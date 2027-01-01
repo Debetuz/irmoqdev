@@ -299,7 +299,7 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": topRevs(doc, roleRevKeys...).only(writes...), "note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"rev": topRevs(doc, roleRevKeys...).only(writes...)}, noteSaved))
 }
 
 // roleLedgerInfo — buxgalteriya registri -> sxemadagi hisoblar (kod/nom) va subkonto turlari (qoida tanlovlari uchun).

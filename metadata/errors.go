@@ -12,6 +12,11 @@ type SchemaError struct {
 	File string // "registers/stock.yaml"
 	Path string // "dimensions[1].ref"
 	Msg  string
+
+	// Code, Args - köp uçraydigan xatolarning barqaror kodi va qiymatlari: Konfigurator ularni foydalanuvçi tilida aytadi
+	// (`cfg.note_se_<kod>`, O156). Böş - faqat Msg.
+	Code string
+	Args map[string]any
 }
 
 func (e SchemaError) Error() string {
@@ -67,6 +72,16 @@ func (l errorList) addf(path, format string, args ...any) {
 		Path: path,
 		Msg:  fmt.Sprintf(format, args...),
 	})
+}
+
+// addc - addf + kod (SchemaError.Code). args: nom, qiymat, nom, qiymat ...
+func (l errorList) addc(path, code string, args []any, format string, a ...any) {
+	l.addf(path, format, a...)
+	e := &(*l.errs)[len(*l.errs)-1]
+	e.Code, e.Args = code, map[string]any{}
+	for i := 0; i+1 < len(args); i += 2 {
+		e.Args[args[i].(string)] = args[i+1]
+	}
 }
 
 func (l errorList) withFile(file string) errorList {

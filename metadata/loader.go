@@ -2351,24 +2351,24 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 
 		switch {
 		case rf.Name == "":
-			el.addf(p+".name", "maydon nomi bo'sh")
+			el.addc(p+".name", "name_empty", []any{"n", i + 1}, "maydon nomi bo'sh")
 		case !identRe.MatchString(rf.Name):
-			el.addf(p+".name", "%q — identifikator bo'lishi kerak (harf/raqam/pastki chiziq, raqam bilan boshlanmaydi)", rf.Name)
+			el.addc(p+".name", "name_bad", []any{"name", rf.Name}, "%q — identifikator bo'lishi kerak (harf/raqam/pastki chiziq, raqam bilan boshlanmaydi)", rf.Name)
 		case len(rf.Name) > maxIdentLen:
-			el.addf(p+".name", "%q juda uzun (%d belgi, ruxsat: %d)", rf.Name, len(rf.Name), maxIdentLen)
+			el.addc(p+".name", "name_long", []any{"name", rf.Name, "max", maxIdentLen}, "%q juda uzun (%d belgi, ruxsat: %d)", rf.Name, len(rf.Name), maxIdentLen)
 		default:
 			low := strings.ToLower(rf.Name)
 			if _, bad := reservedFieldNames[low]; bad && !allowReserved {
-				el.addf(p+".name", "%q — engine'ning xizmat ustuni, foydalanib bo'lmaydi", rf.Name)
+				el.addc(p+".name", "name_reserved", []any{"name", rf.Name}, "%q — engine'ning xizmat ustuni, foydalanib bo'lmaydi", rf.Name)
 			}
 			if pgSystemColumns[low] {
-				el.addf(p+".name", "%q — PostgreSQL jadvalining tizim ustuni (jadval yaratilmaydi), boşqa nom bering", rf.Name)
+				el.addc(p+".name", "name_reserved", []any{"name", rf.Name}, "%q — PostgreSQL jadvalining tizim ustuni (jadval yaratilmaydi), boşqa nom bering", rf.Name)
 			}
 			if _, bad := sqlReservedWords[low]; bad {
-				el.addf(p+".name", "%q — SQL zaxira so'zi (jadval ustuni bo'la olmaydi), boshqa nom bering, masalan %q", rf.Name, rf.Name+"_ref")
+				el.addc(p+".name", "name_reserved", []any{"name", rf.Name}, "%q — SQL zaxira so'zi (jadval ustuni bo'la olmaydi), boshqa nom bering, masalan %q", rf.Name, rf.Name+"_ref")
 			}
 			if prev, dup := seen[low]; dup {
-				el.addf(p+".name", "%q takrorlanmoqda (avval %s[%d] da)", rf.Name, path, prev)
+				el.addc(p+".name", "name_dup", []any{"name", rf.Name}, "%q takrorlanmoqda (avval %s[%d] da)", rf.Name, path, prev)
 			} else {
 				seen[low] = i
 			}
@@ -2482,7 +2482,7 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 // validateFieldShape — tipga mos kelmaydigan atributlarni ushlaydi.
 func validateFieldShape(el errorList, p string, f FieldDef) {
 	if f.Type == TypeRef && f.RefTarget == "" && len(f.Refs) == 0 {
-		el.addf(p+".ref", "type: ref uchun ref majburiy (masalan \"Catalog.Items\" yoki \"Document.*\")")
+		el.addc(p+".ref", "ref_missing", []any{"name", f.Name}, "type: ref uchun ref majburiy (masalan \"Catalog.Items\" yoki \"Document.*\")")
 	}
 	if f.Type == TypeRef && f.RefTarget != "" && len(f.Refs) > 0 {
 		el.addf(p+".refs", "ref va refs bir vaqtda berilmaydi")
@@ -2501,21 +2501,21 @@ func validateFieldShape(el errorList, p string, f FieldDef) {
 		el.addf(p+".length", "length manfiy bo'lishi mumkin emas")
 	}
 	if f.Length > maxStringLength {
-		el.addf(p+".length", "length juda katta (%d, ruxsat: %d) - çeklanmagan matn uçun length yozmang", f.Length, maxStringLength)
+		el.addc(p+".length", "length_big", []any{"name", f.Name, "max", maxStringLength}, "length juda katta (%d, ruxsat: %d) - çeklanmagan matn uçun length yozmang", f.Length, maxStringLength)
 	}
 
 	if f.Type == TypeDecimal {
 		switch {
 		case f.Precision <= 0:
-			el.addf(p+".precision", "type: decimal uchun precision > 0 bo'lishi shart")
+			el.addc(p+".precision", "precision_missing", []any{"name", f.Name}, "type: decimal uchun precision > 0 bo'lishi shart")
 		case f.Precision > maxDecimalPrecision:
-			el.addf(p+".precision", "precision juda katta (%d, ruxsat: %d)", f.Precision, maxDecimalPrecision)
+			el.addc(p+".precision", "precision_big", []any{"name", f.Name, "max", maxDecimalPrecision}, "precision juda katta (%d, ruxsat: %d)", f.Precision, maxDecimalPrecision)
 		}
 		switch {
 		case f.Scale < 0:
 			el.addf(p+".scale", "scale manfiy bo'lishi mumkin emas")
 		case f.Precision > 0 && f.Scale > f.Precision:
-			el.addf(p+".scale", "scale (%d) precision'dan (%d) katta bo'lishi mumkin emas", f.Scale, f.Precision)
+			el.addc(p+".scale", "scale_big", []any{"name", f.Name}, "scale (%d) precision'dan (%d) katta bo'lishi mumkin emas", f.Scale, f.Precision)
 		}
 	} else {
 		if f.Precision != 0 {
@@ -2531,18 +2531,18 @@ func validateFieldShape(el errorList, p string, f FieldDef) {
 	// kind emas).
 	if f.Type == TypeEnum {
 		if len(f.Values) == 0 {
-			el.addf(p+".values", "type: enum uchun values majburiy (kamida bitta qiymat)")
+			el.addc(p+".values", "values_missing", []any{"name", f.Name}, "type: enum uchun values majburiy (kamida bitta qiymat)")
 		}
 		seen := make(map[string]bool, len(f.Values))
 		for i, v := range f.Values {
 			vp := fmt.Sprintf("%s.values[%d]", p, i)
 			switch {
 			case !identRe.MatchString(v):
-				el.addf(vp, "enum qiymati %q identifikator bo'lishi kerak (harf/raqam/pastki chiziq, raqam bilan boshlanmaydi)", v)
+				el.addc(vp, "value_bad", []any{"name", f.Name, "value", v}, "enum qiymati %q identifikator bo'lishi kerak (harf/raqam/pastki chiziq, raqam bilan boshlanmaydi)", v)
 			case len(v) > maxIdentLen:
 				el.addf(vp, "enum qiymati %q juda uzun (%d belgi, ruxsat: %d)", v, len(v), maxIdentLen)
 			case seen[v]:
-				el.addf(vp, "enum qiymati %q takrorlangan", v)
+				el.addc(vp, "value_dup", []any{"name", f.Name, "value", v}, "enum qiymati %q takrorlangan", v)
 			default:
 				seen[v] = true
 			}

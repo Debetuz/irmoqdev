@@ -424,6 +424,5 @@ func (s *Server) handleVersionsRollback(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"restored": id, "before": before.ID,
-		"note": "fayllar tiklandi; kuchga kirishi uchun ▶ (qayta yuklash) bosing"})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"restored": id, "before": before.ID}, noteRestored))
 }

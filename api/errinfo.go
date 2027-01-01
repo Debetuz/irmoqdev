@@ -51,6 +51,7 @@ type errorInfo struct {
 	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Commit         string         `json:"commit,omitempty"`     // ötkazilgan hujjat tahriri: rolled_back - yozilmadi, takrorlaş xavfsiz; unknown - nomaʼlum
 	Edit           string         `json:"edit,omitempty"`       // ötkazilgan hujjat tahriri yozilmadi: retry_or_unpost | unpost_first - nima qiliş kerak
+	Notes          []noteItem     `json:"notes,omitempty"`      // Konfigurator: sabablar foydalanuvçi tilida (cfgnote.go)
 	Restricted     bool           `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
 
 	// shortHidden - yetişmovçilikning bir qismi (registr, qator yoki ölçov) foydalanuvçiga yopiq: javobdagi `error` ham
@@ -297,6 +298,9 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	}
 	if !out.Restricted && mentionsHidden(p, reg, err.Error()) {
 		out.Restricted = true
+	}
+	if !out.Restricted {
+		out.Notes = errorNotes(err)
 	}
 	if reflect.ValueOf(*out).IsZero() {
 		return nil

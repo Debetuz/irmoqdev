@@ -11,6 +11,7 @@ import (
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/internal/onec"
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -135,7 +136,7 @@ var errorCodes = []string{
 	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "schema_not_applied", "reload_unfinished", "chart_marks", "debug_state", "sequence_broken", "unposted_in_period", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
-	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
+	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "schema_invalid", "cross_origin",
 	"query_error", "result_too_large", "request_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_result", "external_locked", "external_done", "external_failed",
 }
@@ -207,6 +208,8 @@ func classify(err error) (int, string) {
 	case errors.Is(err, errBaseFileDelete), errors.Is(err, errLockedBaseFile):
 		// B64: qatlam rejimida asos konfiguratsiya himoyalangan.
 		return http.StatusConflict, "config_protected"
+	case errors.As(err, new(metadata.SchemaErrors)):
+		return http.StatusBadRequest, "schema_invalid"
 	case errors.Is(err, errRenameHasData):
 		return http.StatusConflict, "has_data"
 	case errors.Is(err, errApprovalRequired):

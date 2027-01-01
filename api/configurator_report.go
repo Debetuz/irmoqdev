@@ -139,7 +139,7 @@ func reportTarget(sf schemaFiles, name string) (rel string, old []byte, err erro
 		Name string `yaml:"name"`
 	}
 	if yaml.Unmarshal(old, &head) == nil && head.Name != "" && head.Name != name {
-		return "", nil, fmt.Errorf("%q nomi band: %s faylida %q hisoboti bor, boşqa nom tanlang", name, rel, head.Name)
+		return "", nil, cfgFail(fmt.Errorf("%q nomi band: %s faylida %q hisoboti bor, boşqa nom tanlang", name, rel, head.Name), "exists", "file", rel)
 	}
 	return rel, old, nil
 }
@@ -614,7 +614,7 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 		code = http.StatusCreated
 	}
 	cur, _ = reportRev(sf, name)
-	writeJSON(w, code, map[string]any{"rev": cur, "path": rel, "note": "Hisobot yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, code, withNotes(map[string]any{"rev": cur, "path": rel}, noteSaved))
 }
 
 func (s *Server) handleConfiguratorReportDelete(w http.ResponseWriter, r *http.Request) {

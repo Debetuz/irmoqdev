@@ -202,7 +202,7 @@ func (l layerFiles) Read(rel string) ([]byte, error) {
 	}
 	if l.locked {
 		if _, err := fs.Stat(l.base, rel); err == nil {
-			return nil, errLockedBaseFile
+			return nil, cfgFail(errLockedBaseFile, "base_locked", "file", rel)
 		}
 	}
 	return fs.ReadFile(l.base, rel)
@@ -217,7 +217,7 @@ func contentHash(b []byte) string {
 func (l layerFiles) change(m map[string]storage.ConfigLayerFile, writes map[string][]byte, removes []string) (puts []storage.ConfigLayerFile, drop []string, err error) {
 	for _, rel := range removes {
 		if _, err := fs.Stat(l.base, rel); err == nil {
-			return nil, nil, fmt.Errorf("%s: %w", rel, errBaseFileDelete)
+			return nil, nil, cfgFail(fmt.Errorf("%s: %w", rel, errBaseFileDelete), "base_delete", "file", rel)
 		}
 		if _, ok := m[rel]; ok {
 			drop = append(drop, rel)
@@ -228,7 +228,7 @@ func (l layerFiles) change(m map[string]storage.ConfigLayerFile, writes map[stri
 		old, have := m[rel]
 		baseData, baseErr := fs.ReadFile(l.base, rel)
 		if baseErr == nil && l.locked {
-			return nil, nil, fmt.Errorf("%s: %w", rel, errLockedBaseFile)
+			return nil, nil, cfgFail(fmt.Errorf("%s: %w", rel, errLockedBaseFile), "base_locked", "file", rel)
 		}
 		if baseErr == nil && bytes.Equal(baseData, data) {
 			// Asos bilan bir xil - nusxa keraksiz (yetkazuvchi variantiga qaytarish ham shu).

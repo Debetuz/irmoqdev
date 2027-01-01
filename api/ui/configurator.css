@@ -150,6 +150,22 @@ body {
   padding: 4px 8px; border-radius: 3px; font-size: 12px;
 }
 .rd-row input[type=text] { min-width: 180px; }
+/* Maydonlar jadvali (O156) */
+.fe-wrap { overflow-x: auto; margin-bottom: 8px; }
+.fe-table { border-collapse: collapse; font-size: 12px; }
+.fe-table th { text-align: left; color: var(--muted); font-weight: 400; padding: 2px 8px 4px 0; white-space: nowrap; }
+.fe-table td { padding: 3px 8px 3px 0; vertical-align: middle; }
+.fe-table input:not([type=checkbox]), .fe-table select {
+  background: var(--input); border: 1px solid var(--border); color: var(--text); padding: 4px 8px; border-radius: 3px; font-size: 12px; box-sizing: border-box;
+}
+.fe-table [data-k=title] { width: 180px; }
+.fe-table [data-k=type] { width: 150px; }
+.fe-table [data-k=name] { width: 140px; font-family: ui-monospace, Consolas, monospace; }
+.fe-table [data-k=ref], .fe-table [data-k=values] { width: 210px; }
+.fe-extra { display: flex; gap: 6px; }
+.fe-req { text-align: center; }
+.fe-act { white-space: nowrap; }
+.fe-act button { margin-right: 2px; }
 #topbar .lang { margin-left: 12px; padding: 2px 6px; font-size: 12px; }
 
 /* "Play" — issiq qayta yuklash va foydalanuvchi rejimini ochish (2026-09-24). */

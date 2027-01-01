@@ -110,3 +110,54 @@ onec: {source: buh, object: Catalog_X, key: onec_id, fields: {title: Description
 		t.Errorf("bool maydonda optional qoldi:\n%s", got)
 	}
 }
+
+// Maydonning körinadigan nomlari (Қ11, O156): kelmasa özgarmaydi, faylda bori öz yozilişida qoladi, böş xarita olib taşlaydi.
+func TestConfiguratorFields_Synonyms(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	file := filepath.Join(dir, "catalogs", "zz_goods.yaml")
+	const src = `kind: catalog
+name: ZzGoods
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", en: "Name"} # izoh
+    type: string
+    length: 200
+`
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	url := ts.URL + "/api/v1/configurator/fields/catalog/ZzGoods"
+	put := func(f map[string]any) string {
+		t.Helper()
+		for k, v := range map[string]any{"name": "title", "type": "string", "length": 200} {
+			f[k] = v
+		}
+		if resp, b := doJSON(t, http.MethodPut, url, map[string]any{"fields": []any{f}}); resp.StatusCode != http.StatusOK {
+			t.Fatalf("PUT: %d %v", resp.StatusCode, b)
+		}
+		after, _ := os.ReadFile(file)
+		return strings.ReplaceAll(string(after), "\r\n", "\n")
+	}
+	_, b := doJSON(t, http.MethodGet, url, nil)
+	if syn, _ := b["fields"].([]any)[0].(map[string]any)["synonyms"].(map[string]any); syn["ru"] != "Наименование" {
+		t.Errorf("GET: %v", b["fields"])
+	}
+	for _, c := range []struct {
+		set  map[string]any
+		want string
+	}{
+		{map[string]any{}, `synonyms: {ru: "Наименование", en: "Name"}`},
+		{map[string]any{"synonyms": map[string]any{"ru": "Название", "en": "Name", "uz-Cyrl": "Номи"}}, `synonyms: {ru: "Название", en: "Name", uz-Cyrl: "Номи"}`},
+		{map[string]any{"synonyms": map[string]any{"en": "Name"}}, `synonyms: {en: "Name"}`},
+	} {
+		if got := put(c.set); !strings.Contains(got, c.want) {
+			t.Errorf("%v:\n%s", c.set, got)
+		}
+	}
+	if got := put(map[string]any{"synonyms": map[string]any{}}); strings.Contains(got, "synonyms") {
+		t.Errorf("sinonim olib taşlanmadi:\n%s", got)
+	}
+	if got := put(map[string]any{"synonyms": map[string]any{"uz-Latn": "Nomi: a", "ru": "Имя"}}); !strings.Contains(got, `synonyms: {ru: "Имя", uz-Latn: "Nomi: a"}`) {
+		t.Errorf("yangi sinonim:\n%s", got)
+	}
+}

@@ -267,7 +267,7 @@ func (s *Server) objectNameArgs(r *http.Request) (sf schemaFiles, req objectName
 	}
 	// Nom faqat harf kattaligi bilan farq qilsa ham band (jadval nomi va Windows fayli bir xil bölardi).
 	if p, ferr := findObject(sf, r.PathValue("kind"), req.Name); ferr == nil {
-		err = fmt.Errorf("%w: %s allaqachon mavjud (%s)", storage.ErrDuplicate, req.Name, p)
+		err = cfgFail(fmt.Errorf("%w: %s allaqachon mavjud (%s)", storage.ErrDuplicate, req.Name, p), "exists", "file", p)
 	}
 	return
 }
@@ -353,12 +353,12 @@ func (s *Server) handleObjectRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rows > 0 {
-		writeError(w, fmt.Errorf("%w: %s %s, yozuvlar: %d", errRenameHasData, kind, name, rows))
+		writeError(w, cfgFail(fmt.Errorf("%w: %s %s, yozuvlar: %d", errRenameHasData, kind, name, rows), "has_rows", "name", name, "n", rows))
 		return
 	}
 	if n, err := s.roleUsers(kind, name); err != nil || n > 0 {
 		if err == nil {
-			err = fmt.Errorf("%w: %s roli %d ta foydalanuvçiga berilgan", errRenameHasData, name, n)
+			err = cfgFail(fmt.Errorf("%w: %s roli %d ta foydalanuvçiga berilgan", errRenameHasData, name, n), "role_used", "name", name, "n", n)
 		}
 		writeError(w, err)
 		return

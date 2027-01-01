@@ -242,7 +242,7 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 			props[k] = v
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"props": props, "note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"props": props}, noteSaved))
 }
 
 // sameProp - fayldagi qiymat muharrir olgan qiymatmi: ikkalasi JSON şaklida solişturiladi, böş qiymat va yöq kalit bir xil.

@@ -449,6 +449,10 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O153 (2027-01-02). Konfigurator maydonlar jadvali: «Majburiy» belgisi. Yangi maydon ixtiyoriy oçiladi, `optional` jadvalda özgartiriladi; `onec:` bloki
   bor maʼlumotnomaga (Savdo mahsulot, ombor, kontragent) maydon qöşiladi, moslanmagan bayroqça 1C'dan yangi elementda `false`. Testlar:
   `api/configurator_fields_test.go`, `api/onec_sync_test.go` (SQLite, PostgreSQL), `internal/uitest/configfields_test.go`.
+- [x] O156 (2027-01-02). Konfigurator xabarlari interfeys tilida: muvaffaqiyat javobida `notes`, xatoda `info.notes` (kod va qiymatlar, `api/cfgnote.go`), matni
+  `cfg.note_*` da 4 tilda. Sxema xatolarining köp uçraydiganlari kodli (`metadata.SchemaError.Code`), yangi javob kodi `schema_invalid`. Maydonlar jadvalida
+  ustun sarlavhalari, `Nomi` (sinonim) ustuni, turlarning tarjimasi; yangi maydon identifikatori nomidan tuziladi. Testlar: `api/cfgnote_test.go`,
+  `TestUI_ConfigFieldTitles`. Kodsiz sxema xatolari avvalgidek texnik matnda.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

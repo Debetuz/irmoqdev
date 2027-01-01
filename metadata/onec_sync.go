@@ -255,7 +255,7 @@ func linkOneCSync(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				continue
 			}
 			if _, ok := d.OneCField(f.Name); !ok {
-				fel.addf("onec.fields", "%s: majburiy rekvizit %q onec.fields da yo'q (1C'dan yangi element yaratib bo'lmaydi)", obj, f.Name)
+				fel.addc("onec.fields", "onec_required", []any{"name", f.Name}, "%s: majburiy rekvizit %q onec.fields da yo'q (1C'dan yangi element yaratib bo'lmaydi)", obj, f.Name)
 			}
 		}
 		for i, mname := range d.Match {

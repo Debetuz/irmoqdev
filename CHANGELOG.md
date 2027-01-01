@@ -62,6 +62,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Konfigurator: maydon majburiyligi jadvalda belgilanadi (O153).** Yangi maydon doim majburiy bölib yozilardi, şuning uçun 1C bilan sinxronlanadigan
   maʼlumotnomaga (mahsulot, ombor, kontragent) Konfiguratordan maydon qöşib bölmasdi. Endi har qatorda «Majburiy» belgisi bor va u yangi maydonda
   öçiq. 1C'ga moslanmagan bayroqça (bool) maydon ham qöşiladi: 1C'dan kelgan yangi elementda u `false`.
+- **Konfigurator foydalanuvçi tilida gapiradi (O156).** Saqlaş, ▶ va xato xabarlari interfeys tilidan qatʼi nazar özbekça texnik matnda edi. Endi ular
+  4 tilda: server kod va qiymatlarni beradi (`notes`, xatoda `info.notes`), baza özgarişlari ham şunday. Sxema xatosining javob kodi -
+  `schema_invalid` (avval `invalid_request`). Maydonlar jadvalida ustun sarlavhalari, «Nomi» ustuni va turlarning oddiy nomlari bor, yangi maydonning
+  identifikatori nomidan özi tuziladi («Цвет товара» - `tsvet_tovara`).
 
 ## 0.69.0 (2027-01-02)
 

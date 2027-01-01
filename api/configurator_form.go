@@ -357,10 +357,9 @@ func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"rev":  rev,
-		"note": "Forma yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing.",
-	})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{
+		"rev": rev,
+	}, noteSaved))
 }
 
 // GET /api/v1/configurator/{catalogs|documents}/{name}/form — dizayner uchun
