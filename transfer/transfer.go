@@ -5,13 +5,14 @@
 //
 // Nima qilinadi:
 //
-//  1. Nishon bo'sh ekani tekshiriladi (sxemadagi birorta jadval bor bo'lsa — xato, hech narsaga tegilmaydi).
+//  1. Nishon bo'sh ekani tekshiriladi (sxemadagi yoki xizmat jadvali (irmoq_*, sys_*) bor bo'lsa - xato, hech narsaga tegilmaydi).
 //  2. Jadvallar (FK va indekslarsiz) yaratiladi — tez COPY uchun.
 //  3. Ma'lumot `storage.Engine.Find` (manba) va `Tx.BulkInsert` (nishon, COPY) orqali BITTA tranzaksiyada
 //     ko'chiriladi. id, version, deleted/posted, period, decimal MATN — bir xil: hech qayerda float yo'q.
 //  4. Indekslar va FK'lar qo'shiladi (FK — ma'lumot yaxlitligini ham tekshiradi).
 //  5. Jamlanmalar (totals) NUSXALANMAYDI — nishonda harakatlardan qayta quriladi va CheckTotals bilan tekshiriladi.
-//  6. Tekshiruv: har jadvalda qatorlar soni va har decimal ustunning aniq yig'indisi manba bilan solishtiriladi.
+//  6. Xizmat jadvallari (sozlama, ilova fayl, tarix, yuborilmagan xabar, almashuv jurnali) ko'chiriladi - runtime.go.
+//  7. Tekshiruv: har jadvalda qatorlar soni va har decimal ustunning aniq yig'indisi manba bilan solishtiriladi.
 //
 // Har qanday xatoda nishonda yaratilgan jadvallar o'chiriladi (nishon oldingi holatiga qaytadi).
 //
@@ -88,21 +89,31 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 		return nil, fmt.Errorf("transfer: DDL generatsiyasi: %w", err)
 	}
 	created := ddlTableNames(ddl.CreateTables)
-	if err := requireEmptyTarget(ctx, dst.DB(), created); err != nil {
+	before, err := targetTables(ctx, dst.DB())
+	if err != nil {
+		return nil, fmt.Errorf("transfer: nishonni tekshirishda xato: %w", err)
+	}
+	if err := requireEmptyTarget(before, created); err != nil {
 		return nil, err
 	}
+	have, err := serviceTables(ctx, src.DB())
+	if err != nil {
+		return nil, fmt.Errorf("transfer: manba jadvallari: %w", err)
+	}
 
+	ok := false
+	defer func() {
+		if ok {
+			return
+		}
+		if err := dropNew(dst.DB(), before, created); err != nil {
+			logf("DIQQAT: nishonni tozalab bo'lmadi (%v) - qayta urinishdan oldin bazani qaytadan yarating", err)
+		}
+	}()
 	logf("nishonda %d ta jadval yaratilmoqda", len(created))
 	if err := postgres.ApplyDDL(ctx, dst.DB(), ddl.CreateTables); err != nil {
 		return nil, fmt.Errorf("transfer: jadvallarni yaratishda xato: %w", err)
 	}
-	ok := false
-	defer func() {
-		if !ok {
-			dropTables(context.Background(), dst.DB(), created)
-		}
-	}()
-
 	specs := buildSpecs(reg, len(created) > 0 && hasTable(created, "irmoq_doc_numbers"))
 	rep := &Report{}
 
@@ -274,6 +285,14 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 	}
 	if len(vers) > 0 {
 		logf("o'zgarishlar tarixi ko'chirildi: %d ta versiya", len(vers))
+	}
+
+	// Yuborilmagan xabarlar, almashuv jurnali va takroriy so'rov kalitlari.
+	if err := copyRuntime(ctx, src, dst, have, logf); err != nil {
+		return nil, err
+	}
+	if err := verifyRuntime(ctx, src.DB(), dst.DB(), have, created, logf); err != nil {
+		return nil, err
 	}
 
 	ok = true
@@ -456,7 +475,7 @@ func rebuildTotals(ctx context.Context, reg *metadata.SchemaRegistry, dst *postg
 
 var decimalDeclRe = regexp.MustCompile(`(?i)^DECIMAL_TEXT\(\s*\d+\s*,\s*(\d+)\s*\)$`)
 
-// verifyTable — qatorlar soni va har decimal ustunning aniq yig'indisi (manba butun son, nishon NUMERIC).
+// verifyTable - qatorlar soni va har decimal ustunning aniq yig'indisi (manba decimal matn, nishon NUMERIC).
 func verifyTable(ctx context.Context, src, dst *sql.DB, table string) (int64, error) {
 	var ns, nd int64
 	if err := src.QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&ns); err != nil {
@@ -498,9 +517,9 @@ func verifyTable(ctx context.Context, src, dst *sql.DB, table string) (int64, er
 	sort.Slice(cols, func(i, j int) bool { return cols[i].name < cols[j].name })
 
 	for _, c := range cols {
-		// Manba: kanonik shkala kafolatlangan (CHECK) — nuqtani olib tashlab aniq butun son yig'indisi.
-		var si sql.NullInt64
-		q := fmt.Sprintf("SELECT SUM(CAST(REPLACE(%s,'.','') AS INTEGER)) FROM %s", c.name, table)
+		// Manba: aniq decimal yig'indi (storage/sqlite, decfuncs.go). Oddiy SUM 64 bitli songa sig'masa xato berardi (M11).
+		var si sql.NullString
+		q := fmt.Sprintf("SELECT irm_dec_sum_s%d(%s) FROM %s", c.scale, c.name, table)
 		if err := src.QueryRowContext(ctx, q).Scan(&si); err != nil {
 			return 0, fmt.Errorf("%s.%s: manba yig'indisi: %w", table, c.name, err)
 		}
@@ -514,7 +533,10 @@ func verifyTable(ctx context.Context, src, dst *sql.DB, table string) (int64, er
 		if !si.Valid {
 			continue
 		}
-		want := decimal.NewFromInt(si.Int64).Shift(-c.scale)
+		want, err := decimal.NewFromString(si.String)
+		if err != nil {
+			return 0, fmt.Errorf("%s.%s: manba yig'indisi tahlil qilinmadi: %w", table, c.name, err)
+		}
 		got, err := decimal.NewFromString(ds.String)
 		if err != nil {
 			return 0, fmt.Errorf("%s.%s: nishon yig'indisi tahlil qilinmadi: %w", table, c.name, err)
@@ -551,30 +573,20 @@ func hasTable(names []string, n string) bool {
 	return false
 }
 
-func requireEmptyTarget(ctx context.Context, db *sql.DB, names []string) error {
+func requireEmptyTarget(before, schema []string) error {
 	var busy []string
-	for _, n := range names {
-		var exists bool
-		if err := db.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", n).Scan(&exists); err != nil {
-			return fmt.Errorf("transfer: nishonni tekshirishda xato: %w", err)
-		}
-		if exists {
+	for _, n := range before {
+		if ours(n, schema) {
 			busy = append(busy, n)
 		}
 	}
-	if len(busy) > 0 {
-		if len(busy) > 5 {
-			busy = append(busy[:5], "...")
-		}
-		return fmt.Errorf("transfer: nishon baza bo'sh emas (mavjud jadvallar: %s) — bo'sh baza ko'rsating; hech narsaga tegilmadi", strings.Join(busy, ", "))
+	if len(busy) == 0 {
+		return nil
 	}
-	return nil
-}
-
-func dropTables(ctx context.Context, db *sql.DB, names []string) {
-	for _, n := range names {
-		_, _ = db.ExecContext(ctx, "DROP TABLE IF EXISTS "+n+" CASCADE")
+	if len(busy) > 5 {
+		busy = append(busy[:5], "...")
 	}
+	return fmt.Errorf("transfer: nishon baza bo'sh emas (mavjud jadvallar: %s) - bo'sh baza ko'rsating; hech narsaga tegilmadi", strings.Join(busy, ", "))
 }
 
 func sortedKeys[V any](m map[string]V) []string {

@@ -444,6 +444,9 @@ Global tahlil topilmalari (2027-01-01):
 - [x] O130 (2027-01-01). Muhim. `[Opus 5.6, medium]` Importga berilgan kiçik fayl server xotirasini töldirardi (global tahlil, X2). Endi fayl element-element öqiladi,
   kataklar, satrlar va matn hajmi çegaralangan (`grid`, `TooLargeError`, `internal/xlsx/limits.go`), 413 `file_too_large`. Testlar: `TestRead_TooLarge`,
   `TestRead_LargeButFine`, `TestSQLite_ImportParse_TooLarge`.
+- [x] O131 (2027-01-01). Muhim. `[Opus 5.6, high]` SQLite'dan PostgreSQL'ga köçiriş (global tahlil, M4, M7, M11): `irmoq_outbox`, `irmoq_changes`, `irmoq_idempotency`
+  köçmasdi, uzilsa nişonda jadvallar qolardi, katta yiğindida tekşiruv yiqilardi. Yeçim: `transfer/runtime.go`. Testlar: `TestTransfer_RuntimeTables`,
+  `TestTransfer_InterruptedLeavesNothing`, `TestTransfer_TargetHasRuntimeTables`, `TestTransfer_HugeSum`, `TestIntegration_TransferKeepsQueues`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

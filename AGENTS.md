@@ -1414,6 +1414,13 @@ and vet steps. Failed tests are printed as annotations on the run page.
     hides something new. `TestEdit_NetworkSilent` and `TestSilentNetwork`
     show it.
 
+88. **A table created at run time is moved to PostgreSQL too (2027-01-01).**
+    `irmoq_*` and `sys_*` tables are not in the schema DDL, so
+    `transfer/runtime.go` lists them: `copiedByEngine`, `rawTables` or
+    `notCopied` with the reason. A new one that is missing there is lost when a
+    customer moves from SQLite; `TestTransfer_RuntimeTables` creates the known
+    ones, add yours to `runtimeRows`.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

@@ -7559,3 +7559,13 @@ Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiq
 - **Band raqam:** qaytgan hujjat öz raqamini saqlaydi (narigi bazada, çop etilgan qoğozda şu), yangisiga keyingi böş raqam beriladi. Rad etiş almaşuvni butunlay
   töxtatardi, foydalanuvçi esa raqamni qölda özgartira olmaydi.
 - **Eski platforma bilan** tiklangan baza almaşmaydi: u davrni bilmaydi, yangi yozuvlarni olmay turib tasdiqlardi.
+
+## SQLite'dan PostgreSQL'ga köçirişda xizmat jadvallari (O131, 2027-01-01)
+
+- **Almaşuv jurnali raqamlari bilan köçadi**, hisoblagiç ham manbadagi oxirgi raqamdan davom etadi. Muqobili - hamma tugunga töliq xabar: sodda, lekin katta
+  bazada 256 MB çegarasiga uriladi va kutilmagan uçraşuvlar beradi.
+- **Xizmat jadvallari röyxati bitta joyda** (`transfer/runtime.go`), notanişi haqida ogohlantiriladi. Xato emas: eski versiyadan qolgan jadval mijozni
+  köçirişdan töxtatib qöymasin.
+- **Bitta umumiy tranzaksiya qilinmadi:** jadvallar va indekslar undan taşqarida yaratiladi. Örniga yiqilganda köçirişdan oldin yöq bölgan öz jadvallari
+  öçiriladi, begona jadvalga tegilmaydi.
+- **Matndagi notöğri bayt almaştiriladi** (taşqi tizim javobi): PostgreSQL uni qabul qilmaydi va butun köçiriş yiqilardi.

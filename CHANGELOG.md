@@ -9,6 +9,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **SQLite'dan PostgreSQL'ga köçiriş hamma narsani olib ötadi (O131).** Yuborilmagan xabarlar (taşqi tizim, poçta, Telegram) va baza almaşinuvi jurnali
+  köçmasdi: xabarlar yöqolar, filiallarga esa köçirişdan keyingi birinçi özgarişlar yetmasdi, dastur «köçiriş tugadi» derdi. Endi ular ham, takroriy sörov
+  kalitlari ham köçadi, qatorlari soni tekşiriladi. Dastur bilmaydigan xizmat jadvali qolsa, «DIQQAT» deb aytiladi.
+- Uzilgan köçiriş nişonda heç narsa qoldirmaydi va uni qayta boşlaş mumkin; ilgari sozlamalar va ilova fayllar qolib, qayta uriniş yiqilardi. Nişonda boşqa
+  bazaning xizmat jadvallari bölsa, köçiriş boşlanmaydi.
+- Ustun yiğindisi juda katta bölsa ham köçiriş tekşiruvi yiqilmaydi.
 - **Kiçik fayl serverni töxtatmaydi (O130).** Excel yoki CSV fayl importga tayyorlanganda har qator eng kengi bilan tenglaştirilardi: bir neça KB li fayl
   gigabaytlab xotira olib, serverni hamma uçun öçirişi mumkin edi. Endi jadval 2 mln katakdan (qator x ustun) oşsa fayl rad etiladi va sababi aytiladi;
   qator oxiridagi böş (faqat formatlangan) kataklar hisobga olinmaydi. BI dataset uçun çegara 10 mln katak.
