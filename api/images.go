@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -71,7 +72,10 @@ func (s *Server) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 // Huquq - rasm turgan yozuv va maydonniki (image_access.go).
 func (s *Server) handleImageGet(w http.ResponseWriter, r *http.Request) {
 	as, ok := s.Store.(storage.AttachmentStore)
-	id := r.PathValue("id")
+	id := strings.ToLower(r.PathValue("id"))
+	// Huquq istalgan payt özgaradi: brauzer rasmni saqlaydi, lekin har safar serverdan söraydi (özgarmagan bölsa 304, tanasiz).
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("Vary", "Authorization, Cookie")
 	if !ok || !uuidRe.MatchString(id) {
 		writeError(w, fmt.Errorf("%w: rasm %s", storage.ErrNotFound, id))
 		return
@@ -96,9 +100,8 @@ func (s *Server) handleImageGet(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", a.ContentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=86400, immutable") // mazmuni o'zgarmaydi: yangi rasm - yangi id
-	w.Header().Set("Vary", "Authorization")                              // bitta brauzerda boşqa foydalanuvçi kirsa keşdagisi berilmaydi
-	_, _ = w.Write(data)
+	w.Header().Set("ETag", `"`+a.SHA256+`"`)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
 // Formatlangan matn: faqat ruxsat etilgan teglar (atributlarsiz; havola - faqat http/https/mailto href bilan).

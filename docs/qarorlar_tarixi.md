@@ -7265,11 +7265,17 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
 - **Qaror: joyni topib, öşa joyning huquqi** (`api/image_access.go`). Rasm bir neçta joyda tursa, bittasi yetadi. Ruxsat yöq bölsa javob yöq
   rasmniki bilan bir xil (404). Hamma rasm maydonini çeklovsiz köradigan foydalanuvçi uçun baza qidirilmaydi.
 - **Nega imzolangan manzil emas.** U muddatli bölgani uçun brauzer keşini buzardi, imzoni esa rasm idʼsi qaytadigan har bir javobga qöşiş kerak edi.
-- **Nega indeks yöq.** 100 000 tovarda çeklangan foydalanuvçiga bitta rasm SQLite'da 31 ms, PostgreSQL'da 15 ms (çeklovsizga 1 ms) va brauzer uni bir
-  kun keşlaydi. Indeks esa har yozuvni sekinlaştirardi.
+- **Nega indeks yöq.** 100 000 tovarda çeklangan foydalanuvçiga bitta rasm SQLite'da 31 ms, PostgreSQL'da 15 ms (çeklovsizga 1 ms) va özgarmagan
+  rasmning tanasi qayta yuborilmaydi. Indeks esa har yozuvni sekinlaştirardi.
 - **Yuklagan kişi rasmini doim köradi**: forma hali saqlanmagan bölişi mumkin. Egasi endi login emas, hisob belgisi bilan yoziladi (`accountKey`):
   öçirilgan login boşqa odamga berilsa, rasmlar unga ötmaydi.
-- **Konstantadagi rasm hammaga oçiq**, çunki `GET /constants` ham şunday. `Vary: Authorization` - bitta brauzerda foydalanuvçi almaşsa keşdagi rasm
-  berilmaydi.
+- **Konstantadagi rasm hammaga oçiq**, çunki `GET /constants` ham şunday.
+- **Yozuvda turmagan rasm** (tarixdagi versiya, işlov natijasi, skript töldirgan forma, BI jadvali): idʼni server özi beradi, şuning uçun öşa javobni
+  olgan hisobga rasm 10 daqiqaga oçiladi (`api/image_grant.go`, xotirada). Foydalanuvçi sörovda özi yuborgan id bundan mustasno.
+- **Brauzer keşi `no-cache` + `ETag`** (avval 24 soat serversiz): huquq olib qöyilsa darhol işlaydi, özgarmagan rasm 304 bilan tanasiz qaytadi.
+- **Tabel qismi va hujjat doirasi bitta SQL sörovda** (`OpChildContains`): alohida öqilsa orada hujjat boşqa doiraga ötişi mumkin, 100 000 hujjatdagi
+  logotip esa hamma qatorni xotiraga olardi.
+- **Codex topilmalaridan rad etilgani:** heç qayerda turmagan rasm hamma rasm maydonini köra oladigan foydalanuvçiga berilişi (u şundoq ham hammasini
+  köradi); maketda skript bergan rasm (bu matn kabi skript muallifining tanlovi); xususiyat içidagi xususiyatlar rejasi (qiymatning özi ham öqilmaydi).
 - **Ataylab qolgani:** idʼni bilgan va biror rasm maydoniga yoza oladigan kişi uni öz yozuviga qöyib, rasmni oçişi mumkin. Saqlaşda rad etiş skript yoki
   «asosida kiritiş» töldirgan rasmni ham tösardi; qöyilgani tarixi yoqilgan (`history`) obyektda körinadi.

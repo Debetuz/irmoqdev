@@ -78,6 +78,7 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
+		s.grantImages(r, imageFieldNames(p.Result), out["rows"], req.Params)
 		writeJSON(w, http.StatusOK, out)
 		return
 	}

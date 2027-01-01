@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -178,6 +179,7 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 			if s != "" && !uuidRe.MatchString(s) {
 				return nil, fmt.Errorf("rasm identifikatori noto'g'ri: %q", s)
 			}
+			s = strings.ToLower(s) // rasm jadvalidagi va huquq qidiruvidagi yozuv (O113)
 		case metadata.FormatRichText:
 			s = sanitizeRichText(s)
 			if f.Length > 0 && len([]rune(s)) > f.Length {

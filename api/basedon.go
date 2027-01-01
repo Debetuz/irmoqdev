@@ -122,6 +122,7 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 	if info := s.draftInfo(principalOf(r), blanks, incompleteInfoMax); info != nil {
 		out["source_blanks"] = info // asos hujjat yarimta: böş maydonlar yangi hujjatga ötmagan
 	}
+	s.grantImages(r, docImageFields(target), out)
 	writeJSON(w, http.StatusOK, out)
 }
 

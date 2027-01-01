@@ -2,7 +2,7 @@ package api
 
 import (
 	"net/http"
-	"strings"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -86,6 +86,9 @@ func (s *Server) imageAllowed(r *http.Request, a storage.Attachment) (bool, erro
 	if p == nil || p.Admin || a.CreatedBy == p.accountKey() { // yuklagan kişi: forma hali saqlanmagan bölişi mumkin
 		return true, nil
 	}
+	if s.imageGrants.has(p.accountKey(), a.ID, time.Now()) { // server uni şu hisobga hozirgina bergan: tarix, işlov natijasi
+		return true, nil
+	}
 	sites := imageSites(s.reg(), a.ID)
 	open := make([]imageSite, 0, len(sites))
 	var scoped []imageSite
@@ -117,7 +120,7 @@ func (s *Server) imageAllowed(r *http.Request, a storage.Attachment) (bool, erro
 		}
 	}
 	for _, st := range scoped {
-		if ok, err := s.imageInScope(r, p, st); ok || err != nil {
+		if ok, err := s.imageInScope(r, p, st, a.ID); ok || err != nil {
 			return ok, err
 		}
 	}
@@ -125,7 +128,7 @@ func (s *Server) imageAllowed(r *http.Request, a storage.Attachment) (bool, erro
 }
 
 // imageInScope - rasm turgan qatorlardan birortasi foydalanuvçi doirasidami.
-func (s *Server) imageInScope(r *http.Request, p *principal, st imageSite) (bool, error) {
+func (s *Server) imageInScope(r *http.Request, p *principal, st imageSite, id string) (bool, error) {
 	ctx := r.Context()
 	if st.group == metadata.PermAccountingRegisters {
 		acc, err := s.ledgerAllowed(ctx, p, s.reg().AccountingRegisters[st.object])
@@ -144,65 +147,43 @@ func (s *Server) imageInScope(r *http.Request, p *principal, st imageSite) (bool
 	if deny {
 		return false, nil
 	}
-	if st.docTable == "" && conflict == nil {
-		recs, err := s.Store.Find(ctx, storage.Query{Table: st.table, Where: append(conds, st.where), Limit: 1})
+	q := storage.Query{Table: st.table, Where: []storage.Condition{st.where}}
+	if st.docTable != "" { // doira - hujjatniki: qator va sarlavha bitta sörovda, 100 000 hujjatdagi logotip ham bitta javob
+		q = storage.Query{Table: st.docTable, Where: []storage.Condition{{Op: storage.OpChildContains,
+			Value: storage.ChildContains{Table: st.table, Key: "doc_id", Column: st.where.Column, Needle: id}}}}
+	}
+	if conflict == nil {
+		q.Where, q.Limit = append(q.Where, conds...), 1
+		recs, err := s.Store.Find(ctx, q)
 		return len(recs) > 0, err
 	}
-	// Bir neçta rolning har xil maydonli qoidalari bitta SQL şartiga aylanmaydi, tabel qismining doirasi esa hujjatida:
-	// rasm turgan qatorlar öqilib, doira matches bilan tekşiriladi.
-	recs, err := s.Store.Find(ctx, storage.Query{Table: st.table, Where: []storage.Condition{st.where}})
+	// Bir neçta rolning har xil maydonli qoidalari bitta SQL şartiga aylanmaydi: yozuvlar öqilib, matches bilan tekşiriladi.
+	recs, err := s.Store.Find(ctx, q)
 	if err != nil {
 		return false, err
 	}
-	if st.docTable == "" {
-		for _, rec := range recs {
-			if sc.matches(rec.Fields) {
-				return true, nil
-			}
-		}
-		return false, nil
-	}
-	seen := map[string]bool{}
-	var ids []string
 	for _, rec := range recs {
-		if id, _ := rec.Fields["doc_id"].(string); id != "" && !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
+		if sc.matches(rec.Fields) {
+			return true, nil
 		}
-	}
-	for len(ids) > 0 {
-		n := min(len(ids), 500)
-		docs, err := s.Store.Find(ctx, storage.Query{Table: st.docTable, Where: []storage.Condition{{Column: "id", Op: storage.OpIn, Value: ids[:n]}}})
-		if err != nil {
-			return false, err
-		}
-		for _, d := range docs {
-			if sc.matches(d.Fields) {
-				return true, nil
-			}
-		}
-		ids = ids[n:]
 	}
 	return false, nil
 }
 
 // imageInConstants - konstanta qiymatlari har kirgan foydalanuvçiga oçiq (GET /constants), undagi rasm ham.
 func (s *Server) imageInConstants(r *http.Request, id string) (bool, error) {
-	has := false
-	for _, c := range s.reg().Constants {
-		has = has || c.Field.Format == metadata.FormatImage
+	consts := s.reg().Constants
+	fields := make([]metadata.FieldDef, len(consts))
+	for i, c := range consts {
+		fields[i] = c.Field
 	}
-	if !has {
+	names := imageFieldNames(fields)
+	if len(names) == 0 {
 		return false, nil
 	}
 	st, err := s.constantsState(r)
 	if err != nil {
 		return false, err
 	}
-	for _, c := range s.reg().Constants {
-		if v, _ := st.Values[c.Field.Name].(string); c.Field.Format == metadata.FormatImage && strings.EqualFold(v, id) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return imageIDs(names, st.Values, false)[id], nil
 }

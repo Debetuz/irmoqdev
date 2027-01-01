@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -21,19 +22,22 @@ func imageAccessReg(t *testing.T) *metadata.SchemaRegistry {
 		"constants/main.yaml": f("kind: constants\nconstants:\n  - {name: logo, type: string, format: image}\n"),
 		"charts_of_characteristics/props.yaml": f("kind: chart_of_characteristics\nname: Props\ncharacteristics:\n  - {name: color, type: string, length: 20}\n" +
 			"  - {name: scan, type: string, format: image}\n"),
-		"catalogs/goods.yaml": f("kind: catalog\nname: Goods\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: region, type: string, length: 5}\n" +
+		"catalogs/goods.yaml": f("kind: catalog\nname: Goods\nhistory: true\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: region, type: string, length: 5}\n" +
 			"  - {name: kind, type: string, length: 5, optional: true}\n  - {name: photo, " + img + "  - {name: secret, " + img +
 			"  - {name: props, type: ref, ref: ChartOfCharacteristics.Props}\n"),
 		"documents/act.yaml": f("kind: document\nname: Act\nheader:\n  - {name: region, type: string, length: 5}\n  - {name: photo, " + img +
 			"tabular_sections:\n  rows:\n    - {name: note, type: string, length: 20}\n    - {name: photo, " + img),
 		"information_registers/shelf.yaml": f("kind: information_register\nname: Shelf\ndimensions:\n  - {name: region, type: string, length: 5}\nfields:\n  - {name: plan, " + img),
-		"tasks/check.yaml":                 f("kind: task\nname: Check\nheader:\n  - {name: title, type: string, length: 20}\n  - {name: photo, " + img),
+		"processors/pick.yaml": f("kind: processor\nname: Pick\nparams:\n  - {name: own, type: string, format: image, optional: true}\nresult:\n  - {name: pic, type: string, format: image}\n" +
+			"  - {name: mine, type: string, format: image}\nscript_inline: |\n  for r in query.privileged.run(\"SELECT g.photo AS photo FROM Catalog.Goods AS g WHERE g.title = 'Hidden'\", {}) {\n" +
+			"    result.add(\"1\", {pic: r.photo, mine: params.own})\n  }\n"),
+		"tasks/check.yaml": f("kind: task\nname: Check\nheader:\n  - {name: title, type: string, length: 20}\n  - {name: photo, " + img),
 
 		"roles/reader.yaml": f("kind: role\nname: Reader\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n  tasks: {Check: [read]}\n"),
 		"roles/none.yaml":   f("kind: role\nname: Nobody\npermissions:\n  charts: {}\n"),
 		"roles/mask.yaml": f("kind: role\nname: Masked\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n" +
 			"hidden_fields:\n  catalogs: {Goods: [secret]}\n  documents: {Act: [photo]}\n  info_registers: {Shelf: [plan]}\n"),
-		"roles/north.yaml": f("kind: role\nname: North\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\nrow_access:\n" +
+		"roles/north.yaml": f("kind: role\nname: North\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n  processors: {Pick: [run]}\nrow_access:\n" +
 			"  catalogs: {Goods: [{field: region, value: N}]}\n  documents: {Act: [{field: region, value: N}]}\n  info_registers: {Shelf: [{field: region, value: N}]}\n"),
 		// North bilan birga - ikki xil maydon böyiça YOKI: uni bitta SQL şartiga aylantirib bölmaydi.
 		"roles/kindk.yaml": f("kind: role\nname: KindK\npermissions:\n  catalogs: {Goods: [read]}\nrow_access:\n  catalogs: {Goods: [{field: kind, value: K}]}\n"),
@@ -188,8 +192,62 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 
 	id = upload(tokens["nobody"]) // forma hali saqlanmagan: yuklagan kişi rasmni körişi kerak
 	check("yuklagan kişi", id, "reader", "nobody")
-	if v := get(tokens["nobody"], id).Header.Get("Vary"); v != "Authorization" {
+	if v := get(tokens["nobody"], id).Header.Get("Vary"); !strings.Contains(v, "Authorization") {
 		t.Errorf("Vary: %q - brauzer keşi rasmni boşqa foydalanuvçiga bermasin", v)
+	}
+
+	// Brauzer saqlagan nusxa ham har safar huquqdan ötadi: özgarmagan bölsa 304, huquq yöqolsa 404.
+	id = upload(admin)
+	card := call("tovar", "POST", "catalogs/Goods", admin, map[string]any{"title": "T", "region": "N", "photo": strings.ToUpper(id)})
+	north := tokens["north"]
+	first := get(north, strings.ToUpper(id)) // katta harfli id ham şu rasm
+	if first.StatusCode != http.StatusOK || !strings.Contains(first.Header.Get("Cache-Control"), "no-cache") {
+		t.Fatalf("birinçi oliş: %d, %q", first.StatusCode, first.Header.Get("Cache-Control"))
+	}
+	again := func() int {
+		t.Helper()
+		req, _ := http.NewRequest("GET", base+"images/"+id, nil)
+		req.Header.Set("Authorization", "Bearer "+north)
+		req.Header.Set("If-None-Match", first.Header.Get("ETag"))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if code := again(); code != http.StatusNotModified {
+		t.Errorf("özgarmagan rasm: %d, kutilgan 304", code)
+	}
+	cardPath := "catalogs/Goods/" + card["id"].(string)
+	call("rasm almaşdi", "PUT", cardPath, admin, map[string]any{"photo": "", "version": 1})
+	if code := again(); code != http.StatusNotFound {
+		t.Errorf("rasm kartoçkadan olingan: %d, kutilgan 404", code)
+	}
+	// Tarixdagi eski rasm: versiyani körgan hisobgagina oçiladi.
+	call("tarix", "GET", "history/catalog/Goods/"+card["id"].(string)+"/versions", north, nil)
+	if code := again(); code != http.StatusNotModified {
+		t.Errorf("tarixda körsatilgan rasm: %d, kutilgan 304", code)
+	}
+	if code := get(tokens["masked"], id).StatusCode; code != http.StatusNotFound {
+		t.Errorf("tarixni oçmagan hisob: %d, kutilgan 404", code)
+	}
+
+	// Işlov natijasi: skript bergan rasm körinadi, foydalanuvçi özi yuborgan id esa qaytib kelgani uçun oçilmaydi.
+	id, own := upload(admin), upload(admin)
+	call("yopiq tovar", "POST", "catalogs/Goods", admin, map[string]any{"title": "Hidden", "region": "S", "photo": id})
+	if code := get(north, id).StatusCode; code != http.StatusNotFound {
+		t.Errorf("işlovgaça: %d, kutilgan 404", code)
+	}
+	out := call("işlov", "POST", "processors/Pick/run", north, map[string]any{"params": map[string]any{"own": own}, "mode": "preview"})
+	if rows, _ := out["rows"].([]any); len(rows) != 1 {
+		t.Fatalf("işlov natijasi: %v", out)
+	}
+	if code := get(north, id).StatusCode; code != http.StatusOK {
+		t.Errorf("işlov natijasidagi rasm: %d, kutilgan 200", code)
+	}
+	if code := get(north, own).StatusCode; code != http.StatusNotFound {
+		t.Errorf("foydalanuvçi özi yuborgan id: %d, kutilgan 404", code)
 	}
 }
 

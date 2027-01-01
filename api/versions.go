@@ -63,6 +63,7 @@ type versionTarget struct {
 	sections     []string
 	hidden       map[string]bool
 	scope        rowScope
+	images       map[string]bool // rasm maydonlari (image_grant.go)
 }
 
 func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
@@ -75,6 +76,7 @@ func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
 			return vt, fmt.Errorf("%w: ma'lumotnoma %q sxemada yo'q", storage.ErrNotFound, name)
 		}
 		vt.object, vt.enabled = c.Name, c.History
+		vt.images = imageFieldNames(c.Attributes)
 		vt.hidden = s.hiddenFor(r, metadata.PermCatalogs, c.Name)
 		vt.scope = principalOf(r).scope(metadata.PermCatalogs, c.Name, metadata.ActionRead)
 	case "document":
@@ -83,6 +85,7 @@ func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
 			return vt, fmt.Errorf("%w: hujjat %q sxemada yo'q", storage.ErrNotFound, name)
 		}
 		vt.object, vt.enabled = d.Name, d.History
+		vt.images = docImageFields(d)
 		vt.hidden = s.hiddenFor(r, metadata.PermDocuments, d.Name)
 		vt.scope = principalOf(r).scope(metadata.PermDocuments, d.Name, metadata.ActionRead)
 	default:
@@ -120,6 +123,7 @@ func (s *Server) handleVersions(w http.ResponseWriter, r *http.Request) {
 			prev = nil
 			continue
 		}
+		s.grantImages(r, vt.images, cur)
 		vo := versionOut{Version: v.Version, At: v.At, User: v.User, Created: i == 0, Fields: []fieldChange{}, Sections: []sectionDiff{}}
 		base := prev
 		if base == nil {
@@ -168,6 +172,7 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 				if data == nil {
 					break // begona doiradagi holat - yöqdek
 				}
+				s.grantImages(r, vt.images, data)
 				writeJSON(w, http.StatusOK, map[string]any{"version": v.Version, "at": v.At, "user": v.User, "fields": data.Fields, "sections": data.Sections})
 				return
 			}

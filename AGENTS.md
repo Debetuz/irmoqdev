@@ -405,7 +405,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
    owner, and only to a user who can read a place that holds the id: object
    read right, `hidden_fields`, `row_access` - `api/image_access.go`. A new
    kind of object that can hold an image field must be added to
-   `imageSites`). `format: richtext` is sanitized on the server (`sanitizeRichText`,
+   `imageSites`; an endpoint that returns an image id not stored in a record
+   must call `grantImages`). `format: richtext` is sanitized on the server (`sanitizeRichText`,
    tag allow-list, no attributes except safe `a href`) AND rendered in the UI
    by rebuilding allowed DOM nodes (`richNodes`) - never assign innerHTML.
    `owner:` adds an implicit required `owner` ref (id `owner`) first in the

@@ -33,6 +33,8 @@ type Server struct {
 	gate postGate
 	// docs - almaşuv ötkazilgan hujjatni vaqtinça bekor qilganda şu hujjatga boşqa amal qilinmasin (docgate.go).
 	docs docGate
+	// imageGrants - javobda berilgan, lekin yozuvda turmagan rasmlar (image_grant.go).
+	imageGrants imageGrants
 	// opMu, opLast - oxirgi operativ vaqt (operativeMoment).
 	opMu   sync.Mutex
 	opLast time.Time
