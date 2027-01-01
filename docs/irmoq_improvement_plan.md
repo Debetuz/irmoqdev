@@ -271,7 +271,7 @@ Platforma (IRMOQ):
   körmasdi. Endi oddiy yozuvdagidek xato (Codex 4-qism, 2026-12-30).
 - [x] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketardi.
   `immutable(...)` ikkala tekşiruv röyxatiga qöşildi (`businesslogic/safeops.go`) (Codex 4-qism, 2026-12-30).
-- [ ] O60. Örtaça. Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni hisobga olmaydi (`walk`, `metadata/platformneed.go`; sinovda
+- [x] O60. (2027-01-02, `walk` kalitlarni `eachYAMLPair` bilan aylanadi; özini özi qöşgan langar u yerda dasturni yiqitardi, u ham tuzatildi) Örtaça. Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni hisobga olmaydi (`walk`, `metadata/platformneed.go`; sinovda
   tasdiqlandi, 2026-12-30): `view: input` oçiq yozilsa 0.55.0, `<<: {view: input}` yozilsa 0.31.0 çiqadi, eski platforma ham
   yetarli deb hisoblanadi. Yeçim varianti: `walk` ham kalitlarni `eachYAMLPair` (`metadata/yamlmsg.go`) bilan aylanadi.
 - [ ] O61. Past. Skriptda `[5] == [decimal("5")]` - false, teskari tartibda - true; `{a: 5} == {a: decimal("5")}` ham false (sinovda
@@ -297,7 +297,7 @@ Platforma (IRMOQ):
   hujjat debugger'da qayta bajarilsa, `balances` da öz harakatlari ham bor: haqiqiy qayta ötkazişda ular ayiriladi.
 
 O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - kodda körilgan, hali sinab körilmagan:
-- [ ] O69. Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
+- [x] O69. (2027-01-01, commit 692f490, 0.68.0: oyna eski nomni `was` kalitida yuboradi; sinovi `api/configurator_rev_test.go`) Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
   `api/configurator_fields.go`: moslik yangi nom böyiça): `id`, sinonimlar, `optional` va boşqa xossalar tuşib qoladi. `id` yöqolsa baza
   ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
 - [ ] O70. Örtaça. Konfigurator, öqişda: (tuzatildi, 2026-12-31: maydon turi almaştirilganda eski turning xossalari ham ketardi); bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML

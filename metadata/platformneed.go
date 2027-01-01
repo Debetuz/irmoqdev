@@ -204,15 +204,12 @@ func (n *PlatformNeed) walk(file, path string, node *yaml.Node, t reflect.Type) 
 	case t.Kind() == reflect.Slice && node.Kind == yaml.MappingNode: // bitta element röyxatsiz yozilgan (`drill: {...}`)
 		n.walk(file, path, node, t.Elem())
 	case t.Kind() == reflect.Map && node.Kind == yaml.MappingNode:
-		for i := 1; i < len(node.Content); i += 2 {
-			n.walk(file, path, node.Content[i], t.Elem())
-		}
+		eachYAMLPair(node, func(_ string, v *yaml.Node) { n.walk(file, path, v, t.Elem()) })
 	case t.Kind() == reflect.Struct && node.Kind == yaml.MappingNode:
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			key := node.Content[i].Value
+		eachYAMLPair(node, func(key string, v *yaml.Node) {
 			owner, ft, ok := yamlField(t, key)
 			if !ok {
-				continue
+				return
 			}
 			if owner == "" { // nomsiz içki struct
 				owner = path
@@ -222,8 +219,8 @@ func (n *PlatformNeed) walk(file, path string, node *yaml.Node, t reflect.Type) 
 				ft = s
 			}
 			n.need(file, full, key)
-			n.walk(file, full, node.Content[i+1], ft)
-		}
+			n.walk(file, full, v, ft)
+		})
 	}
 }
 
