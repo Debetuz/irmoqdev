@@ -125,6 +125,24 @@ func TestLoad_NeededPlatform_BotLanguage(t *testing.T) {
 	}
 }
 
+// Köp tilli xabar (Q2): eski platformada reject({...}) "msg matn bölişi kerak" degan xato beradi.
+func TestLoad_NeededPlatform_MessageLangs(t *testing.T) {
+	for script, want := range map[string]bool{
+		`reject({ru: "a", en: "b"})`:          true,
+		`user_message( {ru: "a"})`:            true,
+		`reject("a {b}")`:                     false,
+		`log("x") // reject({ru: "a"}) keyin`: false,
+	} {
+		reg, err := loadFiles(map[string]string{"processors/job.yaml": "kind: processor\nname: Job\nscript_inline: |\n  " + script + "\n"})
+		if err != nil {
+			t.Fatalf("%s: %v", script, err)
+		}
+		if n := reg.NeededPlatform; (n.Version == "0.71.0") != want {
+			t.Errorf("%s: %+v, kutilgan %v", script, n, want)
+		}
+	}
+}
+
 // Faqat skript kalitlari tekşiriladi (2026-12-28, Codex topilmasi): tarjima yoki izohdagi "query.privileged" sözi
 // konfiguratsiyaga keraksiz 0.61.0 talabini qöyardi. Har skript kaliti esa avvalgidek körinadi.
 func TestLoad_NeededPlatform_ScriptKeysOnly(t *testing.T) {

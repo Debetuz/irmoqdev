@@ -70,7 +70,7 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	for k, v := range m {
 		switch k {
 		case "text":
-			if t.Text, t.TextLangs, err = telegramText(v); err != nil {
+			if t.Text, t.TextLangs, err = langText(v); err != nil {
 				return t, fmt.Errorf("text: %w", err)
 			}
 		case "lang":
@@ -95,7 +95,7 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 					if !ok || len(pair.Value) != 2 {
 						return t, fmt.Errorf("tugma - [\"matn\", \"ma'lumot\"]")
 					}
-					txt, langs, err := telegramText(pair.Value[0])
+					txt, langs, err := langText(pair.Value[0])
 					if err != nil {
 						return t, fmt.Errorf("tugma: %w", err)
 					}
@@ -114,7 +114,7 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 			}
 			t.File = &f
 		case "contact_button":
-			if t.ContactButton, t.ContactLangs, err = telegramText(v); err != nil {
+			if t.ContactButton, t.ContactLangs, err = langText(v); err != nil {
 				return t, fmt.Errorf("contact_button: %w", err)
 			}
 			if strings.TrimSpace(t.ContactButton) == "" {

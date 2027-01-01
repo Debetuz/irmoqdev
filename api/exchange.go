@@ -1518,7 +1518,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	compensate := func(cause error) error {
 		var failed []string
 		for _, x := range finish(nothing, always) {
-			failed = append(failed, fmt.Sprintf("Document.%s %s: %s", x.doc.Name, x.u.ID, hookMessage(x.err)))
+			failed = append(failed, fmt.Sprintf("Document.%s %s: %s", x.doc.Name, x.u.ID, hookMessage(ctx, x.err)))
 		}
 		if len(failed) > 0 {
 			return fmt.Errorf("%w; xabar qabul qilinmadi, quyidagi hujjatlar qayta ötmadi va qayta ötkaziş navbatiga tuşdi: %s", cause, strings.Join(failed, "; "))
@@ -1721,7 +1721,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		numbers[o.ID] = o.Fields["number"]
 	}
 	for _, x := range left {
-		res.PostErrors = append(res.PostErrors, map[string]any{"document": x.doc.Name, "id": x.u.ID, "number": numbers[x.u.ID], "error": hookMessage(x.err)})
+		res.PostErrors = append(res.PostErrors, map[string]any{"document": x.doc.Name, "id": x.u.ID, "number": numbers[x.u.ID], "error": hookMessage(ctx, x.err)})
 	}
 	for _, kind := range []string{"catalog", "document"} {
 		objs := map[string]bool{}

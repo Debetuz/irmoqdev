@@ -209,7 +209,7 @@ async function authFetch(path, opts = {}, asked = false) {
   const token = localStorage.getItem("irmoq_token");
   let resp;
   try {
-    resp = await fetch(path, { ...opts, headers: { ...opts.headers, ...(token ? { Authorization: "Bearer " + token } : {}) } });
+    resp = await fetch(path, { ...opts, headers: { "Accept-Language": i18n.lang, ...opts.headers, ...(token ? { Authorization: "Bearer " + token } : {}) } });
   } catch (err) { throw err instanceof TypeError ? new Error(t("errors.no_connection")) : err; }
   const denied = resp.status === 403 && !asked && await ordinaryUser(token);
   if (resp.status !== 401 && !denied) return resp;

@@ -298,7 +298,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	}
 
 	var msgs []string
-	if err := s.Add("user_message", newUserMessageFunction(&msgs)); err != nil {
+	if err := s.Add("user_message", newUserMessageFunction(ctx.Ctx, &msgs)); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: user_message global'ini qo'shib bo'lmadi: %w", err)
 	}
 
@@ -447,6 +447,10 @@ func runScript(ctx context.Context, s *script, limit time.Duration) (*tengo.Comp
 	c, err := s.RunContext(cctx)
 	if err != nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
 		return nil, fmt.Errorf("skript %s ichida tugamadi (cheksiz tsikl bo'lishi mumkin): %w", limit, err)
+	}
+	var re *RejectError
+	if errors.As(err, &re) {
+		re.Message = re.In(ctx) // err.Error() (jurnal, fon işi tarixi) ham şu tilda
 	}
 	return c, s.explain(err)
 }

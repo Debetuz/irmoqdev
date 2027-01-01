@@ -255,7 +255,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 			return nil, fmt.Errorf("businesslogic: RunProcessor: %s global'ini qo'shib bo'lmadi: %w", a.name, err)
 		}
 	}
-	if err := s.Add("user_message", newUserMessageFunction(&result.Messages)); err != nil {
+	if err := s.Add("user_message", newUserMessageFunction(ctx.Ctx, &result.Messages)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: user_message: %w", err)
 	}
 	if err := s.Add("notify", newNotifyFunction(&result.Notifications, reg)); err != nil {

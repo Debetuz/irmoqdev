@@ -60,11 +60,11 @@ func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source stri
 			if len(args) != 1 {
 				return nil, tengo.ErrWrongNumArguments
 			}
-			s, ok := tengo.ToString(args[0])
-			if !ok {
-				return nil, tengo.ErrInvalidArgumentType{Name: "message", Expected: "string", Found: args[0].TypeName()}
+			s, langs, err := messageText("reject", args[0])
+			if err != nil {
+				return nil, err
 			}
-			rejectedErr = &RejectError{Message: s}
+			rejectedErr = &RejectError{Message: s, langs: langs}
 			return nil, rejectedErr
 		},
 	})

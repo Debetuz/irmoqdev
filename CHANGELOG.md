@@ -89,6 +89,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - - **Faqat öqiydigan foydalanuvçi bazaga rasm yuklay olmaydi (O167).** Rasm maydoni bor obyektni yoziş huquqi kerak. Ilgari bunday hisob bazani
   çeklovsiz kattalaştira olardi. - **Işlatilmagan rasmlarni öçiriş.** «Belgilanganlarni öçiriş» sahifasida administrator heç bir yozuvda va saqlangan
   versiyada turmagan, bir kundan oldin yuklangan rasmlar sonini va hajmini körib, öçira oladi. Dastur ularni özi öçirmaydi.
+- - **Skript xabari foydalanuvçi tilida (O168).** `reject`, `user_message` va `ask` matn örniga `{ru: "...", "uz-Cyrl": "...", en: "..."}` jadvalini
+  ham oladi: har kim xabarni interfeys tilida köradi. Oddiy matnli eski konfiguratsiyalar avvalgidek işlaydi. `irmoq check` bitta tilda qolgan
+  xabarlarni aytadi.
 
 ## 0.69.0 (2027-01-02)
 

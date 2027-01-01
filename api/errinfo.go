@@ -122,8 +122,10 @@ func (s *Server) errorCause(ctx context.Context, p *principal, err error) errorC
 	c := errorCause{Code: code, Info: s.errorInfo(ctx, p, err)}
 	c.Error = c.Info.visibleText(publicText(err, code), code)
 	var re *businesslogic.RejectError
-	if errors.As(err, &re) && re.Message != c.Error {
-		c.Error, c.Detail = re.Message, c.Error
+	if errors.As(err, &re) {
+		if text := re.In(ctx); text != c.Error {
+			c.Error, c.Detail = text, c.Error
+		}
 	}
 	return c
 }
@@ -169,6 +171,13 @@ func (s *Server) setViewer(r *http.Request) {
 	if mw, ok := r.Context().Value(userMsgKey{}).(*msgWriter); ok {
 		mw.viewer = &errorViewer{s: s, r: r}
 	}
+}
+
+func (v *errorViewer) context() context.Context {
+	if v == nil {
+		return context.Background()
+	}
+	return v.r.Context()
 }
 
 // account - xatoni köradigan hisob kaliti; "" - nomaʼlum yoki oçiq rejim.

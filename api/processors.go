@@ -188,7 +188,7 @@ func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef,
 	if err != nil {
 		return nil, err
 	}
-	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx),
+	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Ctx: context.WithoutCancel(ctx), Processor: p, Params: params, Query: s.scriptQuery(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx),
 		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx), Print: s.scriptPrint(ctx), Preview: true})
 	if err != nil {
 		return nil, err
@@ -289,7 +289,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, err
 	}
 	narrowed := "" // qator çeklovi bilan öqilgan birinçi manba
-	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQueryNoting(ctx, &narrowed), QueryPrivileged: s.scriptQueryPrivileged(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx)}
+	pc := businesslogic.ProcessorContext{Ctx: context.WithoutCancel(ctx), Processor: p, Params: params, Query: s.scriptQueryNoting(ctx, &narrowed), QueryPrivileged: s.scriptQueryPrivileged(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx)}
 	if sel, ok := ctx.Value(selectedKey{}).(map[string]bool); ok {
 		pc.Selected = sel
 	}

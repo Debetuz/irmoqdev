@@ -39,7 +39,7 @@ func (l tgLangSet) ask() bool { return len(l.open) > 1 }
 // özi oçiq keladi. Eʼlon özgarib hammasi yopiq çiqsa - hammasi oçiq (bot tilsiz qolmaydi).
 func (s *Server) tgLangsOf(def *metadata.TelegramBotDef, cfg tgBotConfig) tgLangSet {
 	if len(def.Languages) == 0 {
-		return tgLangSet{main: s.tgLang()}
+		return tgLangSet{main: s.mainLang()}
 	}
 	var l tgLangSet
 	for _, tag := range def.Languages {

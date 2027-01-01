@@ -1226,7 +1226,7 @@ func (s *Server) tgRunHandler(ctx context.Context, def *metadata.TelegramBotDef,
 		bm.CanLink = true
 	}
 	bctx := context.WithValue(storage.WithAuditUser(ctx, "telegram:"+def.Name), botMsgKey{}, bm)
-	if _, err := s.runProcessor(bctx, p, map[string]any{}, nil); err != nil {
+	if _, err := s.runProcessor(businesslogic.WithLang(bctx, lang, s.mainLang()), p, map[string]any{}, nil); err != nil {
 		slog.Warn("telegram handler", "bot", def.Name, "processor", p.Name, "err", err)
 		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.handler_error"), nil)
 		return
@@ -1310,13 +1310,6 @@ func (s *Server) tgNotify(ns []businesslogic.Notification) {
 }
 
 // ---- matnlar ----
-
-func (s *Server) tgLang() string {
-	if s.DefaultLang != "" {
-		return s.DefaultLang
-	}
-	return "ru"
-}
 
 // tgTL — bot matni şu tilda (ui/i18n katalogidan, zaxira - en).
 func (s *Server) tgTL(lang, key string, kv ...string) string {

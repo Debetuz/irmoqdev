@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -147,11 +148,11 @@ func newRejectFunction() *tengo.UserFunction {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("businesslogic: reject(msg) 1 ta argument talab qiladi, %d ta berildi", len(args))
 			}
-			msg, ok := args[0].(*tengo.String)
-			if !ok {
-				return nil, fmt.Errorf("businesslogic: reject(msg): msg matn (string) bo'lishi kerak edi, %s berildi", args[0].TypeName())
+			msg, langs, err := messageText("businesslogic: reject(msg)", args[0])
+			if err != nil {
+				return nil, err
 			}
-			return nil, &RejectError{Message: msg.Value}
+			return nil, &RejectError{Message: msg, langs: langs}
 		},
 	}
 }
@@ -168,6 +169,16 @@ var ErrRejected = errors.New("businesslogic: skript rad etdi")
 // ishlaydi; Error() matni 2026-09-14'dagi bilan bir xil.
 type RejectError struct {
 	Message string
+	langs   map[string]string // reject({til: matn}) - msglang.go
+}
+
+// In - ctx dagi til (WithLang) uçun matn. Xato bir foydalanuvçining amalida çiqib, boşqasiga körsatilişi mumkin.
+func (e *RejectError) In(ctx context.Context) string {
+	if e.langs == nil {
+		return e.Message
+	}
+	l := langOf(ctx)
+	return pickLang(e.langs, l.lang, l.main)
 }
 
 func (e *RejectError) Error() string { return ErrRejected.Error() + ": " + e.Message }

@@ -385,7 +385,7 @@ func (s *Server) withPrincipal(ctx context.Context, p *principal, audit string) 
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		canonicalID(r)
-		w, r = withUserMessages(w, r) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
+		w, r = withUserMessages(w, s.withLang(r)) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
 		cfg, err := loadAuthConfig(s.authFile())
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

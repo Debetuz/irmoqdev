@@ -73,6 +73,10 @@ yozing (5-qoidaga qarang).
    `error(...)`/`panic(...)` bilan EMAS. `reject(...)` butun hujjatni
    o'tkazishni (Post) bekor qiladi va foydalanuvchiga aynan shu xabarni
    ko'rsatadi; boshqa har qanday xato texnik nosozlik sifatida ko'riladi.
+   Dastur bir neça tilda işlasa, matn örniga til -> matn jadvali (IRMOQ 0.71): har kim xabarni öz tilida köradi -
+   `reject({ru: "Недостаточно товара", "uz-Cyrl": "Товар етарли эмас", "uz-Latn": "Tovar yetarli emas", en: "Not enough stock"})`.
+   `user_message(...)` va `ask(...)` ham şunday. Köp işlatiladigan xabarlarni bitta modulga yig'ing:
+   `reject(import("msg").no_stock(nom, kerak))`. Tarjima qilinmaganini `irmoq check` aytadi.
    **Qoldiqni tekshirish** (1C'dagidek): `balances.<RegistrNomi>.get({...})`
    — registrning barcha o'lchovlari bilan, har bir resurs uchun joriy
    qoldiqni `decimal` qilib qaytaradi. `operative` — hujjat sanasi bugun

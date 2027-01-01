@@ -1056,7 +1056,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     general sentence with the code. A result that carries only a text (a
     processor item, a sync row) uses `Server.causeText`, never `err.Error()`
     or `hookMessage`. `reject("...")` is the configuration author's text and
-    is shown unchanged. The Configurator has its own pair (`api/cfgnote.go`):
+    is shown unchanged; `reject({ru: "...", en: "..."})`, `user_message` and
+    `ask` pick the language of the request (`api/reqlang.go`), so read the
+    text with `RejectError.In(ctx)`, not `.Message`. The Configurator has its own pair (`api/cfgnote.go`):
     success messages go through `withNotes` (`notes: [{code, args, text}]`),
     errors through `cfgFail` or a coded `metadata.SchemaError` (`info.notes`),
     the text is `cfg.note_<code>` in all four catalogs; never add a bare

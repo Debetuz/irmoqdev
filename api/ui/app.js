@@ -524,6 +524,7 @@ async function api(method, path, body, bg) {
   const opts = { method, headers: {} };
   const token = localStorage.getItem("irmoq_token");
   if (token) opts.headers["Authorization"] = "Bearer " + token;
+  opts.headers["Accept-Language"] = i18n.lang; // skript xabari (reject, user_message) interfeys tilida
   opts.headers["X-Irmoq-Client"] = CLIENT_ID; // B72: o'z o'zgarishimiz jonli hodisada qaytib kelmasin
   if (quiet) opts.headers["X-Irmoq-Background"] = "1";
   if (bg && bg.key) opts.headers["Idempotency-Key"] = bg.key; // takrorlangan sörov ikkinçi yozuv yaratmaydi
@@ -10449,7 +10450,7 @@ function sheetView(sheet) {
 // sahifa skriptsiz iframe ichida (sandbox: skript, forma, navigasiya yo'q; allow-same-origin - balandlikni
 // o'lçash va chop etish uchun).
 async function fetchHTMLText(url) {
-  const headers = {};
+  const headers = { "Accept-Language": i18n.lang };
   const token = localStorage.getItem("irmoq_token");
   if (token) headers["Authorization"] = "Bearer " + token;
   const resp = await fetch(url, { headers });

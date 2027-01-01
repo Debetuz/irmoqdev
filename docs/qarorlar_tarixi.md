@@ -7777,3 +7777,18 @@ Faqat öqiydigan foydalanuvçi ham rasm yuklay olardi, yuklangani esa heç qaço
 - Qidiruv sxemadagi rasm maydonlariga emas, bazaning hamma jadvaliga qaraydi: sxemadan olib taşlangan maydon, tarix versiyasi, almaşuv
   navbati ham hisobga olinadi. Bitta jadval öqilmasa, heç narsa öçirilmaydi. 500 000 qatorli jadval SQLite'da 1 soniyada öqiladi.
 - Qolgan xavf: bir kundan ortiq oçiq turgan forma aynan qidiruv paytida saqlansa, rasmi öçişi mumkin.
+
+## Skript xabarlari foydalanuvçi tilida (2027-01-02)
+
+Savdo va boşqa konfiguratsiyalarda `reject` matni faqat özbek lotinida edi: rus interfeysida eng köp uçraydigan xatolar tuşunarsiz çiqardi.
+Loyiha qarori: `reject`, `user_message` va `ask` matn örniga `{til: matn}` jadvalini ham oladi, Savdo matnlari 4 tilga tarjima qilinadi.
+Oddiy matnli eski konfiguratsiyalar özgarmaydi.
+
+- **Til sörov bilan keladi** (`Accept-Language`, interfeys uni öz tiliga qöyadi), server bitta matnni tanlaydi (`api/reqlang.go`,
+  `businesslogic/msglang.go`). Hamma tildagi matnni brauzerga yuboriş tanlanmadi: xabarlar sarlavhada ketadi va u 64 KB bilan çeklangan,
+  REST mijoz ham bitta tayyor matn kutadi.
+- Kerakli til jadvalda bölmasa: şu tilning boşqa yozuvi, dastur tili (`-lang`), alifbo böyiça birinçisi. Fon işida dastur tili, botda
+  çat tili işlatiladi.
+- `RejectError` jadvalni saqlab qoladi: xatoni boşqa kişi (masalan administrator) körsa, uning tilida çiqadi.
+- `irmoq check` nomlari bir neça tilda, xabari esa bitta tilda bölgan konfiguratsiyaga maslahat beradi (xato emas). `packages/kassa`,
+  `configs/korxona` va boşqa namunalar hali tarjima qilinmagan.
