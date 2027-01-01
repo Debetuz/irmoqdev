@@ -376,6 +376,31 @@ func buildWhereAt(conds []storage.Condition, base int) (string, []any, error) {
 			}
 			where = append(where, "("+strings.Join(parts, " OR ")+")")
 			continue
+		case storage.OpNot:
+			subs, ok := c.Value.([]storage.Condition)
+			if !ok || len(subs) == 0 {
+				return "", nil, fmt.Errorf("postgres: OpNot qiymati böş bölmagan []Condition bölişi kerak")
+			}
+			sql, sargs, err := buildWhereAt(subs, base+len(args))
+			if err != nil {
+				return "", nil, err
+			}
+			where = append(where, "(("+sql+") IS NOT TRUE)")
+			args = append(args, sargs...)
+			continue
+		case storage.OpIsNull:
+			where = append(where, pgColumnName(c.Column)+" IS NULL")
+			continue
+		case storage.OpInTree:
+			tr, ok := c.Value.(storage.Tree)
+			if !ok || !plainIdent.MatchString(tr.Table) || !plainIdent.MatchString(tr.Parent) {
+				return "", nil, fmt.Errorf("postgres: OpInTree qiymati notögri")
+			}
+			// UNION takror qatorni tashlaydi: ota-bola halqasi bölsa ham sörov tugaydi.
+			where = append(where, fmt.Sprintf("(%[1]s::text = ANY($%[2]d) OR %[1]s::text IN (WITH RECURSIVE t(id) AS (SELECT id FROM %[3]s WHERE id::text = ANY($%[2]d) "+
+				"UNION SELECT c.id FROM %[3]s c JOIN t ON c.%[4]s = t.id) SELECT id::text FROM t))", pgColumnName(c.Column), i, tr.Table, tr.Parent))
+			args = append(args, pq.Array(tr.IDs))
+			continue
 		case storage.OpEq:
 			where = append(where, fmt.Sprintf("%s = $%d", pgColumnName(c.Column), i))
 		case storage.OpNeq:
@@ -392,6 +417,14 @@ func buildWhereAt(conds []storage.Condition, base int) (string, []any, error) {
 			// ::text — ustun uuid bo'lishi mumkin; qiymatlar matn massivi (lib/pq slice'ni o'zi o'tkazmaydi).
 			where = append(where, fmt.Sprintf("%s::text = ANY($%d)", pgColumnName(c.Column), i))
 			if ss, ok := c.Value.([]string); ok {
+				args = append(args, pq.Array(ss))
+				continue
+			}
+			if ns, ok := c.Value.([]int64); ok {
+				ss := make([]string, len(ns))
+				for j, n := range ns {
+					ss[j] = strconv.FormatInt(n, 10)
+				}
 				args = append(args, pq.Array(ss))
 				continue
 			}

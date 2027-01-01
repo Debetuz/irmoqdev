@@ -26,6 +26,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yoyiladi. Foiz va nisbat har darajada qayta hisoblanadi, qoldiq yiğilmaydi: boşi birinçi davrdan, oxiri sönggisidan olinadi. Ekran, CSV
   va Excel qatorlari bir xil, yiğilgan guruh faylda töliq turadi. Darajalar tartibi «Sozlaş» da ↑↓ bilan almaşadi. Sörovli hisobotdagi
   TOTALS daraxti ham yiğiladi va endi şartli rangni körsatadi.
+- **Hisobot otborida şart (O127).** Manbali hisobotda har maydon yonida şart tanlanadi: teng, teng emas, röyxatda, içida bor, katta, kiçik,
+  böş, töldirilgan. Pul va miqdor böyiça ham tanlaş mumkin. Maʼlumotnomada guruh yoki hisoblar rejasida guruh hisob tanlansa, içidagilarning
+  hammasi olinadi. «Teng emas» da qiymati böş qatorlar ham çiqadi. Şart saqlangan variantda, havolada (`?maydon__ne=qiymat`), CSV va Excel'da
+  ham işlaydi. Yaşirin maydonga şart qöyib bölmaydi. Eski variantlar özgarmaydi, sörovli hisobotda şart sörovning özida qoladi.
 
 **Tuzatildi**
 

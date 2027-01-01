@@ -109,6 +109,13 @@ func (e *Engine) listRegisterPeriodTurnoverWith(ctx context.Context, conn execQu
 		filterConds = append(filterConds, sqliteColumnName(n)+" = ?")
 		filterArgs = append(filterArgs, v)
 	}
+	if len(q.Where) > 0 {
+		sql, sargs, err := buildWhere(table, cols, q.Where)
+		if err != nil {
+			return nil, err
+		}
+		filterConds, filterArgs = append(filterConds, sql), append(filterArgs, sargs...)
+	}
 
 	var query string
 	var args []any

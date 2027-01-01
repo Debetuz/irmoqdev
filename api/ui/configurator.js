@@ -2543,7 +2543,7 @@ function renderReportDesigner() {
 function rdFilterFormBlock() {
   const p = rd.p;
   const meta = rd.def || ((state.meta && state.meta.reports) || []).find((r) => r.name === rd.name);
-  const all = ((meta && meta.filters) || []).filter((f) => meta.query || f.type !== "bool");
+  const all = [...((meta && meta.filters) || []), ...((meta && meta.numbers) || [])].filter((f) => meta.query || f.type !== "bool");
   const ff = p.filter_form || { columns: 0, order: [], hidden: [] };
   ff.order ||= []; ff.hidden ||= [];
   const set = () => { p.filter_form = ff.columns || ff.order.length || ff.hidden.length ? ff : null; rdDirty(); };

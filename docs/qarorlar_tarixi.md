@@ -7529,3 +7529,20 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   har tovar ikki marta turardi.
 - **Guruhlar hisobot tartibida turadi**, son böyiça tartibda öz jamisi bilan solişturiladi, birinçi qatori bilan emas.
 - **Yiğiş faqat körinişga tegadi** (çopga ham), fayllarda hamma qator bor. Svod jadvalda va dashbordda daraxt yöq.
+
+## Hisobot otborida şartlar (O127, 2027-01-01)
+
+- **Şart parametr nomida**: `maydon__ne=qiymat` (`eq`, `ne`, `in`, `has`, `gt`, `lt`, `empty`, `filled`). Variant, havola, fon eksporti va Excel
+  parametrlarni avvaldan bir xil uzatadi, yangi saqlaş formati kerak bölmadi. Röyxat vergul bilan, matnda har qatorda bitta qiymat: matnning
+  özida vergul bölişi mumkin.
+- **`maydon=qiymat` maʼnosi özgarmadi.** Guruh içini olişni va işorali sonni faqat `__eq` qiladi, UI eski saqlangan qiymatni u
+  özgartirilmaguniça eski nom bilan yuboradi. Aks holda masalan `parent=guruh` li eski variant boşqa qatorlarni bera boşlardi.
+- **"Teng emas" - tenglikning töliq inkori**: `(şart) IS NOT TRUE` (`storage.OpNot`). SQL'dagi `<>` NULL qatorni jimgina taşlaydi. Böş degani
+  NULL yoki böş matn: ixtiyoriy matn bazada `''` bölib turadi.
+- **Guruh bazada yoyiladi** (`storage.OpInTree`, rekursiv sörov): ID'lar röyxati parametr bölib ketsa, katta guruhda SQLite çegarasiga
+  urilardi. `parent` maydoni roldan yaşirilgan bölsa guruh yoyilmaydi, aks holda element qaysi guruhda ekani bilinib qolardi.
+- **Pul va registr resursi şarti öqilgan qatorda tekşiriladi**: SQLite'da decimal - matn, resurs esa çiqimda manfiy körinadi va işora öqilgandan
+  keyin qöyiladi. Çegarasi: manbada 100 000 dan ortiq qator bölsa, pul şarti uni kamaytirmaydi, davr yoki boşqa şart ham kerak.
+- **Yaşirin maydon**: roldan yaşirilgani bölsa hisobot avvalgidek butunlay rad etiladi (403), opsiya yaşirgan maydonga yangi şart - 400.
+- **Çegaralari**: aylanma hisobotida şart faqat ölçovga (kirim va qoldiq - hisob natijasi), `bool` va xususiyatlar maydoniga şart yöq. Bosganda
+  sörovli hisobot oçilsa, unga faqat tenglik ötadi: parametrda boşqa şart ifodalab bölmaydi.

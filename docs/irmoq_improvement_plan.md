@@ -433,6 +433,10 @@ Hisobot konstruktori (2027-01-01):
   yiğindisi umumiy jamiga teng, ekran, Excel va CSV bir xil.
   Bajarildi: `reportTree` (javobda sörovdagi kabi `query_totals`), `reportTotals`, `overrideEdgeTotals` ölçov birikmasi böyiça, UI'da
   `treeFold` va guruhlaş tartibi. Testlar: `TestReportTree_*`, `TestSQLite_ReportTree`, `TestIntegration_ReportTree`, `TestUI_ReportTree`.
+- [x] O127. (2027-01-01) Katta. `[Opus 5.6, high]` Manbali hisobot otborida şartlar: faqat tenglik va sana oraliği bor edi, pul böyiça tanlab
+  bölmasdi. Tayyor belgisi: SQLite va PostgreSQL bir xil javob beradi, eski variantlar özgarmay işlaydi.
+  Bajarildi: `api/report_filter.go` (`maydon__şart`), `storage.OpIsNull`, `OpNot`, `OpInTree`, `RegisterPeriodTurnoverQuery.Where`, UI'da
+  `condEntry`, `condList`. Testlar: `TestReportFilter_Conditions` (ikkala baza), `TestUI_ReportFilterConditions`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

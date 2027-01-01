@@ -475,6 +475,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	for _, m := range reports {
 		if hidden := fst.reportHidden(s.reg().Reports[m["name"].(string)]); len(hidden) > 0 {
 			m["filters"] = filterFieldJSON(m["filters"].([]fieldJSON), hidden)
+			m["numbers"] = filterFieldJSON(m["numbers"].([]fieldJSON), hidden)
 		}
 	}
 	s.maskMetadata(p, metadata.PermCatalogs, catalogs, "fields")
@@ -600,8 +601,22 @@ func reportMetaJSON(rp *metadata.ReportDef) map[string]any {
 		"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
 		"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "drill": reportDrillJSON(rp), "query": rp.Query != "",
 		"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
-		"filter_form": reportFilterFormJSON(rp.FilterForm),
+		"filter_form": reportFilterFormJSON(rp.FilterForm), "numbers": reportNumberFilters(rp),
 	}
+}
+
+// reportNumberFilters - qiymati böyiça şart qöyiladigan decimal maydonlar (O127). Guruhlanmaydi, şuning uçun "filters" dan alohida.
+// RegisterTurnover'da resurslar - hisob natijasi, u yerda şart faqat ölçovga.
+func reportNumberFilters(rp *metadata.ReportDef) []fieldJSON {
+	var fs []metadata.FieldDef
+	if rp.Query == "" && rp.SourceKind != "register_turnover" {
+		for _, n := range rp.EffectiveSourceFields() {
+			if f, ok := rp.Field(n); ok && f.Type == metadata.TypeDecimal {
+				fs = append(fs, f)
+			}
+		}
+	}
+	return fieldsJSON(fs)
 }
 
 func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {

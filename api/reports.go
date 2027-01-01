@@ -146,7 +146,20 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 	}
 	// Oraliq filtrlar (`<maydon>__from` / `<maydon>__to`, timestamp va int
 	// maydonlar) — teng-filtrlardan ajratib olinadi.
-	rangeConds, rest, err := reportRangeFilters(rep, r.URL.Query())
+	// Resurs qiymati çiqimda manfiy körinadi (signRegisterResources): sonlar şundan keyin solişturiladi.
+	signed := map[string]bool{}
+	if reg, ok := s.reg().Registers[rep.SourceName]; ok && rep.SourceKind == "register" {
+		for _, f := range reg.Resources {
+			signed[f.Name] = true
+		}
+	}
+	flt, err := s.reportFilter(r, rep, rep.Field, signed)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	q.Where = append(q.Where, flt.where...)
+	rangeConds, rest, err := reportRangeFilters(rep, flt.rest)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -187,6 +200,7 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 			signRegisterResources(reg, recs)
 		}
 	}
+	recs = flt.apply(recs)
 
 	s.writeReportResult(w, r, rep, recs, nil)
 }

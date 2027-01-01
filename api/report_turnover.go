@@ -33,8 +33,14 @@ func (s *Server) runTurnoverReport(w http.ResponseWriter, r *http.Request, rep *
 	for _, f := range reg.Resources {
 		q.Resources = append(q.Resources, f.Name)
 	}
+	flt, err := s.reportFilter(r, rep, reg.Dim, nil)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	q.Where = flt.where
 	filter := map[string]any{}
-	for key, vals := range r.URL.Query() {
+	for key, vals := range flt.rest {
 		if len(vals) == 0 || vals[0] == "" {
 			continue
 		}
