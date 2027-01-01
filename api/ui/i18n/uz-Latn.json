@@ -555,6 +555,7 @@
   "query.dml_execute": "Bajariş",
   "query.dml_done": "Bajarildi: {object} da {n} ta yozuv özgardi.",
   "err.query_error": "Soʼrov xatosi",
+  "err.request_too_large": "Yuborilgan maʼlumot hajmi juda katta",
   "err.result_too_large": "Natija juda katta — filtr yoki LIMIT qöşing",
   "err.cell_too_long": "Matn Excel katagiga siğmaydi",
   "err.entry_sides": "Provodkada hisoblar notöğri tanlangan",

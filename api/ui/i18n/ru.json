@@ -555,6 +555,7 @@
   "query.dml_execute": "Выполнить",
   "query.dml_done": "Готово: в {object} изменено записей: {n}.",
   "err.query_error": "Ошибка запроса",
+  "err.request_too_large": "Отправленные данные слишком большие",
   "err.result_too_large": "Результат слишком большой — добавьте отбор или LIMIT",
   "err.cell_too_long": "Текст не помещается в ячейку Excel",
   "err.entry_sides": "Счета в проводке выбраны неверно",

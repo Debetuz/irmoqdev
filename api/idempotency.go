@@ -70,7 +70,7 @@ func (s *Server) idemBegin(w http.ResponseWriter, r *http.Request) (*idemReq, bo
 	var body []byte
 	if r.Body != nil {
 		var err error
-		body, err = io.ReadAll(io.LimitReader(r.Body, idemMaxBody+1))
+		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, idemMaxBody))
 		if err != nil {
 			writeError(w, fmt.Errorf("so'rov tanasini o'qib bo'lmadi: %w", err))
 			return nil, false

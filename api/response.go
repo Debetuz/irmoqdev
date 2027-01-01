@@ -136,7 +136,7 @@ var errorCodes = []string{
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
+	"query_error", "result_too_large", "request_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
@@ -196,6 +196,8 @@ func classify(err error) (int, string) {
 		return http.StatusUnprocessableEntity, "external_failed"
 	case errors.Is(err, businesslogic.ErrRejected):
 		return http.StatusUnprocessableEntity, "rejected"
+	case errors.As(err, new(*http.MaxBytesError)):
+		return http.StatusRequestEntityTooLarge, "request_too_large"
 	case errors.Is(err, storage.ErrResultTooLarge):
 		return http.StatusRequestEntityTooLarge, "result_too_large"
 	case errors.As(err, new(*xlsx.CellTextError)):

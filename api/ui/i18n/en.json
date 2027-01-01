@@ -555,6 +555,7 @@
   "query.dml_execute": "Execute",
   "query.dml_done": "Done: {n} records changed in {object}.",
   "err.query_error": "Query error",
+  "err.request_too_large": "The data sent is too large",
   "err.result_too_large": "The result is too large — add a filter or LIMIT",
   "err.cell_too_long": "Text does not fit into an Excel cell",
   "err.entry_sides": "The accounts in the entry are not a valid pair",

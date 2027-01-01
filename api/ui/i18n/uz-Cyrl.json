@@ -555,6 +555,7 @@
   "query.dml_execute": "Бажариш",
   "query.dml_done": "Бажарилди: {object} да {n} та ёзув ўзгарди.",
   "err.query_error": "Сўров хатоси",
+  "err.request_too_large": "Юборилган маълумот ҳажми жуда катта",
   "err.result_too_large": "Натижа жуда катта — фильтр ёки LIMIT қўшинг",
   "err.cell_too_long": "Матн Excel катагига сиғмайди",
   "err.entry_sides": "Проводкада ҳисоблар нотўғри танланган",

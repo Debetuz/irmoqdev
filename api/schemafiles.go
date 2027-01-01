@@ -392,7 +392,7 @@ func tooLarge(w http.ResponseWriter, err error, max int) bool {
 	if !errors.As(err, new(*http.MaxBytesError)) {
 		return false
 	}
-	writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: fmt.Sprintf("yuborilgan maʼlumot %d MB dan katta", max>>20), Code: "invalid_request"})
+	writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: fmt.Sprintf("yuborilgan maʼlumot %d MB dan katta", max>>20), Code: "request_too_large"})
 	return true
 }
 

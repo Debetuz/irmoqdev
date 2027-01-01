@@ -23,6 +23,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Katta harf bilan yozilgan id qator çeklovini chetlab ötmaydi: ilgari begona hujjatni kim tahrirlayotgani körinardi.
 - Kiriş: bir vaqtda yuborilgan notöğri urinişlar ham 5 tadan oşmaydi (avval 150 ta parallel sörovdan 26 tasi tekşirilardi). Öz parolini almaştiriş va
   ikki bosqiçli kiriş sozlamasi ham 5 ta xatodan keyin bir daqiqaga yopiladi - IP va hisob böyiça.
+- Sörov tanasi 16 MB dan katta bölsa server uni xotiraga olmaydi va 413 (`request_too_large`) qaytaradi; avval çegara faqat ayrim yöllarda edi.
+  Almaşuv (256 MB), konfiguratsiya arxivi (32 MB), ilova fayl (20 MB) va jadval importi (64 MB) öz çegarasi bilan qoldi.
 
 ## 0.68.1 (2027-01-01)
 
