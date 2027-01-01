@@ -48,14 +48,15 @@ func LoopbackHost(hostport string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// OwnHost - manzil satrida begona nom yöqmi: localhost, istalgan IP manzil yoki şu kompyuterning nomi. Sayt öz nomini DNS orqali
+// OwnHost - manzil satrida begona nom yöqmi: localhost, istalgan IP manzil, şu kompyuterning nomi yoki listen (dastur işga tuşirilgan
+// manzil) dagi nom. Sayt öz nomini DNS orqali
 // 127.0.0.1 ga yönaltirsa, brauzer uni "öz manbasi" deb biladi va javobni ham öqitadi; IP manzil bilan bunday qilib bölmaydi.
-func OwnHost(hostport string) bool {
+func OwnHost(hostport, listen string) bool {
 	if LoopbackHost(hostport) {
 		return true
 	}
 	host := hostName(hostport)
-	if net.ParseIP(host) != nil {
+	if net.ParseIP(host) != nil || strings.EqualFold(host, hostName(listen)) {
 		return true
 	}
 	own, err := os.Hostname()

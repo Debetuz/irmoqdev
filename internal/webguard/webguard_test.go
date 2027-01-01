@@ -13,10 +13,10 @@ func TestOwnHost(t *testing.T) {
 	}
 	for host, want := range map[string]bool{
 		"": true, "localhost": true, "LOCALHOST:9000": true, "127.0.0.1:9000": true, "127.5.5.5": true, "[::1]:9000": true, "::1": true,
-		"192.168.1.5:9000": true, own + ":9000": true,
-		"evil.example": false, "127.0.0.1.evil.example:9000": false, "localhost.evil.example": false, "127.0.0.1.nip.io:9000": false,
+		"192.168.1.5:9000": true, "savdo.firma.local:9000": true, own + ":9000": true,
+		"evil.example": false, "firma.local:9000": false, "savdo": false, "127.0.0.1.evil.example:9000": false, "localhost.evil.example": false, "127.0.0.1.nip.io:9000": false,
 	} {
-		if got := OwnHost(host); got != want {
+		if got := OwnHost(host, "Savdo.Firma.Local:9000"); got != want {
 			t.Errorf("OwnHost(%q) = %v", host, got)
 		}
 	}

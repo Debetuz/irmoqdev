@@ -3,6 +3,7 @@ package launcher
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -117,9 +118,12 @@ func TestLauncher_HidesDSNPassword(t *testing.T) {
 		"postgres://irmoq:S3cret@db:5432/savdo?sslmode=disable",
 		"postgres://db/savdo?user=irmoq&password=S3cret",
 		"postgres://irmoq:S3@cret@db:5432/savdo",
+		"postgres://db/savdo?user=irmoq&%70assword=S3cret&sslpassword=x%63ret",
+		"host=db dbname=savdo\u00a0password\u2003=\u00a0S3cret application_name='a***b'",
+		"host=db dbname=savdo password=S3cret password='yana cret'",
 	} {
 		name := string(rune('A' + i))
-		in := map[string]any{"name": name, "schema_dir": schema, "backend": "postgres", "db": dsn, "addr": "127.0.0.1:1810" + string(rune('0'+i))}
+		in := map[string]any{"name": name, "schema_dir": schema, "backend": "postgres", "db": dsn, "addr": fmt.Sprint("127.0.0.1:", 18100+i)}
 		code, body, _ := originDo(t, ts, "POST", "/api/bases", "", nil, in)
 		if code != http.StatusCreated || strings.Contains(body, "cret") {
 			t.Fatalf("%s: %d %s", dsn, code, body)
@@ -146,8 +150,67 @@ func TestLauncher_HidesDSNPassword(t *testing.T) {
 			t.Errorf("rad etilgan özgariş yozildi: %q", b.DB)
 		}
 	}
-	in := map[string]any{"name": "S", "schema_dir": schema, "backend": "sqlite", "db": `D:\baza\password=x.db`, "addr": "127.0.0.1:18110"}
+	in := map[string]any{"name": "S", "schema_dir": schema, "backend": "sqlite", "db": `D:\baza\password=x.db`, "addr": "127.0.0.1:18150"}
 	if _, body, _ := originDo(t, ts, "POST", "/api/bases", "", nil, in); !strings.Contains(body, "password=x.db") {
 		t.Errorf("SQLite fayl yöli özgardi: %s", body)
+	}
+}
+
+// Tahlil qilib bölmaydigan yoki paroli qaysiligi noaniq satr butunlay yaşiriladi; yulduzça esa faqat parol örnida rad etiladi (O142).
+func TestBase_PublicAndKeep(t *testing.T) {
+	pg := func(dsn string) Base { return Base{Backend: "postgres", DB: dsn} }
+	for _, dsn := range []string{"postgres://u:12/cret@db/savdo", "postgres://u:12?cret@db/savdo", "postgres://u:x%zzcret@db/savdo", "postgres://u:a#cret@db/savdo",
+		"postgres://db/savdo?password=a;cret", "postgres://db/savdo?password=a#cret", "host=db password='cret", "host=db cret"} {
+		b := pg(dsn).public()
+		if b.DB != secretMask {
+			t.Errorf("%s: %q", dsn, b.DB)
+		}
+		if err := b.keepPassword(pg(dsn)); err != nil || b.DB != dsn {
+			t.Errorf("%s: özgarmagan satr %q %v", dsn, b.DB, err)
+		}
+		b = pg(secretMask)
+		if err := b.keepPassword(pg("host=boshqa")); err == nil {
+			t.Errorf("%s: yulduzça satr bölib yozildi", dsn)
+		}
+	}
+	for dsn, want := range map[string]string{
+		"host=db password= dbname=a": "host=db password= ***", // lib/pq: böşliqdan keyingi söz - parol
+		"host=db password=''":        "host=db password=''",
+		"postgres://u:@db/a":         "postgres://u:@db/a",
+		"postgres://u@db/a?x=b@c":    "postgres://u@db/a?x=b@c",
+		"":                           "",
+	} {
+		if got := pg(dsn).public().DB; got != want {
+			t.Errorf("%q: %q, kutilgan %q", dsn, got, want)
+		}
+	}
+	saved := pg("host=db password=eski")
+	for dsn, bad := range map[string]bool{
+		"host=db application_name='a *** b'":          false,
+		"host=db password=yangi application_name=***": false,
+		"host=db password=*** dbname=b":               true,
+		"host=db password=yangi password=***":         true,
+		"host=db password=*** password=yangi":         true,
+		"postgres://u:%2A%2A%2A@db/a":                 true,
+		"postgres://u:yangi@db/a?password=***":        true,
+	} {
+		b := pg(dsn)
+		if err := b.keepPassword(saved); (err != nil) != bad || b.DB != dsn {
+			t.Errorf("%q: %v %q", dsn, err, b.DB)
+		}
+	}
+}
+
+// -addr da yozilgan nom bilan Launcher oçiladi, boşqa nom bilan yöq (O142).
+func TestLauncher_ConfiguredHost(t *testing.T) {
+	srv := NewServer(NewStore(filepath.Join(testutil.TempDir(t), "bases.json")), NewManager())
+	srv.Addr = "launcher.firma.local:9000"
+	for host, want := range map[string]int{"launcher.firma.local:9000": http.StatusOK, "evil.example:9000": http.StatusForbidden} {
+		r := httptest.NewRequest("GET", "http://"+host+"/", nil)
+		w := httptest.NewRecorder()
+		srv.Routes().ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("%s: %d, kutilgan %d", host, w.Code, want)
+		}
 	}
 }

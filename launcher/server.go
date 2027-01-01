@@ -23,7 +23,9 @@ var uiAssetTypes = map[string]string{
 type Server struct {
 	Store   *Store
 	Manager *Manager
-	login   loginLimiter
+	// Addr - Launcher'ning öz manzili (-addr): unda yozilgan nom bilan ham oçiladi.
+	Addr  string
+	login loginLimiter
 	// Platform - platformani yangilash (B74, update.go); nil - yo'q. UpdateSettings - kanal manzili fayli.
 	Platform       *selfupdate.Host
 	UpdateSettings string
@@ -52,7 +54,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/setup", s.handleSetupAuth)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	return guard(mux)
+	return s.guard(mux)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
