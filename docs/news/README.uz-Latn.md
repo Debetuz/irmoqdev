@@ -11,6 +11,23 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.70.0 (2027-01-02)
+
+Telegram bot mijoz bilan u tanlagan tilda gaplaşadi, huquqlar va kiriş himoyasi kuçaydi
+
+- Bot /start da tilni söraydi va eslab qoladi. Keyin /til bilan almaşadi
+- Botning kerakmas tili tizim sozlamasidagi Telegram sahifasida yopiladi
+- Yaşirin maydon va yopiq provodkalar endi heç qayerda körinmaydi
+- Parolni ketma-ket topişga uriniş 5 ta xatodan keyin töxtatiladi
+- Ötkazilgan hujjatga biriktirilgan fayl öçmaydi
+- Davr oxiri «31.12» bölsa, 31-dekabr hujjatlari ham hisobotga kiradi
+- Savdo: tarix katta bölsa ham sotuv tez ötkaziladi
+- Tor oynada forma ustunlari özi kamayadi
+
+Muhim: ilgari yiğilgan .exe içiga parol fayli tuşgan bölişi mumkin. `irmoq unpack` bilan tekşiring, topilsa parollarni almaştiring.
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.69.0 (2027-01-02)
 
 Hisobot Konfiguratorda töliq tayyorlanadi: köriş, nomlar, diagramma, oraliq jamilar va tanlov
