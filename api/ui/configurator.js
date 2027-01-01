@@ -2452,15 +2452,17 @@ const feSaved = (f) => Object.fromEntries(Object.entries(f).filter(([k]) => !FE_
 const feSynonyms = (m) => Object.fromEntries(Object.entries(m.synonyms).filter(([, v]) => v));
 
 // feParts - alohida saqlanadigan qismlar: fields, synonyms, script_inline (şu muharrirda tahrirlanadiganlari).
-const feParts = (m) => ({ fields: m.fields.map(feSaved), ...(m.inWin || m.section ? {} : { synonyms: feSynonyms(m) }),
+// was - maydonning fayldagi nomi: nomi almaşgan maydon id va boşqa sozlamalarini yöqotmaydi.
+const feParts = (m) => ({ fields: m.fields.map((f) => ({ ...feSaved(f), was: m.was.get(f) })), ...(m.inWin || m.section ? {} : { synonyms: feSynonyms(m) }),
   ...(m.kind === "processor" && !m.scriptFile && m.script != null ? { script_inline: m.script } : {}) });
 
 async function saveFieldsEditor() {
-  const me = fe, named = me.fields.map((f) => [f, f.name]);
+  const me = fe, was = new Map(me.fields.map((f) => [f, f.name]));
+  const saved = partsBase(feParts({ ...me, was })).fields;
   const url = `/api/v1/configurator/fields/${enc(me.kind)}/${enc(me.name)}` + (me.section ? `?section=${enc(me.section)}` : "");
-  // was - fayldagi nomi: nomi almaşgan maydon id va boşqa sozlamalarini yöqotmaydi.
-  if (!(await partsSend(me, () => fe === me, url, () => feParts(me), (v) => (v.fields ? { ...v, fields: v.fields.map((f, i) => ({ ...f, was: me.was.get(me.fields[i]) })) } : v)))) return;
-  me.was = new Map(named);
+  if (!(await partsSend(me, () => fe === me, url, () => feParts(me)))) return;
+  me.was = was;
+  me.base.fields = saved;
   renderFieldsEditor();
 }
 

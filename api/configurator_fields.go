@@ -251,7 +251,9 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var retyped []*retypedField
-	if body.Fields != nil && (bogus || !slices.EqualFunc(body.Fields, current, fieldEditPayload.same)) {
+	// Nomi ham, joyi ham almaşgan maydonlarda röyxat körinişi avvalgidek qolişi mumkin: eski nomi ham solişturiladi.
+	untouched := func(f, c fieldEditPayload) bool { return f.same(c) && cmp.Or(f.Was, f.Name) == c.Name }
+	if body.Fields != nil && (bogus || !slices.EqualFunc(body.Fields, current, untouched)) {
 		seq := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		var items []*yaml.Node
 		if e.list != nil {

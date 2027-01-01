@@ -83,6 +83,18 @@ func TestUI_ConfigPartialSave(t *testing.T) {
 	if got := read(doc); !strings.Contains(got, "extra2") || strings.Count(got, "extra") != 1 {
 		t.Errorf("qism:\n%s", got)
 	}
+	// Ikki bir xil maydonning nomi ham, joyi ham almaşdi: röyxat körinişi avvalgidek, lekin sozlamalar boşqa nomga ötdi.
+	save("nusxa", `fe.fields.push({...fe.fields[0], name: "qty2"}), fe.dirty = true, saveFieldsEditor()`, false)
+	save("nomlar almaşdi", `(() => { const [a, x, b] = fe.fields; a.name = "qty2"; b.name = "quantity"; fe.fields = [b, x, a]; fe.dirty = true; return saveFieldsEditor(); })()`, false)
+	for _, line := range strings.Split(read(doc), "\n") {
+		if strings.Contains(line, "Количество") && !strings.Contains(line, "name: qty2") {
+			t.Errorf("sinonim eski nomda qoldi: %s", line)
+		}
+	}
+	p.do(`puts.length = 0, saveFieldsEditor()`)
+	if p.str(`puts.length`) != "0" {
+		t.Errorf("saqlangandan keyin özgarişsiz sörov ketdi: %s", p.str(`puts`))
+	}
 
 	// Jurnal: ustunlar boşqa oynada özgardi, bu yerda faqat davr va sana.
 	p.do(`resetDesigners(), openJournalDesigner("UiJournal")`)
