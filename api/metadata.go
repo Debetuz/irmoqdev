@@ -371,13 +371,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	// reports (2026-09-18) — UI hisobotlar ro'yxatini shundan quradi.
 	reports := make([]map[string]any, 0, len(s.reg().Reports))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Reports)) {
-		rp := s.reg().Reports[n]
-		reports = append(reports, map[string]any{
-			"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
-			"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "drill": reportDrillJSON(rp), "query": rp.Query != "",
-			"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
-			"filter_form": reportFilterFormJSON(rp.FilterForm),
-		})
+		reports = append(reports, reportMetaJSON(s.reg().Reports[n]))
 	}
 
 	// dashboards (2026-09-18) — vidjetlar hisobotlarga havola qiladi.
@@ -598,6 +592,16 @@ func reportMeasureFields(rp *metadata.ReportDef) []fieldJSON {
 		}
 	}
 	return fieldsJSON(fs)
+}
+
+// reportMetaJSON - hisobot taʼrifi: UI filtr formasi va natijani şundan çizadi.
+func reportMetaJSON(rp *metadata.ReportDef) map[string]any {
+	return map[string]any{
+		"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
+		"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "drill": reportDrillJSON(rp), "query": rp.Query != "",
+		"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
+		"filter_form": reportFilterFormJSON(rp.FilterForm),
+	}
 }
 
 func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {

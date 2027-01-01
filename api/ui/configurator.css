@@ -159,6 +159,16 @@ body {
 /* Hisobot konstruktoridagi so'rov muharriri (Monaco host, 2026-09-24). */
 .rd-query-host { height: 260px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
 
+/* Hisobot konstruktori va «Köriş» yonma-yon (O120); tor oynada köriş pastga tuşadi. */
+.rd-split { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-items: flex-start; }
+.rd-split > .fd-body { flex: 1 1 380px; min-width: 0; overflow: visible; }
+.rd-pv { flex: 1.2 1 400px; min-width: 0; position: sticky; top: 0; padding: 14px 14px 14px 0; box-sizing: border-box; }
+.rd-pv[hidden] { display: none; }
+.ow-pane #form-designer:has(.rd-split), .ow-pane .rd-split { overflow: visible; }
+.rd-note { white-space: pre-line; margin: 0 0 10px; }
+.rd-row select.rd-gone { border-color: var(--err); color: var(--err); }
+.toolbar button[aria-pressed="true"] { outline: 1px solid var(--accent); }
+
 /* Versiyalar tarixi (B54) */
 .cfg-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .cfg-modal { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; width: min(1000px, 94vw); max-height: 88vh; overflow: auto; }

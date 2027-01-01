@@ -7479,3 +7479,16 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   u yig'ilgan holda turadi; kengligi böyiça bölingan qatorlar biriktiriladi, çunki GitHub reliz matnida har qator oxirini yangi qator qiladi.
 - **`docs/news/` bugungi kunga bog'liq emas**: sanasi oxirgi relizdan keyingi post unga keyingi relizda tuşadi. Aks holda sahifa testi kun almaşişi bilan yiqilardi.
 - Sahifada va relizda loyiha nomi - IrmoqDev. Buyruq va fayl nomlari (`irmoq.exe`, `IRMOQ_...`) özgarmaydi.
+
+## Hisobot konstruktorida köriş (O120, 2027-01-01)
+
+- **Alohida çizuvçi ham, alohida hisoblagiç ham yöq.** `POST /configurator/reports/{nom}/preview` saqlaşdagi matnni yiğadi (`mergeReport`), sxema
+  yuklagandagi kabi tekşiradi (`metadata.ParseReportSpec`) va `runReport` ga beradi: GET `/reports/{nom}` ham şundan ötadi. Ekranni dasturning
+  `reportView` funksiyasi çizadi (`#/formpreview/report/...`). Test javobni saqlab qöllangandan keyingisi bilan maydonma-maydon solişturadi.
+- **Hisobot işlayotgan sxemada tekşiriladi, diskdagisida emas**: maʼlumot bazadan öqiladi, baza esa qöllangan sxemaniki. Diskda töğri, işlayotganida xato
+  bölsa, sabab bitta - ▶ bosilmagan (`schema_not_applied`). Ikkalasida xato bölsa diskdagi xato aytiladi, çunki saqlaş ham şuni beradi.
+- **100 qatorni brauzer kesadi, server emas.** Yakun va diagramma hamma qatordan hisoblanişi kerak; server kesganda diagramma boşqaça çiqardi.
+- **Sörov matni özgarsa natija özi kelmaydi.** Har harfda bazaga oğir sörov ketmasin; rang va diagramma özgarişi esa darrov körinadi.
+- **Yöqolgan ustun qoidani öçirmaydi.** Sörovni tahrirlayotganda ustun vaqtinça yöqoladi; qoida jim öçsa, qaytgan ustun rangsiz qolardi. Sörovning özi
+  xato bölganda oxirgi maʼlum röyxat turadi, aks holda har tugatilmagan matnda hamma qoida qizarardi.
+- **Foydalanuvçi sozlamasi öqilmaydi va yozilmaydi**: köriş hisobotning özini körsatadi, administratorning şaxsiy ustun tartibini emas.

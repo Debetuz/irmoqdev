@@ -416,6 +416,12 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   ham öqiladi; `before_write` foydalanuvçi bergan qiymatni yopiq maydonga yozadi. Hozir bu konfiguratsiya muallifining tanlovi deb olinadi. Oldin loyiha
   egasidan: skriptga maskalangan maʼlumot berilsinmi (hisob-kitobli skriptlar buziladi) yoki `irmoq check` ogohlantirsinmi (Codex, O115 tekşiruvi).
 
+Hisobot konstruktori (2027-01-01):
+- [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,
+  ustun nomi esa qölda yoziladi. Tayyor belgisi: fayl va baza özgarmaydi, köriş natijasi saqlagandan keyingi bilan bir xil.
+  Bajarildi: `api/configurator_report_preview.go`, `metadata.ParseReportSpec`, UI'da `rdDefine` va `rdPreview`. Testlar: `TestConfiguratorReport_Preview*`,
+  `TestParseReportSpec`, `TestUI_ReportPreview`.
+
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
   kutiş paytida ham uşlab turilardi. Endi tarmoq sörovi paytida qulf boş (2027-01-01, tarix «Bir vaqtda boşlangan sinxronlaş»).

@@ -289,7 +289,7 @@ so'rov ishga tushmaydi; TOTALS daraxti jadval ostida (detal qatorlarsiz). Demo: 
 sarlavhaga, undan xaridorga havola bo'yicha o'tish, hisoblangan `SUM(quantity * price)` va OVERALL jami.
 
 **Konfigurator.** Hisobot konstruktorida manba tanlagichida `(query)` varianti: manba ustunlari o'rniga so'rov matni maydoni, format/diagramma qoidalarida
-ustun nomi QO'LDA yoziladi (ustunlar so'rov saqlanib, sxema qayta yuklanmaguncha noma'lum). Shu bilan birga tuzatildi: konstruktor faylni to'liq qayta
+ustun saqlanmagan so'rovdan olingan röyxatdan tanlanadi (O120, `POST /configurator/reports/{nom}/preview`). Shu bilan birga tuzatildi: konstruktor faylni to'liq qayta
 yozgani uchun hisobotning `synonyms:` bo'limini JIMGINA o'chirib yuborardi — endi saqlab qoladi (tahrirlamaydi).
 
 **Ustun sarlavhalari (2026-09-24).** So'rov ustuni `AS` nomi bilan keladi va hech qanday maydon sinonimini meros olmaydi, shuning uchun hisobot YAML'ida

@@ -79,6 +79,11 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.runReport(w, r, rep)
+}
+
+// runReport - hisobot taʼrifini bajaradi: sxemadagi yoki Konfiguratordagi saqlanmagan (handleReportPreview). Parametrlar - r.URL.
+func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef) {
 	// Ish vaqtidagi guruhlash (2026-12-01, O8): `_group=item,period:month&_totals=quantity` — foydalanuvchi
 	// varianti; filtr parametrlaridan ajratib olinadi (manba maydoni nomi `_` bilan boshlanmaydi).
 	if q := r.URL.Query(); q.Has("_group") || q.Has("_totals") {

@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -165,5 +166,48 @@ param_synonyms:
 	if _, err := reportSchema(t, "kind: report\nname: R\nquery: SELECT i.title AS t FROM Catalog.Items AS i\nparam_synonyms:\n  Nomalum: {ru: \"X\"}\n"); err == nil ||
 		!strings.Contains(err.Error(), "bunday &parametr yo'q") {
 		t.Errorf("noma'lum parametr: %v", err)
+	}
+}
+
+// ParseReportSpec (O120): saqlanmagan hisobot sxemaga qöşilmasdan tekşiriladi. Yöqolgan ustunga qöyilgan qoida - xato, lekin
+// ustunlar bilan birga qaytadi; sörov xatosida ustunlar yöq.
+func TestParseReportSpec(t *testing.T) {
+	withReportQueryHook(t, func(src string, _ *SchemaRegistry) (*ReportQuerySchema, error) {
+		if strings.Contains(src, "XATO") {
+			return nil, fmt.Errorf("so'rov 2:7: kutilmagan belgi")
+		}
+		return &ReportQuerySchema{Fields: []FieldDef{{Name: "item", Type: TypeString}, {Name: "qty", Type: TypeInt64}}, Params: []FieldDef{{Name: "From", Type: TypeTimestamp}}}, nil
+	})
+	reg, err := reportSchema(t, "kind: report\nname: R\nquery: SELECT 1\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := reg.Reports["R"]
+	parse := func(tail string) (*ReportDef, error) {
+		return ParseReportSpec(reg, []byte("kind: report\nname: R\n"+tail))
+	}
+
+	r, err := parse("query: SELECT 2\ntitle: Yangi\nformat:\n  - {field: qty, op: lt, value: \"0\", style: danger}\ndrill: {column: item, open: Report.R, filter: {From: item}}\n")
+	if err != nil || r == nil || r.Title != "Yangi" || len(r.QueryParams()) != 1 {
+		t.Fatalf("töğri hisobot: %+v %v", r, err)
+	}
+	r, err = parse("query: SELECT 2\nformat:\n  - {field: eski, op: lt, value: \"0\", style: danger}\n")
+	if err == nil || !strings.Contains(err.Error(), `"eski"`) || r == nil || len(r.EffectiveColumns()) != 2 {
+		t.Errorf("yöqolgan ustun: %+v %v", r, err)
+	}
+	if r, err = parse("query: XATO\n"); r != nil || err == nil || !strings.Contains(err.Error(), "2:7") {
+		t.Errorf("xato sörov: %+v %v", r, err)
+	}
+	if r, err = parse("source: Register.Stock\ngroup_by: [item]\ntotals: [quantity]\n"); err != nil || !r.Grouped() {
+		t.Errorf("registr manbasi: %+v %v", r, err)
+	}
+	if r, err = parse("source: Register.Yoq\n"); r != nil || err == nil {
+		t.Errorf("yöq manba: %+v %v", r, err)
+	}
+	if r, err = parse("nomalum: 1\n"); r != nil || err == nil {
+		t.Errorf("nomaʼlum kalit: %+v %v", r, err)
+	}
+	if len(reg.Reports) != 1 || reg.Reports["R"] != was || was.Title != "" {
+		t.Error("sxema özgardi")
 	}
 }

@@ -63,33 +63,73 @@ func checkQueryReport(el errorList, rr rawReport, r *ReportDef) {
 // va taqdimot (format/chart) shu ustunlarga qarab tekshiriladi.
 func resolveQueryReports(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	for _, name := range sortedKeys(reg.Reports) {
-		r := reg.Reports[name]
-		if r.Query == "" {
-			continue
+		if r := reg.Reports[name]; r.Query != "" {
+			resolveQueryReport(el.withFile(fileOf["Report."+name]), reg, r)
 		}
-		fel := el.withFile(fileOf["Report."+name])
-		if ReportQueryFields == nil {
-			fel.addf("query", "Report.%s: query manbali hisobot uchun so'rov tili ulanmagan (dastur `query` paketini import qilishi kerak)", name)
-			continue
-		}
-		sch, err := ReportQueryFields(r.Query, reg)
-		if err != nil {
-			fel.addf("query", "Report.%s: %v", name, err)
-			continue
-		}
-		r.fields = indexFields(sch.Fields)
-		r.order = r.order[:0]
-		for _, f := range sch.Fields {
-			r.order = append(r.order, f.Name)
-		}
-		r.queryParams = sch.Params
-		applyParamSynonyms(fel, r)
-		if len(sch.Fields) == 0 {
-			fel.addf("query", "Report.%s: so'rov birorta ustun qaytarmaydi", name)
-			continue
-		}
-		checkReportPresentation(fel, r)
 	}
+}
+
+// resolveQueryReport - bitta `query:` hisoboti. false - ustunlari aniqlanmadi.
+func resolveQueryReport(el errorList, reg *SchemaRegistry, r *ReportDef) bool {
+	if ReportQueryFields == nil {
+		el.addf("query", "Report.%s: query manbali hisobot uchun so'rov tili ulanmagan (dastur `query` paketini import qilishi kerak)", r.Name)
+		return false
+	}
+	sch, err := ReportQueryFields(r.Query, reg)
+	if err != nil {
+		el.addf("query", "Report.%s: %v", r.Name, err)
+		return false
+	}
+	r.fields = indexFields(sch.Fields)
+	r.order = r.order[:0]
+	for _, f := range sch.Fields {
+		r.order = append(r.order, f.Name)
+	}
+	r.queryParams = sch.Params
+	applyParamSynonyms(el, r)
+	if len(sch.Fields) == 0 {
+		el.addf("query", "Report.%s: so'rov birorta ustun qaytarmaydi", r.Name)
+		return false
+	}
+	checkReportPresentation(el, r)
+	return true
+}
+
+// ParseReportSpec - hisobot fayli matni sxema yuklagandagidek tekşiriladi (Konfigurator «Köriş», O120), lekin reg'ga qöşilmaydi.
+// Xato bölsa ham ustunlari aniqlangan hisobot qaytadi: sörovdan yöqolgan ustunga qöyilgan qoida ustunlar röyxatini yopmaydi.
+func ParseReportSpec(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
+	var errs SchemaErrors
+	el := errorList{errs: &errs}
+	rr := rawReport{}
+	if !strictUnmarshal(el, data, &rr) {
+		return nil, sortErrors(errs)
+	}
+	r := parseReport(el, rr)
+	if r == nil {
+		return nil, sortErrors(errs)
+	}
+	own := *reg
+	own.Reports = map[string]*ReportDef{r.Name: r} // boşqa hisobotlar umumiy: faqat drill nişoni sifatida öqiladi
+	for _, d := range r.Drill {
+		if t := reg.Reports[d.Name]; d.Kind == "report" && t != nil && own.Reports[d.Name] == nil {
+			own.Reports[d.Name] = t
+		}
+	}
+	var known bool
+	if r.Query != "" {
+		known = resolveQueryReport(el, &own, r)
+	} else {
+		linkReport(el, &own, r)
+		known = len(r.fields) > 0
+	}
+	if !known {
+		return nil, sortErrors(errs)
+	}
+	checkReportDrills(el, &own, map[string]string{})
+	if len(errs) > 0 {
+		return r, sortErrors(errs)
+	}
+	return r, nil
 }
 
 // applyParamSynonyms - param_synonyms kalitlari so'rov parametrlariga mos bo'lishi shart;

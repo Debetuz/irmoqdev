@@ -2742,10 +2742,20 @@ async function formPreviewView(kind, objName) {
         select();
       }
       if (e.data.type === "irmoq-form-select") { sel = e.data; select(); }
+      if (e.data.type === "irmoq-report") {
+        const y = scrollY, old = state.reportPreview; // kiritilgan parametrlar yangi taʼrifga ötadi
+        state.reportPreview = Object.assign({}, e.data, { saved: old ? (old.values ? old.values() : old.saved) : {}, wait: !e.data.auto || !!(old && old.wait) });
+        await render();
+        scrollTo(0, y);
+      }
       if (e.data.type === "irmoq-print") { const y = scrollY; state.printPreview = e.data; await render(); scrollTo(0, y); }
     });
     document.addEventListener("click", (e) => {
       if (!document.body.classList.contains("form-preview")) return;
+      if (state.reportPreview) { // hisobotda forma işlaydi; havola oynadan olib çiqib ketmaydi
+        if (e.target.closest("a[href]")) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       const tab = e.target.closest(".form-tab");
       const el = design.hit(e.clientX, e.clientY) || e.target.closest("[data-fpath]");
       if (!tab || design.moved()) { e.preventDefault(); e.stopPropagation(); }
@@ -2754,7 +2764,7 @@ async function formPreviewView(kind, objName) {
     document.addEventListener("submit", (e) => { if (document.body.classList.contains("form-preview")) e.preventDefault(); }, true);
     // Dizayner tugmalari (2026-12-20): körinişda fokus bo'lsa ham Ctrl+↑/↓, Delete, Insert, Ctrl+Z/Y işlasin.
     document.addEventListener("keydown", (e) => {
-      if (!document.body.classList.contains("form-preview")) return;
+      if (!document.body.classList.contains("form-preview") || state.reportPreview) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const mine = (ctrl && (e.key === "ArrowUp" || e.key === "ArrowDown" || "zyянsыcvxсмч".includes(k))) || (!ctrl && (e.key === "Delete" || e.key === "Insert"));
@@ -2780,7 +2790,15 @@ async function formPreviewView(kind, objName) {
   if (kind === "list-catalog") return catalogList(objName);
   if (kind === "list-document") return documentList(objName);
   if (kind === "journal") return journalView(objName);
+  if (kind === "report") return reportPreviewBody(objName);
   return documentForm(objName, null);
+}
+
+// reportPreviewBody - Konfigurator «Köriş» (O120): saqlanmagan hisobot taʼrifi xabar bilan keladi, parametrlar va natijani haqiqiy
+// hisobot ekrani çizadi.
+function reportPreviewBody(name) {
+  const d = state.reportPreview;
+  return d && d.def ? reportView(name, d) : h("p", { class: "muted empty" }, (d && d.note) || "");
 }
 
 // printPreviewBody - Konfigurator «Köriş» (O107): tayyor javob (print-preview) xabar bilan keladi, çizadigan kod haqiqiy
@@ -8957,7 +8975,9 @@ function renderReport(res, refs, opts = {}) {
   // BI-2: ustun içida gistogramma (data bars) - uzunlik FAQAT ko'rinish uçun parseFloat, matn - aniq qiymat.
   const barMax = {};
   for (const b of opts.bars || []) barMax[b] = Math.max(1e-9, ...res.rows.map((r) => Math.abs(parseFloat(r.cells[b]) || 0)));
-  const body = opts.tree && opts.tree.root ? [] : res.rows.map((r) => h("tr", opts.onRow ? { class: "clickable", title: t("report.drill_hint"), onclick: () => opts.onRow(r) } : null, shown.map((f) => {
+  const first = (list) => (opts.limit ? list.slice(0, opts.limit) : list);
+  const cut = (list) => (opts.limit && list.length > opts.limit ? h("p", { class: "muted small", "data-cut": list.length }, t("report.first_rows", { n: opts.limit, total: list.length })) : null);
+  const body = opts.tree && opts.tree.root ? [] : first(res.rows).map((r) => h("tr", opts.onRow ? { class: "clickable", title: t("report.drill_hint"), onclick: () => opts.onRow(r) } : null, shown.map((f) => {
     const style = r.styles && r.styles[f.name];
     const cls = [isNum(f) ? "num" : "", style ? "cell-" + style : ""].join(" ").trim();
     const cell = fmt(f, r.cells[f.name], refs);
@@ -8978,7 +8998,7 @@ function renderReport(res, refs, opts = {}) {
     const { cols, name, list, overall, total } = totalsRows(res, shown, tr);
     const totalCell = (f, v) => h("td", { class: isNum(total(f)) ? "num" : null }, cellOf(total(f), v));
     const levelCols = new Set(); // yuqorida uçragan guruhlar ustunlari: batafsil qator öşalarning tagida çekinadi
-    const rows = list.map(({ level, label, key, hier, depth, cells }) => {
+    const rows = first(list).map(({ level, label, key, hier, depth, cells }) => {
       if (level) {
         levelCols.add(level.name);
         return h("tr", { class: "group-row" + (hier ? " hier" : "") }, cols.map((f) => (f === label ? h("td", { style: pad(depth) }, key === null ? "" : fmt(level, key, refs)) : totalCell(f, cells[f.name]))));
@@ -8991,6 +9011,7 @@ function renderReport(res, refs, opts = {}) {
     const tfoot = overall ? h("tfoot", null, h("tr", null, cols.map((f) => (f === name ? h("td", null, t("common.total")) : totalCell(f, overall[f.name]))))) : null;
     return h("div", null,
       res.chart && showChart ? reportChart(res, refs) : null,
+      showTable ? cut(list) : null,
       showTable ? h("div", { class: "table-wrap" }, h("table", { class: "grid report tree" }, h("thead", null, reportHead(cols)), h("tbody", null, rows), tfoot)) : null);
   }
   const foot = res.totals
@@ -9001,6 +9022,7 @@ function renderReport(res, refs, opts = {}) {
     : null;
   return h("div", null,
     res.chart && showChart ? reportChart(res, refs) : null,
+    showTable ? cut(res.rows) : null,
     showTable ? h("div", { class: "table-wrap" }, h("table", { class: "grid report" }, h("thead", null, reportHead(shown)), h("tbody", null, body), foot)) : null,
     showTable ? h("p", { class: "muted" }, t("report.source_rows", { n: res.source_rows })) : null);
 }
@@ -9171,17 +9193,21 @@ function savedReportFilters(rep, st) {
   return out;
 }
 
-async function reportView(name) {
-  const rep = metaOf("reports", name);
+// draft - Konfigurator «Köriş» (O120): {def, report, saved, wait}. Taʼrif sxemadan emas, şundan; foydalanuvçi sozlamasi
+// öqilmaydi va yozilmaydi. wait - sörov özgargan: u faqat «Körsatiş» bosilganda ketadi.
+const PREVIEW_ROWS = 100;
+async function reportView(name, draft = null) {
+  const rep = draft ? draft.def : metaOf("reports", name);
   // Foydalanuvchining saqlangan sozlamasi (2026-12-01, B4): ustunlar va filtr qiymatlari.
   let st = {};
-  try { st = (await api("GET", `/api/v1/settings/user/report/${enc(name)}`)) || {}; } catch { st = {}; }
+  if (draft) st = { filters: draft.saved, dates: 1 };
+  else try { st = (await api("GET", `/api/v1/settings/user/report/${enc(name)}`)) || {}; } catch { st = {}; }
   // Nomlangan variantlar (2026-12-01; OneBase "варианты компоновки"): [{name, st}], foydalanuvchiniki.
   let variants = [];
-  try { variants = ((await api("GET", `/api/v1/settings/user/report_variants/${enc(name)}`)) || {}).list || []; } catch { variants = []; }
+  if (!draft) try { variants = ((await api("GET", `/api/v1/settings/user/report_variants/${enc(name)}`)) || {}).list || []; } catch { variants = []; }
   // Umumiy variantlar (admin saqlaydi, hamma ko'radi): tanlovda "★" bilan, qiymati "*nom".
   let shared = [];
-  try { shared = ((await api("GET", `/api/v1/settings/shared/report_variants/${enc(name)}`)) || {}).list || []; } catch { shared = []; }
+  if (!draft) try { shared = ((await api("GET", `/api/v1/settings/shared/report_variants/${enc(name)}`)) || {}).list || []; } catch { shared = []; }
   const isAdmin = !!(state.meta.me || {}).admin;
   const savedF = { ...savedReportFilters(rep, st), ...takeReportPrefill(name), ...routeFilter() }; // drill (0.30) va havoladagi отбор ustun
   // `query:` hisobotida (2026-09-23) filtr — so'rovning &Parametrlari: oraliqqa
@@ -9270,7 +9296,10 @@ async function reportView(name) {
       throw err;
     }
     const qs = queryOf(vals).join("&");
-    const res = await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
+    if (draft) draft.wait = false;
+    const res = draft
+      ? await api("POST", `/api/v1/configurator/reports/${enc(name)}/preview`, { report: draft.report, run: true, params: Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, String(v)])) })
+      : await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
     // TOTALS guruh kalitlari (HIERARCHY - ota hisob/guruh) ham nomi bilan körinsin: yorliqlar shular uçun ham olinadi.
     const extra = [];
     const keysOf = (n) => { for (const c of n.children || []) { if (c.key !== null) extra.push({ cells: { [c.level]: c.key } }); keysOf(c); } };
@@ -9280,7 +9309,7 @@ async function reportView(name) {
     const root = res.query_totals && res.query_totals.root; // qator bölmasa ham umumiy jami bor (COUNT(*) = 0)
     csv.disabled = xlsxBtn.disabled = !res.rows.length && !(root && root.level === "OVERALL");
     lastQs = qs;
-    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(allColumns(res), st), onRow: reportDrillFor(res, vals) || drillFor(res) }));
+    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(allColumns(res), st), limit: draft ? PREVIEW_ROWS : 0, onRow: draft ? null : reportDrillFor(res, vals) || drillFor(res) }));
   });
   const missing = () => rep.query && !entries.some((e) => halfIn(e.inp.el)) && entries.some((e) => e.inp.blank());
   run.addEventListener("click", () => {
@@ -9457,11 +9486,14 @@ async function reportView(name) {
   const presets = fromE ? h("div", { class: "presets" },
     ["day", "month", "year"].map((k) => h("button", { type: "button", class: "btn small", onclick: preset(k) }, t("report.preset_" + k)))) : null;
   if (presets && rangeEl) { presets.classList.add("presets-inline"); rangeEl.append(presets); }
+  const buttons = draft ? [run] : [run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel];
+  if (draft) draft.values = () => snapshot().filters;
   const filterCard = filters.length
     ? h("section", { class: "card report-filter" },
-      formGrid(filterRows, filterCols), rangeEl ? null : presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel))
-    : h("div", { class: "actions-bar" }, run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel);
-  if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
+      formGrid(filterRows, filterCols), rangeEl ? null : presets, h("div", { class: "form-actions" }, buttons))
+    : h("div", { class: "actions-bar" }, buttons);
+  if (draft && draft.wait) out.replaceChildren(h("p", { class: "muted empty" }, t("report.preview_run")));
+  else if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
   else load();
   return h("div", null,
     pageHead(lbl(rep), sourceLabel(rep.source) ? t("report.kicker", { source: sourceLabel(rep.source) }) : ""),

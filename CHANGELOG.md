@@ -5,6 +5,22 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Yangi**
+
+- **Hisobotni saqlamasdan köriş (O120).** Hisobot konstruktorida «Köriş» tugmasi bor: yonida hisobotning özi oçiladi, parametrlarni söraydi
+  va jadval, yakun, rang va diagrammani haqiqiy maʼlumot bilan çizadi. Jadvalda birinçi 100 qator turadi, yakunlar va diagramma hamma qatordan.
+  Rang yoki diagramma özgarsa natija darrov yangilanadi, sörov matni özgarsa «Körsatiş» bosilganda. Fayl va baza özgarmaydi.
+- **Ustunlar röyxatdan tanlanadi (O120).** Sörovli hisobotda rang qoidasi va diagramma ustuni endi qölda yozilmaydi: röyxat sörov matnidan
+  olinadi va u özgargan zahoti yangilanadi, parametrlar ham. Sörovdan olib taşlangan ustunga qöyilgan qoida qizil bölib qoladi, özi öçib
+  ketmaydi. Sörov xatosi qatori bilan aytiladi va muharrirda belgilanadi. Hali qöllanmagan yangi maydon işlatilsa, avval ▶ bosiş kerakligi aytiladi.
+
+**Tuzatildi**
+
+- **Hisobot konstruktorida tanlov haqiqiy qiymatni körsatadi.** Tartib, qoida yoki diagramma hisoblanadigan körsatkiçga yoxud harakat turiga
+  qöyilgan bölsa, röyxat uning örniga birinçi maydonni körsatardi.
+
 ## 0.68.0 (2027-01-01)
 
 **Yangi**
