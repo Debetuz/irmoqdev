@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
+	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
@@ -399,6 +400,14 @@ func TestBackupRestore_CarriesAuthFile(t *testing.T) {
 	}
 	if err := backupCommand(ctx, dbPath, "", 0, matches[0]); err != nil {
 		t.Fatalf("restore: %v", err)
+	}
+	if e, err := sqlite.Open(dbPath); err != nil {
+		t.Fatal(err)
+	} else {
+		v, _, err := e.Setting(ctx, storage.SettingRestored) // baza almaşuvi tiklanganini şundan biladi
+		if _ = e.Close(); err != nil || v == "" {
+			t.Errorf("tiklangan baza belgisi: %q %v", v, err)
+		}
 	}
 	got, _ := os.ReadFile(authFilePath(dbPath))
 	if !strings.Contains(string(got), "boss") {

@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Zaxira nusxa va tiklash (2026-10-01, OneBase "backup" tajribasi). Nusxa `VACUUM INTO` bilan
@@ -103,11 +105,37 @@ func Rotate(dir, prefix string, keep int) ([]string, error) {
 // bazasi ekani); mavjud baza o'chirilmaydi, `<db>.before-restore-<vaqt>` nomiga o'tkaziladi va
 // shu yo'l qaytariladi. Ilova to'xtatilgan bo'lishi kerak (Windows'da ochiq fayl ko'chirilmaydi).
 func Restore(ctx context.Context, backupPath, dbPath string, now time.Time) (string, error) {
+	return restore(ctx, backupPath, dbPath, now, false)
+}
+
+// RestoreMarked - foydalanuvçi buyruğidagi tiklaş (`-restore`): nusxaga SettingRestored belgisi qöyiladi, baza almaşuvi nusxadan
+// keyingi xabarlarni qayta söraydi (api/exchange_restored.go). Dasturning özi şu zahoti qaytargan nusxaga (standalone/formatup.go)
+// belgi kerak emas: orada almaşuv bölmagan.
+func RestoreMarked(ctx context.Context, backupPath, dbPath string, now time.Time) (string, error) {
+	return restore(ctx, backupPath, dbPath, now, true)
+}
+
+func restore(ctx context.Context, backupPath, dbPath string, now time.Time, mark bool) (string, error) {
 	if err := verifyDB(ctx, backupPath); err != nil {
 		return "", err
 	}
 	if err := requireIRMOQ(ctx, backupPath); err != nil {
 		return "", err
+	}
+	// Nusxa va belgi avval yonidagi faylda tayyorlanadi: disk tölsa yoki belgi yozilmasa joriy bazaga tegilmaydi.
+	tmp, err := os.MkdirTemp(filepath.Dir(dbPath), filepath.Base(dbPath)+".restoring-*")
+	if err != nil {
+		return "", fmt.Errorf("restore: vaqtinça papka: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmp) }()
+	staged := filepath.Join(tmp, "baza.db")
+	if err := copyFile(backupPath, staged); err != nil {
+		return "", fmt.Errorf("restore: nusxalash: %w", err)
+	}
+	if mark {
+		if err := markRestored(ctx, staged, now); err != nil {
+			return "", err
+		}
 	}
 	var moved string
 	if _, err := os.Stat(dbPath); err == nil {
@@ -119,14 +147,35 @@ func Restore(ctx context.Context, backupPath, dbPath string, now time.Time) (str
 			_ = os.Rename(dbPath+suffix, moved+suffix)
 		}
 	}
-	if err := copyFile(backupPath, dbPath); err != nil {
+	if err := os.Rename(staged, dbPath); err != nil {
 		if moved != "" { // joyiga qaytarish
-			_ = os.Remove(dbPath)
-			_ = os.Rename(moved, dbPath)
+			for _, suffix := range []string{"", "-wal", "-shm"} {
+				_ = os.Rename(moved+suffix, dbPath+suffix)
+			}
 		}
-		return "", fmt.Errorf("restore: nusxalash: %w", err)
+		return "", fmt.Errorf("restore: nusxani joyiga qöyiş: %w", err)
 	}
 	return moved, nil
+}
+
+func markRestored(ctx context.Context, path string, now time.Time) error {
+	e, err := Open(path)
+	if err != nil {
+		return fmt.Errorf("restore: almaşuv belgisi: %w", err)
+	}
+	if err = e.SetSetting(ctx, storage.SettingRestored, now.UTC().Format(time.RFC3339)); err == nil {
+		var busy, log, done int
+		if err = e.DB().QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &done); err == nil && busy != 0 {
+			err = fmt.Errorf("nusxa band")
+		}
+	}
+	if cerr := e.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("restore: almaşuv belgisi: %w", err)
+	}
+	return nil
 }
 
 func verifyDB(ctx context.Context, path string) error {

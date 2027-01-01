@@ -9,6 +9,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Zaxiradan tiklangan baza almaşuvda maʼlumot yöqotmaydi (O128).** Filial yoki markaz eski nusxadan tiklansa, orada almaşilgan hujjatlar unga heç qaçon
+  qaytmasdi, yangi hujjatlari esa narigi bazada «eski xabar» deb taşlanardi: ikkala tomonda ham «yuborilmagan: 0», xato yöq, kassa va qoldiq har xil.
+  Endi baza buni özi sezadi (`-restore` belgisi yoki narigi bazaning xabaridan), avval töliq xabar oladi, keyin öz yangi hujjatlarini yuboradi. Almaşuv
+  sahifasida «baza nusxadan tiklangan» belgisi turadi. HTTP orqali bitta «Sinxronlaş» yetarli; faylda ikki tomonga bittadan ortiqça fayl kerak.
+- Hujjat raqami hisoblagiçi ham tiklanadi: ilgari keyingi hujjat band raqam olib, saqlanmay qolardi. Tiklangandan keyin band raqam bilan yozib
+  ulgurilgan hujjatga yangi raqam beriladi (tarixda va almaşuv natijasida körinadi), şuning uçun tiklagaç avval sinxronlang.
+- `-restore` nusxani avval yonidagi vaqtinça papkada tayyorlaydi: disk tölsa joriy bazaga tegilmaydi.
+- Ikkala bazada ham yangi platforma bölişi kerak: eskisi bilan tiklangan baza almaşmaydi va buni aytadi.
 - **Fiskal tasdiqni qölda yozib bölmaydi (O125).** `post_external` natija maydonlari (fiskal belgi, QR) oddiy saqlaşda ham qabul qilinardi: kassir
   belgini özi yozsa, çek provayderga bormasdan ötardi. Endi ularni faqat taşqi çaqiruv yozadi, boşqasiga 403 `external_result`: yaratiş, tahrir,
   ötkazilgan hujjat tahriri, sörov tilidagi `UPDATE` va 1C sinxronlaşining standart qiymatlari. Kassir formasida maydon yopiq. Administrator

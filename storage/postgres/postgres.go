@@ -1400,6 +1400,16 @@ RETURNING last_no`
 	return n, nil
 }
 
+// RaiseNumber - storage.NumberRaiser.
+func (t *pgTx) RaiseNumber(ctx context.Context, docType, periodKey string, last int64) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO `+docNumberTable+` (doc_type, period_key, last_no) VALUES ($1, $2, $3)
+ON CONFLICT (doc_type, period_key) DO UPDATE SET last_no = GREATEST(`+docNumberTable+`.last_no, excluded.last_no)`, docType, periodKey, last)
+	if err != nil {
+		return fmt.Errorf("postgres: RaiseNumber (%s/%s): %w", docType, periodKey, translateError(err))
+	}
+	return nil
+}
+
 func (t *pgTx) Commit(ctx context.Context) error {
 	if t.e != nil {
 		if err := t.e.writeVersions(ctx, t.tx, t.hist); err != nil {

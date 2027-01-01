@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -72,6 +73,51 @@ func TestBackupRestore_RoundTrip(t *testing.T) {
 	}
 	if len(recs) != 1 || recs[0].ID != id {
 		t.Fatalf("tiklangan bazada 1 ta yozuv (%s) kutilgan: %d", id, len(recs))
+	}
+}
+
+// Belgi yozilmasa (bu yerda bekor bölgan ctx) joriy bazaga tegilmaydi va yarim tayyor nusxa qolmaydi; yozilsa nusxa belgi bilan tiklanadi.
+func TestRestoreMarked(t *testing.T) {
+	dir, dbPath, e, _ := backupFixture(t)
+	ctx := context.Background()
+	out, err := Backup(ctx, dbPath, filepath.Join(dir, "nusxa.db"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = e.Close()
+	before, _ := os.ReadFile(dbPath)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := markRestored(canceled, out, time.Now()); err == nil {
+		t.Error("bekor bölgan belgi xatosiz")
+	}
+	if _, err := RestoreMarked(canceled, out, dbPath, time.Now()); err == nil {
+		t.Error("bekor bölgan tiklaş ötdi")
+	}
+	if after, _ := os.ReadFile(dbPath); !bytes.Equal(before, after) {
+		t.Error("yiqilgan tiklaş joriy bazaga tegdi")
+	}
+	// Nusxa nomi vaqtinça faylnikiga öxşaydi: tiklaş uni öçirib yubormaydi.
+	named := dbPath + ".restoring"
+	if err := os.Rename(out, named); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RestoreMarked(ctx, named, dbPath, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(named); err != nil {
+		t.Errorf("tanlangan nusxa öçib ketdi: %v", err)
+	}
+	if left, _ := filepath.Glob(dbPath + ".restoring-[0-9]*"); len(left) != 0 {
+		t.Errorf("vaqtinça papka qoldi: %v", left)
+	}
+	e2, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = e2.Close() }()
+	if v, _, err := e2.Setting(ctx, storage.SettingRestored); v == "" || err != nil {
+		t.Errorf("belgi: %q %v", v, err)
 	}
 }
 

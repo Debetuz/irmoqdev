@@ -1054,7 +1054,7 @@ func backupCommand(ctx context.Context, dbPath, backupTo string, keep int, resto
 		return fmt.Errorf("-backup va -restore birga berilmaydi")
 	}
 	if restoreFrom != "" {
-		moved, err := sqlite.Restore(ctx, restoreFrom, dbPath, time.Now())
+		moved, err := sqlite.RestoreMarked(ctx, restoreFrom, dbPath, time.Now())
 		if err != nil {
 			return err
 		}

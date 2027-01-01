@@ -587,6 +587,13 @@ and vet steps. Failed tests are printed as annotations on the run page.
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change
    writers with an advisory lock so sequence order equals commit order.
+   A base restored from a backup (2027-01-01, `api/exchange_restored.go`)
+   starts a new journal generation (`exNode.Log`), takes a FULL message from
+   the other base first and sends no objects until then: its old content would
+   overwrite the newer one. Sequence numbers mean something only together with
+   their generation: a new check or acknowledgement goes through `meet`,
+   `knows`, `ackSince`. A restore command a user runs calls
+   `sqlite.RestoreMarked`.
    A temporary draft never leaves the base (2026-12-28): the export waits
    for a running edit and sends a document held by the stopped repost queue
    as posted (`exchangeOutgoing`), unless its approval no longer matches.

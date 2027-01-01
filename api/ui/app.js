@@ -11644,6 +11644,9 @@ async function metBlock(plan, pbase, reload) {
 
 // Almashuv rejalari (2026-12-07): shu bazaning kodi va raqam prefiksi, tugunlar, sinxronlash, fayl orqali
 // yuborish va qabul qilish. Faqat administrator.
+// renumbered - tiklangan bazada raqami almaşgan hujjatlar (almaşuv natijasi), bir qatordan.
+const renumbered = (res) => (res.renumbered || []).map((x) => `${lbl(metaOf("documents", x.document) || { name: x.document })} ${t("exchange.renumbered", x)}`);
+
 async function exchangeView() {
   const data = await api("GET", "/api/v1/exchange");
   const parts = [pageHead(t("exchange.title"), t("exchange.subtitle"))];
@@ -11670,7 +11673,8 @@ async function exchangeView() {
         try {
           const res = await api("POST", nbase + "/import", JSON.parse(await file.files[0].text()));
           toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : "") + metText(res.met), res.post_errors.length || res.errors.length ? "err" : undefined);
-          if (res.post_errors.length || res.errors.length) window.alert([...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`).join("\n"));
+          const lines = [...[...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`), ...renumbered(res)];
+          if (lines.length) window.alert(lines.join("\n"));
         } catch (err) { toast(err, "err"); }
         reload();
       });
@@ -11678,7 +11682,8 @@ async function exchangeView() {
       return h("tr", null,
         h("td", null, h("b", null, n.code), n.center ? h("span", { class: "badge ok" }, t("exchange.center_badge")) : null, n.title ? h("div", { class: "muted" }, n.title) : null),
         h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
-        h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null),
+        h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null,
+          n.restored ? h("div", { class: "badge warn", title: t("exchange.restored_hint", { code: n.code }) }, t("exchange.restored")) : null),
         h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", n.last_error ? h("div", { class: "err" }, n.last_error) : null),
         h("td", null,
           n.url ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
@@ -11687,7 +11692,7 @@ async function exchangeView() {
               const res = await api("POST", nbase + "/sync", {});
               const cnt = (list) => list.reduce((a, r) => a + r.applied, 0);
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
-              const lines = perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`);
+              const lines = [...perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`), ...res.received.flatMap(renumbered)];
               if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band: qolgan özgarişlar keyingi sinxronlaşda
               toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }) + metText(res.received.reduce((a, r) => a + (r.met || 0), 0)), lines.length ? "err" : undefined);
               if (lines.length) window.alert(lines.join("\n"));

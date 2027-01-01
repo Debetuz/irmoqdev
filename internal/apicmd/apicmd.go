@@ -406,7 +406,7 @@ func backupCommand(backend, dbPath, backupTo string, keep int, restoreFrom strin
 	}
 	ctx := context.Background()
 	if restoreFrom != "" {
-		moved, err := sqlite.Restore(ctx, restoreFrom, dbPath, time.Now())
+		moved, err := sqlite.RestoreMarked(ctx, restoreFrom, dbPath, time.Now())
 		if err != nil {
 			return err
 		}

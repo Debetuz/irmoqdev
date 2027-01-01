@@ -26,9 +26,12 @@ func (s starBases) at(code string) *repostEnv {
 func newStar(t *testing.T) starBases { return newBases(t, true) }
 
 // newBases - center: HQ markaz va ikki filial; aks holda markazi belgilanmagan ikki baza.
-func newBases(t *testing.T, center bool) starBases {
+func newBases(t *testing.T, center bool, edit ...func(fstest.MapFS)) starBases {
 	reg := repostReg(t, func(fs fstest.MapFS) {
 		fs["exchange/branches.yaml"] = &fstest.MapFile{Data: []byte("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Items, Document.CashIn, Document.CashOut]\n")}
+		for _, fn := range edit {
+			fn(fs)
+		}
 	})
 	open := func(code string, nodes ...string) *repostEnv {
 		e := &repostEnv{t: t}

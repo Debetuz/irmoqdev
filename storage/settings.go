@@ -31,6 +31,9 @@ func DropSetting(ctx context.Context, tx Tx, key string) error {
 	return err
 }
 
+// SettingRestored - baza `-restore` bilan zaxiradan tiklangan, almaşuv buni hali hisobga olmagan (api/exchange_restored.go).
+const SettingRestored = "base_restored"
+
 // SettingLockDate — taqiqlash sanasi (1C "Дата запрета изменения"), qiymati "YYYY-MM-DD";
 // bo'sh — taqiq yo'q. Shu kun ham taqiq ichida.
 const SettingLockDate = "lock_date"

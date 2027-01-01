@@ -7543,3 +7543,19 @@ Hujjat tasdiqlangani natija maydonining töldirilgani bilan bilinadi (`PostExter
 - **Administratorga ruxsat qoldi, lekin tarixga yoziladi** (`external_manual`): javob yetib kelmaganda natijani formada kiritadi. Sörov tilida unga ham yöq.
 - **Sxema skriptlari çeklanmadi:** ular işonçli kod (AGENTS 23, 31).
 - **Çegara:** `client` transportida javobni brauzer yetkazadi, server uning haqiqiyligini bilmaydi. Buni faqat provayder imzosi yopadi.
+
+## Zaxiradan tiklangan baza va almaşuv (O128, 2027-01-01)
+
+Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiqlangan deb biladi) va öz jurnalining keyingi raqamlarini.
+
+- **Sezişi xabarning özidan** (`exPeer.After`): narigi baza «sen şunça olgansan» deydi, biz esa kamroq olganmiz. Fayl qölda almaştirilsa yoki PostgreSQL
+  tiklansa ham işlaydi. `-restore` qöşimça belgi qöyadi: raqamlar aynan teng kelgan hol xabardan bilinmaydi.
+- **Raqam davr bilan birga maʼno beradi** (`Log`). Davrsiz narigi baza qabul raqamini pasaytirsa, tiklaşdan oldin faylda qolgan xabarlar yana ötib ketardi.
+- **Avval oladi, keyin yuboradi.** Teskarisi markazning yangi mazmunini nusxadagi eskisi bilan bosardi: narigi baza öz tahririni tasdiqlangan deb
+  biladi va uçraşuv sezmasdi. Ikkala baza tiklangan bölsa markaz, markazsiz - kodi kiçigi birinçi yuboradi.
+- **Töliq xabar, oraliq emas:** narigi bazaning jurnali tasdiqlangan qismni allaqaçon öçirgan.
+- **Tiklangandan keyingi mahalliy tahrir** narigi bazaniki bilan uçraşsa odatdagi qoida işlaydi va yozuvi qoladi. Narigi baza yozuvni nusxadan keyin
+  özgartirganini bilib bölmaydi, şuning uçun uçraşuv ortiqça yozilişi mumkin - jim yöqotişdan yaxşi.
+- **Band raqam:** qaytgan hujjat öz raqamini saqlaydi (narigi bazada, çop etilgan qoğozda şu), yangisiga keyingi böş raqam beriladi. Rad etiş almaşuvni butunlay
+  töxtatardi, foydalanuvçi esa raqamni qölda özgartira olmaydi.
+- **Eski platforma bilan** tiklangan baza almaşmaydi: u davrni bilmaydi, yangi yozuvlarni olmay turib tasdiqlardi.

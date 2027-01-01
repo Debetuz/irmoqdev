@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -166,6 +168,44 @@ func (n *NumberingDef) FormatCtx(ctx context.Context, seq int64, t time.Time) (s
 		return s, nil
 	}
 	return n.Prefix + bp + "-" + s[len(n.Prefix):], nil
+}
+
+// Parse - FormatCtx ga teskari: raqamdan hisoblagiç kaliti va tartib raqami. ok=false - raqam şu bazaning qatoridan emas (boşqa
+// prefiks yoki sxema özgargan).
+func (n *NumberingDef) Parse(ctx context.Context, number string) (key string, seq int64, ok bool) {
+	rest, ok := strings.CutPrefix(number, n.Prefix)
+	if bp := BasePrefixOf(ctx); ok && n.BasePrefix && bp != "" {
+		rest, ok = strings.CutPrefix(rest, bp+"-")
+	}
+	if !ok {
+		return "", 0, false
+	}
+	layout := map[NumberingPeriod]string{NumberingYear: "2006", NumberingMonth: "2006-01"}[n.Period]
+	if layout != "" {
+		if len(rest) <= len(layout) || rest[len(layout)] != '-' {
+			return "", 0, false
+		}
+		key, rest = rest[:len(layout)], rest[len(layout)+1:]
+		if _, err := time.Parse(layout, key); err != nil {
+			return "", 0, false
+		}
+	}
+	if len(rest) != n.Length || strings.Trim(rest, "0123456789") != "" {
+		return "", 0, false
+	}
+	seq, err := strconv.ParseInt(rest, 10, 64)
+	return key, seq, err == nil && seq > 0
+}
+
+// PeriodStart - hisoblagiç kaliti davrining boşi (PeriodKey ga teskari): şu kalitda yangi raqam tuzişga.
+func (n *NumberingDef) PeriodStart(key string) (time.Time, error) {
+	switch n.Period {
+	case NumberingYear:
+		return time.Parse("2006", key)
+	case NumberingMonth:
+		return time.Parse("2006-01", key)
+	}
+	return time.Time{}, nil
 }
 
 // MaxLen — `number` ustunining kengligi (VARCHAR): prefiks + davr kaliti

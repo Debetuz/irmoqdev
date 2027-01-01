@@ -434,6 +434,10 @@ Global tahlil topilmalari (2027-01-01):
   Endi `externalResultInput` (`api/external.go`): yaratiş, `PUT`, `/repost`, DML, 1C standart qiymatlari, SI qoralamasi. Testlar:
   `TestExternalResult_NotByHand`, `TestExternalResult_NotByOneCDefaults`, `TestUI_ExternalResultField`. Çegara: `client` transportida javobni brauzer
   yetkazadi, uni yasab yuboriş mumkin (`docs/kassa.md`).
+- [x] O128 (2027-01-01). Muhim. `[Opus 5.6, high]` Zaxiradan tiklangan baza bilan almaşuv maʼlumotni jimgina yöqotardi (global tahlil, M2). Endi jurnal davri va töliq
+  xabar (`api/exchange_restored.go`), hisoblagiç (`storage.NumberRaiser`), `sqlite.RestoreMarked`. Testlar: `TestExchange_Restored*`, `TestRestoreMarked`.
+  Qolgani: 256 MB dan katta töliq xabar qabul qilinmaydi (O86 j) - şunday baza tiklansa almaşuv töxtab turadi; PostgreSQL `pg_restore` belgi
+  qöymaydi, yangi raqamlar eskisiga aynan teng kelsa sezilmaydi; filialning özi sezgan uçraşuv yozuvi markazdan qaytmaydi.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
