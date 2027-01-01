@@ -14,7 +14,7 @@ import (
 // Telegram boshqaruvi (2026-12-08, telegram.go):
 //
 //	GET    /api/v1/telegram/bots                 botlar, holati (token qaytarilmaydi) - admin
-//	PUT    /api/v1/telegram/bots/{name}          {token?, disabled} - admin; token berilsa getMe bilan tekshiriladi
+//	PUT    /api/v1/telegram/bots/{name}          {token?, disabled, languages?: [oçiq tillar], main_lang?} - admin; token berilsa getMe bilan tekshiriladi
 //	POST   /api/v1/telegram/bots/{name}/test     getMe - admin
 //	GET    /api/v1/telegram/links?bot=           bog'lanishlar - admin
 //	DELETE /api/v1/telegram/links/{bot}/{chat}   bog'lanishni o'chirish - admin
@@ -34,7 +34,12 @@ func (s *Server) handleTGBots(w http.ResponseWriter, r *http.Request) {
 		st.mu.Lock()
 		_, polling := st.loops[strings.ToLower(b.Name)]
 		st.mu.Unlock()
-		out = append(out, map[string]any{"name": b.Name, "synonyms": synJSON(b.Synonyms), "link": b.Link, "handler": b.Handler, "notify": b.Notify, "register": b.Register,
+		langs := s.tgLangsOf(&b, cfg)
+		list := []map[string]any{}
+		for _, tag := range b.Languages {
+			list = append(list, map[string]any{"tag": tag, "name": s.tgLangName(tag), "open": langs.has(tag)})
+		}
+		out = append(out, map[string]any{"name": b.Name, "synonyms": synJSON(b.Synonyms), "languages": list, "main_lang": langs.main, "link": b.Link, "handler": b.Handler, "notify": b.Notify, "register": b.Register,
 			"configured": cfg.Token != "", "disabled": cfg.Disabled, "username": cfg.Username, "polling": polling})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"bots": out})
@@ -47,8 +52,10 @@ func (s *Server) handleTGBotPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Token    *string `json:"token"`
-		Disabled bool    `json:"disabled"`
+		Token     *string   `json:"token"`
+		Disabled  bool      `json:"disabled"`
+		Languages *[]string `json:"languages"`
+		MainLang  *string   `json:"main_lang"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
@@ -60,6 +67,10 @@ func (s *Server) handleTGBotPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg.Disabled = req.Disabled
+	if err := tgSetLangs(def, &cfg, req.Languages, req.MainLang); err != nil {
+		writeError(w, err)
+		return
+	}
 	if req.Token != nil {
 		tok := strings.TrimSpace(*req.Token)
 		if strings.ContainsAny(tok, " /\r\n") {

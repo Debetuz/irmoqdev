@@ -7627,6 +7627,24 @@ Hujjat tasdiqlangani natija maydonining töldirilgani bilan bilinadi (`PostExter
 - **Sxema skriptlari çeklanmadi:** ular işonçli kod (AGENTS 23, 31).
 - **Çegara:** `client` transportida javobni brauzer yetkazadi, server uning haqiqiyligini bilmaydi. Buni faqat provayder imzosi yopadi.
 
+## Telegram boti tillari (2027-01-01)
+
+Loyiha qarori: bot ikki tilda işlasin, til tanlaş platformaning özida bölsin, foydalanuvçi keraksiz tilni sozlamada yopa olsin.
+
+- **Sabab:** skript tilni `message.from.language` dan olardi. Bu Telegram ilovasining tili, özbek mijozlarning köpida u rusça: bot ular bilan rusça
+  gaplaşardi. Platformaning öz xabarlari esa hammaga server tilida ketardi.
+- **Eʼlon ixtiyoriy** (`languages:`): skript qaysi tillarda yoza olişini faqat muallif biladi. Yozilmagan botda heç narsa özgarmaydi, `lang:` tugmasi va
+  `/til` ham skriptga boradi.
+- **Tanlov `tgLink` da emas, alohida kalitda** (`telegram_lang/<bot>/<chat>`): til telefon yuborilişidan OLDIN söraladi, u paytda bog'laniş yöq.
+  Çat bog'lanişi öçirilsa ham til qoladi.
+- **Bazada yopilgan tillar saqlanadi, oçiqlari emas:** konfiguratsiya yangilanib til qöşilsa, u özi oçiq keladi. Mijozning eski tanlovi öçirilmaydi,
+  til qayta oçilsa tiklanadi.
+- **Til yuboriş paytida tanlanadi** (`TelegramSend.In`, `tgOutbox`, `tgBroadcastPlan`): `telegram.send` ni çaqirgan skript mijoz tilini bilmaydi.
+- **Birinçi tanlovdan keyin `event: "start"`, keyingilarida `"language"`:** skript salomlaşişni takrorlamasligi mumkin. Kod bilan (`/start <kod>`) bog'langan
+  çatda ham avval til söraladi, skript `"linked"` emas, `"start"` oladi.
+- **Bog'langan, lekin til tanlamagan mijozning xabari töxtatilmaydi:** asosiy tilda javob oladi. Bog'lanmagani uçun avval til söraladi.
+- **`/til` Telegram menyusiga qöşiladi** (`setMyCommands`), administrator BotFather'da yozgan boşqa buyruqlar saqlanadi.
+
 ## Huquq, çeklov va butunlik: global tahlildan 12 topilma (2027-01-02)
 
 O132-O140.

@@ -27,10 +27,12 @@ type tgFake struct {
 	sent    []map[string]any // sendMessage / sendDocument
 	block   map[string]bool  // shu chatlarga 403
 	srv     *httptest.Server
+	// commands - "Menyu" buyruqlari (getMyCommands / setMyCommands), token böyiça.
+	commands map[string][]any
 }
 
 func newTGFake(t *testing.T) *tgFake {
-	f := &tgFake{block: map[string]bool{}, updates: map[string][]map[string]any{}}
+	f := &tgFake{commands: map[string][]any{}, block: map[string]bool{}, updates: map[string][]map[string]any{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasPrefix(r.URL.Path, "/file/bot") {
@@ -68,9 +70,16 @@ func newTGFake(t *testing.T) *tgFake {
 			deadline := time.Now().Add(150 * time.Millisecond)
 			for {
 				f.mu.Lock()
-				if len(f.updates[token]) > 0 {
-					ups := f.updates[token]
-					f.updates[token] = nil
+				// Haqiqiy Telegram kabi: yangilanişlar offset bilan tasdiqlanguniça qayta beriladi (qayta ulanişda yöqolmaydi).
+				off, _ := body["offset"].(float64)
+				var ups []map[string]any
+				for _, u := range f.updates[token] {
+					if float64(u["update_id"].(int64)) >= off {
+						ups = append(ups, u)
+					}
+				}
+				f.updates[token] = ups
+				if len(ups) > 0 {
 					f.mu.Unlock()
 					ok(ups)
 					return
@@ -84,6 +93,16 @@ func newTGFake(t *testing.T) *tgFake {
 			}
 		case "getFile":
 			ok(map[string]any{"file_id": body["file_id"], "file_path": "voice/1.oga", "file_size": 7})
+		case "getMyCommands":
+			f.mu.Lock()
+			list := append([]any{}, f.commands[token]...)
+			f.mu.Unlock()
+			ok(list)
+		case "setMyCommands":
+			f.mu.Lock()
+			f.commands[token], _ = body["commands"].([]any)
+			f.mu.Unlock()
+			ok(true)
 		case "answerCallbackQuery":
 			ok(true)
 		case "sendMessage", "sendDocument":
@@ -356,6 +375,8 @@ func TestLoad_TelegramBots(t *testing.T) {
 		"kind: app\ntelegram_bots: [{name: a, link: users}, {name: A, link: users}]\n":     "takrorlanmoqda",
 		"kind: app\ntelegram_bots: [{name: a, link: users, register: contact}]\n":          "register: contact faqat",
 		"kind: app\ntelegram_bots: [{name: a, link: users, register: phone}]\n":            "faqat contact",
+		"kind: app\ntelegram_bots: [{name: a, link: users, languages: [o'zbek]}]\n":        "til belgisi",
+		"kind: app\ntelegram_bots: [{name: a, link: users, languages: [ru, ru]}]\n":        "takrorlanmoqda",
 	} {
 		if err := load(app); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v (%q kutilgan)", app, err, want)

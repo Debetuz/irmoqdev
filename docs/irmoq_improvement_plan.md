@@ -447,10 +447,9 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   ajratadi, qoldiq va narxni bazadan aytadi, qoralama buyurtma tuzadi, sotuvçi ötkazgaç mijozga xabar ketadi. Foydalanuvçi faqat bot va SI
   kalitini kiritadi. Namuna yiğildi: soxta Telegram va SI bilan 34 tekşiruv ötdi, haqiqiy bot va Gemini bilan dastlabki ovoz töğri tuşunildi.
   - Namunani `configs/savdo` ga köçiriş: `VoiceRequests` jurnali, `client_bot.yaml`, `VoiceOrderNotice` va har daqiqalik iş, test `api/` da.
-  - Til: bot mijoz GAPIRGAN tilda (özbekça yoki rusça) javob beradi, tanlov saqlanadi va tasdiq xabari ham şu tilda ketadi. Hozir namunada skript
-    hal qiladi. Platformaning öz xabarlari (`tg.*`) esa `tgLang()` orqali butun dastur uçun bitta tilda: til har çat uçun saqlansin
-    (`tgLink`), skriptga `message.lang` berilsin. Mijoz tilni özi ham almaştira olsin.
-  - Özbekça javob yozuvi (kirill yoki lotin) sozlamada tanlansin.
+  - Til - BAJARILDI (2027-01-01): `languages: [uz-Cyrl, ru]`, `/start` da tanlaş, `/til`, har çat uçun saqlaniş, `message.lang`, administrator
+    keraksiz tilni yopadi (tarix «Telegram boti tillari»). Savdo boti köçirilganda `message.from.language` örniga şu işlatilsin.
+  - Özbekça lotin yozuvi: bot `languages` iga `uz-Latn` qöşilib, matnlari yozilsa yetadi.
   - Sozlaş ustasi: bot kaliti, SI kaliti, asosiy ombor va narx turi bitta sahifada tekşiriladi, yetişmagani aytiladi.
   - Işlov yozuvida kataloglar hujjatlardan oldin yoziladi, şuning uçun katalog şu işlovda tuzilgan hujjatga havola qila olmaydi
     ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.

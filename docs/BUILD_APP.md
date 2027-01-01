@@ -234,6 +234,7 @@ telegram_bots:
     link: Catalog.Counterparties        # a chat is linked to an element of this catalog
     handler: Processor.ClientBot        # every message runs this processor (no params)
     register: contact                   # customers link themselves by sending their own phone
+    languages: [uz-Cyrl, ru]            # optional: the platform asks for the language on /start and remembers it
 ```
 
 Script API of the handler (`message`, `reply`, `telegram.link_chat`, buttons): run `irmoq.cmd langref processor`
@@ -244,6 +245,12 @@ The main points:
   (data up to 64 bytes); `reply({text, contact_button: "Send phone"})` - the phone button;
 - `message.contact` = `{phone, first_name, last_name, own}`; only when `own` is true call
   `telegram.link_chat(id)` with the found or created element id (`catalogs.X.add` returns the id);
+- with `languages:` the platform asks for the language on `/start` and `/til`, stores the choice per chat and lets the
+  administrator close a language in **Система -> Telegram**. In the script use `message.lang`, never
+  `message.from.language` (that is the language of the Telegram app). Give texts as `{"uz-Cyrl": "...", ru: "..."}` in
+  `reply`, `telegram.send` and `telegram.broadcast` (also button texts and `contact_button`): each customer gets their own
+  language. Add the switch button to the menu with `for l in message.lang_buttons { buttons = append(buttons, l) }`;
+  it is empty when one language is open. `reply({text, lang: "ru"})` sends one message in another open language;
 - `documents.X.add({header, sections})` creates a document (draft) from the bot; `notify("*", text)` tells the staff.
 
 Change the template's bot only where the request differs. Never call the Telegram API, never put a token in YAML.

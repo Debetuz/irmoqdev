@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,7 @@ import (
 //	    register: contact               # 0.34: mijoz özi bog'lanadi - "telefonni yuboriş" tugmasi (reply contact_button),
 //	                                    # Telegram yuborgan ÖZ raqami (message.contact.own) bilan skript elementni topadi yoki
 //	                                    # yaratadi va telegram.link_chat(id) çaqiradi; /start ham skriptga keladi
+//	    languages: [uz-Cyrl, ru]        # O124: platforma /start da tilni söraydi va saqlaydi, administrator keraksizini yopadi
 //
 // Sxema faqat botning NOMINI va vazifasini e'lon qiladi; token administrator sozlamasida (bazada). Chatni
 // bog'lash - bir martalik kod (`/start <kod>`), kodni IRMOQ beradi (foydalanuvchi o'zi uchun yoki skript
@@ -39,6 +41,8 @@ type TelegramBotDef struct {
 	// Register — "contact" (0.34): bog'lanmagan mijoz telefon raqami orqali özi bog'lanadi (link: Catalog.X va
 	// handler: Processor.X bilan); "" - faqat bir martalik kod.
 	Register string
+	// Languages - bot skripti yoza oladigan tillar (O124), birinçisi asosiy; böş - til tanlanmaydi (bot dastur tilida).
+	Languages []string
 }
 
 type rawTelegramBot struct {
@@ -48,6 +52,8 @@ type rawTelegramBot struct {
 	Handler  string            `yaml:"handler"`
 	Notify   bool              `yaml:"notify"`
 	Register string            `yaml:"register"`
+
+	Languages []string `yaml:"languages"`
 }
 
 func parseTelegramBots(el errorList, raw []rawTelegramBot) []TelegramBotDef {
@@ -92,6 +98,17 @@ func parseTelegramBots(el errorList, raw []rawTelegramBot) []TelegramBotDef {
 			el.addf(path+".register", "App: telegram_bots.%s: register %q - faqat contact", name, r.Register)
 		case b.LinkCatalog == "" || b.HandlerProcessor == "":
 			el.addf(path+".register", "App: telegram_bots.%s: register: contact faqat link: Catalog.<Nom> va handler: Processor.<Nom> bilan", name)
+		}
+		for _, l := range r.Languages {
+			l = strings.TrimSpace(l)
+			switch {
+			case !synonymLangRe.MatchString(l):
+				el.addf(path+".languages", "App: telegram_bots.%s: languages - til belgisi noto'g'ri: %q (masalan uz-Cyrl, uz-Latn, ru, en)", name, l)
+			case slices.Contains(b.Languages, l):
+				el.addf(path+".languages", "App: telegram_bots.%s: languages - %q takrorlanmoqda", name, l)
+			default:
+				b.Languages = append(b.Languages, l)
+			}
 		}
 		if b.Notify && b.Link != "users" {
 			el.addf(path+".notify", "App: telegram_bots.%s: notify faqat link: users bilan", name)

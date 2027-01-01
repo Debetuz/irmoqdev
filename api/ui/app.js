@@ -10887,11 +10887,30 @@ async function telegramView() {
   const cards = (st.bots || []).map((b) => {
     const token = h("input", { type: "password", autocomplete: "new-password", placeholder: b.configured ? t("tg.token_saved") : "123456:ABC..." });
     const disabled = h("input", { type: "checkbox", checked: !!b.disabled });
+    // O124: bot tillari. Yopilgan til asosiy til röyxatidan ham çiqadi.
+    const langs = b.languages || [];
+    const langBoxes = langs.map((l) => ({ tag: l.tag, name: l.name, box: h("input", { type: "checkbox", name: "tg-lang-" + l.tag, checked: !!l.open }) }));
+    const mainLang = h("select", { name: "tg-main-lang" });
+    const fillMain = (want) => {
+      const open = langBoxes.filter((x) => x.box.checked);
+      mainLang.replaceChildren(...open.map((x) => h("option", { value: x.tag }, x.name)));
+      if (open.some((x) => x.tag === want)) mainLang.value = want;
+    };
+    fillMain(b.main_lang);
+    langBoxes.forEach((x) => x.box.addEventListener("change", () => fillMain(mainLang.value)));
+    const langRows = langs.length < 2 ? [] : [
+      [t("tg.langs"), h("div", null, ...langBoxes.map((x) => h("label", { class: "tg-lang" }, x.box, " " + x.name)), h("p", { class: "muted small" }, t("tg.langs_hint")))],
+      [t("tg.main_lang"), h("div", null, mainLang, h("p", { class: "muted small" }, t("tg.main_lang_hint")))]];
     const slot = h("div");
     const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
     save.addEventListener("click", () => act(slot, [save], async () => {
       const body = { disabled: disabled.checked };
       if (token.value.trim()) body.token = token.value.trim();
+      if (langs.length > 1) {
+        body.languages = langBoxes.filter((x) => x.box.checked).map((x) => x.tag);
+        if (!body.languages.length) throw new Error(t("tg.langs_one"));
+        body.main_lang = mainLang.value;
+      }
       await api("PUT", `/api/v1/telegram/bots/${enc(b.name)}`, body);
       toast(t("common.saved"));
       render();
@@ -10918,7 +10937,7 @@ async function telegramView() {
       h("div", { class: "card-head" }, h("h2", null, lbl(b), b.username ? h("span", { class: "muted" }, " @" + b.username) : null), status),
       h("p", { class: "muted small" }, [kind, handler, b.notify ? t("tg.notify") : ""].filter(Boolean).join(" · ")),
       slot,
-      formGrid([[t("tg.token"), h("div", null, token, h("p", { class: "muted small" }, t("tg.token_hint")))], [t("tg.disabled"), disabled]]),
+      formGrid([[t("tg.token"), h("div", null, token, h("p", { class: "muted small" }, t("tg.token_hint")))], ...langRows, [t("tg.disabled"), disabled]]),
       h("div", { class: "form-actions" }, save),
       h("h3", null, t("tg.links") + " (" + mine.length + ")"),
       mine.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },

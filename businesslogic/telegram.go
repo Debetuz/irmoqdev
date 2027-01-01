@@ -23,6 +23,8 @@ import (
 type TelegramButton struct {
 	Text string `json:"text"`
 	Data string `json:"data"`
+	// TextLangs - til -> matn (telegram_lang.go); yuborişdan oldin In() bitta matnni qoldiradi.
+	TextLangs map[string]string `json:"-"`
 }
 
 // TelegramSend — yuboriladigan xabar.
@@ -36,6 +38,10 @@ type TelegramSend struct {
 	ContactButton string `json:"contact_button,omitempty"`
 	// RemoveKeyboard — oldingi klaviaturani (contact_button) yopiş.
 	RemoveKeyboard bool `json:"remove_keyboard,omitempty"`
+	// TextLangs, ContactLangs - til -> matn; Lang - çat tili örniga şu xabar uçun til (oçiq bölmasa hisobga olinmaydi).
+	TextLangs    map[string]string `json:"-"`
+	ContactLangs map[string]string `json:"-"`
+	Lang         string            `json:"-"`
 }
 
 // TelegramLinker — bog'lash kodi (api amalga oshiradi).
@@ -60,10 +66,15 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	default:
 		return t, fmt.Errorf("xabar matn yoki {text, buttons, file, contact_button, remove_keyboard} bo'lishi kerak")
 	}
+	var err error
 	for k, v := range m {
 		switch k {
 		case "text":
-			t.Text, _ = tengo.ToString(v)
+			if t.Text, t.TextLangs, err = telegramText(v); err != nil {
+				return t, fmt.Errorf("text: %w", err)
+			}
+		case "lang":
+			t.Lang, _ = tengo.ToString(v)
 		case "buttons":
 			rows, ok := v.(*tengo.Array)
 			if !ok {
@@ -84,12 +95,15 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 					if !ok || len(pair.Value) != 2 {
 						return t, fmt.Errorf("tugma - [\"matn\", \"ma'lumot\"]")
 					}
-					txt, _ := tengo.ToString(pair.Value[0])
+					txt, langs, err := telegramText(pair.Value[0])
+					if err != nil {
+						return t, fmt.Errorf("tugma: %w", err)
+					}
 					data, _ := tengo.ToString(pair.Value[1])
 					if txt == "" || data == "" || len(data) > 64 {
 						return t, fmt.Errorf("tugma matni bo'sh emas, ma'lumoti 1..64 bayt bo'lishi kerak")
 					}
-					line = append(line, TelegramButton{Text: txt, Data: data})
+					line = append(line, TelegramButton{Text: txt, Data: data, TextLangs: langs})
 				}
 				t.Buttons = append(t.Buttons, line)
 			}
@@ -100,14 +114,16 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 			}
 			t.File = &f
 		case "contact_button":
-			t.ContactButton, _ = tengo.ToString(v)
+			if t.ContactButton, t.ContactLangs, err = telegramText(v); err != nil {
+				return t, fmt.Errorf("contact_button: %w", err)
+			}
 			if strings.TrimSpace(t.ContactButton) == "" {
 				return t, fmt.Errorf("contact_button - tugma matni (bo'ş emas)")
 			}
 		case "remove_keyboard":
 			t.RemoveKeyboard = !v.IsFalsy()
 		default:
-			return t, fmt.Errorf("noma'lum kalit %q (text, buttons, file, contact_button, remove_keyboard)", k)
+			return t, fmt.Errorf("noma'lum kalit %q (text, buttons, file, contact_button, remove_keyboard, lang)", k)
 		}
 	}
 	if strings.TrimSpace(t.Text) == "" && t.File == nil {
@@ -118,6 +134,11 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	}
 	if len([]rune(t.Text)) > 4000 {
 		return t, fmt.Errorf("xabar 4000 belgidan uzun")
+	}
+	for l, s := range t.TextLangs {
+		if len([]rune(s)) > 4000 {
+			return t, fmt.Errorf("xabar 4000 belgidan uzun (%s)", l)
+		}
 	}
 	return t, nil
 }
@@ -203,7 +224,7 @@ type BotMessage struct {
 	ChatID string
 	// Fields — skriptga beriladigan qiymat: {chat_id, text, voice_text, callback, from: {id, name, username, language},
 	// linked (bool), target (ma'lumotnoma elementi id'si yoki undefined), file: {name, mime, size, bytes} | undefined,
-	// event ("start" | "linked" | undefined), contact: {phone, first_name, last_name, own} | undefined}.
+	// event ("start" | "linked" | "language" | undefined), lang, languages, lang_buttons (O124), contact: {phone, first_name, last_name, own} | undefined}.
 	Fields map[string]interface{}
 	// CanLink — shu xabarda mijoz öz telefonini yuborgan va bot register: contact (telegram.link_chat ruxsati).
 	CanLink bool
