@@ -33,6 +33,9 @@ var (
 	errJobState = errors.New("ishni bekor qilib bo'lmaydi")
 )
 
+// bgKindExport - hisobot eksporti: natijasi (fayl) faqat xotirada, bazaga heç narsa yozmaydi.
+const bgKindExport = "export"
+
 type bgJob struct {
 	mu       sync.Mutex
 	ID       string         `json:"id"`
@@ -138,19 +141,6 @@ func (st *bgJobStore) add(j *bgJob) error {
 	return nil
 }
 
-// busy - birorta iş bajarilmoqda (IdleFor).
-func (st *bgJobStore) busy() bool {
-	for _, j := range st.list() {
-		j.mu.Lock()
-		run := j.State == "running"
-		j.mu.Unlock()
-		if run {
-			return true
-		}
-	}
-	return false
-}
-
 func (st *bgJobStore) get(id string) *bgJob {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -235,22 +225,38 @@ func (s *Server) startProcessorJob(r *http.Request, p *metadata.ProcessorDef, pa
 	})
 }
 
-// startBgJob - fon işi: run alohida goroutine'da, holat va natija j da. Bekor qilinganda ham run natija qaytarsa saqlanadi
-// (masalan şu paytgaça ötkazilgan hujjatlar).
-func (s *Server) startBgJob(r *http.Request, kind, object string, run func(ctx context.Context, j *bgJob) (map[string]any, error)) (*bgJob, error) {
-	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
+// beginBgJob - fon işi boşlandi: ctx sörovdan ajratilgan, end - goroutine tugaganda. Iş end gaça ketayotganlar röyxatida
+// turadi: dastur yopilişda uni kutadi (shutdown.go), yopilayotganda yangisi boşlanmaydi (O92).
+func (s *Server) beginBgJob(r *http.Request, kind, object string) (context.Context, *bgJob, func(), error) {
+	id := uuid.NewString()
+	ctx, done, err := s.beginBackground(r, kind, object, id)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	end := func() { cancel(); done() }
 	now := time.Now()
-	j := &bgJob{ID: uuid.NewString(), Kind: kind, Object: object, User: storage.AuditUser(r.Context()), State: "running", Stage: "run",
+	j := &bgJob{ID: id, Kind: kind, Object: object, User: storage.AuditUser(r.Context()), State: "running", Stage: "run",
 		Started: now, Updated: now, cancel: cancel}
 	if pr := principalOf(r); pr != nil {
 		j.User, j.owner = pr.Name, pr
 	}
 	if err := s.bgJobs.add(j); err != nil {
-		cancel()
+		end()
+		return nil, nil, nil, err
+	}
+	return ctx, j, end, nil
+}
+
+// startBgJob - fon işi: run alohida goroutine'da, holat va natija j da. Bekor qilinganda ham run natija qaytarsa saqlanadi
+// (masalan şu paytgaça ötkazilgan hujjatlar).
+func (s *Server) startBgJob(r *http.Request, kind, object string, run func(ctx context.Context, j *bgJob) (map[string]any, error)) (*bgJob, error) {
+	ctx, j, end, err := s.beginBgJob(r, kind, object)
+	if err != nil {
 		return nil, err
 	}
 	go func() {
-		defer cancel()
+		defer end()
 		var res map[string]any
 		var err error
 		func() {

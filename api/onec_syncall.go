@@ -250,12 +250,21 @@ func (s *Server) handleOneCSyncAll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": errOneCBusy.Error(), "code": "duplicate"})
 		return
 	}
-	job := &onecAllJob{ID: uuid.NewString(), Source: name, DryRun: dry, Post: post, From: from, To: to, State: "running",
+	id := uuid.NewString()
+	ctx, end, err := s.beginBackground(r, "onec", name, id) // sörov tugasa ham davom etadi, dastur yopilişda kutadi
+	if err != nil {
+		if !dry {
+			s.onecBulk.Unlock()
+		}
+		writeError(w, err)
+		return
+	}
+	job := &onecAllJob{ID: id, Source: name, DryRun: dry, Post: post, From: from, To: to, State: "running",
 		Stage: "catalogs", Steps: 1 + len(docs), Started: time.Now(), Catalogs: []onecSyncReport{}, Documents: []*onecAllDocReport{}}
 	s.onecJobs.add(job)
-	// Fon ishi so'rov tugagach ham davom etadi: kontekst bekor qilinmaydi, foydalanuvchi va mijoz belgisi saqlanadi.
-	r2 := r.Clone(context.WithoutCancel(r.Context()))
+	r2 := r.Clone(ctx)
 	go func() {
+		defer end()
 		if !dry {
 			defer s.onecBulk.Unlock()
 		}
@@ -265,24 +274,35 @@ func (s *Server) handleOneCSyncAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string, docs []onecPlanDoc, docDefs []map[string]any) {
+	ctx := r.Context()
 	finish := func(state, msg string) {
 		job.update(func() {
 			now := time.Now()
 			job.State, job.Stage, job.Current, job.Error, job.Finished = state, "done", "", msg, &now
 		})
 	}
+	// stopped - dastur yopilmoqda va iş qoldi: olingani joyida, qolgani keyingi safar.
+	stopped := func() bool {
+		if ctx.Err() == nil {
+			return false
+		}
+		finish("failed", context.Cause(ctx).Error())
+		return true
+	}
 	defer func() {
 		if p := recover(); p != nil {
 			finish("failed", fmt.Sprint("ichki xato: ", p))
 		}
 	}()
-	ctx := r.Context()
 	// 1) Ma'lumotnomalar.
 	run := &onecSyncRun{ids: map[string]map[string]string{}}
 	for _, n := range cats {
 		job.update(func() { job.Current = "Catalog." + n })
 		c, _ := s.reg().Catalog(n)
 		if err := s.onecSyncCatalog(ctx, c, run); err != nil {
+			if stopped() {
+				return
+			}
 			finish("failed", fmt.Sprintf("Catalog.%s: %v", n, err))
 			return
 		}
@@ -296,7 +316,10 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 		job.update(func() { job.Catalogs = snap })
 	}
 	if !job.DryRun && (len(run.creates) > 0 || len(run.updates) > 0) {
-		if err := s.writeAllCtx(ctx, run.creates, run.updates); err != nil {
+		if stopped() {
+			return
+		}
+		if err := s.writeAllCtx(context.WithoutCancel(ctx), run.creates, run.updates); err != nil { // boşlangan yozuv oxirigaça boradi
 			finish("failed", fmt.Sprintf("ma'lumotnomalarni yozishda xato (hech narsa yozilmadi): %v", err))
 			return
 		}
@@ -318,16 +341,25 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 		req := onecDocSyncReq{OneC: job.Source, Object: pd.Object, From: job.From, To: job.To, Defaults: docDefs[i], DryRun: job.DryRun, Post: job.Post}
 		base := 0
 		for round := 0; ; round++ {
+			if stopped() {
+				return
+			}
 			out, err := s.onecDocSync(r, doc, req, func(done, total int) {
 				job.update(func() { job.CurDone, job.CurTotal = base+done, base+total })
 			})
 			if err != nil {
+				if stopped() {
+					return
+				}
 				job.update(func() { rep.Error = err.Error() })
 				break
 			}
 			created := intOf(out["created"])
 			remaining := intOf(out["remaining"])
 			job.update(func() { mergeDocReport(rep, out, round == 0) })
+			if out["stopped"] == true && stopped() {
+				return
+			}
 			// Qolgan 1C hujjatlari (bir chaqiruvda 500 tagacha) - keyingi bo'lak; yangi hujjat yaratilmasa to'xtaydi.
 			if job.DryRun || remaining == 0 || created == 0 {
 				break

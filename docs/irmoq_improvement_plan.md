@@ -339,8 +339,9 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
 - [x] O83. Past. Havola maydonida element tanlangaç yoki maydondan çiqilgaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi
   maydonni yopardi (`TestUI_CatalogItemCreate` yuk ostida şundan yiqilgan). `refCombo` dagi `close()` endi yöldagi javobni ham bekor
   qiladi (`seq++`, `api/ui/app.js`), `TestUI_RefListLateAnswer` (2026-12-31).
-- [ ] O92. Örtaça (öqişda). Fon işi (`startBgJob`: `background: true` işlov, eksport, qoralamalarni ötkaziş) dastur yopilganda kutilmaydi: baza
-  yopilsa, yozayotgani yarmida qolişi mumkin. Yeçim varianti: `Server.Shutdown` (`api/shutdown.go`) ularni ham kutsin.
+- [x] O92. Örtaça. Fon işi (`background: true` işlov, eksport, qoralamalarni ötkaziş, 1C bilan «hammasini sinxronlaş») dastur yopilganda
+  kutilmasdi, natijasi yöqolardi. Endi u reglament işlari bilan bitta röyxatda (`beginBackground`, `api/shutdown.go`): yopilişda kutiladi,
+  ulgurmasa töxtatiladi, yangisi boşlanmaydi (2027-01-01).
 - [ ] O93. Past (2026-12-31, kompyuter yuklanganda 40 tadan 1-2). Sahifa töliq qayta oçilganda eski jonli oqim (`/api/v1/events`) har doim ham darhol
   uzilmaydi: `pagehide` da `abort()` bor (`app.js`), lekin yuklama ostida brauzer uni keçiktiradi. 6 ta oqim yig'ilsa sahifa sörovlari
   qotadi. Yeçim varianti: server şu brauzer oynasining oldingi oqimini özi yopsin (oyna belgisi `sessionStorage` da).

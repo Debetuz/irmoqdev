@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,8 +8,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"time"
-
-	"github.com/google/uuid"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -34,16 +31,9 @@ func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
-	now := time.Now()
-	j := &bgJob{ID: uuid.NewString(), Kind: "export", Object: rep.Name, User: storage.AuditUser(r.Context()), State: "running", Stage: "run",
-		Started: now, Updated: now, cancel: cancel}
-	if pr := principalOf(r); pr != nil {
-		j.User, j.owner = pr.Name, pr
-	}
-	s.bgJobs.pruneFiles(now)
-	if err := s.bgJobs.add(j); err != nil {
-		cancel()
+	s.bgJobs.pruneFiles(time.Now())
+	ctx, j, end, err := s.beginBgJob(r, bgKindExport, rep.Name)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -58,7 +48,7 @@ func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 	r2.URL.RawQuery = q.Encode()
 	r2.Body = http.NoBody
 	go func() {
-		defer cancel()
+		defer end()
 		rec := httptest.NewRecorder()
 		var perr error
 		func() {

@@ -98,6 +98,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hujjatning bosma şakli yoki Excel jadvalida havola nomi bölib çiqardi.
 - **Almaştirilgan blank yoki rasm qayta yuklaşda olinadi.** `templates/` dagi fayl öşa nom bilan almaştirilib, YAML özgarmasa, «Qayta yuklaş»
   «sxema özgarmagan» deb eski blankni qoldirardi.
+- **Dastur yopilganda fon işi yöqolmaydi (O92).** Avval fondagi işlov, qoralamalarni ommaviy ötkaziş yoki 1C bilan «hammasini
+  sinxronlaş» ketayotganda dastur yopilsa, iş uzilib, natijasi yöqolardi. Endi dastur uning tugaşini 10 soniyagaça kutadi, ulgurmasa
+  töxtatadi: boşlangan yozuv oxirigaça boradi, hujjatlar faqat orasida töxtaydi. Hisobot eksporti kutilmaydi, uni qayta boşlaş
+  kerak. 1C bilan sinxronlaş ketayotganda dastur özini böş deb hisoblab yopilmaydi va yangilanmaydi.
+- **Qoralamalarni ommaviy ötkaziş bekor qilinganda oxirgi hujjatning tarixi yöqolmaydi.** Bekor qiliş (yoki dastur yopilişi) hujjat
+  ötayotgan paytga töğri kelsa, hujjat ötardi, lekin tarixida «ötkazildi» yozuvi qolmasdi.
+- **Fon işlovini qayta ötkaziş tugaşini kutayotganda ham bekor qiliş mumkin.** Avval u şu paytda «yozilmoqda» deb körinar, tugmasi
+  yopiq bölardi.
 
 ## 0.67.0 (2027-01-01)
 

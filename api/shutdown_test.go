@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -265,3 +266,222 @@ func TestDatasetRefresh_AtShutdown(t *testing.T) {
 }
 
 var _ storage.SettingsStore = (*jobStore)(nil)
+
+// O92: fon işlari yopilişda. Muddati ötgan işlov töxtatiladi va heç narsa yozmaydi, yangi fon işi boşlanmaydi.
+func TestShutdown_Background(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s; endlessProcessor(s) })
+	run := ts.URL + "/api/v1/processors/OpeningStock/run"
+	params := bgParams(t, ts)
+	resp, out := doJSON(t, http.MethodPost, run, params)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("run: %d %v", resp.StatusCode, out)
+	}
+	id := out["job"].(string)
+	waitJob(t, ts, id, func(j map[string]any) bool { return j["message"] == "aylanmoqda" })
+	if err := srv.shutdown(&http.Server{}, time.Second, time.Minute, 50*time.Millisecond, t.Logf); err == nil || !strings.Contains(err.Error(), "processor:OpeningStock") {
+		t.Errorf("tugamagan fon işi: %v", err)
+	}
+	if err := srv.Shutdown(&http.Server{}, time.Second, 10*time.Millisecond, t.Logf); err != nil {
+		t.Errorf("yopiliş: %v", err)
+	}
+	if _, j := doJSON(t, http.MethodGet, ts.URL+"/api/v1/background/"+id, nil); j["state"] != "canceled" {
+		t.Errorf("Shutdown iş tugamasdan qaytdi: %v", j)
+	}
+	if _, items := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/catalogs/Items", nil); len(items) != 0 {
+		t.Errorf("töxtatilgan iş yozmasligi kerak: %v", items)
+	}
+	for _, c := range []struct {
+		url  string
+		body any
+	}{{run, params}, {ts.URL + "/api/v1/reports/StockByItem/export", nil}} {
+		if resp, b := doJSON(t, http.MethodPost, c.url, c.body); resp.StatusCode != http.StatusServiceUnavailable || b["code"] != "busy" {
+			t.Errorf("yopilayotganda %s: %d %v", c.url, resp.StatusCode, b)
+		}
+	}
+	if srv.WorkRunning() {
+		t.Error("rad etilgan iş röyxatda qoldi")
+	}
+}
+
+// Eksport fayli faqat xotirada: dastur yopilsa u baribir yöqoladi, şuning uçun muddat kutilmaydi.
+func TestShutdown_ExportStopsAtOnce(t *testing.T) {
+	var srv *Server
+	testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s })
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	if _, err := srv.startBgJob(r, bgKindExport, "StockByItem", func(ctx context.Context, _ *bgJob) (map[string]any, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Qabul qilingan, lekin hali fon işlari röyxatiga tuşmagan eksport ham (Codex topilmasi, 2027-01-01).
+	ctx, end, err := srv.beginBackground(r, bgKindExport, "StockByItem", "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { <-ctx.Done(); end() }()
+	started := time.Now()
+	if err := srv.shutdown(&http.Server{}, time.Second, time.Minute, 30*time.Second, t.Logf); err != nil || time.Since(started) > 10*time.Second {
+		t.Errorf("yopiliş: %v, %v", err, time.Since(started))
+	}
+}
+
+// 1C bilan "hammasini sinxronlaş" ham fon işi: u ketayotganda dastur böş emas, yopilişda 1C javobi kutilmaydi.
+func TestShutdown_OneCSyncAll(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteSavdoWith(t, func(s *Server) { srv = s })
+	asked := make(chan struct{}, 100)
+	one := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { asked <- struct{}{}; <-r.Context().Done() }))
+	defer one.Close()
+	base := ts.URL + "/api/v1/onec/"
+	if resp, b := doJSON(t, http.MethodPut, base+"sources/buh", map[string]any{"url": one.URL + "/Buh"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ulaniş: %d %v", resp.StatusCode, b)
+	}
+	body := map[string]any{"from": "2026-02-01", "to": "2026-02-28"}
+	resp, b := doJSON(t, http.MethodPost, base+"sources/buh/sync-all", body)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("sync-all: %d %v", resp.StatusCode, b)
+	}
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		_, st := doJSON(t, http.MethodGet, fmt.Sprintf("%ssync-all/%v", base, b["job"]), nil)
+		t.Fatalf("1C'ga sörov ketmadi: %v", st)
+	}
+	if !srv.WorkRunning() || srv.IdleFor() != 0 {
+		t.Error("sinxronlaş ketayotganda dastur böş deb körindi")
+	}
+	if err := srv.Shutdown(&http.Server{}, time.Second, 10*time.Millisecond, t.Logf); err != nil {
+		t.Errorf("yopiliş: %v", err)
+	}
+	if _, st := doJSON(t, http.MethodGet, fmt.Sprintf("%ssync-all/%v", base, b["job"]), nil); st["state"] != "failed" || !strings.Contains(fmt.Sprint(st["error"]), errJobShutdown.Error()) {
+		t.Errorf("sinxronlaş: %v %v", st["state"], st["error"])
+	}
+	for range 2 { // rad etilgan sörov sinxronlaş qulfini uşlab qolmaydi
+		if resp, b := doJSON(t, http.MethodPost, base+"sources/buh/sync-all", body); resp.StatusCode != http.StatusServiceUnavailable {
+			t.Errorf("yopilayotganda: %d %v", resp.StatusCode, b)
+		}
+	}
+}
+
+// beginHook - baza: tranzaksiya oçilişi bilan fn çaqiriladi, err bölsa oçilmaydi.
+type beginHook struct {
+	*sqlite.Engine
+	fn  func()
+	err error
+}
+
+func (h *beginHook) BeginTx(ctx context.Context) (storage.Tx, error) {
+	h.fn()
+	if h.err != nil {
+		return nil, h.err
+	}
+	return h.Engine.BeginTx(ctx)
+}
+
+// Muddat maʼlumotnomalar yozilayotganda tugadi: boşlangan yozuv oxirigaça boradi, 1C'dan olingan elementlar yöqolmaydi.
+func TestShutdown_OneCCatalogWriteFinishes(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteSavdoWith(t, func(s *Server) {
+		srv = s
+		s.Store = &beginHook{s.Store.(*sqlite.Engine), func() { s.jobs().cancelAll(errJobShutdown) }, nil}
+	})
+	data := &fake1CData{rows: map[string][]map[string]any{}}
+	for _, e := range []string{"Catalog_КлассификаторЕдиницИзмерения", "Catalog_Номенклатура", "Catalog_Склады", "Catalog_ДоговорыКонтрагентов"} {
+		data.set(e)
+	}
+	data.set("Catalog_Контрагенты", el1C(20, "ООО Бухоро Савдо", map[string]any{"IsFolder": false, "ИНН": "200000001", "ПИНФЛ": ""}))
+	base := ts.URL + "/api/v1/"
+	if resp, b := doJSON(t, http.MethodPut, base+"onec/sources/buh", map[string]any{"url": fake1CSync(t, data).URL + "/Buh"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ulaniş: %d %v", resp.StatusCode, b)
+	}
+	resp, b := doJSON(t, http.MethodPost, base+"onec/sources/buh/sync-all", map[string]any{"from": "2026-02-01", "to": "2026-02-28"})
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("sync-all: %d %v", resp.StatusCode, b)
+	}
+	if err := srv.Shutdown(&http.Server{}, time.Second, time.Minute, t.Logf); err != nil {
+		t.Fatal(err)
+	}
+	if _, st := doJSON(t, http.MethodGet, fmt.Sprintf("%sonec/sync-all/%v", base, b["job"]), nil); st["state"] != "failed" || st["error"] != errJobShutdown.Error() {
+		t.Errorf("sinxronlaş: %v %v", st["state"], st["error"])
+	}
+	if _, cps := doJSONArray(t, http.MethodGet, base+"catalogs/Counterparties", nil); len(cps) != 1 {
+		t.Errorf("boşlangan yozuv saqlanmadi: %v", cps)
+	}
+	// Yozuvdan keyin iş qolmagan bölsa sinxronlaş tugagan; yozuvning öz xatosi yopiliş sababi bilan almaştirilmaydi.
+	hook := srv.Store.(*beginHook)
+	for i, c := range []struct {
+		err         error
+		state, want string
+	}{{nil, "done", ""}, {errors.New("disk töldi"), "failed", "disk töldi"}} {
+		data.set("Catalog_Контрагенты", el1C(30+i, fmt.Sprint("ООО ", i), map[string]any{"IsFolder": false, "ИНН": fmt.Sprint(300000000 + i), "ПИНФЛ": ""}))
+		ctx, cancel := context.WithCancelCause(t.Context())
+		hook.fn, hook.err = func() { cancel(errJobShutdown) }, c.err
+		job := &onecAllJob{Source: "buh"}
+		srv.runOneCSyncAll(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), job, []string{"Counterparties"}, nil, nil)
+		if job.State != c.state || !strings.Contains(job.Error, c.want) || (c.want == "") != (job.Error == "") {
+			t.Errorf("%d: %s %q", i, job.State, job.Error)
+		}
+	}
+}
+
+// Fon işlovi yozişdan oldin qayta ötkaziş tugaşini kutayotgan edi: bekor bölsa heç narsa yozmaydi (Codex topilmasi, 2027-01-01).
+func TestShutdown_ProcessorWaitingForRepost(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s; p, _ := s.reg().Processor("OpeningStock"); p.Background = true })
+	params := bgParams(t, ts)
+	if !srv.gate.begin() {
+		t.Fatal("qayta ötkaziş boşlanmadi")
+	}
+	resp, out := doJSON(t, http.MethodPost, ts.URL+"/api/v1/processors/OpeningStock/run", params)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("run: %d %v", resp.StatusCode, out)
+	}
+	time.Sleep(200 * time.Millisecond) // skript tugab, kutişga yetsin; yetmasa ham natija şu
+	srv.jobs().cancelAll(errJobShutdown)
+	for end := time.Now().Add(5 * time.Second); len(srv.jobs().names()) > 0 && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if left := srv.jobs().names(); len(left) > 0 {
+		t.Errorf("bekor qilingan iş kutib turibdi: %v", left)
+	}
+	srv.gate.end()
+	if j := waitJob(t, ts, out["job"].(string), func(j map[string]any) bool { return j["state"] != "running" }); j["state"] != "canceled" {
+		t.Errorf("iş: %v", j)
+	}
+	if _, docs := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/documents/Receipt", nil); len(docs) != 0 {
+		t.Errorf("bekor qilingan iş yozdi: %v", docs)
+	}
+}
+
+// Qoralamalarni ötkaziş hujjat yarmida bekor bölsa, şu hujjat ötadi va ötkazilgani tarixga ham yoziladi.
+func TestBulkPost_CanceledKeepsEvent(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteReg(t, repostReg(t, bulkFS), nil, func(s *Server) { srv = s })
+	e := newRepostEnv(t, ts, srv)
+	ids := []string{e.doc("CashIn", "5", "2026-01-03T09:00:00Z", false), e.doc("CashIn", "6", "2026-01-04T09:00:00Z", false)}
+	conds, err := bulkPostRange(bulkPostRequest{From: "2026-01-01", To: "2026-01-31"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	eng := srv.Store.(*sqlite.Engine)
+	srv.Store = &beginHook{eng, cancel, nil}
+	res, err := srv.bulkPost(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), &bgJob{}, srv.reg(), []string{"CashIn"}, conds)
+	if !errors.Is(err, context.Canceled) || res["posted"] != 1 {
+		t.Fatalf("natija: %v %v", res, err)
+	}
+	for i, want := range []int{1, 0} {
+		evs, err := eng.ListEvents(t.Context(), "document", "CashIn", ids[i], 0)
+		n := 0
+		for _, ev := range evs {
+			if ev.Action == "post" {
+				n++
+			}
+		}
+		if err != nil || n != want {
+			t.Errorf("%d-hujjat tarixida ötkaziş: %d %v, kutilgan %d", i+1, n, err, want)
+		}
+	}
+}

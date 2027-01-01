@@ -516,7 +516,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    started). Jobs live in memory (`api/bgjobs.go`, `/api/v1/background`),
    visible to their owner and admins; at most 4 run at once (409
    `jobs_busy`). Do not make an HTTP handler wait for minutes - make the work
-   a background processor. Scheduled jobs (`/api/v1/jobs`, B28) are a
+   a background processor. Start the goroutine only through `beginBgJob` /
+   `beginBackground` (O92): shutdown waits for what is registered there, and
+   nothing else. Scheduled jobs (`/api/v1/jobs`, B28) are a
    different thing: they call processors on a cron.
    A job and its file belong to the account (`bgJob.mine`, `UserEntry.ID`),
    never to the login text; a ready export is dropped when the owner's

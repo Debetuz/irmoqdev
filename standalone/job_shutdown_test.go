@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -234,5 +236,76 @@ func TestWaitUpdateExit(t *testing.T) {
 	waitUpdateExit(func() string { return "band" }, 0, 50*time.Millisecond)
 	if d := time.Since(start); d < 50*time.Millisecond || d > 5*time.Second {
 		t.Errorf("çegara: %v", d)
+	}
+}
+
+// runBackground - Slow işlovi foydalanuvçi sörovi bilan fonda boşlanadi.
+func runBackground(t *testing.T, url string) {
+	t.Helper()
+	resp, err := http.Post(url+"/api/v1/processors/Slow/run", "application/json", strings.NewReader(`{"params":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var j map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&j); err != nil || resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("fon işi: %d %v %v", resp.StatusCode, j, err)
+	}
+	st, err := http.Get(fmt.Sprintf("%s/api/v1/background/%v", url, j["job"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Body.Close()
+	if err := json.NewDecoder(st.Body).Decode(&j); err != nil || j["state"] != "running" {
+		t.Fatalf("fon işi ketmayapti: %v %v", j, err)
+	}
+}
+
+// O92: foydalanuvçi boşlagan fon işi ham baza yopilişidan oldin tugaydi. Avval u kutilmasdi, natijasi yöqolardi.
+func TestRun_ShutdownWaitsForBackground(t *testing.T) {
+	// "kutiladi": işlov şu sörov javobini kutib turadi, javob esa yopiliş boşlangandan keyin keladi.
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	gate := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hold }))
+	defer gate.Close()
+	defer release() // Close javobni kutadi: test yarmida yiqilsa ham oçilsin
+	for _, c := range []struct {
+		name, script string
+		grace        time.Duration
+		items        int
+	}{
+		{"kutiladi", "http.get(\"" + gate.URL + "\")\ncatalogs.Items.add({title: \"fon\"})", time.Minute, 1},
+		{"ulgurmasa töxtatiladi", "catalogs.Items.add({title: \"fon\"})\nfor true {}", 50 * time.Millisecond, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			old := jobGrace
+			jobGrace = c.grace
+			defer func() { jobGrace = old }()
+			fs := everyMinute(c.script)
+			delete(fs, "scheduled/tick.yaml")
+			fs["app.yaml"] = &fstest.MapFile{Data: []byte("kind: app\nhttp_allowed_domains: [127.0.0.1]\n")}
+			db := filepath.Join(testutil.TempDir(t), "app.db")
+			url, stop := startApp(t, fs, db)
+			runBackground(t, url)
+			if c.items > 0 {
+				go func() {
+					defer release()
+					for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+						resp, err := http.Get(url + "/api/v1/schema")
+						if err != nil { // yangi ulaniş olinmayapti: yopiliş boşlandi
+							return
+						}
+						_ = resp.Body.Close()
+					}
+				}()
+			}
+			if err := stop(); err != nil {
+				t.Fatalf("yopiliş: %v", err)
+			}
+			var n int
+			if err := openDB(t, db).DB().QueryRow("SELECT count(*) FROM catalog_items").Scan(&n); err != nil || n != c.items {
+				t.Errorf("yozilgan elementlar: %d %v, kutilgan %d", n, err, c.items)
+			}
+		})
 	}
 }

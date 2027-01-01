@@ -182,7 +182,12 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 	}
 	var errs []onecDocSyncErr
 	nErr := 0
+	stopped := false // sinxronlaş bekor bölib, hujjatlar qoldi: ular xato emas, keyingi safar olinadi
 	addErr := func(row map[string]any, e error) {
+		if r.Context().Err() != nil {
+			stopped = true
+			return
+		}
 		nErr++
 		if len(errs) < onecDocSyncErrMax {
 			errs = append(errs, onecDocSyncErr{Key: strings.ToLower(asString(row["Ref_Key"])), Number: asString(row["Number"]),
@@ -256,6 +261,10 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		rv := &onecResolver{s: s, ctx: r.Context()}
 		ok := 0
 		for i, row := range fresh {
+			if r.Context().Err() != nil {
+				stopped = true
+				break
+			}
 			if progress != nil {
 				progress(i, len(fresh))
 			}
@@ -284,6 +293,10 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		posted := 0
 		touched := map[string]bool{}
 		for i, row := range fresh {
+			if r.Context().Err() != nil {
+				stopped = true
+				break
+			}
 			if progress != nil {
 				progress(i, len(fresh))
 			}
@@ -340,6 +353,9 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 			s.publishPosting(doc, client)
 		}
 		out["created"], out["posted"], out["documents"] = len(created), posted, nonNilSlice(created)
+	}
+	if stopped {
+		out["stopped"] = true
 	}
 	out["errors_count"], out["errors"], out["missing_fields"] = nErr, nonNilSlice(errs), missingFields
 	cd := map[string]any{} // skript bo'sh qoldirgan maydonlar uchun konstantadan keladigan qiymat (dialogda oldindan)
