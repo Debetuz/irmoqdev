@@ -405,6 +405,11 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   maydonlar alohida hisoblanişi kerak (Codex, O113 tekşiruvi).
 - [ ] O116. Past. `[Opus 5.6, medium]` `row_access` SQL va Go'da (`rowScope.matches`, `api/rls.go`) bir xil solişturmaydi: maydon nomi katta harf bilan yozilsa SQL topadi, Go topmaydi;
   maydon böş va foydalanuvçi belgisi aynan `<nil>` matni bölsa Go mos deydi. Bitta umumiy solişturiş va nom tekşiruvi sxema yuklaşda (Codex, O113 tekşiruvi).
+- [ ] O117. Örtaça. `[Opus 5.6, high]` Bir neça faylli sxema yozuvi bazadagi qatlam rejimida (`layerFiles`) bitta amal emas: örtada uzilsa bir qismi yozilgan
+  qoladi, orqaga qaytariş (`undo`, `api/schemawrite.go`) xato bersa bu aytilmaydi. Papka rejimida bu hol `pending.json` bilan yopilgan. Yordam matnining
+  tillari ham bittalab yoziladi (`api/configurator_help.go`). Yeçim: qatlam fayllari bitta tranzaksiyada, qaytariş xatosi javobda (Codex, O114 tekşiruvi).
+- [ ] O118. Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
+  qabul qilgan bazada hujjatlar bor, tuzilma daraxti esa böş (Codex, 0.68.0 tekşiruvi).
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi

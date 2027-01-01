@@ -7363,6 +7363,12 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
   - hisobot butunlay qayta yozilmaydi, faqat farqi (`mergeReport`): izoh va dizayner bilmaydigan kalitlar qoladi;
   - maydon nomi almaşsa eski nomi `was` da keladi, şunda `id` va sinonimlar saqlanadi;
   - tozalaş va öçiriş javobi kelguniça dizayner qulflanadi (`designerWipe`), obyektni öçiriş ham belgi bilan.
+- **Ikkinçi Codex tekşiruvidan keyin:**
+  - `<<` orqali kelgan kalit öçirilsa xarita langardan ajraladi (`setYAMLKey`), içidagisi özgarsa oldin mahalliy nusxa olinadi (`yamlPin`):
+    aks holda öçirilgan rol huquqi meros bölib qaytardi. Langarga ulangan boşqa joylar eski holida qoladi;
+  - `was: ""` - yangi maydon: nomi bir xil eski maydonning `id` va sozlamalarini olmaydi. `was` yöq (eski mijoz) - avvalgidek nomi böyiça;
+  - dizayner `dzGet` bilan oçiladi: keçikkan javob yangi oçilganini almaştirmaydi; navbatdagi saqlaş dizayner taşlab ketilgan bölsa ketmaydi;
+  - sörovda qolmagan parametrning `param_synonyms` yozuvi olib taşlanadi: sxema uni rad etadi, konstruktorda esa tuzatadigan joyi yöq.
 - **Rad etilgani:** belgini majburiy qiliş (skript va eski mijozlar sinadi); belgini sxemadan keyin öqiş (jim yöqoliş qaytadi); ruxsatlar
   röyxatining tartibi özgarganini ziddiyat demaslik (ortiqça rad etiş zararsiz); bitta papkani ikki server jarayoni yozişi (navbat bitta
   jarayon uçun, bunday işlatiş qöllanmaydi).
@@ -7383,9 +7389,12 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
   olgan hisobga rasm 10 daqiqaga oçiladi (`api/image_grant.go`, xotirada). Foydalanuvçi sörovda özi yuborgan id bundan mustasno.
 - **Brauzer keşi `no-cache` + `ETag`** (avval 24 soat serversiz): huquq olib qöyilsa darhol işlaydi, özgarmagan rasm 304 bilan tanasiz qaytadi.
 - **Tabel qismi va hujjat doirasi bitta SQL sörovda** (`OpChildContains`): alohida öqilsa orada hujjat boşqa doiraga ötişi mumkin, 100 000 hujjatdagi
-  logotip esa hamma qatorni xotiraga olardi.
+  logotip esa hamma qatorni xotiraga olardi. Xususiyat kaliti aniq solişturiladi (`ChildContains.Member`): JSON içidan matn qidirilsa, rasm
+  bölmagan xususiyatda turgan id ham rasmni oçardi.
+- **Vaqtinça ruxsat huquq bilan birga tugaydi** (`imageGrant.who`, `sameRights`), id esa faqat rasm turadigan joydan olinadi (`imageNames`: sarlavha va har
+  tabel qismi alohida). Brauzer keşi bitta tokenniki: hisob almaşsa taşlanadi.
 - **Codex topilmalaridan rad etilgani:** heç qayerda turmagan rasm hamma rasm maydonini köra oladigan foydalanuvçiga berilişi (u şundoq ham hammasini
-  köradi); maketda skript bergan rasm (bu matn kabi skript muallifining tanlovi); xususiyat içidagi xususiyatlar rejasi (qiymatning özi ham öqilmaydi).
+  köradi); maketda yoki işlovda skript bergan rasm (bu matn kabi skript muallifining tanlovi); xususiyat içidagi xususiyatlar rejasi (qiymatning özi ham öqilmaydi).
 - **Ataylab qolgani:** idʼni bilgan va biror rasm maydoniga yoza oladigan kişi uni öz yozuviga qöyib, rasmni oçişi mumkin. Saqlaşda rad etiş skript yoki
   «asosida kiritiş» töldirgan rasmni ham tösardi; qöyilgani tarixi yoqilgan (`history`) obyektda körinadi.
 
@@ -7398,3 +7407,7 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
   boşqa hisob bilan kiriş yöli qolmasdi. Bunday sessiya darhol yopiladi.
 - **Bekor qilingan uriniş hisobga olinmaydi**: keçikkan javob oynani yopmaydi va token yozmaydi. Javob 20 soniyada kelmasa uriniş töxtaydi.
 - **Oyna oçiqligida orqadagi sahifa `inert`**, Esc sahifa darajasida eşitiladi: öçirilgan tugmada fokus yöqolib, Esc işlamay qolardi.
+- **Oyna bitta sörovga bir marta çiqadi**: kirilgandan keyin ham 401 kelsa xato qaytadi, aks holda oyna tugamasdi. Oddiy foydalanuvçi tokeni
+  (403) uçun ham administrator kirişi taklif qilinadi; bekor qilinsa şu token uçun qayta söralmaydi.
+- **Server bergan, lekin qabul qilinmagan sessiya yopiladi** (bekor qiliş, muddat, administrator emas). Şuning uçun uriniş bekor qilinganda kiriş
+  sörovi uzilmaydi: uzilsa server oçgan sessiyaning tokeni bilinmay qolardi.

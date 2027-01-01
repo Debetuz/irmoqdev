@@ -62,17 +62,25 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Konfiguratorga ikki bosqiçli kod bilan kiriladi (O112).** Kodi yoqilgan administrator Konfiguratorni töğridan-töğri oça olmasdi: avval
   dasturning öziga kirişi kerak edi. Endi öz kiriş oynasi bor: parol yaşirin yoziladi, kerak bölsa kod söraladi, xato şu oynada aytiladi.
   Administrator bölmagan hisob bilan kirilsa, oyna buni aytadi va yopilmaydi. Fayl yuklaş, eksport va bosma şaklni köriş ham sessiya
-  tugaganda şu oynani oçadi va kirilgandan keyin davom etadi.
+  tugaganda şu oynani oçadi va kirilgandan keyin davom etadi. Brauzerda oddiy foydalanuvçi kirgan bölsa ham administrator kirişi taklif qilinadi.
 - **Rasm yozuvning öz huquqi bilan oçiladi (O113).** Rasm manzilini (idʼsini) bilgan har kirgan foydalanuvçi uni yuklab ola olardi: yozuv unga
   yopiq yoki rasm maydoni yaşirin bölsa ham. Endi rasm turgan obyektni öqiş huquqi, yaşirin maydonlar va qator çeklovi tekşiriladi, mos kelmasa
   javob «topilmadi». Yuklagan kişi rasmini forma saqlanmasdan ham köradi, konstantadagi logotip hammaga oçiq. Tarixdagi eski rasm va işlov natijasidagi
   rasm uni körgan hisobga oçiladi. Brauzer saqlagan rasmni endi har safar serverdan sörab oladi: huquq olib qöyilsa, rasm ham yopiladi.
+- **Forma rasmi va formatlangan matn skriptga (`on_change`) yangi qiymati bilan yetadi.** Rasm tanlanganda skript yuklaş tugamasdan işlab, eski
+  qiymatni olardi, rasm öçirilganda yoki matn özgarganda esa işlamasdi. Sekin yuklangan rasm keyin tanlanganini almaştirmaydi.
 - **Xususiyatlar röyxatida rasm.** Xususiyatlar rejasidagi rasm turidagi qiymat kartoçkada idʼsi bilan emas, rasmning özi bölib çiqadi.
 - **Konfigurator eskirgan nusxani saqlamaydi.** Fayl matni yoki obyekt xossalari boşqa oynada özgargan bölsa, saqlaş uni jimgina öçirardi;
   endi bu aytiladi va heç narsa yozilmaydi (solişturiladigani - faqat siz özgartirgan xossalar). Saqlaş javobi kelguniça yozilgan özgariş ham yöqolmaydi. Sekin tarmoqda bir hujjatdan
   boşqasiga tez ötilganda birinçisining bosma şakllari ikkinçisiga yozilib ketişi mumkin edi - tuzatildi.
   Maydonlar, rol, hisobot, forma, röyxat, jurnal va buyruqlar paneli muharrirlari, sinonim, yordam matni, umumiy sozlama va obyektni
   öçiriş ham şunday. Faqat siz özgartirgan qism yoziladi: boşqa oynada saqlangan qoşni qism joyida qoladi (O114).
+- **Konfiguratorda öçirilgan sozlama haqiqatan öçadi.** YAML'da `<<` bilan umumiy bölakdan olingan rol huquqi, forma yoki sarlavha «saqlandi» deyilgandan
+  keyin ham qolardi. Sörovdan parametr olib taşlansa, uning `param_synonyms` dagi nomi ham ketadi: avval hisobot saqlanmasdi. Öçirilgan maydon
+  örniga şu nomli yangisi qöşilsa, eskisining `id` va sozlamalarini olmaydi. Buzuq hisobot fayli ustidan yozilmaydi.
+- **Excel blankda yaşirin ustundagi belgi qatorni takrorlatmaydi.** Yaşirin yoki çop sohasidan taşqaridagi `{rows.qty}` tufayli oddiy matnli qator
+  maketda har tovarga takrorlanardi.
+- **Sörov konstruktorida sanalar röyxati sinaladi.** `IN (&Dates)` parametriga sana maydoni örniga matn maydoni çiqadi, `IN (&N + 1)` esa röyxat deb hisoblanmaydi.
 - **Dizaynerda saqlaş YAML'dagi boşqa narsani öçirmaydi.** Hisobot dizayneri özi bilmaydigan kalitlarni (`param_synonyms`) va izohlarni,
   nomi almaştirilgan maydon esa `id` va sinonimlarini yöqotardi. Nomi faqat harf kattaligi bilan farq qiladigan hisobot boşqasining
   ustidan yozilardi - endi xato çiqadi.
