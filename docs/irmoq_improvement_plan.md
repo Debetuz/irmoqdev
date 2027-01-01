@@ -454,6 +454,19 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   - Işlov yozuvida kataloglar hujjatlardan oldin yoziladi, şuning uçun katalog şu işlovda tuzilgan hujjatga havola qila olmaydi
     ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.
   - Keyin, alohida qaror bilan: bot içida jonli suhbat (Mini App mikrofoni tekşirilmagan) va telefon raqamiga qönğiroq (ATS).
+- [ ] O148. Katta. `[Opus 5.6, xhigh]` Telefon roboti platforma içida (loyiha qarori, 2027-01-02: rejaga yozildi, boşlaş alohida ruxsat bilan): mijoz
+  qönğiroq qiladi, robot özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, qoralama buyurtma tuzadi. Namuna alohida dastur bölib
+  işlaydi (`RobotSotuvchi`, Go): mikrofon bilan haqiqiy Gemini da, SIP operator qismi faqat soxta operatorda sinalgan. OneBase'da ovozli robot
+  yöq: faqat qönğiroq kartoçkasi, jurnal va bir bosişda qönğiroq (75-reja).
+  - Boşlaş şartlari: (a) namuna haqiqiy SIP raqamda 1-2 hafta qönğiroq qabul qilgan; (b) O124 dagi ovozli buyurtma `configs/savdo` ga köçgan.
+  - Çegara: Go'da faqat SIP, ovoz va SI bilan jonli aloqa. Robot nima sotişi, nimani söraşi va buyurtmani qanday yozişi YAML va Tengo'da,
+    Telegram boti kabi. Eʼlon qilinmasa port oçilmaydi, jadval va xarajat yöq. Yangi `kind:` kerakmi yoki mavjudiga bölim yetadimi - 1-bosqiçda.
+  - 1-bosqiç `[Opus 5.6, xhigh]`: loyiha va tahdidlar röyxati (begona qönğiroq, soxta raqam, SI xatosi, robot yiqilsa dastur işlayveradi). Kod yöq.
+  - 2-bosqiç `[Opus 5.6, high]`: SIP, ovoz va SI aloqasini namunadan `internal/` ga testlari bilan köçiriş; CGO va yangi majburiy kutubxona yöq.
+  - 3-bosqiç `[Opus 5.6, xhigh]`: YAML eʼloni, Tengo vositalari, huquqlar; buyurtma faqat qoralama va mijoz summani eşitib rozi bölgaç.
+  - 4-bosqiç `[Opus 5.6, high]`: sozlama oynasi, bazadagi qönğiroqlar jurnali, şifrlangan kalit va parol, sarf hisobi, 4 til.
+  - 5-bosqiç `[Sonnet 5.6, high]`: `configs/savdo` da tayyor robot, yöriqnoma va dars.
+  - Tayyor belgisi: foydalanuvçi faqat SIP login va SI kalitini kiritadi, haqiqiy qönğiroqda qoralama buyurtma yoziladi, alohida .exe kerak emas.
 
 Hisobot konstruktori (2027-01-01):
 - [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,
