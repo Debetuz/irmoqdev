@@ -5,6 +5,12 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+- Köp ustunli guruh (`form.groups[].columns: 2..4`, hisobot filtri): joy yetmasa ustunlar soni özi kamayadi, oyna kengaysa qaytadi.
+  Ilgari uzun nomli maydonlar oddiy 1366 px ekranda ham 53 px ga, 800 px da 18 px ga siqilib, kartadan çiqib ketardi.
+
 ## 0.69.0 (2027-01-02)
 
 **Yangi**

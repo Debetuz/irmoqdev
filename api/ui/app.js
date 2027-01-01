@@ -2183,7 +2183,30 @@ function buildInput(f, value, opts) {
 
 function formGrid(rows, columns) {
   const cls = "form-grid" + (columns > 1 ? ` cols-${columns}` : "");
-  return h("div", { class: cls }, rows.map(([label, el]) => [h("label", null, label), el]));
+  const grid = h("div", { class: cls }, rows.map(([label, el]) => [h("label", null, label), el]));
+  if (columns > 1) fitColumns(grid, columns);
+  return grid;
+}
+
+// fitColumns - eʼlon qilingan ustunlar sig'masa (maydon minField dan tor), ularni kamaytiradi; joy çiqsa qaytaradi. Media sörov bunga
+// yetmaydi: joy oynadan taşqari yorliqlar uzunligi, çap menyu va masştabga ham bog'liq.
+function fitColumns(grid, max) {
+  // Eng tor maydon: sana kesilmasin, havolada tugmadan taşqari nomga ham joy qolsin. Davr (.filter-range) butun qatorda - hisobga kirmaydi.
+  const has = (sel) => [...grid.querySelectorAll(sel)].some((e) => !e.closest(".filter-range"));
+  const minField = has("input[type=datetime-local]") ? 195 : has(".ref-field") ? 160 : has("input[type=date]") ? 130 : 100;
+  const fit = () => {
+    if (!grid.clientWidth) return; // hali sahifada emas yoki yopiq sahifada
+    for (let n = max; n >= 1; n--) {
+      for (let i = 2; i <= max; i++) grid.classList.toggle(`cols-${i}`, i === n);
+      const w = getComputedStyle(grid).gridTemplateColumns.split(" ").map(parseFloat); // yorliq, maydon, yorliq, maydon...
+      if (w.length <= 2 || (w.every((x, i) => i % 2 === 0 || x >= minField) && grid.scrollWidth <= grid.clientWidth)) return;
+    }
+  };
+  // Kenglik öz balandligi bilan özgarmaydigan elementda kuzatiladi: gridning özi kuzatilsa har moslaş kuzatuvçini qayta uyg'otardi.
+  const ruler = h("span", { class: "fit-ruler" });
+  grid.append(ruler);
+  new ResizeObserver(fit).observe(ruler);
+  new MutationObserver(fit).observe(grid, { subtree: true, attributes: true, attributeFilter: ["hidden"] }); // visible_when
 }
 
 // headerGroups — schema.form (metadata.FormDef, 2026-09-18, "Forma
