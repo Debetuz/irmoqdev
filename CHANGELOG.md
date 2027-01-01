@@ -7,6 +7,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi reliz
 
+**Yangi**
+
+- **`irmoq check` yaşirin maydon skript yoki dataset orqali körinib qolişidan ogohlantiradi (O119).** Rol maydonni yaşirsa (`hidden_fields`), skript
+  uni baribir köradi: hisob-kitobga kerak. Endi skript qiymatni xabarga (`reject`, `user_message`, `ask`) qöşsa yoki oçiq maydonga yozsa (`before_write`,
+  asosida kiritiş), tekşiruv qatorini va rolni aytadi. Dataset ustuni yaşirin maydondan olingan, dataset esa öşa rolga oçiq bölsa ham. Bu ogohlantiriş:
+  skript avvalgidek işlaydi.
+
 **Tuzatildi**
 
 - **Konfigurator: bazadagi qatlamda bir neça fayl birga saqlanadi (O117).** Konfiguratsiya `.exe` içida, mijoz özgarişlari bazada turganda qayta nomlaş,

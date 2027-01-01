@@ -7497,3 +7497,15 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   qaysi tomon tanlanişidan qatʼi nazar yoziladi.
 - **Rejaga kirmagan ota yuborilmaydi**: u hujjat narigi bazada heç qaçon bölmaydi.
 - **Format raqami oşirilmadi.** Eski platforma notaniş maydonni tuşirib qoldiradi, hujjatlar avvalgidek almaşinadi; keyin töliq almaşuv yetişmaganini qöşadi.
+
+## Yaşirin maydon skript va dataset orqali körinişi: ogohlantiriş (O119, 2027-01-01)
+
+**Loyiha qarori (2027-01-01): skript töliq yozuvni köraveradi, `irmoq check` esa qiymat rolga körinadigan joyga çiqsa ogohlantiradi.**
+
+- **Rad etilgan yöl:** skriptga maskalangan maʼlumot beriş. Tannarxga tayangan hisob-kitob rolga qarab boşqaça çiqardi yoki yiqilardi.
+- **Xato emas, ogohlantiriş:** baʼzan muallif buni ataylab qiladi (kassirga faqat yakuniy narx). Çiqiş kodi 0 qoladi.
+- **Faqat şu natijani köra oladigan rol aytiladi:** ötkazmaydigan rolga `post_question` matni, yangi hujjat yarata olmaydiganga «asosida» natijasi bormaydi.
+- **Nişon maydonini öşa rol ham yaşirsa - ogohlantiriş yöq.** Solişturiş (`cost > 5`) va `COUNT` ham qiymatni aytmaydi.
+- **Forma skriptlari va çop maketi tekşirilmaydi:** birinçisiga qiymatni forma beradi, ikkinçisiga yaşirin maydon olib taşlangan holda beriladi.
+- **Çegara:** sörov natijasi, modul funksiyasi va qayta yozilgan özgaruvçi orqali kelgan qiymat aytilmaydi. Yolg'on ogohlantiriş ötkazib yuborilganidan
+  yomonroq: odam hammasini öqimay qöyadi.

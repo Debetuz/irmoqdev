@@ -415,10 +415,13 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O118 (2027-01-01). Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
   qabul qilgan bazada hujjatlar bor, tuzilma daraxti esa böş (Codex, 0.68.0 tekşiruvi).
   **Tuzatildi:** xabarda `based_on` (`exchangeLinks`, `saveLinks`), faqat rejadagi hujjatlar orasida. Test: `api/exchange_links_test.go`.
-- [ ] O119. Örtaça. `[Opus 5.6, high]` Yaşirin maydon (`hidden_fields`) skript va dataset orqali körinişi mumkin: «asosida kiritiş» skripti manbadagi yaşirin
+- [x] O119 (2027-01-01). Örtaça. `[Opus 5.6, high]` Yaşirin maydon (`hidden_fields`) skript va dataset orqali körinişi mumkin: «asosida kiritiş» skripti manbadagi yaşirin
   qiymatni oçiq maydonga köçiradi; `post_question`, `reject` va `user_message` matni uni aytadi; `row_access.datasets` qoidasi bor datasetda yaşirin ustun
   ham öqiladi; `before_write` foydalanuvçi bergan qiymatni yopiq maydonga yozadi. Hozir bu konfiguratsiya muallifining tanlovi deb olinadi. Oldin loyiha
   egasidan: skriptga maskalangan maʼlumot berilsinmi (hisob-kitobli skriptlar buziladi) yoki `irmoq check` ogohlantirsinmi (Codex, O115 tekşiruvi).
+  **Loyiha qarori (2027-01-01):** skript avvalgidek işlaydi, `irmoq check` ogohlantiradi. `businesslogic/hiddencheck.go`, `internal/schemacheck/hidden.go`,
+  `storage.ColumnSources`. Aytilmaydi: sörov natijasi, modul funksiyasi yoki qayta yozilgan özgaruvçi orqali kelgan qiymat, yopiq maydonga yoziş.
+  Test: `internal/schemacheck/hidden_test.go`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

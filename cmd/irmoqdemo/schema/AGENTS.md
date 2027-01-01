@@ -522,7 +522,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
    ```
    Takror kodni skriptda tekşirmang: `indexes:` da `unique: true` hammaga işlaydi.
    `hidden_fields` skript söroviga taʼsir qilmaydi: yaşirin maydonni skript formaga
-   çiqarmasin. Foydalanuvchilar fayli baza yonida (`<baza>.auth.json`), `-backup`
+   çiqarmasin (xabar va oçiq maydonga yozişni `irmoq check` aytadi). Foydalanuvchilar fayli baza yonida (`<baza>.auth.json`), `-backup`
    uni ham saqlaydi.
 
 17. **Hujjatlar jurnali — `journals/<nom>.yaml` (1C «Журнал документов»).** Bir nechta hujjat
