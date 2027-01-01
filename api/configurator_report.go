@@ -182,7 +182,7 @@ func mergeReport(old []byte, next reportFile, params map[string]bool) ([]byte, e
 	}
 	if syn := yamlValue(top, "param_synonyms"); syn != nil && syn.Kind == yaml.MappingNode && params != nil {
 		for i, own := 0, yamlOwn(syn); i+1 < len(own.Content); i += 2 {
-			if k := own.Content[i].Value; !params[k] {
+			if k := yamlKey(own.Content[i]); !params[k] {
 				setYAMLKey(yamlPin(top, "param_synonyms"), k, nil)
 			}
 		}

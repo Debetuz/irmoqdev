@@ -62,6 +62,14 @@ func setYAMLKey(m *yaml.Node, k string, v *yaml.Node) {
 	}
 }
 
+// yamlKey - kalit matni; havola (`*nom: ...`) bölsa langardagi qiymat.
+func yamlKey(n *yaml.Node) string {
+	if n.Kind == yaml.AliasNode {
+		return n.Alias.Value
+	}
+	return n.Value
+}
+
 func isYAMLMerge(n *yaml.Node) bool {
 	return n.Kind == yaml.ScalarNode && n.Value == "<<" && n.ShortTag() == "!!merge"
 }
@@ -115,7 +123,7 @@ func yamlOwn(n *yaml.Node) *yaml.Node {
 			continue
 		}
 		for i := 0; i+1 < len(x.Content); i += 2 {
-			if mapKey(&c, x.Content[i].Value) < 0 {
+			if mapKey(&c, yamlKey(x.Content[i])) < 0 {
 				c.Content = append(c.Content, x.Content[i], x.Content[i+1])
 			}
 		}

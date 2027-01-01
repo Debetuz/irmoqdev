@@ -156,7 +156,7 @@ func identLike(s string) bool {
 
 func mapKey(m *yaml.Node, key string) (idx int) {
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
+		if yamlKey(m.Content[i]) == key {
 			return i
 		}
 	}

@@ -310,6 +310,11 @@ func TestConfigurator_ReportParams(t *testing.T) {
 	if got := save("SELECT s.number AS n FROM Document.Sale AS s"); strings.Contains(got, "param_synonyms") {
 		t.Errorf("parametrsiz sörov:\n%s", got)
 	}
+	// Kalit havola: amaldagi parametrning sinonimi qoladi.
+	write("reports/Sales.yaml", "kind: report\nname: Sales\ntitle: &p Code\nquery: SELECT s.number AS n FROM Document.Sale AS s WHERE s.number = &Code\nparam_synonyms:\n  *p : {ru: Номер}\n")
+	if got := save("SELECT s.number AS n, s.id AS i FROM Document.Sale AS s WHERE s.number = &Code"); !strings.Contains(got, "Номер") {
+		t.Errorf("kaliti havola bölgan sinonim:\n%s", got)
+	}
 	const bad = "kind: report\nname: [\n# muhim matn\n"
 	write("reports/Bad.yaml", bad)
 	call("buzuq fayl", http.MethodPut, "reports/Bad", 400, map[string]any{"query": "SELECT s.number AS n FROM Document.Sale AS s"})
