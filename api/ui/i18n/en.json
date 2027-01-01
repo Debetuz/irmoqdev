@@ -1761,6 +1761,7 @@
   "exchange.imported": "Loaded objects: {n}, posted: {posted}",
   "exchange.skipped": "(message was already loaded)",
   "exchange.synced": "Sent: {sent}, received: {received}",
+  "exchange.receive_failed": "Changes from the other base were not received: {error}",
   "exchange.delete_confirm": "Delete node {code}?",
   "exchange.add_node": "Add node",
   "exchange.no_nodes": "No nodes yet.",

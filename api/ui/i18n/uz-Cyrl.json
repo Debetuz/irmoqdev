@@ -1761,6 +1761,7 @@
   "exchange.imported": "Юкланди: {n}, ўтказилди: {posted}",
   "exchange.skipped": "(хабар аввал юкланган)",
   "exchange.synced": "Юборилди: {sent}, олинди: {received}",
+  "exchange.receive_failed": "Нариги базанинг ўзгаришлари олинмади: {error}",
   "exchange.delete_confirm": "{code} тугуни ўчирилсинми?",
   "exchange.add_node": "Тугун қўшиш",
   "exchange.no_nodes": "Ҳозирча тугун йўқ.",

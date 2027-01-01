@@ -1758,6 +1758,7 @@
   "exchange.imported": "Yuklandi: {n}, ötkazildi: {posted}",
   "exchange.skipped": "(xabar avval yuklangan)",
   "exchange.synced": "Yuborildi: {sent}, olindi: {received}",
+  "exchange.receive_failed": "Narigi bazaning özgarişlari olinmadi: {error}",
   "exchange.delete_confirm": "{code} tuguni öçirilsinmi?",
   "exchange.add_node": "Tugun qöşiş",
   "exchange.no_nodes": "Hozirça tugun yöq.",

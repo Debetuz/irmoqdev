@@ -1761,6 +1761,7 @@
   "exchange.imported": "Загружено объектов: {n}, проведено: {posted}",
   "exchange.skipped": "(сообщение уже было загружено)",
   "exchange.synced": "Отправлено: {sent}, получено: {received}",
+  "exchange.receive_failed": "Изменения другой базы не получены: {error}",
   "exchange.delete_confirm": "Удалить узел {code}?",
   "exchange.add_node": "Добавить узел",
   "exchange.no_nodes": "Узлов пока нет.",

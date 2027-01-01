@@ -47,11 +47,16 @@ import (
 // bo'lsa yana o'tkaziladi - registr harakatlari uzatilmaydi.
 
 const (
-	exchangeFormat     = "irmoq-exchange/1"
-	exchangeFormat2    = "irmoq-exchange/2" // markaz bilan: uçraşuvni sezmaydigan eski platforma bunday xabarni rad etadi
-	exchangeKeyPrefix  = "exchange/"
-	exchangeBatchLimit = 20000     // bitta xabarga kiradigan jurnal yozuvlari
-	exchangeBodyLimit  = 256 << 20 // import xabari chegarasi
+	exchangeFormat    = "irmoq-exchange/1"
+	exchangeFormat2   = "irmoq-exchange/2" // markaz bilan: uçraşuvni sezmaydigan eski platforma bunday xabarni rad etadi
+	exchangeKeyPrefix = "exchange/"
+	exchangeBodyLimit = 256 << 20 // import xabari chegarasi
+)
+
+// Testlar kiçraytiradi.
+var (
+	exchangeBatchLimit = 20000 // bitta xabarga kiradigan jurnal yozuvlari
+	exchangeSendLimit  = 50    // bitta sinxronlaşda neça xabar yuboriladi (qabul ham şuncha)
 )
 
 var (
@@ -79,6 +84,11 @@ func (e *exchangeBusyError) Error() string {
 }
 func (e *exchangeBusyError) Unwrap() error { return errExchangeBusy }
 
+type exNodeError struct {
+	Code  string `json:"code"`
+	Error string `json:"error"`
+}
+
 type exNode struct {
 	Code         string     `json:"code"`
 	Title        string     `json:"title,omitempty"`
@@ -95,8 +105,10 @@ type exNode struct {
 	LastImport   *time.Time `json:"last_import,omitempty"`
 	LastSync     *time.Time `json:"last_sync,omitempty"`
 	LastError    string     `json:"last_error,omitempty"`
-	Center       bool       `json:"center,omitempty"` // eng yangi xabarida özini markaz degan
-	CenterAt     time.Time  `json:"center_at"`        // öşa xabar tuzilgan payt (tugunning soati)
+	// LastErrors - LastError qismlari kodi bilan (yuboriş, keyin oliş): jadval ularni foydalanuvçi tilida körsatadi.
+	LastErrors []exNodeError `json:"last_errors,omitempty"`
+	Center     bool          `json:"center,omitempty"` // eng yangi xabarida özini markaz degan
+	CenterAt   time.Time     `json:"center_at"`        // öşa xabar tuzilgan payt (tugunning soati)
 	// Uçraşgan tahrirlar yozuvlari obyektlardan alohida tasdiqlanadi (exMet.Seq).
 	MetSeq      int64 `json:"met_seq,omitempty"`      // bizda tugunga atalgan oxirgi yozuv
 	MetAcked    int64 `json:"met_acked,omitempty"`    // tugun şu raqamgaça oldi
@@ -515,7 +527,7 @@ func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
 			pending, _ := s.exchangePending(ctx, p, n)
 			m := map[string]any{"code": n.Code, "title": n.Title, "url": n.URL, "user": n.User, "has_password": n.Password != "",
 				"acked_upto": n.AckedUpto, "received_upto": n.ReceivedUpto, "sent_upto": n.SentUpto, "full_pending": n.FullPending,
-				"pending": pending, "last_error": n.LastError, "center": n.Center}
+				"pending": pending, "last_error": n.LastError, "last_errors": n.LastErrors, "center": n.Center}
 			for k, t := range map[string]*time.Time{"last_export": n.LastExport, "last_import": n.LastImport, "last_sync": n.LastSync} {
 				if t != nil {
 					m[k] = *t
@@ -1224,7 +1236,8 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 		}
 		_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
 			now := time.Now().UTC()
-			n.LastError, n.LastImport = err.Error(), &now
+			n.setErrors(err)
+			n.LastImport = &now
 		})
 		return nil, err
 	}
@@ -1233,7 +1246,8 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 			n.ack(msg.Received, msg.ReceivedFull) // tasdiq: tugun bizdan şu raqamgaça olgan
 			n.ackMet(msg.MetReceived)
 			now := time.Now().UTC()
-			n.LastImport, n.LastError = &now, ""
+			n.LastImport = &now
+			n.setErrors()
 			n.hear(msg)
 			if !res.Skipped {
 				return nil
@@ -1807,31 +1821,49 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	defer s.lockExchangeConfig()()
 	ctx := r.Context()
-	out, err := s.exchangeSync(ctx, principalName(r), plan, code)
+	out, warns, err := s.exchangeSync(ctx, principalName(r), plan, code)
 	_, _ = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
 		now := time.Now().UTC()
-		n.LastSync, n.LastError = &now, ""
+		n.LastSync = &now
 		if err != nil {
-			n.LastError = err.Error()
+			n.setErrors(err)
+		} else {
+			n.setErrors(warns...)
 		}
 	})
-	if err != nil && out == nil {
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err != nil {
-		out["busy"] = s.errorCause(ctx, principalOf(r), err)
+	for i, key := range []string{"busy", "receive_error"} {
+		if i < len(warns) {
+			out[key] = s.errorCause(ctx, principalOf(r), warns[i])
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
+// setErrors - tugunning oxirgi xatolari (yuboriş, keyin oliş); argumentsiz - tozalaydi.
+func (n *exNode) setErrors(errs ...error) {
+	n.LastError, n.LastErrors = "", nil
+	for _, err := range errs {
+		_, code := classify(err)
+		n.LastErrors = append(n.LastErrors, exNodeError{code, err.Error()})
+		if n.LastError != "" {
+			n.LastError += "; "
+		}
+		n.LastError += err.Error()
+	}
+}
+
 // exchangeSync - yuboradi, keyin oladi. Band hujjat (errExchangeBusy) yoki qabul qilinmagan xabar (errExchangeUndelivered) faqat öz
-// yönalişini töxtatadi: natija xato bilan BIRGA qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati (post_errors)
-// yöqolardi. Boşqa xatoda natija nil.
+// yönalişini töxtatadi: natija ogohlantiriş (warns) bilan qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati
+// (post_errors) yöqolardi. Yuboriş ogohlantirişidan keyin oliş har qanday xato bilan yiqilsa ham natija qaytadi va xato warns
+// oxiriga qöşiladi. Boşqa hollarda err qaytadi, natija nil.
 //
 // exchangeMu ostida çaqiriladi, lekin narigi baza javobini kutganda qulf boşatiladi (O84): şu payt narigi bazaning öz xabari
 // qabul qilinişi mumkin. Şuning uçun tugun holati har qadamda bazadan qayta öqiladi.
-func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string) (map[string]any, error) {
+func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string) (map[string]any, []error, error) {
 	call := func(method, u, token string, body []byte, out any) error {
 		s.exchangeMu.Unlock()
 		defer s.exchangeMu.Lock()
@@ -1839,17 +1871,17 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	}
 	self, err := s.exchangeSelf(ctx, plan.Name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	n, err := s.exchangeNode(ctx, plan.Name, code)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if n.URL == "" {
-		return nil, fmt.Errorf("%w: %s tugunining manzili (url) berilmagan - fayl orqali almashing", errExchangeConfig, n.Code)
+		return nil, nil, fmt.Errorf("%w: %s tugunining manzili (url) berilmagan - fayl orqali almashing", errExchangeConfig, n.Code)
 	}
 	if err := s.checkExchangeTopology(ctx, plan.Name, self); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	base := strings.TrimRight(n.URL, "/") + "/api/v1/exchange/" + url.PathEscape(plan.Name) + "/nodes/" + url.PathEscape(self.Code)
 	token := ""
@@ -1859,31 +1891,31 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 			Token string `json:"token"`
 		}
 		if err := call(http.MethodPost, strings.TrimRight(n.URL, "/")+"/api/v1/auth/login", "", b, &lr); err != nil {
-			return nil, fmt.Errorf("%s: kirish: %w", n.Code, err)
+			return nil, nil, fmt.Errorf("%s: kirish: %w", n.Code, err)
 		}
 		token = lr.Token
 	}
 	out := map[string]any{}
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
 	sent := []any{}
-	var busy error
+	var warns []error
 	tries := 0
-	for i := 0; i < 50; i++ {
+	for i := 0; i < exchangeSendLimit; i++ {
 		msg, err := s.exchangeBuild(ctx, plan, code, false)
 		if errors.Is(err, errExchangeBusy) {
-			busy = err
+			warns = append(warns, err)
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		b, err := json.Marshal(msg)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var res exResult
 		if err := call(http.MethodPost, base+"/import", token, b, &res); err != nil {
-			return nil, fmt.Errorf("%s: yuborish: %w", n.Code, err)
+			return nil, nil, fmt.Errorf("%s: yuborish: %w", n.Code, err)
 		}
 		sent = append(sent, res)
 		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
@@ -1892,19 +1924,25 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 			n.ackMet(res.MetReceived)
 		})
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
-			return nil, err
+			return nil, nil, err
 		}
 		// Xabar yölda ekan narigi baza bizga öz xabarini yetkazdi va bizniki eskirdi: yangisi tuziladi.
 		late := res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull)
-		if late && tries < exchangeLateRetries {
+		if late && tries < exchangeLateRetries && i+1 < exchangeSendLimit {
 			tries++
 			continue
 		}
 		// Narigi baza biz yuborganimizdan köprog'ini olgan: bu baza eski nusxadan tiklangan, yangi raqamlar u yerda "eski".
 		ahead := res.Skipped && node != nil && res.Received > node.SentUpto
 		if late || ahead {
-			if len(msg.Objects) > 0 || msg.More {
-				busy = fmt.Errorf("%s: %w", n.Code, errExchangeUndelivered)
+			queued := len(msg.Objects) > 0
+			if !queued && msg.More { // sahifa töla bölişi yuboradigan narsa borligini bildirmaydi
+				if queued, err = s.exchangeQueuedAfter(ctx, plan, n.Code, msg.Upto); err != nil {
+					return nil, nil, err
+				}
+			}
+			if queued {
+				warns = append(warns, fmt.Errorf("%s: %w", n.Code, errExchangeUndelivered))
 			}
 			break
 		}
@@ -1915,19 +1953,27 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	out["sent"] = sent
 	// 2) Olish.
 	received := []any{}
-	for i := 0; i < 50; i++ {
+	// fail - oliş yiqildi: yuboriş ogohlantirişi bölsa, u yöqolmaydi.
+	fail := func(err error) (map[string]any, []error, error) {
+		if len(warns) == 0 {
+			return nil, nil, err
+		}
+		out["received"] = received
+		return out, append(warns, err), nil
+	}
+	for i := 0; i < exchangeSendLimit; i++ {
 		var msg exMessage
 		err := call(http.MethodGet, base+"/export", token, nil, &msg)
 		if errors.Is(err, errExchangeBusy) {
-			busy = fmt.Errorf("%s: %w", n.Code, err)
+			warns = append(warns, fmt.Errorf("%s: %w", n.Code, err))
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: olish: %w", n.Code, err)
+			return fail(fmt.Errorf("%s: olish: %w", n.Code, err))
 		}
 		res, err := s.exchangeApply(ctx, user, plan, code, &msg)
 		if err != nil {
-			return nil, err
+			return fail(err)
 		}
 		received = append(received, res)
 		if !msg.More {
@@ -1936,7 +1982,27 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	}
 	out["received"] = received
 	s.purgeExchangeChanges(ctx)
-	return out, busy
+	return out, warns, nil
+}
+
+// exchangeQueuedAfter - jurnalning seq'dan keyingi qismida tugunga yuboriladigan özgariş bormi (öziniki qaytarilmaydi).
+func (s *Server) exchangeQueuedAfter(ctx context.Context, plan *metadata.ExchangePlanDef, code string, seq int64) (bool, error) {
+	cl, err := s.changeLog()
+	if err != nil {
+		return false, err
+	}
+	for {
+		chs, err := cl.ChangesAfter(ctx, seq, exchangeBatchLimit)
+		if err != nil || len(chs) == 0 {
+			return false, err
+		}
+		for _, c := range chs {
+			if c.Origin != code && plan.Has(c.Kind, c.Object) {
+				return true, nil
+			}
+		}
+		seq = chs[len(chs)-1].Seq
+	}
 }
 
 func exchangeCall(ctx context.Context, method, u, token string, body []byte, out any) error {

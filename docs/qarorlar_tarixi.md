@@ -7711,3 +7711,13 @@ O132-O140.
   örab çiqiş kerak: 100 ming amalda indeks 11 -> 30 ms, kasr qöşiş 48 -> 89 ms, butun son qöşiş 15 -> 25 ms. Bahosi: şu ikki yozuvda
   aylana qiymat hali ham dasturni yopadi.
 - Test: `TestScript_SelfReference*`, `TestRun_SelfReference`, `TestDebug_CyclicError`.
+
+## Almaşuvda yuboriş va oliş xatolari alohida (2027-01-01)
+
+- **Yuboriş ogohlantirişi oliş xatosi bilan bosilmaydi.** Ogohlantiriş bölsa, oliş qanday yiqilsa ham javob 200: `busy` - yuboriş,
+  `receive_error` - oliş. Ogohlantiriş bölmasa, xato avvalgidek HTTP xatosi bölib qaytadi.
+- **«Yetib bormadi» faqat yuboriladigan narsa bölsa aytiladi.** Töla jurnal sahifasi (`More`) buni bildirmaydi: unda faqat narigi bazadan
+  kelgan yozuvlar bölişi mumkin, şuning uçun davomi tekşiriladi (`exchangeQueuedAfter`).
+- **Tugunda har xato kodi bilan saqlanadi** (`last_errors`): jadval ularni foydalanuvçi tilida körsatadi. Umumiy matni sababni
+  aytmaydigan kodda (aloqa xatosi, `exchange_config`) texnik matn qoladi.
+- Test: `api/exchange_sync_warn_test.go`.

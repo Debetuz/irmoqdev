@@ -16,6 +16,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Narigi baza özgarişlarni qabul qilmasa, sinxronlaş buni aytadi.** Bazalardan biri eski nusxadan tiklangan bölsa, avval
   sinxronlaş muvaffaqiyatli körinardi, özgarişlar esa navbatda qolardi. Endi sababi va nima qiliş kerakligi çiqadi (API'da
   `busy.code` = `exchange_undelivered`), narigi bazaning özgarişlari baribir olinadi.
+- Yuborilgan xabar qabul qilinmagan, keyin oliş ham yiqilgan bölsa, ikkalasi ham aytiladi (API'da `busy` va `receive_error`).
+- Almaşuv jadvalida yuboriş va oliş xatosi alohida, tanlangan tilda körinadi (`last_errors`).
 
 ## 0.70.0 (2027-01-02)
 

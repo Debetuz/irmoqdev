@@ -42,5 +42,22 @@ func TestUI_ExchangeSyncBusy(t *testing.T) {
 		if got := p.str(`window.shown`); got != p.str(`t("err.exchange_undelivered")`) || strings.HasPrefix(got, "err.") {
 			t.Errorf("%s: %q", lang, got)
 		}
+		// Oliş ham yiqilgan: ikkalasi ham aytiladi; jadvaldagi saqlangan xato ham tanlangan tilda.
+		p.do(`(() => { const real = window.fetch; window.shown = ""; window.fetch = async (u, o) => {
+		  if (String(u).endsWith("/sync")) return new Response(JSON.stringify({ sent: [], received: [], busy: { code: "exchange_undelivered", error: "x", info: {} },
+		    receive_error: { code: "exchange_busy", error: "y", info: {} } }), { status: 200, headers: { "Content-Type": "application/json" } });
+		  const res = await real(u, o);
+		  if (!String(u).endsWith("/api/v1/exchange")) return res;
+		  const d = await res.json(); const n = d.plans[0].nodes[0]; n.last_error = "texnik; HTTP 502";
+		  n.last_errors = [{ code: "exchange_undelivered", error: "texnik" }, { code: "invalid_request", error: "HTTP 502" }];
+		  return new Response(JSON.stringify(d), { status: 200, headers: { "Content-Type": "application/json" } }); }; })()`)
+		p.click("sinxronlaş", byText("main button:not([disabled])", `t("exchange.sync")`))
+		p.until("ikkala xato", `window.shown`)
+		wantBoth := p.str(`t("err.exchange_undelivered") + "\n" + t("exchange.receive_failed", { error: t("err.exchange_busy") })`)
+		if got := p.str(`window.shown`); got != wantBoth {
+			t.Errorf("%s: %q", lang, got)
+		}
+		p.until("jadvaldagi xato", `(() => { const e = [...document.querySelectorAll("main td .err")]; return e.length === 2 && e[0].textContent === t("err.exchange_undelivered") &&
+		  e[0].title === "texnik" && e[1].textContent === t("exchange.receive_failed", { error: "HTTP 502" }); })()`)
 	}
 }
