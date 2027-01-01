@@ -400,6 +400,11 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   Bajarildi: `api/configurator_rev.go` (`rev`), UI'da `designerSend`. Testlar: `TestConfigurator_StaleDesigners`, `TestUI_ConfigDesignersStale`.
 - [x] O110. (2027-01-01) Past. `[Opus 5.6, medium]` Maʼlumotnoma uçun bosma şakl (narxnoma, kartoçka): hozir `print_forms:` faqat hujjatda va `document_extension` da. Yangi `kind` yöq,
   maʼlumotnomaning ixtiyoriy bölimi böladi.
+- [ ] O115. Örtaça. `[Opus 5.6, high]` Faqat yozişga (`write`) ruxsat bergan rol öqişdagi yaşirin maydonni oçib yuboradi: `hiddenSet` (`api/mask.go`) uni ham
+  «oçiq rol» deb sanaydi. Bir foydalanuvçida ikki rol bölsa (biri öqiydi va maydonni yaşiradi, ikkinçisi faqat yozadi), maydon körinadi. Öqiş va yoziş uçun yaşirin
+  maydonlar alohida hisoblanişi kerak (Codex, O113 tekşiruvi).
+- [ ] O116. Past. `[Opus 5.6, medium]` `row_access` SQL va Go'da (`rowScope.matches`, `api/rls.go`) bir xil solişturmaydi: maydon nomi katta harf bilan yozilsa SQL topadi, Go topmaydi;
+  maydon böş va foydalanuvçi belgisi aynan `<nil>` matni bölsa Go mos deydi. Bitta umumiy solişturiş va nom tekşiruvi sxema yuklaşda (Codex, O113 tekşiruvi).
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
