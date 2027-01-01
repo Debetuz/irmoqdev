@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -19,11 +21,13 @@ const (
 	loginWindow      = time.Minute
 	loginBlockFor    = time.Minute
 	loginMaxTracked  = 4096
+	loginSlotWait    = 5 * time.Second // boşqa urinişlar tugaşini kutiş (begin)
 )
 
 type loginAttempt struct {
 	fails        int
 	byUser       map[string]int // login böyiça xatolar: muvaffaqiyatli kiriş faqat öz loginining xatolarini keçiradi
+	inFlight     int            // hozir tekşirilayotgan urinişlar (begin)
 	windowStart  time.Time
 	blockedUntil time.Time
 }
@@ -34,7 +38,8 @@ const loginUsersTracked = 32
 
 type loginLimiter struct {
 	mu   sync.Mutex
-	byIP map[string]*loginAttempt
+	byIP map[string]*loginAttempt // IP yoki "user:<login>" (beginAccount)
+	free chan struct{}            // band joy böşaganda yopiladi
 }
 
 func clientIP(r *http.Request) string {
@@ -56,58 +61,157 @@ func (l *loginLimiter) blocked(ip string, now time.Time) (time.Duration, bool) {
 	return 0, false
 }
 
-// fail — login nomi maʼlum bölmagan muvaffaqiyatsiz urinish (eski parolni tekşiriş, TOTP sozlaş).
-func (l *loginLimiter) fail(ip string, now time.Time) { l.failUser(ip, "", now) }
+// loginSlot - band qilingan bitta urinish: fail, success yoki release bilan yopiladi (birinçisi hal qiladi).
+type loginSlot struct {
+	l    *loginLimiter
+	key  string
+	user string
+	done bool
+}
 
-// failUser — muvaffaqiyatsiz urinishni qayd qiladi.
-func (l *loginLimiter) failUser(ip, user string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+// begin - parol yoki kod tekşiruvidan OLDIN urinişni band qiladi: xatolar va hozir tekşirilayotgan urinişlar birga
+// loginMaxFailures dan oşmaydi. Avval cheklov faqat xato qayd etilgandan keyin işlar edi va bir vaqtda yuborilgan 150 ta
+// sörovdan 26 tasi tekşirilardi (2027-01-01 sinovi). Joy bölmasa navbat kutiladi, rad etilmaydi: bitta IP ortidagi
+// ofisda hamma ertalab birga kiradi. nil - bloklangan yoki navbat loginSlotWait içida kelmadi, wait - qayta uriniş vaqti.
+func (l *loginLimiter) begin(ctx context.Context, key, user string, now func() time.Time) (slot *loginSlot, wait time.Duration) {
+	timeout := time.NewTimer(loginSlotWait)
+	defer timeout.Stop()
+	for {
+		l.mu.Lock()
+		t := now()
+		a := l.entry(key, t)
+		if t.Before(a.blockedUntil) {
+			wait = a.blockedUntil.Sub(t)
+			l.mu.Unlock()
+			return nil, wait
+		}
+		if a.fails+a.inFlight < loginMaxFailures {
+			a.inFlight++
+			l.mu.Unlock()
+			return &loginSlot{l: l, key: key, user: user}, 0
+		}
+		if l.free == nil {
+			l.free = make(chan struct{})
+		}
+		free := l.free
+		l.mu.Unlock()
+		select {
+		case <-free:
+		case <-timeout.C:
+			return nil, time.Second
+		case <-ctx.Done():
+			return nil, time.Second
+		}
+	}
+}
+
+// entry - kalitning joriy hisobi (l.mu ostida). Oyna tugasa xatolar unutiladi, tekşirilayotgan urinişlar qoladi.
+func (l *loginLimiter) entry(key string, now time.Time) *loginAttempt {
 	if l.byIP == nil {
 		l.byIP = make(map[string]*loginAttempt)
 	}
-	if len(l.byIP) >= loginMaxTracked { // xotira chegarasi: eskirgan yozuvlarni tozalash
-		for k, v := range l.byIP {
-			if now.After(v.blockedUntil) && now.Sub(v.windowStart) > loginWindow {
-				delete(l.byIP, k)
+	a := l.byIP[key]
+	if a == nil {
+		if len(l.byIP) >= loginMaxTracked { // xotira chegarasi: eskirgan yozuvlarni tozalash
+			for k, v := range l.byIP {
+				if v.inFlight == 0 && now.After(v.blockedUntil) && now.Sub(v.windowStart) > loginWindow {
+					delete(l.byIP, k)
+				}
 			}
 		}
-	}
-	a := l.byIP[ip]
-	if a == nil || now.Sub(a.windowStart) > loginWindow {
 		a = &loginAttempt{windowStart: now}
-		l.byIP[ip] = a
+		l.byIP[key] = a
+	} else if now.Sub(a.windowStart) > loginWindow {
+		a.fails, a.byUser, a.windowStart = 0, nil, now
 	}
-	a.fails++
-	if user != "" && (a.byUser[user] > 0 || len(a.byUser) < loginUsersTracked) {
-		if a.byUser == nil {
-			a.byUser = make(map[string]int)
+	return a
+}
+
+// close - band joyni böşatadi va natijani (note) şu qulf ostida qayd qiladi.
+func (sl *loginSlot) close(note func(a *loginAttempt)) {
+	l := sl.l
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if sl.done {
+		return
+	}
+	sl.done = true
+	a := l.byIP[sl.key] // inFlight > 0 bölgan yozuv öçirilmaydi
+	a.inFlight--
+	note(a)
+	if a.fails <= 0 && a.inFlight == 0 && a.blockedUntil.IsZero() {
+		delete(l.byIP, sl.key)
+	}
+	if l.free != nil {
+		close(l.free)
+		l.free = nil
+	}
+}
+
+// release - uriniş taxmin bölmadi (kod söraldi, sörov xato, iç xato): hisob özgarmaydi.
+func (sl *loginSlot) release() { sl.close(func(*loginAttempt) {}) }
+
+// fail — muvaffaqiyatsiz urinishni qayd qiladi.
+func (sl *loginSlot) fail(now time.Time) {
+	sl.close(func(a *loginAttempt) {
+		if now.Sub(a.windowStart) > loginWindow {
+			a.fails, a.byUser, a.windowStart = 0, nil, now
 		}
-		a.byUser[user]++
-	}
-	if a.fails >= loginMaxFailures {
-		a.blockedUntil = now.Add(loginBlockFor)
-		a.fails = 0
-		a.byUser = nil
-		a.windowStart = now
-	}
+		a.fails++
+		if sl.user != "" && (a.byUser[sl.user] > 0 || len(a.byUser) < loginUsersTracked) {
+			if a.byUser == nil {
+				a.byUser = make(map[string]int)
+			}
+			a.byUser[sl.user]++
+		}
+		if a.fails >= loginMaxFailures {
+			a.blockedUntil = now.Add(loginBlockFor)
+			a.fails, a.byUser, a.windowStart = 0, nil, now
+		}
+	})
 }
 
 // success — muvaffaqiyatli kirişdan keyin şu loginning öz xatolari keçiriladi (parolni adaşib yozgan foydalanuvçi
 // bloklanmaydi). Boşqa loginlar böyiça xatolar qoladi: avval hisob butunlay tozalanar edi va bitta toğri parolni
 // bilgan kişi oraga öz kirişini qöşib, boşqaning parolini çeksiz taxmin qila olardi (2026-12-27 sinovi).
-func (l *loginLimiter) success(ip, user string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	a := l.byIP[ip]
-	if a == nil {
-		return
+func (sl *loginSlot) success() {
+	sl.close(func(a *loginAttempt) {
+		a.fails -= a.byUser[sl.user]
+		delete(a.byUser, sl.user)
+	})
+}
+
+// accountSlot - kirgan foydalanuvçining öz paroli yoki kodini tekşiriş: IP va hisob böyiça alohida sanaladi.
+type accountSlot struct{ ip, user *loginSlot }
+
+func (a accountSlot) release() { a.ip.release(); a.user.release() }
+func (a accountSlot) fail(now time.Time) {
+	a.ip.fail(now)
+	a.user.fail(now)
+}
+func (a accountSlot) success() { a.ip.release(); a.user.success() }
+
+// beginAccount - parol almaştiriş va ikki bosqiçli kiriş sozlamasi uçun band qiliş; false - javob (429) yozildi.
+// Hisob böyiça alohida kalit: oçiq qolgan sessiya bilan parolni bir neça IP'dan taxmin qiliş ham çeklanadi, lekin bu
+// hisobning kirişi (login) boşqa IP'dan yopilib qolmaydi. authFileMu dan OLDIN çaqiriladi: navbat qulf ostida kutilmaydi.
+func (s *Server) beginAccount(w http.ResponseWriter, r *http.Request, name string) (accountSlot, bool) {
+	ip, wait := s.login.begin(r.Context(), clientIP(r), "", s.loginNow)
+	if ip == nil {
+		rateLimited(w, wait)
+		return accountSlot{}, false
 	}
-	a.fails -= a.byUser[user]
-	delete(a.byUser, user)
-	if a.fails <= 0 {
-		delete(l.byIP, ip)
+	user, wait := s.login.begin(r.Context(), "user:"+name, name, s.loginNow)
+	if user == nil {
+		ip.release()
+		rateLimited(w, wait)
+		return accountSlot{}, false
 	}
+	return accountSlot{ip: ip, user: user}, true
+}
+
+func rateLimited(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "juda ko'p noto'g'ri urinish — birozdan keyin qayta urining", "code": "rate_limited"})
 }
 
 func (s *Server) loginNow() time.Time {

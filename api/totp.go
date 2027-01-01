@@ -147,7 +147,11 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "noto'g'ri so'rov tanasi")
 		return
 	}
-	ip := clientIP(r)
+	slot, ok := s.beginAccount(w, r, p.Name) // eski parol yoki kodni taxmin qilish ham cheklanadi
+	if !ok {
+		return
+	}
+	defer slot.release()
 	authFileMu.Lock()
 	defer authFileMu.Unlock()
 	cfg, ok := s.loadUsersOr500(w)
@@ -160,10 +164,11 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.checkTOTP(p.Name, u.TOTPPending, req.Code) {
-		s.login.fail(ip, s.loginNow())
+		slot.fail(s.loginNow())
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "kod noto'g'ri", "code": "login_failed"})
 		return
 	}
+	slot.success()
 	u.TOTPSecret, u.TOTPPending = u.TOTPPending, ""
 	cfg.Users[p.Name] = u
 	if err := saveAuthConfig(s.authFile(), cfg); err != nil {
@@ -189,7 +194,11 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "noto'g'ri so'rov tanasi")
 		return
 	}
-	ip := clientIP(r)
+	slot, ok := s.beginAccount(w, r, p.Name) // eski parol yoki kodni taxmin qilish ham cheklanadi
+	if !ok {
+		return
+	}
+	defer slot.release()
 	authFileMu.Lock()
 	defer authFileMu.Unlock()
 	cfg, ok := s.loadUsersOr500(w)
@@ -202,10 +211,11 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(req.Password)) != nil || !s.checkTOTP(p.Name, u.TOTPSecret, req.Code) {
-		s.login.fail(ip, s.loginNow())
+		slot.fail(s.loginNow())
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "parol yoki kod noto'g'ri", "code": "login_failed"})
 		return
 	}
+	slot.success()
 	u.TOTPSecret, u.TOTPPending = "", ""
 	cfg.Users[p.Name] = u
 	if err := saveAuthConfig(s.authFile(), cfg); err != nil {

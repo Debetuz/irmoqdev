@@ -21,6 +21,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **API tavsifi huquq böyiça beriladi.** `openapi.json` va `/api/v1/schema` ruxsat berilmagan obyekt, amal va yaşirin maydon nomini körsatmaydi.
   Administrator uçun heç narsa özgarmadi.
 - Katta harf bilan yozilgan id qator çeklovini chetlab ötmaydi: ilgari begona hujjatni kim tahrirlayotgani körinardi.
+- Kiriş: bir vaqtda yuborilgan notöğri urinişlar ham 5 tadan oşmaydi (avval 150 ta parallel sörovdan 26 tasi tekşirilardi). Öz parolini almaştiriş va
+  ikki bosqiçli kiriş sozlamasi ham 5 ta xatodan keyin bir daqiqaga yopiladi - IP va hisob böyiça.
 
 ## 0.68.1 (2027-01-01)
 

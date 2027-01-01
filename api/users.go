@@ -350,7 +350,11 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		badCredential(w, "yangi parol 8..72 belgidan iborat bo'lishi kerak", "password")
 		return
 	}
-	ip := clientIP(r)
+	slot, ok := s.beginAccount(w, r, p.Name) // eski parol yoki kodni taxmin qilish ham cheklanadi
+	if !ok {
+		return
+	}
+	defer slot.release()
 	authFileMu.Lock()
 	defer authFileMu.Unlock()
 	cfg, ok := s.loadUsersOr500(w)
@@ -359,10 +363,11 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	u := cfg.Users[p.Name]
 	if bcrypt.CompareHashAndPassword([]byte(u.Hash), []byte(req.Old)) != nil {
-		s.login.fail(ip, s.loginNow()) // eski parolni taxmin qilish ham cheklanadi
+		slot.fail(s.loginNow())
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "eski parol noto'g'ri", "code": "login_failed"})
 		return
 	}
+	slot.success()
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.New), bcrypt.DefaultCost)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

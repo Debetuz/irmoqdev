@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -139,8 +138,7 @@ func decodeLogin(w http.ResponseWriter, r *http.Request) (username, password, co
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	if wait, blocked := s.login.blocked(ip, s.loginNow()); blocked {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "juda ko'p noto'g'ri urinish — birozdan keyin qayta urining", "code": "rate_limited"})
+		rateLimited(w, wait)
 		return
 	}
 	username, password, code, ok := decodeLogin(w, r)
@@ -162,13 +160,20 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	slot, wait := s.login.begin(r.Context(), ip, username, s.loginNow) // tana öqilgandan keyin: sekin mijoz joyni band qilmaydi
+	if slot == nil {
+		rateLimited(w, wait)
+		return
+	}
+	defer slot.release()
+	// Navbat kutilgan bölsa, hisob şu orada özgargan bölişi mumkin - newSession qayta tekşiradi.
 	user, found := cfg.Users[username]
 	if !found {
 		// Foydalanuvchi yo'q bo'lsa ham bcrypt xarajati sarflanadi — javob vaqti login mavjudligini oshkor qilmasin.
 		_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(password))
 	}
 	if !found || user.Disabled || bcrypt.CompareHashAndPassword([]byte(user.Hash), []byte(password)) != nil {
-		s.login.failUser(ip, username, s.loginNow())
+		slot.fail(s.loginNow())
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login yoki parol noto'g'ri", "code": "login_failed"})
 		return
 	}
@@ -179,7 +184,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !s.checkTOTP(username, user.TOTPSecret, code) {
-			s.login.failUser(ip, username, s.loginNow())
+			slot.fail(s.loginNow())
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login, parol yoki kod noto'g'ri", "code": "login_failed"})
 			return
 		}
@@ -196,7 +201,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login yoki parol noto'g'ri", "code": "login_failed"})
 		return
 	}
-	s.login.success(ip, username)
+	slot.success()
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
 }
 
