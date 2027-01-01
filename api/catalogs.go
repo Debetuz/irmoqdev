@@ -152,6 +152,9 @@ func (s *Server) catalogView(r *http.Request, cat *metadata.CatalogDef, id strin
 	if len(recs) == 0 {
 		return nil, fmt.Errorf("%w: catalog %q, id=%s", storage.ErrNotFound, cat.Name, id)
 	}
+	if err := rowReadable(r, metadata.PermCatalogs, cat.Name, recs[0].Fields); err != nil {
+		return nil, err
+	}
 	return maskMap(expandChars(recordJSON(recs[0]), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name)), nil
 }
 

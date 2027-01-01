@@ -1557,6 +1557,8 @@
   "cfg.lx_indent": "matn çekinişi",
   "cfg.lx_shrink": "katakka moslab kiçraytiriş",
   "cfg.lx_other_section": "qatorda boşqa jadval ustuni",
+  "cfg.lx_merge_overlap": "ustma-ust tuşgan birlaştirişlar: faqat birinçisi olindi",
+  "cfg.lx_unknown_field": "bunday maydon yöq: oddiy matn bölib qoldi",
   "cfg.lx_name_clash": "sarlavha maydoni ustun bilan bir nomda: ustun qiymati çiqadi",
   "cfg.lx_braces": "matndagi jingalak qavslar oddiysiga almaştirildi",
   "cfg.lay_upload": "Fayl yuklaş",

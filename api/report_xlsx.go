@@ -225,6 +225,7 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string, ids ...stri
 			return out
 		}
 		open := p.can(metadata.PermDocuments, name, metadata.ActionRead)
+		open = open && !p.hiddenSet(metadata.PermDocuments, name)["number"]
 		sc := p.scope(metadata.PermDocuments, name, metadata.ActionRead)
 		for _, rec := range recs {
 			if !open || !sc.matches(rec.Fields) {

@@ -52,8 +52,14 @@ var runeWidths = sync.OnceValue(func() [3][]uint16 {
 
 // thousands - "3 600 000,00" içidagi böşliq: son qatorlarga bölinmaydi.
 func thousands(s []rune, i int) bool {
-	digit := func(k int) bool { return k >= 0 && k < len(s) && s[k] >= '0' && s[k] <= '9' }
-	return digit(i-1) && digit(i+1) && digit(i+2) && digit(i+3) && !digit(i+4)
+	is := func(k int, ok func(rune) bool) bool { return k >= 0 && k < len(s) && ok(s[k]) }
+	digit := func(k int) bool { return is(k, func(r rune) bool { return r >= '0' && r <= '9' }) }
+	word := func(k int) bool { return is(k, unicode.IsLetter) || digit(k) }
+	from := i - 1
+	for from >= i-3 && digit(from) {
+		from--
+	}
+	return digit(i-1) && !word(from) && digit(i+1) && digit(i+2) && digit(i+3) && !word(i+4) // "R1 234X" - artikul, son emas
 }
 
 // splitText - matnni width (mm) enli ustunga qatorlarga böladi: böşliqdan, siğmasa - söz içidan.

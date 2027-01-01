@@ -2,6 +2,7 @@ package printdoc
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -39,6 +40,7 @@ const (
 	blankFont       = 0.85
 	blankMaxCells   = 2000
 	blankMaxColumns = 40
+	blankMaxWork    = 5_000_000
 	blankMinSide    = 35 // mm: hoşiyalardan keyin qoladigan joy
 )
 
@@ -60,6 +62,8 @@ type fromBlank struct {
 	colAt map[int]int // blank ustuni -> cols indeksi
 	notes []xlsx.Note
 	noted map[string]bool // "kod katak": takrori yozilmaydi
+	work  int             // birlaşgan kataklarda körilgan joylar
+	check func(ph string) string
 }
 
 func (f *fromBlank) note(code, cell string) {
@@ -88,13 +92,13 @@ func (f *fromBlank) note(code, cell string) {
 	f.notes = append(f.notes, n)
 }
 
-// FromBlank - blankdan maket.
-func FromBlank(data []byte, o *metadata.PrintOwner) (*Draft, error) {
+// FromBlank - blankdan maket. check - blankdagi örinbosarning xatosi ("" - töğri); nil - tekşirilmaydi.
+func FromBlank(data []byte, o *metadata.PrintOwner, check func(ph string) string) (*Draft, error) {
 	b, err := xlsx.ReadBlank(data)
 	if err != nil {
 		return nil, err
 	}
-	f := &fromBlank{b: b, o: o, colAt: map[int]int{}, notes: b.Notes}
+	f := &fromBlank{b: b, o: o, colAt: map[int]int{}, notes: b.Notes, check: check}
 	rows, err := f.used()
 	if err != nil {
 		return nil, err
@@ -124,7 +128,7 @@ func FromBlank(data []byte, o *metadata.PrintOwner) (*Draft, error) {
 			base := "footer"
 			switch {
 			case sec != "":
-				base = sec
+				base = areaName(sec)
 			case k == "title":
 				base = "caption"
 			case i == 0 || !slices.ContainsFunc(parts, func(p *part) bool { return p.area.Each != "" }):
@@ -143,7 +147,12 @@ func FromBlank(data []byte, o *metadata.PrintOwner) (*Draft, error) {
 	total := 0
 	for _, p := range parts {
 		p.cells = f.cells(p.rows, p.area.Each)
-		total += len(p.cells)
+		if f.work > blankMaxWork {
+			return nil, fmt.Errorf("birlaştirilgan kataklar ustma-ust tuşgan: blank fayli buzuq")
+		}
+		if total += len(p.cells); total > blankMaxCells {
+			return nil, fmt.Errorf("blankda %d tadan köp katak: maketga siğmaydi", blankMaxCells)
+		}
 	}
 	if total == 0 {
 		return nil, fmt.Errorf("blank böş: birinçi varaqda matn ham, çegara ham yöq")
@@ -218,6 +227,17 @@ func FromBlank(data []byte, o *metadata.PrintOwner) (*Draft, error) {
 	return d, nil
 }
 
+var areaNameRe = regexp.MustCompile(`[A-Za-z][A-Za-z0-9_]*`)
+
+// areaName - jadval qismi nomidan soha nomi: soha harfdan boşlanadi va 40 belgidan oşmaydi (oxirida tartib raqami bölişi mumkin).
+func areaName(section string) string {
+	name := areaNameRe.FindString(section)
+	if name == "" {
+		return "rows"
+	}
+	return name[:min(len(name), 35)]
+}
+
 // pageSide - varaqning eni (0) yoki böyi (1) yotiqligi hisobga olinib.
 func pageSide(size [2]float64, landscape bool, i int) float64 {
 	if landscape {
@@ -249,15 +269,25 @@ func visible(c *xlsx.BlankCell) bool {
 	return c != nil && (c.Text != "" || c.Style.Border != "" || c.Style.Fill != "")
 }
 
+func columnName(c int) string { return strings.TrimRight(xlsx.CellRef(0, c), "0") }
+
 // used - çop etiladigan qatorlar va ustunlar: çop etiş sohasi yoki işlatilgan kataklar.
 func (f *fromBlank) used() ([]int, error) {
 	b := f.b
 	area := b.Area
 	if area.R1 == 0 {
 		area = xlsx.BlankRange{R1: 1, C1: 0, R2: 0, C2: -1}
+		hidden := func(c int) bool { return c < len(b.Cols) && b.Cols[c] == 0 }
+		lostCols, lostRows := map[int]bool{}, map[int]bool{} // yaşirin, lekin içida maʼlumot bor
 		for r, row := range b.Rows {
 			for c, cell := range row.Cells {
-				if visible(cell) {
+				switch {
+				case !visible(cell):
+				case row.Hidden:
+					lostRows[r] = true
+				case hidden(c):
+					lostCols[c] = true
+				default:
 					area.R2, area.C2 = max(area.R2, r), max(area.C2, c)
 				}
 			}
@@ -266,6 +296,18 @@ func (f *fromBlank) used() ([]int, error) {
 			if row := b.Rows[m.R1]; row != nil && visible(row.Cells[m.C1]) {
 				area.R2, area.C2 = max(area.R2, m.R2), max(area.C2, m.C2)
 			}
+		}
+		for area.C2 >= 0 && hidden(area.C2) {
+			area.C2--
+		}
+		for area.R2 > 0 && b.Rows[area.R2] != nil && b.Rows[area.R2].Hidden {
+			area.R2--
+		}
+		for _, c := range slices.Sorted(maps.Keys(lostCols)) {
+			f.note("hidden", columnName(c))
+		}
+		for _, r := range slices.Sorted(maps.Keys(lostRows)) {
+			f.note("hidden", fmt.Sprint(r))
 		}
 	}
 	if area.R2 < 1 {
@@ -276,7 +318,7 @@ func (f *fromBlank) used() ([]int, error) {
 	}
 	for c := area.C1; c <= area.C2; c++ {
 		if c < len(b.Cols) && b.Cols[c] == 0 {
-			f.note("hidden", strings.TrimRight(xlsx.CellRef(0, c), "0"))
+			f.note("hidden", columnName(c))
 			continue
 		}
 		f.colAt[c] = len(f.cols)
@@ -404,14 +446,21 @@ func (f *fromBlank) cells(rows []int, each string) []placed {
 				rs = append(rs, r)
 			}
 		}
+		if len(rs) == 0 || f.work > blankMaxWork {
+			continue
+		}
 		for _, c := range f.cols {
 			if c >= m.C1 && c <= m.C2 {
 				cs = append(cs, c)
 			}
 		}
-		if len(rs) == 0 || len(cs) == 0 || slices.ContainsFunc(rs, func(r int) bool { // ustma-ust tuşgani - buzuq faylda
+		if f.work += len(f.cols) + len(rs)*len(cs); len(cs) == 0 || f.work > blankMaxWork {
+			continue
+		}
+		if slices.ContainsFunc(rs, func(r int) bool { // ustma-ust tuşgani - buzuq faylda
 			return slices.ContainsFunc(cs, func(c int) bool { return busy[[2]int{index[r], f.colAt[c]}] })
 		}) {
+			f.note("merge_overlap", xlsx.CellRef(m.R1, m.C1)+":"+xlsx.CellRef(m.R2, m.C2))
 			continue
 		}
 		src := &xlsx.BlankCell{Style: xlsx.BlankStyle{Size: 11}}
@@ -518,6 +567,10 @@ func (f *fromBlank) text(c *xlsx.BlankCell, each, ref string) (string, bool) {
 					f.note("number_format", ref)
 				}
 			}
+		}
+		if f.check != nil && f.check(ph) != "" { // saqlab bölmaydigan örinbosar: oddiy matn bölib qoladi
+			f.note("unknown_field", ref+" "+m)
+			return "(" + ph + ")"
 		}
 		if name, ok := strings.CutPrefix(ph, "const:"); ok {
 			return "{const." + name + "}"

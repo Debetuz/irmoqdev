@@ -2665,7 +2665,7 @@ async function formPreviewView(kind, objName) {
   if (kind === "cmd-document" || kind === "cmd-catalog") { // buyruqlar paneli: oxirgi yozuv (barça tugmalar körinsin)
     const g = kind === "cmd-document" ? "documents" : "catalogs";
     let last = null;
-    try { const l = await api("GET", `/api/v1/${g}/${enc(objName)}?limit=1&order=desc`); last = l && l[0] && l[0].id; } catch { last = null; }
+    try { const l = await api("GET", `/api/v1/${g}/${enc(objName)}?limit=1&order=desc${(metaOf(g, objName) || {}).hierarchical ? "&is_group=false" : ""}`); last = l && l[0] && l[0].id; } catch { last = null; }
     return g === "documents" ? documentForm(objName, last) : catalogForm(objName, last);
   }
   if (kind === "catalog") return catalogForm(objName, null);
@@ -3589,7 +3589,7 @@ async function catalogForm(name, id) {
     });
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id && !rec.is_group ? printMenu("catalogs", cat, id) : null, id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id && !(cat.hierarchical && rec.is_group) ? printMenu("catalogs", cat, id) : null, id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -9807,7 +9807,7 @@ function printMenu(group, meta, id, blanks) {
 // printMeta - simplePrintPage kutgan tuzilma. Maʼlumotnomada jadval qismlari yöq.
 function printMeta(group, name) {
   const o = metaOf(group, name);
-  return group === "catalogs" ? { name: o.name, header: o.fields, sections: [], print_forms: o.print_forms } : o;
+  return group === "catalogs" ? { name: o.name, header: o.fields, sections: [], print_forms: o.print_forms, hierarchical: o.hierarchical } : o;
 }
 
 async function printView(group, docName, id, formName) {
@@ -9856,7 +9856,7 @@ async function printView(group, docName, id, formName) {
 // simplePrintPage - maketsiz bosma şakl: sarlavha, maydonlar, jadval qismlari, quyi matn. extra - serverdan kelgan
 // kengaytirilgan örinbosarlar. Konfiguratordagi «Köriş» ham şu yerdan çizadi: u havola nomlarini (refs) özi beradi.
 async function simplePrintPage(doc, pf, data, extra, given) {
-  const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header.filter((f) => f.name !== "is_group"); // guruh belgisi söralmasa kerak emas
+  const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header.filter((f) => !(doc.hierarchical && f.name === "is_group")); // guruh belgisi söralmasa kerak emas
   const order = pf.fields.length ? pf.fields : headerFields.map((f) => f.name);
   const ordered = order.map((n) => headerFields.find((f) => f.name === n)).filter(Boolean);
   const sections = pf.sections.length ? doc.sections.filter((s) => pf.sections.includes(s.name)) : doc.sections;

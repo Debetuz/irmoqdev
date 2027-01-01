@@ -3,6 +3,8 @@ package metadata
 import (
 	"bytes"
 	"fmt"
+	"maps"
+	"slices"
 
 	"gopkg.in/yaml.v3"
 
@@ -53,6 +55,24 @@ func (o *PrintOwner) Form(name string) *PrintFormDef {
 		}
 	}
 	return nil
+}
+
+// SamePrintFiles - bosma şakllarning blank va rasm fayllari bir xilmi. Ular sxema versiyasiga kirmaydi: versiyasi teng ikki
+// sxema fayl mazmuni bilan farq qilişi mumkin.
+func SamePrintFiles(a, b *SchemaRegistry) bool {
+	x, y := printOwners(a), printOwners(b)
+	if len(x) != len(y) {
+		return false
+	}
+	for i := range x {
+		if !slices.EqualFunc(x[i].Forms, y[i].Forms, func(p, q PrintFormDef) bool {
+			return bytes.Equal(p.TemplateData, q.TemplateData) && (p.Layout == nil) == (q.Layout == nil) &&
+				(p.Layout == nil || maps.EqualFunc(p.Layout.Images, q.Layout.Images, bytes.Equal))
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func (o *PrintOwner) sectionField(sec, f string) (FieldDef, bool) {

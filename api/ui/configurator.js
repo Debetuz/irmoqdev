@@ -3266,6 +3266,8 @@ function owTemplates(pane) {
     const strip = el("div", { class: "ow-strip" });
     let sel = Math.max(0, list.findIndex((p) => p.name === ow.formSel));
     const touch = () => { dirty(); preview.changed(); };
+    // Keç kelgan javob: boşqa obyekt yoki vkladka oçilgan bölsa u yerdagi tahrirga tegilmaydi.
+    const here = (pf) => strip.isConnected && ow.edit.print_forms === list && list.includes(pf);
     const preview = printPreview(() => list[sel]);
     const drawStrip = () => {
       ow.formSel = list[sel] ? list[sel].name : null;
@@ -3290,7 +3292,7 @@ function owTemplates(pane) {
     const loadXlsx = async (pf, file) => {
       try {
         const path = await uploadAsset(file);
-        if (!list.includes(pf)) return;
+        if (!here(pf)) return;
         setPfKind(pf, "excel", fields);
         pf.template = path;
         touch(); redraw();
@@ -3310,7 +3312,7 @@ function owTemplates(pane) {
     const xlsxToLayout = async (pf) => {
       try {
         const d = await api("POST", `/api/v1/configurator/print-layout/${enc(ow.kind)}/${enc(ow.name)}`, { template: pf.template });
-        if (!list.includes(pf)) return;
+        if (!here(pf)) return;
         const base = pf.name.slice(0, 36) + "Layout"; // nom köpi bilan 48 belgi
         let name = base;
         for (let n = 2; list.some((p) => p.name === name); n++) name = base + n;
@@ -3426,7 +3428,7 @@ function printPreview(current) {
     const my = ++seq;
     if (!st.open || !st.id || !current()) return;
     let d;
-    try { d = await api("POST", url("view"), payload()); } catch (e) { if (my === seq) err.textContent = e.message; return; }
+    try { d = await api("POST", url("view"), payload()); } catch (e) { if (my === seq) { clear(); err.textContent = e.message; } return; } // eski tasvir yangi şaklniki bölib körinmasin
     if (my !== seq) return; // yozib turganda eski javob yangisini bosmasin
     err.textContent = "";
     last = d;

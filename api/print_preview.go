@@ -85,10 +85,8 @@ func (s *Server) handlePrintPreview(w http.ResponseWriter, r *http.Request) {
 		out["html"] = string(page)
 	default:
 		out["values"] = s.textExtras(r, src, pf, lang)
-		var record map[string]any
-		if record, err = s.printRecord(r, o, id); err == nil {
-			out["record"], out["refs"] = record, s.printRefs(r, o, record)
-		}
+		record := src.record()
+		out["record"], out["refs"] = record, s.printRefs(r, o, record)
 	}
 	if err == nil && src.incomplete {
 		if info := s.draftInfo(principalOf(r), src.blanks, incompleteInfoMax); info != nil {
@@ -171,23 +169,6 @@ func (s *Server) printRefs(r *http.Request, o *metadata.PrintOwner, record map[s
 		out[prefix[k[0]]+k[1]] = labels
 	}
 	return out
-}
-
-// printRecord - oddiy bosma şaklni brauzer çizadi: yozuv odatdagi GET javobi körinişida.
-func (s *Server) printRecord(r *http.Request, o *metadata.PrintOwner, id string) (map[string]any, error) {
-	if o.Group == metadata.PermCatalogs {
-		cat, err := s.lookupCatalog(o.Name)
-		if err != nil {
-			return nil, err
-		}
-		view, err := s.catalogView(r, cat, id)
-		return map[string]any{"header": view, "sections": map[string][]map[string]any{}}, err
-	}
-	doc, err := s.lookupDocument(o.Name)
-	if err != nil {
-		return nil, err
-	}
-	return s.documentView(r, doc, id)
 }
 
 // previewAs - sörovni boşqa foydalanuvçi nomidan davom ettiradi (faqat öqiş). Böş nom - administratorning özi.

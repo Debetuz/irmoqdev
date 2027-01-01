@@ -410,7 +410,7 @@ func cutSpans(items []item, from, r int, page, base float64) []item {
 	return items
 }
 
-// growBlock - end-qatordan oldin jami d mm böş qator qöşadi; şu joyda tugaydigan kataklar pastga uzayadi.
+// growBlock - end-qatordan oldin jami d mm böş qator qöşadi; şu joyda tugaydigan yoki uni kesib ötadigan kataklar pastga uzayadi.
 func growBlock(items []item, r, end int, d, page float64) []item {
 	var more []item
 	for ; d > eps; d -= page {
@@ -421,7 +421,7 @@ func growBlock(items []item, r, end int, d, page float64) []item {
 	}
 	for q := r; q < end; q++ {
 		for k := range items[q].Cells {
-			if c := &items[q].Cells[k]; q+max(c.RowSpan, 1) == end {
+			if c := &items[q].Cells[k]; q+max(c.RowSpan, 1) >= end {
 				c.RowSpan = max(c.RowSpan, 1) + len(more)
 			}
 		}

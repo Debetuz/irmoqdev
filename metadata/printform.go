@@ -182,20 +182,7 @@ func loadPrintTemplate(el errorList, reg *SchemaRegistry, o *PrintOwner, pf *Pri
 		return
 	}
 	for _, ph := range phs {
-		msg := checkTemplatePlaceholder(o, ph)
-		if handled, xmsg := checkPrintExtra(reg, o, ph); handled {
-			msg = xmsg
-		}
-		// {const:<nom>} - konstanta qiymati (api/print_xlsx.go): sotuvçi nomi şablonda qotirilmasin.
-		if name, isConst := strings.CutPrefix(ph, "const:"); isConst {
-			msg = "bunday konstanta yo'q"
-			for _, c := range reg.Constants {
-				if c.Field.Name == name {
-					msg = ""
-				}
-			}
-		}
-		if msg != "" {
+		if msg := TemplatePlaceholderError(reg, o, ph); msg != "" {
 			el.addf("print_forms", "%s: bosma shakl %s (%s): {%s} - %s", o.Label, pf.Name, pf.Template, ph, msg)
 		}
 	}
@@ -209,6 +196,23 @@ func loadPrintTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]str
 			loadPrintTemplate(el.withFile(fileOf[o.Label]), reg, o, &o.Forms[i], read, placeholders)
 		}
 	}
+}
+
+// TemplatePlaceholderError - Excel blankdagi örinbosarning xatosi; "" - töğri.
+func TemplatePlaceholderError(reg *SchemaRegistry, o *PrintOwner, ph string) string {
+	// {const:<nom>} - konstanta qiymati (api/print_xlsx.go): sotuvçi nomi şablonda qotirilmasin.
+	if name, isConst := strings.CutPrefix(ph, "const:"); isConst {
+		for _, c := range reg.Constants {
+			if c.Field.Name == name {
+				return ""
+			}
+		}
+		return "bunday konstanta yo'q"
+	}
+	if handled, msg := checkPrintExtra(reg, o, ph); handled {
+		return msg
+	}
+	return checkTemplatePlaceholder(o, ph)
 }
 
 func checkTemplatePlaceholder(o *PrintOwner, ph string) string {

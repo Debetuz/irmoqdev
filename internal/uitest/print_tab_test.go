@@ -85,6 +85,7 @@ func TestUI_PrintPreview(t *testing.T) {
 	p.until("yozgan zahoti", view+`.includes("Yangi Izoh bir")`)
 	p.fill("xato örinbosar", heading, "Yangi {zzz}")
 	p.until("xato matni", `document.querySelector(".pf-preview .err")?.textContent.includes("{zzz}")`)
+	p.until("xato şaklda eski tasvir qolmaydi", "!"+view+`.includes("Izoh bir")`)
 	p.expectError("400")
 	p.fill("sarlavha", heading, "Yangi {note}")
 
@@ -99,6 +100,22 @@ func TestUI_PrintPreview(t *testing.T) {
 	if b, _ := os.ReadFile(file); string(b) != src {
 		t.Errorf("köriş faylni özgartirdi:\n%s", b)
 	}
+}
+
+// Ierarxiyasiz maʼlumotnomaning öz `is_group` maydoni oddiy maydon: çop etiş menyusi ham, qiymati ham yöqolmaydi.
+func TestUI_PrintOwnIsGroup(t *testing.T) {
+	a := errAppWith(t, nil)
+	if err := os.WriteFile(filepath.Join(a.schema, "catalogs", "boxes.yaml"), []byte("kind: catalog\nname: Boxes\nattributes:\n  - {name: title, type: string, length: 50}\n"+
+		"  - {name: is_group, type: bool, synonyms: {ru: Набор}}\nprint_forms:\n  - {name: Tag, title: Yorliq}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+	id := a.create("/catalogs/Boxes", map[string]any{"title": "Quti", "is_group": true})
+	p := newPage(t, a.url)
+	p.open("/#/catalog/Boxes/" + id)
+	p.until("çop etiş menyusi", `!!document.querySelector('a[href^="#/print-catalog/Boxes/"]')`)
+	p.open("/#/print-catalog/Boxes/" + id + "/Tag")
+	p.until("maydon", `document.querySelector("main .print-heading")?.parentNode.textContent.includes("Набор")`)
 }
 
 // Maʼlumotnoma bosma şakli (O110): Konfiguratorda qöşiladi va köriladi, element formasida "Çop etiş" menyusi çiqadi.

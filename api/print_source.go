@@ -32,6 +32,16 @@ func (p *printSource) number() string {
 	return n
 }
 
+// record - oddiy şakl uçun yozuvning özi (GET javobidagi körinişda): jami va qatorlar bitta öqilgan holatdan.
+func (p *printSource) record() map[string]any {
+	header := recordJSON(storage.Record{ID: p.id, Fields: p.fields})
+	sections := p.sections
+	if sections == nil {
+		sections = map[string][]map[string]any{}
+	}
+	return map[string]any{"header": expandChars(header, charFieldNames(p.owner.Fields)), "sections": sections}
+}
+
 // sum - jadval qismi ustunining yiğindisi; blank - qatorlar bor, ammo birortasida qiymat yöq.
 func (p *printSource) sum(section, field string) (f metadata.FieldDef, total decimal.Decimal, blank bool) {
 	for _, x := range p.owner.Sections[section] {

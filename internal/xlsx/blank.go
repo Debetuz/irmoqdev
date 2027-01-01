@@ -1,7 +1,9 @@
 package xlsx
 
 import (
+	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"math"
 	"path"
@@ -78,7 +80,12 @@ const (
 	maxBlankRow = 1 << 20
 	maxBlankCol = 16384
 	maxMerges   = 20000
-	ptMM        = 25.4 / 72
+	// Blank - çop etiladigan bitta varaq: undan kattasi maketga baribir siğmaydi, server xotirasini esa töldiradi.
+	maxNodes     = 600_000 // varaq XML elementlari
+	maxTextNodes = 2_000_000
+	maxBlankText = 8 << 20 // hamma kataklar matni, bayt
+	days1904     = 1462    // 1904 tizimidagi (eski Mac) kitobda sana raqami şunça kun kam
+	ptMM         = 25.4 / 72
 )
 
 var (
@@ -218,6 +225,9 @@ func ReadBlank(data []byte) (*Blank, error) {
 		return nil, err
 	}
 	var sh xlSheet
+	if bytes.Count(b.files[b.sheetPath], []byte("<")) > maxNodes || bytes.Count(b.files["xl/sharedStrings.xml"], []byte("<")) > maxTextNodes {
+		return nil, errBlankLarge
+	}
 	if err := xml.Unmarshal(b.files[b.sheetPath], &sh); err != nil {
 		return nil, fmt.Errorf("xlsx blank: varaq öqilmadi: %w", err)
 	}
@@ -229,6 +239,25 @@ func ReadBlank(data []byte) (*Blank, error) {
 			return nil, fmt.Errorf("xlsx blank: sharedStrings: %w", err)
 		}
 	}
+	// Umumiy matn bir marta yiğiladi: unga minglab katak murojaat qilişi mumkin.
+	type sharedText struct {
+		text        string
+		mixed, done bool
+	}
+	texts := make([]sharedText, len(sst.SI))
+	shared := func(i int) (string, bool) {
+		x := &texts[i]
+		if !x.done {
+			x.text, x.mixed = sst.SI[i].text()
+			x.text, x.done = strings.ReplaceAll(x.text, "\r\n", "\n"), true
+		}
+		return x.text, x.mixed
+	}
+	shift := 0.0
+	if b.date1904() {
+		shift = days1904
+	}
+	size := 0
 	styles := readStyles(b.files["xl/styles.xml"], b.themeColors())
 	style := func(i int) BlankStyle {
 		if i >= 0 && i < len(styles) {
@@ -306,7 +335,7 @@ func ReadBlank(data []byte) (*Blank, error) {
 			switch c.T {
 			case "s":
 				if i, err := strconv.Atoi(strings.TrimSpace(c.V)); err == nil && i >= 0 && i < len(sst.SI) {
-					cell.Text, mixed = sst.SI[i].text()
+					cell.Text, mixed = shared(i)
 				}
 			case "inlineStr":
 				cell.Text, mixed = c.Is.text()
@@ -316,7 +345,7 @@ func ReadBlank(data []byte) (*Blank, error) {
 				if cell.Text = strings.TrimSpace(c.V); cell.Text != "" {
 					cell.Num = true
 					if f, err := strconv.ParseFloat(cell.Text, 64); err == nil && cell.Style.date {
-						cell.Text = blankDate(f)
+						cell.Text = blankDate(f + shift)
 					} else if cell.Style.NumFmt != "" {
 						note("number_format", ref)
 					}
@@ -329,6 +358,9 @@ func ReadBlank(data []byte) (*Blank, error) {
 				cell.Text, cell.Num = "", false
 			}
 			cell.Text = strings.ReplaceAll(cell.Text, "\r\n", "\n")
+			if size += len(cell.Text); size > maxBlankText {
+				return nil, errBlankLarge
+			}
 			if !row.Hidden && (col >= len(out.Cols) || out.Cols[col] > 0) {
 				if mixed {
 					note("rich_text", ref)
@@ -388,6 +420,18 @@ func ReadBlank(data []byte) (*Blank, error) {
 		out.Notes = append(out.Notes, Note{Code: code, Cells: notes[code]})
 	}
 	return out, nil
+}
+
+var errBlankLarge = errors.New("blank juda katta: birinçi varaqda kataklar yoki matn haddan taşqari köp")
+
+// date1904 - kitob sanalari 1904-yildan sanaladi (eski Mac Excel).
+func (b *tplBook) date1904() bool {
+	var wb struct {
+		Pr struct {
+			On string `xml:"date1904,attr"`
+		} `xml:"workbookPr"`
+	}
+	return xml.Unmarshal(b.files["xl/workbook.xml"], &wb) == nil && xlTrue(wb.Pr.On)
 }
 
 func sortedNotes(m map[string][]string) []string {

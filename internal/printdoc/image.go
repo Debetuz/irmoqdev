@@ -110,7 +110,7 @@ func prepareImage(data []byte, maxWidth int) (*Image, error) {
 		w, h = max(int(math.Round(float64(w)*k)), 1), max(int(math.Round(float64(h)*k)), 1)
 	}
 	// CatmullRom oraliq xotirasi - tayyor eni x manba böyi: köp marta kiçrayadigan rasm avval tez usulda ikki barobargaça tuşiriladi.
-	if b := src.Bounds(); b.Dy() > 2*h && b.Dx() > w {
+	if b := src.Bounds(); b.Dy() > 2*h {
 		half := image.NewNRGBA(image.Rect(0, 0, min(2*w, b.Dx()), 2*h))
 		draw.ApproxBiLinear.Scale(half, half.Bounds(), src, b, draw.Src, nil)
 		src = half

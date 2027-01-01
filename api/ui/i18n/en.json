@@ -1557,6 +1557,8 @@
   "cfg.lx_indent": "text indent",
   "cfg.lx_shrink": "shrink to fit",
   "cfg.lx_other_section": "a column of another table in the row",
+  "cfg.lx_merge_overlap": "overlapping merged cells: only the first one was taken",
+  "cfg.lx_unknown_field": "there is no such field: left as plain text",
   "cfg.lx_name_clash": "a header field with the same name as a column: the column value is printed",
   "cfg.lx_braces": "curly braces in the text were replaced with round ones",
   "cfg.lay_upload": "Upload file",

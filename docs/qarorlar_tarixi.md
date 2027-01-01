@@ -7182,6 +7182,12 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
   egasining öz maydoni. Blank maketi har doim saqlanadigan bölişi kerak (`TestFromBlank_AlwaysValid`, tasodifiy blanklar): tor ustunlar uçun joy
   eng kengidan olinadi, kiçik qoğozda hoşiyalar kiçrayadi. Yopiq naşrda blank fayli va undan yasalgan maket berilmaydi (`openSchemaFile`),
   çop etiş va köriş esa blankni avvalgidek öqiydi.
+- **Yakuniy Codex tekşiruvidan keyin (O108-O110).** Blankni öqiş xotirasi oldindan çeklangan (`maxNodes`, `maxBlankText`, `blankMaxWork`): yuz
+  kilobaytlik fayl bitta uzun matnga minglab murojaat bilan 13 GB aylantirardi. Yaşirin ustun va qator işlatilgan çegarani kengaytirmaydi.
+  Saqlab bölmaydigan örinbosar qavs içidagi matnga aylanadi (`unknown_field`). Blank va rasm mazmuni sxema versiyasiga KIRMAYDI, lekin
+  qayta yuklaşda solişturiladi (`SamePrintFiles`): versiyaga qöşilsa logotip almaşişi mijozda sxema yangilaniş bölib körinardi.
+- **Şu tekşiruvdan rad etilgani:** yopiq naşrda «Köriş» uçun asos blankini taqiqlaş - mijoz öz obyektiga şu blankli şaklni saqlab, töldirilgan
+  nusxasini baribir oladi; URL'dagi katta harfli ID - server uni doim kiçik harfda beradi, boşqasi 404.
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.
 
 ## Qator tanlaş va hisoblar rejasi oynasi (2026-12-31)

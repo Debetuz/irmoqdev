@@ -73,7 +73,9 @@ func expandChars(m map[string]any, names []string) map[string]any {
 			continue
 		}
 		obj := map[string]any{}
-		if err := json.Unmarshal([]byte(strings.TrimSpace(raw)), &obj); err != nil || obj == nil {
+		dec := json.NewDecoder(strings.NewReader(raw))
+		dec.UseNumber() // int64 float64'ga siğmaydi
+		if err := dec.Decode(&obj); err != nil || obj == nil {
 			obj = map[string]any{}
 		}
 		m[n] = obj

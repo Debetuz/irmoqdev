@@ -105,6 +105,11 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 			return map[string]any{"version": newReg.Version, "changed": true, "help_only": true,
 				"note": "Qo'llanma yangilandi — foydalanuvchi rejimida yangilang (F5)."}, nil
 		}
+		if !metadata.SamePrintFiles(newReg, cur) { // templates/ dagi blank yoki rasm boşqa mazmun bilan almaştirilgan
+			s.regv.Store(newReg)
+			return map[string]any{"version": newReg.Version, "changed": true,
+				"note": "Bosma şakl fayllari yangilandi."}, nil
+		}
 		return map[string]any{"version": newReg.Version, "changed": false,
 			"note": "Sxema o'zgarmagan — qayta yuklash kerak emas."}, nil
 	}

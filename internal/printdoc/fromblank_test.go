@@ -85,7 +85,7 @@ func TestFromBlank(t *testing.T) {
 		"xl/worksheets/_rels/sheet1.xml.rels": `<Relationships><Relationship Type="http://x/drawing" Target="../drawings/drawing1.xml"/></Relationships>`,
 		"xl/drawings/drawing1.xml":            `<wsDr><twoCellAnchor><from><col>3</col><row>1</row></from><pic/></twoCellAnchor></wsDr>`,
 	})
-	d, err := FromBlank(data, billOwner)
+	d, err := FromBlank(data, billOwner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestFromBlank_Squeeze(t *testing.T) {
 	}
 	sheet := `<sheetFormatPr defaultColWidth="3"/><sheetData>` + row(1, "{salom}", "b") + row(2, "{rows.item}", "{total}") + row(3, "e", "f") + `</sheetData>
 <mergeCells><mergeCell ref="A1:CU1"/><mergeCell ref="A2:CU3"/></mergeCells>`
-	d, err := FromBlank(blankOf(t, sheet, nil), billOwner)
+	d, err := FromBlank(blankOf(t, sheet, nil), billOwner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,14 +159,14 @@ func TestFromBlank_Squeeze(t *testing.T) {
 	if !strings.Contains(strings.Join(codes, " "), "merge_split") || !strings.Contains(strings.Join(codes, " "), "scaled") {
 		t.Errorf("eslatmalar: %v", codes)
 	}
-	if _, err := FromBlank(blankOf(t, `<sheetData/>`, nil), billOwner); err == nil || !strings.Contains(err.Error(), "böş") {
+	if _, err := FromBlank(blankOf(t, `<sheetData/>`, nil), billOwner, nil); err == nil || !strings.Contains(err.Error(), "böş") {
 		t.Errorf("böş blank: %v", err)
 	}
 	var wide strings.Builder
 	for i := range 41 {
 		wide.WriteString(cellXML(xlsx.CellRef(1, i), 2, "x"))
 	}
-	if _, err := FromBlank(blankOf(t, `<sheetData><row r="1">`+wide.String()+`</row></sheetData>`, nil), billOwner); err == nil || !strings.Contains(err.Error(), "41") {
+	if _, err := FromBlank(blankOf(t, `<sheetData><row r="1">`+wide.String()+`</row></sheetData>`, nil), billOwner, nil); err == nil || !strings.Contains(err.Error(), "41") {
 		t.Errorf("köp ustun: %v", err)
 	}
 }
@@ -199,7 +199,7 @@ func TestFromBlank_Configs(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				d, err := FromBlank(data, o)
+				d, err := FromBlank(data, o, nil)
 				if err != nil {
 					t.Fatalf("%s: %v", file, err)
 				}
@@ -249,7 +249,7 @@ func notesOf(t *testing.T, sheet string, extra map[string]string) (*Draft, map[s
 	t.Helper()
 	owner := *billOwner
 	owner.Sections = map[string][]metadata.FieldDef{"rows": {{Name: "n", Type: metadata.TypeString}}}
-	d, err := FromBlank(blankOf(t, sheet, extra), &owner)
+	d, err := FromBlank(blankOf(t, sheet, extra), &owner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func TestFromBlank_Hostile(t *testing.T) {
 		"böş":         {`<sheetData/>`, true},
 	} {
 		start := time.Now()
-		d, err := FromBlank(blankOf(t, c.sheet, nil), billOwner)
+		d, err := FromBlank(blankOf(t, c.sheet, nil), billOwner, nil)
 		if took := time.Since(start); took > 8*time.Second {
 			t.Errorf("%s: %v", name, took)
 		}
@@ -327,14 +327,16 @@ func TestFromBlank_Hostile(t *testing.T) {
 }
 
 // draftOK - maket sxema tekşiruvidan ötadi va varaq çizadi.
-func draftOK(d *Draft) error {
+func draftOK(d *Draft) error { return draftFits(d, billOwner) }
+
+func draftFits(d *Draft, o *metadata.PrintOwner) error {
 	raw, err := json.Marshal(d)
 	if err != nil {
 		return err
 	}
 	var m map[string]any
 	_ = json.Unmarshal(raw, &m)
-	pf, err := metadata.ParsePrintForm(&metadata.SchemaRegistry{}, billOwner, map[string]any{"name": "X", "layout": m["layout"]}, nil)
+	pf, err := metadata.ParsePrintForm(&metadata.SchemaRegistry{}, o, map[string]any{"name": "X", "layout": m["layout"]}, nil)
 	if err != nil {
 		return err
 	}
@@ -367,7 +369,7 @@ func TestFromBlank_AlwaysValid(t *testing.T) {
 		m := func() string { return []string{"0", "0.5", "1", "2", "5"}[r.Intn(5)] }
 		fmt.Fprintf(&b, `</sheetData><pageMargins left="%s" right="%s" top="%s" bottom="%s"/><pageSetup paperSize="%d" orientation="%s"/>`,
 			m(), m(), m(), m(), []int{9, 11, 70}[r.Intn(3)], []string{"portrait", "landscape"}[r.Intn(2)])
-		d, err := FromBlank(blankOf(t, b.String(), nil), billOwner)
+		d, err := FromBlank(blankOf(t, b.String(), nil), billOwner, nil)
 		if err != nil {
 			continue
 		}

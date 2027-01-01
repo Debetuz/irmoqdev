@@ -101,6 +101,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Yotiq (albom) sahifali maketning PDF'i töğri çiqadi.** Ekranda yotiq körinardi, PDF esa tik betda öng tomoni kesilib yuklanardi.
 - **Brauzerdan çop etişda ortiqça bet yöq.** Maketli şakl çop etilganda dasturning ogohlantiriş qatori alohida betga tuşib, oxirida böş bet çiqişi
   mumkin edi.
+- **Yaşirilgan hujjat raqami havolada ham körinmaydi.** Hujjatning öz `number` maydoni roldan yaşirilgan (`hidden_fields`) bölsa ham, boşqa
+  hujjatning bosma şakli yoki Excel jadvalida havola nomi bölib çiqardi.
+- **Almaştirilgan blank yoki rasm qayta yuklaşda olinadi.** `templates/` dagi fayl öşa nom bilan almaştirilib, YAML özgarmasa, «Qayta yuklaş»
+  «sxema özgarmagan» deb eski blankni qoldirardi.
 - **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
   Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
 - **Bosma şakl nomi tugmada joriy tilda.** Tarjima (`translations`) bölsa ham tugma va menyuda asosiy nom çiqardi.

@@ -106,7 +106,7 @@ func (s *Server) handlePrintLayoutDraft(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
-	d, err := printdoc.FromBlank(data, o)
+	d, err := printdoc.FromBlank(data, o, func(ph string) string { return metadata.TemplatePlaceholderError(s.reg(), o, ph) })
 	if err != nil {
 		badRequest(w, err.Error())
 		return
