@@ -57,6 +57,8 @@ type fieldJSON struct {
 	DefaultNow bool `json:"default_now,omitempty"`
 	// Chars — ПВХ maydoni uchun xususiyatlar ta'rifi (ref_kind chart_of_characteristics, 2026-10-02).
 	Chars []fieldJSON `json:"chars,omitempty"`
+	// Computed - hisobotda qiymati hisob natijasi (aylanma): guruhlaş va jamlaşda bor, otborda yöq.
+	Computed bool `json:"computed,omitempty"`
 	// PivotValue — pivot ustuni qaysi qiymatga tegishli (2026-12-01, hisobot javobida).
 	PivotValue *string `json:"pivot_value,omitempty"`
 	// Forma mantig'i (2026-12-07): hisoblanadigan maydon va shartlar (qarang metadata/fieldlogic.go).
@@ -644,6 +646,9 @@ func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {
 	}
 	out := fieldsJSON(fs)
 	if rp.SourceKind == "register_turnover" {
+		for i := range out {
+			out[i].Computed = !rp.Filterable(out[i].Name)
+		}
 		// Davr oralig'i: UI timestamp filtrini `moment__from` / `moment__to` ga aylantiradi.
 		out = append(out, fieldJSON{Name: turnoverMomentField, Type: "timestamp", Synonyms: map[string]string{
 			"en": "Period", "ru": "Период", "uz-Cyrl": "Давр", "uz-Latn": "Davr",
@@ -683,6 +688,23 @@ func reportDrillJSON(rp *metadata.ReportDef) any {
 		out[i] = map[string]any{"column": d.Column, "kind": d.Kind, "name": d.Name, "filter": d.Filter}
 	}
 	return out
+}
+
+// resultDrillJSON - natijada işlaydigan qoidalar: ustuni ham, filtrga beradigan ustunlari ham javobda bor. Boşqaça guruhlangan
+// yoki svod jadvalda ustuni yöq qoida nişonni filtrsiz oçardi.
+func resultDrillJSON(rp *metadata.ReportDef, cols []string) any {
+	c := *rp
+	c.Drill = nil
+	for _, d := range rp.Drill {
+		ok := slices.Contains(cols, d.Column)
+		for _, col := range d.Filter {
+			ok = ok && slices.Contains(cols, col)
+		}
+		if ok {
+			c.Drill = append(c.Drill, d)
+		}
+	}
+	return reportDrillJSON(&c)
 }
 
 // printFormsJSON — hujjat bosma shakllari (2026-09-18, qarang metadata/printform.go).

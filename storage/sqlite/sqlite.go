@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -686,15 +687,26 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 				where = append(where, "1 = 0")
 				continue
 			}
-			marks := strings.TrimSuffix(strings.Repeat("?, ", len(tr.IDs)), ", ")
+			marks, ids := strings.TrimSuffix(strings.Repeat("?, ", len(tr.IDs)), ", "), make([]any, len(tr.IDs))
+			for i, id := range tr.IDs {
+				ids[i] = id
+			}
+			from, open := tr.Table, []any(nil)
+			if len(tr.Where) > 0 {
+				text := map[string]column{}
+				for _, w := range tr.Where {
+					text[sqliteColumnName(w.Column)] = column{kind: kindText}
+				}
+				sql, sargs, err := buildWhere(tr.Table, text, tr.Where)
+				if err != nil {
+					return "", nil, err
+				}
+				from, open = fmt.Sprintf("(SELECT id, %s FROM %s WHERE %s)", tr.Parent, tr.Table, sql), sargs
+			}
 			// UNION takror qatorni tashlaydi: ota-bola halqasi bölsa ham sörov tugaydi.
 			where = append(where, fmt.Sprintf("(%[1]s IN (%[2]s) OR %[1]s IN (WITH RECURSIVE t(id) AS (SELECT id FROM %[3]s WHERE id IN (%[2]s) "+
-				"UNION SELECT c.id FROM %[3]s c JOIN t ON c.%[4]s = t.id) SELECT id FROM t))", name, marks, tr.Table, tr.Parent))
-			for range 2 {
-				for _, id := range tr.IDs {
-					args = append(args, id)
-				}
-			}
+				"UNION SELECT c.id FROM %[3]s c JOIN t ON c.%[4]s = t.id) SELECT id FROM t))", name, marks, from, tr.Parent))
+			args = slices.Concat(args, ids, open, ids, open)
 			continue
 		case storage.OpEq:
 			op = "="

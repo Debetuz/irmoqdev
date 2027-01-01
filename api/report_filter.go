@@ -15,12 +15,11 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
-// Manbali hisobotda maydon şarti (O127): `maydon__ne=qiymat`. Böş qiymatli qator "teng emas" da ham çiqadi. Röyxat vergul bilan,
+// Manbali hisobotda maydon şarti (O127): `maydon__ne=qiymat`. Manbada aynan `maydon__ne` degan maydon ham bölsa kalit
+// öşa maydonniki, şart esa `maydon:ne` bilan yoziladi (nomda ikki nuqta bölmaydi). Böş qiymatli qator "teng emas" da ham çiqadi. Röyxat vergul bilan,
 // matn maydonida har qatorda bitta qiymat (matnning özida vergul bölişi mumkin). Eski `maydon=qiymat` va `maydon__from/__to`
 // avvalgi maʼnosida qoladi (saqlangan variantlar). `maydon__eq` ulardan farqli: havolada guruh tanlansa içidagilarning hammasi,
 // sonda hisobotda körinadigan (çiqimda manfiy) qiymat.
-var reportOps = []string{"eq", "ne", "in", "has", "gt", "lt", "empty", "filled"}
-
 const reportMaxValues = 1000
 
 // reportCheck - bazada emas, öqilgan qatorda tekşiriladigan son şarti: registr resursi işorasini (çiqim - manfiy) öqilgandan keyin
@@ -73,8 +72,8 @@ func (s *Server) reportFilter(r *http.Request, rep *metadata.ReportDef, field fu
 		vals := in[key]
 		name, op := key, ""
 		f, known := field(key)
-		if i := strings.LastIndex(key, "__"); !known && i > 0 && slices.Contains(reportOps, key[i+2:]) {
-			name, op = key[:i], key[i+2:]
+		if base, o, ok := metadata.SplitReportCond(key); !known && ok {
+			name, op = base, o
 			if f, known = field(name); !known {
 				return out, fmt.Errorf("noma'lum query parametri %q", key)
 			}
@@ -205,8 +204,9 @@ func (s *Server) oneOf(r *http.Request, f metadata.FieldDef, vals []string) (sto
 			ids = append(ids, u.String())
 		}
 		cond.Value = ids
-		if table, parent, ok := s.refTree(r, f); ok {
-			cond.Op, cond.Value = storage.OpInTree, storage.Tree{Table: table, Parent: parent, IDs: ids}
+		if tree, ok := s.refTree(r, f); ok {
+			tree.IDs = ids
+			cond.Op, cond.Value = storage.OpInTree, tree
 		}
 	case metadata.TypeInt64:
 		ns := make([]int64, 0, len(vals))
@@ -238,20 +238,23 @@ func (s *Server) oneOf(r *http.Request, f metadata.FieldDef, vals []string) (sto
 	return cond, nil
 }
 
-// refTree - havola maydoni daraxtining jadvali. `parent` maydoni roldan yaşirilgan bölsa daraxt oçilmaydi: aks holda element qaysi
-// guruhda ekanini şu filtr bilan bilib olsa bölardi.
-func (s *Server) refTree(r *http.Request, f metadata.FieldDef) (table, parent string, ok bool) {
+// refTree - havola maydoni daraxti, foydalanuvçi köra oladigan qismi. Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi bölmasa,
+// `parent` roldan yaşirilgan yoki qator çeklovi heç narsa bermasa daraxt oçilmaydi (ok=false, qiymatning özi solişturiladi): aks
+// holda element qaysi guruhda ekanini şu filtr bilan bilib olsa bölardi.
+func (s *Server) refTree(r *http.Request, f metadata.FieldDef) (tree storage.Tree, ok bool) {
 	if f.Type != metadata.TypeRef {
-		return "", "", false
+		return tree, false
 	}
+	p := principalOf(r)
 	if c, is := f.RefCatalog(); is {
-		if !c.Hierarchical || principalOf(r).hiddenSet(metadata.PermCatalogs, c.Name)["parent"] {
-			return "", "", false
+		if !c.Hierarchical || !p.can(metadata.PermCatalogs, c.Name, metadata.ActionRead) || p.hiddenSet(metadata.PermCatalogs, c.Name)["parent"] {
+			return tree, false
 		}
-		return postgres.CatalogTable(c.Name), "parent", true
+		conds, deny, err := p.scope(metadata.PermCatalogs, c.Name, metadata.ActionRead).conditions()
+		return storage.Tree{Table: postgres.CatalogTable(c.Name), Parent: "parent", Where: conds}, err == nil && !deny
 	}
 	if c, is := f.RefChartOfAccounts(); is {
-		return postgres.ChartTable(c.Name), "parent_id", true
+		return storage.Tree{Table: postgres.ChartTable(c.Name), Parent: "parent_id"}, p.can(metadata.PermCharts, c.Name, metadata.ActionRead)
 	}
-	return "", "", false
+	return tree, false
 }

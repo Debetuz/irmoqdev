@@ -2744,7 +2744,7 @@ async function formPreviewView(kind, objName) {
       if (e.data.type === "irmoq-form-select") { sel = e.data; select(); }
       if (e.data.type === "irmoq-report") {
         const y = scrollY, old = state.reportPreview; // kiritilgan parametrlar yangi taʼrifga ötadi
-        state.reportPreview = Object.assign({}, e.data, { saved: old ? (old.values ? old.values() : old.saved) : {}, wait: !e.data.auto || !!(old && old.wait) });
+        state.reportPreview = Object.assign({}, e.data, { saved: old ? (old.values ? old.values() : old.saved) : {}, half: old ? (old.halves ? old.halves() : old.half) : {}, wait: !e.data.auto || !!(old && old.wait) });
         await render();
         scrollTo(0, y);
       }
@@ -9007,7 +9007,7 @@ function renderReport(res, refs, opts = {}) {
   const tr = opts.tree;
   if (tr && tr.root) {
     const isZero = (v) => typeof v === "string" && /^-?0+(\.0+)?$/.test(v);
-    const cellOf = (f, v) => (v === undefined || v === null || (isNum(f) && isZero(v)) ? "" : fmt(f, v, refs)); // 1C OSV: nol - bo'ş katak
+    const cellOf = (f, v) => (v === undefined || v === null || (res.source === "query" && isNum(f) && isZero(v)) ? "" : fmt(f, v, refs)); // 1C OSV (sörovli hisobot): nol - bo'ş katak
     const pad = (d) => `padding-left:${d * 18 + 6}px`;
     const { cols, name, list, overall, total } = totalsRows(res, shown, tr);
     const totalCell = (f, v) => h("td", { class: isNum(total(f)) ? "num" : null }, cellOf(total(f), v));
@@ -9245,14 +9245,28 @@ const CONDS = { string: ["eq", "ne", "in", "has", "empty", "filled"], enum: ["eq
   int: ["eq", "ne", "gt", "lt", "in", "empty", "filled"] };
 CONDS.ref = CONDS.enum;
 CONDS.decimal = CONDS.int;
-const COND_KEY = /__(eq|ne|in|has|gt|lt|empty|filled)$/;
-const condBase = (k) => k.replace(COND_KEY, "").replace(/__(from|to)$/, "");
+CONDS.bool = ["eq", "ne", "empty", "filled"]; // faqat havolada yoki drill'da kelgan bölsa
+CONDS.timestamp = ["eq", "ne", "gt", "lt", "empty", "filled"]; // oraliqqa siğmaydigan şart, u ham faqat havoladan
 const condOps = (f) => (f.format || f.ref_kind === "chart_of_characteristics" ? null : CONDS[f.type]);
 
-// mergeConds - over (drill, havola) qaysi maydonga şart qöysa, saqlangan sozlamaning şu maydondagi şarti olinmaydi.
-function mergeConds(saved, over) {
-  const names = new Set(Object.keys(over).map(condBase));
-  return { ...Object.fromEntries(Object.entries(saved).filter(([k]) => !names.has(condBase(k)) || /__(from|to)$/.test(k))), ...over };
+// condKey - otbor parametri: [maydon, şart] ("" - eski tenglik). names - hisobot maydonlari: nomi `__ne` bilan tugaydigan maydon
+// ham bölişi mumkin, unda şart `maydon:ne` bilan yoziladi (condParam; metadata.SplitReportCond bilan bir xil).
+function condKey(k, names) {
+  if (names.has(k)) return [k, ""];
+  const m = /^(.+)(?:__|:)(eq|ne|in|has|gt|lt|empty|filled)$/.exec(k) || /^(.+)__(from|to)$/.exec(k);
+  return m ? [m[1], m[2]] : [k, ""];
+}
+const condParam = (name, op, names) => name + (names.has(name + "__" + op) ? ":" : "__") + op;
+const condNames = (rep) => new Set([...(rep.filters || []), ...(rep.numbers || [])].map((f) => f.name));
+// yesNo - "ha/yöq" maydoni otborda: belgi katakçasida "yöq" bilan "tanlanmagan" farq qilmasdi.
+const yesNo = (f) => ({ ...f, type: "enum", optional: true, values: ["true", "false"], value_synonyms: { true: { [i18n.lang]: t("common.yes") }, false: { [i18n.lang]: t("common.no") } } });
+
+// mergeConds - over (drill, havola) qaysi maydonga şart qöysa, saqlangan sozlamaning şu maydondagi şarti olinmaydi (oraliqning
+// bir tomoni kelsa, ikkinçisi saqlangani qoladi).
+function mergeConds(saved, over, names) {
+  const range = (op) => op === "from" || op === "to", got = new Map(); // maydon -> over'da faqat oraliqmi
+  for (const k of Object.keys(over)) { const [f, op] = condKey(k, names); got.set(f, got.get(f) !== false && range(op)); }
+  return { ...Object.fromEntries(Object.entries(saved).filter(([k]) => { const [f, op] = condKey(k, names); return !got.has(f) || (got.get(f) && range(op)); })), ...over };
 }
 
 const condSelect = (ops, op) => {
@@ -9261,40 +9275,51 @@ const condSelect = (ops, op) => {
   return sel;
 };
 
-// condEntry - op: "" - eski körinişdagi tenglik, undefined - şart yöq.
-function condEntry(f, op, value) {
+// condEntry - op: "" - eski körinişdagi tenglik, undefined - şart yöq. names - condNames.
+function condEntry(f, op, value, names) {
   const label = lbl(f);
   let tree = f.ref_kind === "chart";
   if (f.ref_kind === "catalog") try { tree = !!refMeta("catalogs", f.ref_name).hierarchical; } catch { /* öqib bölmaydi */ }
   const strict = tree || f.type === "int" || f.type === "decimal";
   const g = tree ? { ...f, any_group: true } : f;
-  const sel = condSelect(condOps(f), op || "eq");
-  const one = input(g, op === "in" || op === "empty" || op === "filled" ? undefined : value, { label, noCreate: true });
-  const list = condList(g, op === "in" ? String(value).split(f.type === "string" ? "\n" : ",") : []);
-  const old = op === "" ? rawValue(one) : null;
-  const cur = () => (sel.value === "in" ? list : one);
+  const ops = condOps(f), sel = condSelect(ops, op || "eq"), text = f.type === "string";
+  const one = input(g, op === "in" || op === "has" || op === "empty" || op === "filled" ? undefined : value, { label, noCreate: true });
+  // «Içida bor» - qiymatning bir qismi: maydonning töliq yoziliş qolipi (pattern) unga tegişli emas.
+  const part = ops.includes("has") ? input({ ...g, pattern: "", pattern_message: null, multiline: false }, op === "has" ? value : undefined, { label }) : null;
+  const list = condList(g, op === "in" ? String(value).split(text ? "\n" : ",") : []);
+  const first = rawValue(one), old = op === "" ? first : null;
+  const box = (o) => (o === "in" ? list : o === "has" ? part : one);
+  const cur = () => box(sel.value);
   const bare = () => sel.value === "empty" || sel.value === "filled";
-  const draw = () => { one.el.hidden = bare() || sel.value === "in"; list.el.hidden = sel.value !== "in"; };
+  const draw = () => { for (const b of [one, part, list]) if (b) b.el.hidden = bare() || b !== cur(); };
+  let from = cur();
   sel.addEventListener("change", () => {
-    try { // yozilgan qiymat yangi şartga ötadi
-      if (sel.value === "in" && list.empty() && !one.blank()) list.add(one.get());
-      else if (!bare() && sel.value !== "in" && one.blank() && !list.empty()) setInputValue(g, one, list.first());
-    } catch { /* çala yozilgan qiymat: «Körsatiş» da aytiladi */ }
+    const to = cur();
+    if (!bare()) {
+      try { // yozilgan qiymat yangi şartga ötadi
+        const v = from === list ? list.first() : from.blank() ? undefined : text ? rawValue(from) : from.get();
+        if (from !== to && v !== undefined) {
+          if (to === list) { if (list.empty()) list.add(v); } else if (to.blank()) setInputValue(g, to, v);
+        }
+      } catch { /* çala yozilgan qiymat: «Körsatiş» da aytiladi */ }
+      from = to;
+    }
     draw();
   });
   draw();
-  const el = h("div", { class: "filter-cond", "data-cond": f.name }, sel, h("div", { class: "cond-value" }, one.el, list.el));
+  const el = h("div", { class: "filter-cond", "data-cond": f.name }, sel, h("div", { class: "cond-value" }, one.el, part && part.el, list.el));
   return {
     get param() {
-      if (sel.value !== "eq") return f.name + "__" + sel.value;
-      return strict && rawValue(one) !== old ? f.name + "__eq" : f.name;
+      if (sel.value !== "eq") return condParam(f.name, sel.value, names);
+      return strict && rawValue(one) !== old ? condParam(f.name, "eq", names) : f.name;
     },
     label, row: [label, el],
     inp: {
       el,
       blank: () => !bare() && cur().blank(),
-      get: () => (bare() ? "true" : cur().get()),
-      raw: () => (bare() ? "true" : sel.value === "in" ? list.raw() : one.raw ? one.raw() : rawValue(one)),
+      // Havoladagi sana özgartirilmagan bölsa aynan öşa: maydonda sekund ulişi va soat mintaqasi yöq.
+      get: () => (bare() ? "true" : f.type === "timestamp" && first !== "" && rawValue(one) === first ? value : cur().get()),
+      raw: () => (bare() ? "true" : cur() === one && one.raw ? one.raw() : cur() === list ? list.raw() : rawValue(cur())),
     },
   };
 }
@@ -9304,10 +9329,11 @@ function condList(f, init) {
   const typed = f.type !== "ref" && f.type !== "enum", sep = f.type === "string" ? "\n" : ",";
   const vals = new Set();
   const chips = h("div", { class: "cond-chips" });
-  const inp = input(f, undefined, { label: lbl(f), noCreate: true });
+  const inp = input({ ...f, multiline: false }, undefined, { label: lbl(f), noCreate: true });
   const add = (v) => {
     v = String(v).trim();
     if (v === "" || vals.has(v)) return;
+    if (sep === "\n" && v.includes("\n")) { toast(new Error(t("report.cond_one_line")), "err"); return; } // qator - qiymatlar ajratgiçi
     vals.add(v);
     const name = h("span", null, f.type === "ref" ? "…" + shortId(v) : plainText(fmt(f, v)));
     if (f.type === "ref") preloadRefs([f], [{ [f.name]: v }]).then((refs) => { name.textContent = plainText(fmt(f, v, refs)); }).catch(() => {});
@@ -9353,7 +9379,11 @@ async function reportView(name, draft = null) {
   if (!draft) try { shared = ((await api("GET", `/api/v1/settings/shared/report_variants/${enc(name)}`)) || {}).list || []; } catch { shared = []; }
   const isAdmin = !!(state.meta.me || {}).admin;
   const over = { ...takeReportPrefill(name), ...routeFilter() }; // drill (0.30) va havoladagi отбор ustun
-  const savedF = rep.query ? { ...savedReportFilters(rep, st), ...over } : mergeConds(savedReportFilters(rep, st), over);
+  const names = condNames(rep);
+  const savedF = rep.query ? { ...savedReportFilters(rep, st), ...over } : mergeConds(savedReportFilters(rep, st), over, names);
+  const overOn = new Set(Object.keys(over).map((k) => condKey(k, names)[0]));
+  const conds = {}; // manbali hisobotda: maydon -> {şart: qiymat}
+  if (!rep.query) for (const [k, v] of Object.entries(savedF)) if (v != null) { const [f, op] = condKey(k, names); (conds[f] ||= {})[op] = v; }
   // `query:` hisobotida (2026-09-23) filtr — so'rovning &Parametrlari: oraliqqa
   // bo'linmaydi (oraliq kerak bo'lsa so'rovda ikkita parametr yoziladi) va
   // HAMMASI majburiy — biri bo'sh bo'lsa so'rov ishga tushirilmaydi.
@@ -9362,42 +9392,45 @@ async function reportView(name, draft = null) {
   const ff = rep.filter_form || {};
   const ffHidden = new Set(ff.hidden || []);
   const ffRank = (n) => { const i = (ff.order || []).indexOf(n); return i < 0 ? 1e6 : i; };
-  const filters = [...(rep.filters || []), ...(rep.numbers || [])].map(anyAccount).filter((f) => rep.query || f.type !== "bool")
-    .filter((f) => !ffHidden.has(f.name) || (rep.query && !f.default))
+  // Formada yöq maydon böyiça tanlov havolada kelsa u körinadi: aks holda jimgina taşlanib, hisobot kengroq çiqardi.
+  const filters = [...(rep.filters || []), ...(rep.numbers || [])].map(anyAccount).filter((f) => rep.query || (!f.computed && (f.type !== "bool" || conds[f.name])))
+    .filter((f) => !ffHidden.has(f.name) || (rep.query && !f.default) || overOn.has(f.name))
     .map((f, i) => [f, i]).sort((x, y) => ffRank(x[0].name) - ffRank(y[0].name) || x[1] - y[1]).map((x) => x[0]);
   const entries = [];
   const filterRows = [];
+  // Körişda taʼrif yangilanganda çala yozilgan sana öz maydoni bilan ötadi: qiymati yöq, böş deb olinsa boşqa davr hisoblanardi.
+  const kept = (param) => (draft && draft.half && draft.half[param]) || null;
+  const addCond = (f, op, value) => { const e = condEntry(f, op, value, names); entries.push(e); filterRows.push(e.row); };
   for (const f of filters) {
     if (f.type === "timestamp" && !rep.query) {
-      const fromE = { param: f.name + "__from", label: t("common.from", { field: lbl(f) }), inp: input(f, savedF[f.name + "__from"], { label: t("common.from", { field: lbl(f) }) }) };
-      const toE = { param: f.name + "__to", label: t("common.to", { field: lbl(f) }), inp: input(f, savedF[f.name + "__to"], { label: t("common.to", { field: lbl(f) }) }) };
+      const edge = (op, label) => ({ param: `${f.name}__${op}`, label, inp: kept(`${f.name}__${op}`) || input(f, (conds[f.name] || {})[op], { label }) });
+      const fromE = edge("from", t("common.from", { field: lbl(f) })), toE = edge("to", t("common.to", { field: lbl(f) }));
+      const has = conds[f.name] || {}, ranged = has.from != null || has.to != null;
+      const mode = f.optional && !ranged ? ["empty", "filled"].find((o) => has[o] != null) || "" : ""; // oraliq bilan birga kelsa - alohida qatorda
       entries.push(fromE, toE);
       const rangeEl = h("div", { class: "filter-range" }, fromE.inp.el, h("span", { class: "muted" }, t("doc.filter_to")), toE.inp.el);
       if (f.optional) { // sana böş yoki töldirilgan: oraliq yozilmaydi
-        const op = ["empty", "filled"].find((o) => savedF[`${f.name}__${o}`] !== undefined) || "";
-        const sel = fromE.mode = condSelect(["", "empty", "filled"], op);
+        const sel = fromE.mode = condSelect(["", "empty", "filled"], mode);
         const parts = [...rangeEl.children];
-        for (const e of [fromE, toE]) { const { blank } = e.inp; e.inp.blank = () => sel.value !== "" || blank(); }
+        for (const e of [fromE, toE]) { const own = e.own = e.inp; e.inp = { ...own, blank: () => sel.value !== "" || own.blank() }; }
         const draw = () => { for (const x of parts) x.hidden = sel.value !== ""; };
         sel.addEventListener("change", draw);
         draw();
         rangeEl.prepend(sel);
-        entries.push({ get param() { return `${f.name}__${sel.value}`; }, label: lbl(f), inp: { el: sel, blank: () => sel.value === "", get: () => "true" } });
+        entries.push({ get param() { return condParam(f.name, sel.value, names); }, label: lbl(f), inp: { el: sel, blank: () => sel.value === "", get: () => "true" } });
       }
       fromE.range = rangeEl;
       filterRows.push([h("span", { class: "filter-range-label" }, lbl(f)), rangeEl]);
+      for (const op of ["", ...CONDS.timestamp]) if (has[op] != null && op !== (mode || null)) addCond(f, op, has[op]);
     } else if (!rep.query && condOps(f)) {
       // Havolada bitta maydonga bir neçta şart bölişi mumkin: har biri öz qatorida, heç biri jimgina taşlanmaydi.
-      const ops = ["", ...condOps(f)].filter((o) => savedF[o ? `${f.name}__${o}` : f.name] != null);
-      for (const op of ops.length ? ops : [undefined]) {
-        const e = condEntry(f, op, op === undefined ? undefined : savedF[op ? `${f.name}__${op}` : f.name]);
-        entries.push(e);
-        filterRows.push(e.row);
-      }
+      const g = f.type === "bool" ? yesNo(f) : f, has = conds[f.name] || {};
+      const ops = ["", ...condOps(f)].filter((o) => has[o] != null);
+      for (const op of ops.length ? ops : [undefined]) addCond(g, op, op === undefined ? undefined : has[op]);
     } else {
-      const auto = f.default && savedF[f.name] == null ? builtinDate(f.name) : null;
+      const auto = f.default && savedF[f.name] == null && !kept(f.name) ? builtinDate(f.name) : null;
       // Köriş hech narsa yozmaydi: rasm parametriga fayl yuklanmaydi.
-      const e = { param: f.name, label: lbl(f), inp: input(f, auto || (savedF[f.name] ?? (f.default || undefined)), { label: lbl(f), noCreate: true, disabled: !!draft && f.format === "image" }) };
+      const e = { param: f.name, label: lbl(f), inp: kept(f.name) || input(f, auto || (savedF[f.name] ?? (f.default || undefined)), { label: lbl(f), noCreate: true, disabled: !!draft && f.format === "image" }) };
       if (auto) {
         e.auto = e.inp.el.value;
         // Qölda yoki davr tugmasi bilan qöyilgan sana standartga teng bölsa ham - foydalanuvçi tanlovi.
@@ -9474,7 +9507,7 @@ async function reportView(name, draft = null) {
     csv.disabled = xlsxBtn.disabled = !res.rows.length && !(root && root.level === "OVERALL");
     lastQs = qs;
     const drillNote = draft && h("p", { class: "muted small", "data-drill-note": "1" });
-    out.replaceChildren(...(draft ? [drillNote] : []), renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(allColumns(res), st), limit: draft ? PREVIEW_ROWS : 0, onRow: draft ? drillPreview(res, refs, drillNote) : reportDrillFor(res, vals) || drillFor(res) }));
+    out.replaceChildren(...(draft ? [drillNote] : []), renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(allColumns(res), st), limit: draft ? PREVIEW_ROWS : 0, onRow: draft ? drillPreview(res, refs, drillNote, vals, rep) : reportDrillFor(res, vals) || drillFor(res) }));
   });
   const missing = () => rep.query && !entries.some((e) => halfIn(e.inp.el)) && entries.some((e) => e.inp.blank());
   run.addEventListener("click", () => {
@@ -9519,11 +9552,12 @@ async function reportView(name, draft = null) {
       drawSetup(); load();
     };
     const groupable = (rep.filters || []).filter((f) => f.name !== "moment" && f.type !== "bool");
-    const picked = [...cur.keys()]; // belgilanganlari yuqorida, tartibi - darajalar tartibi
+    // Belgilanganlari yuqorida, tartibi - darajalar tartibi. Öçiq opsiya yaşirgan maydon röyxatda yöq, sozlamada esa öz örnida qoladi.
+    const picked = [...cur.keys()].filter((n) => groupable.some((f) => f.name === n));
     const rank = (f) => { const i = picked.indexOf(f.name); return i < 0 ? picked.length : i; };
     const move = (i, d) => () => {
-      const list = [...cur];
-      [list[i], list[i + d]] = [list[i + d], list[i]];
+      const list = [...cur], at = (n) => list.findIndex((x) => x[0] === n), a = at(picked[i]), b = at(picked[i + d]);
+      [list[a], list[b]] = [list[b], list[a]];
       cur.clear();
       for (const [n, b] of list) cur.set(n, b);
       apply();
@@ -9664,6 +9698,7 @@ async function reportView(name, draft = null) {
     ["day", "month", "year"].map((k) => h("button", { type: "button", class: "btn small", onclick: preset(k) }, t("report.preset_" + k)))) : null;
   if (presets && rangeEl) { presets.classList.add("presets-inline"); rangeEl.append(presets); }
   const buttons = draft ? [run] : [run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel];
+  if (draft) draft.halves = () => Object.fromEntries(entries.filter((e) => halfDate(e.inp.el) && !e.inp.blank()).map((e) => [e.param, e.own || e.inp]));
   // Köriş taʼrifi yangilanganda yozilgani ötadi: çala yoki xato yozilgani ham matnicha, yangi taʼrifni töxtatmaydi.
   if (draft) draft.values = () => Object.fromEntries(entries.filter((e) => !e.inp.blank() && !isAuto(e)).map((e) => {
     try { return [e.param, e.inp.get()]; } catch { return [e.param, e.inp.raw ? e.inp.raw() : e.inp.el.value || undefined]; }
@@ -9786,7 +9821,8 @@ function openDrill(kind, name, filters, range) {
   }
   const rep = state.meta.reports.find((r) => r.name === name);
   state.reportPrefill = { name, filters: { ...reportPeriodFilters(rep, range), ...(filters || {}) } };
-  location.hash = `#/report/${enc(name)}`;
+  const to = `#/report/${enc(name)}`;
+  if (location.hash === to) render(); else location.hash = to; // özini oçsa manzil özgarmaydi, sahifa özi yangilanmasdi
 }
 
 // takeReportPrefill — drill qo'ygan filtrlar (bir martalik).
@@ -9800,39 +9836,48 @@ function takeReportPrefill(name) {
 // drillRule - qatorga mos qoida: ustuni böş bölmagan birinçisi.
 const drillRule = (res, row) => res.drill.find((x) => row.cells[x.column] != null && row.cells[x.column] !== "") || res.drill[0];
 
-// drillPreview - «Köriş» da qator bosilsa ötilmaydi: nima oçilişi va qaysi qiymatlar bilan ekani yoziladi.
-function drillPreview(res, refs, note) {
+// drillPreview - «Köriş» da qator bosilsa ötilmaydi: nima oçilişi va qaysi qiymatlar bilan ekani yoziladi, joriy tanlov va
+// davrdan ötadigani ham (haqiqiy ötişdagi drillCall).
+function drillPreview(res, refs, note, current, rep) {
   if (!(res.drill || []).length) return null;
+  const own = new Map([...(rep.filters || []), ...(rep.numbers || [])].map((f) => [f.name, f]));
   return (row) => {
-    const d = drillRule(res, row);
-    const values = Object.entries(d.filter || {}).map(([k, col]) => {
-      const f = res.columns.find((c) => c.name === col);
-      const x = f ? fmt(f, row.cells[col], refs) : row.cells[col];
-      return `${k} = ${x instanceof Node ? x.textContent : x ?? ""}`;
+    const d = drillRule(res, row), { filters, range } = drillCall(d, row, current);
+    const target = d.kind === "report" && state.meta.reports.find((r) => r.name === d.name);
+    const values = Object.entries({ ...(target ? reportPeriodFilters(target, range) : {}), ...filters }).map(([k, v]) => {
+      const col = (d.filter || {})[k], f = col ? res.columns.find((c) => c.name === col) : own.get(k);
+      const date = !f && /^\d{4}-\d\d-\d\dT/.test(v);
+      return `${k} = ${date ? wall(v) : f ? plainText(fmt(f, v, refs)) : v ?? ""}`;
     });
+    if (range && !target) values.push(rangeLabel(range));
     note.textContent = t("report.drill_preview", { target: `${d.kind === "report" ? "Report" : "Journal"}.${d.name}`, values: values.join(", ") || "-" });
   };
+}
+
+// drillCall - qoida böyiça nişonga boradigan tanlov: qatorning özidan va joriy filtrlardan (current), range - davr.
+function drillCall(d, row, current) {
+  const filters = {};
+  for (const [k, col] of Object.entries(d.filter || {})) filters[k] = row.cells[col];
+  const target = d.kind === "report" && state.meta.reports.find((r) => r.name === d.name);
+  if (target) {
+    const names = condNames(target), mapped = new Set(Object.keys(filters));
+    for (const [k, v] of Object.entries(current || {})) {
+      const [base, op] = condKey(k, names);
+      if (!names.has(base) || mapped.has(base)) continue;
+      if (!target.query) filters[k] = v;
+      else if (op === "" || op === "eq") filters[base] = v; // sörov parametrida faqat tenglik bor
+    }
+  }
+  const from = current && (current.PeriodStart || current.From), to = current && (current.PeriodEnd || current.To);
+  return { filters, range: from && to ? { start: from, end: to } : null };
 }
 
 // reportDrillFor — hisobotdagi `drill:` (qator bosilganda); current - joriy filtrlar (davr uzatiladi).
 function reportDrillFor(res, current) {
   if (!(res.drill || []).length) return null;
   return (row) => {
-    const d = drillRule(res, row);
-    const filters = {};
-    for (const [k, col] of Object.entries(d.filter || {})) filters[k] = row.cells[col];
-    if (d.kind === "report") {
-      const target = state.meta.reports.find((r) => r.name === d.name);
-      const names = new Set([...((target && target.filters) || []), ...((target && target.numbers) || [])].map((f) => f.name));
-      for (const [k, v] of Object.entries(current || {})) {
-        const base = names.has(k) ? k : k.replace(COND_KEY, "");
-        if (!names.has(base) || base in filters) continue;
-        if (!target.query) filters[k] = v;
-        else if (k === base || k === base + "__eq") filters[base] = v; // sörov parametrida faqat tenglik bor
-      }
-    }
-    const from = current && (current.PeriodStart || current.From), to = current && (current.PeriodEnd || current.To);
-    openDrill(d.kind, d.name, filters, from && to ? { start: from, end: to } : null);
+    const d = drillRule(res, row), { filters, range } = drillCall(d, row, current);
+    openDrill(d.kind, d.name, filters, range);
   };
 }
 
@@ -9956,18 +10001,19 @@ function seriesChart(res, refs, ch) {
   }
   if (ch.y_label) svg.append(svgEl("text", { x: 4, y: 14, class: "chart-label" }, ch.y_label));
   const bars = series.filter((s) => s.type === "bar");
-  const bw = ch.stacked ? slot * 0.6 : (slot * 0.7) / Math.max(1, bars.length);
+  const stacks = [...new Set(bars.map((s) => s.axis))]; // ustma-ust: har öqning öz ustuni, masştabi boşqa qiymat ustiga qöyilmaydi
+  const bw = ch.stacked ? (slot * 0.6) / Math.max(1, stacks.length) : (slot * 0.7) / Math.max(1, bars.length);
   rows.forEach((r, i) => {
-    let pos = 0, neg = 0;
+    const top = { left: [0, 0], right: [0, 0] }; // [musbat, manfiy]
     bars.forEach((s, j) => {
       const v = val(r, s);
       if (v == null) return;
       let y0, y1, x;
       if (ch.stacked) {
-        const base = v >= 0 ? pos : neg;
+        const sum = top[s.axis], side = v >= 0 ? 0 : 1, base = sum[side];
         y0 = yOf(s.axis, base); y1 = yOf(s.axis, base + v);
-        if (v >= 0) pos += v; else neg += v;
-        x = xOf(i) - bw / 2;
+        sum[side] += v;
+        x = xOf(i) - (bw * stacks.length) / 2 + stacks.indexOf(s.axis) * bw;
       } else {
         y0 = yOf(s.axis, 0); y1 = yOf(s.axis, v);
         x = xOf(i) - (bw * bars.length) / 2 + j * bw;

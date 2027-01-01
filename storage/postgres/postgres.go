@@ -396,10 +396,18 @@ func buildWhereAt(conds []storage.Condition, base int) (string, []any, error) {
 			if !ok || !plainIdent.MatchString(tr.Table) || !plainIdent.MatchString(tr.Parent) {
 				return "", nil, fmt.Errorf("postgres: OpInTree qiymati notögri")
 			}
+			args = append(args, pq.Array(tr.IDs))
+			from := tr.Table
+			if len(tr.Where) > 0 {
+				sql, sargs, err := buildWhereAt(tr.Where, base+len(args))
+				if err != nil {
+					return "", nil, err
+				}
+				from, args = fmt.Sprintf("(SELECT id, %s FROM %s WHERE %s) v", tr.Parent, tr.Table, sql), append(args, sargs...)
+			}
 			// UNION takror qatorni tashlaydi: ota-bola halqasi bölsa ham sörov tugaydi.
 			where = append(where, fmt.Sprintf("(%[1]s::text = ANY($%[2]d) OR %[1]s::text IN (WITH RECURSIVE t(id) AS (SELECT id FROM %[3]s WHERE id::text = ANY($%[2]d) "+
-				"UNION SELECT c.id FROM %[3]s c JOIN t ON c.%[4]s = t.id) SELECT id::text FROM t))", pgColumnName(c.Column), i, tr.Table, tr.Parent))
-			args = append(args, pq.Array(tr.IDs))
+				"UNION SELECT c.id FROM (SELECT * FROM %[3]s) c JOIN t ON c.%[4]s = t.id) SELECT id::text FROM t))", pgColumnName(c.Column), i, from, tr.Parent))
 			continue
 		case storage.OpEq:
 			where = append(where, fmt.Sprintf("%s = $%d", pgColumnName(c.Column), i))

@@ -136,6 +136,9 @@ func (reg *SchemaRegistry) LinkFilterKeys(kind, name string) (keys map[string]bo
 		} else {
 			for _, n := range r.EffectiveSourceFields() {
 				keys[n] = true
+				if r.Filterable(n) {
+					keys[n+condKeyMark] = true
+				}
 			}
 		}
 	default:
@@ -149,9 +152,15 @@ func LinkFilterKeyOK(keys map[string]bool, k string) bool {
 	if keys[k] {
 		return true
 	}
+	if f, _, ok := SplitReportCond(k); ok && keys[f+condKeyMark] {
+		return true
+	}
 	base := strings.TrimSuffix(strings.TrimSuffix(k, "__from"), "__to")
 	return base != k && keys[base]
 }
+
+// condKeyMark - LinkFilterKeys'da "bu maydonga şart ham qöyiladi" belgisi; maydon nomida ikki nuqta bölmaydi.
+const condKeyMark = ":*"
 
 func linkRelatedList(el errorList, reg *SchemaRegistry, who string, list []RelatedDef) {
 	for i, r := range list {

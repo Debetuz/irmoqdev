@@ -35,11 +35,12 @@ func reportTree(rep *metadata.ReportDef, rows []map[string]any, recs []storage.R
 	cols := rep.EffectiveColumns()
 	for i, c := range cols {
 		f, _ := rep.Field(c)
-		tr.Columns = append(tr.Columns, storage.PlanColumn{Name: c})
+		pc := reportPlanColumn(rep, f)
+		tr.Columns = append(tr.Columns, pc)
 		if slices.Contains(rep.Totals, c) || slices.ContainsFunc(rep.Calculated, func(x metadata.ReportCalc) bool { return x.Name == c }) {
 			f.Synonyms = nil // sarlavha ustunniki (placeTotals kabi)
 			fields = append(fields, f)
-			tr.Totals = append(tr.Totals, storage.PlanColumn{Name: c})
+			tr.Totals = append(tr.Totals, pc)
 			tr.Source = append(tr.Source, i)
 		}
 	}
@@ -182,9 +183,32 @@ func reportGroupKey(rep *metadata.ReportDef, fields map[string]any) string {
 	return b.String()
 }
 
-// edgeTotals - hisobotda qoldiq ustunlari bormi.
+// reportPlanColumn - daraxt ustuni: sörovli hisobotniki kabi turi bilan.
+func reportPlanColumn(rep *metadata.ReportDef, f metadata.FieldDef) storage.PlanColumn {
+	out := storage.PlanColumn{Name: f.Name, Type: storage.ColType{Kind: storage.ValString}}
+	if rep.GroupBucket[f.Name] != "" {
+		return out // davr matni: "2026-09"
+	}
+	switch f.Type {
+	case metadata.TypeInt64:
+		out.Type.Kind = storage.ValInt
+	case metadata.TypeDecimal:
+		out.Type = storage.ColType{Kind: storage.ValDecimal, Precision: f.Precision, Scale: f.Scale}
+	case metadata.TypeBool:
+		out.Type.Kind = storage.ValBool
+	case metadata.TypeTimestamp:
+		out.Type.Kind = storage.ValTimestamp
+	case metadata.TypeRef, metadata.TypeUUID:
+		out.Type.Kind, out.Ref = storage.ValUUID, f.RefTarget
+	}
+	return out
+}
+
+// edgeTotals - jamlanadigan qoldiq ustuni bormi (bölmasa manba qatorlari daraja sayin qayta köçirilmaydi).
 func edgeTotals(rep *metadata.ReportDef) bool {
-	return rep.SourceKind == "register_turnover" && rep.Balances
+	return rep.SourceKind == "register_turnover" && rep.Balances && slices.ContainsFunc(rep.Totals, func(n string) bool {
+		return strings.HasSuffix(n, "_opening") || strings.HasSuffix(n, "_closing")
+	})
 }
 
 // overrideEdgeTotals - `<res>_opening` va `<res>_closing` jamisi davrlar yiğindisi EMAS: har ölçov birikmasi (dims) uçun boşlanğiç

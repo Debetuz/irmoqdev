@@ -88,7 +88,7 @@ func (s *Server) handleReportPreview(w http.ResponseWriter, r *http.Request) {
 }
 
 // draftReport - hisobot işlayotgan sxemada tekşiriladi: natija bazadan öqiladi, baza esa şu sxemaniki. Unda xato bölib, diskdagi
-// sxemada töğri bölsa - notApplied. Ikkalasida ham xato bölsa diskdagisi aytiladi: saqlaş ham şuni aytadi.
+// sxemada töğri bölsa - notApplied. Işlayotganiga faqat boşqa hisobotning diskda olib taşlangan eski havolasi tuşmasa, köriş töxtamaydi. Ikkalasida ham xato bölsa diskdagisi aytiladi: saqlaş ham şuni aytadi.
 func (s *Server) draftReport(sf schemaFiles, text []byte) (rep *metadata.ReportDef, notApplied bool, err error) {
 	rep, err = metadata.ParseReportSpec(s.reg(), text)
 	if err == nil {
@@ -100,6 +100,9 @@ func (s *Server) draftReport(sf schemaFiles, text []byte) (rep *metadata.ReportD
 	}
 	saved, serr := metadata.ParseReportSpec(disk, text)
 	if serr == nil {
+		if alone, aerr := metadata.ParseReportSpecAlone(s.reg(), text); aerr == nil {
+			return alone, false, nil
+		}
 		return saved, true, nil
 	}
 	return saved, false, serr

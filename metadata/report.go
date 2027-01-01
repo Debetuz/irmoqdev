@@ -90,6 +90,7 @@ type ReportDef struct {
 
 	fields map[string]FieldDef // manba maydonlari (Link'dan keyin)
 	order  []string            // manba maydonlari e'lon qilingan tartibda
+	dims   []string            // RegisterTurnover: registr ölçovlari (Filterable)
 
 	queryParams []FieldDef // `query:` hisobotining &Parametrlari (filtr formasi uchun)
 }
@@ -399,6 +400,9 @@ func linkReport(el errorList, reg *SchemaRegistry, r *ReportDef) {
 			return
 		}
 		fields = TurnoverReportFields(src, r.Balances)
+		for _, d := range src.Dimensions {
+			r.dims = append(r.dims, d.Name)
+		}
 	case "catalog":
 		src, ok := reg.Catalogs[r.SourceName]
 		if !ok {

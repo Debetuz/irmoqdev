@@ -1,7 +1,6 @@
 package uitest
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -23,13 +22,13 @@ func TestUI_ReportTree(t *testing.T) {
 		}
 	})
 	kg, dona := a.create("/catalogs/Units", map[string]any{"title": "kg"}), a.create("/catalogs/Units", map[string]any{"title": "dona"})
-	for _, x := range [][3]string{{"A", kg, "1.50"}, {"B", dona, "7.00"}, {"C", kg, "2.25"}, {"D", dona, "3.10"}} {
+	for _, x := range [][3]string{{"A", kg, "1.50"}, {"B", dona, "7.00"}, {"C", kg, "2.25"}, {"D", dona, "3.10"}, {"E", kg, "0.00"}, {"F", dona, "0.00"}} {
 		a.create("/catalogs/Items", map[string]any{"title": x[0], "unit": x[1], "price": x[2]})
 	}
 	p := newPage(t, a.url)
 	p.open("/#/report/TreeDemo")
 	p.click("tuziş", byText("main button", `t("common.show")`))
-	p.until("daraxt", `document.querySelectorAll("main table.tree tbody tr.group-row").length === 2 && document.querySelectorAll("main table.tree tbody tr").length === 6`)
+	p.until("daraxt", `document.querySelectorAll("main table.tree tbody tr.group-row").length === 2 && document.querySelectorAll("main table.tree tbody tr").length === 8`)
 
 	// CSV: har guruh jamisi, ostida qatorlari, oxirida umumiy jami.
 	p.until("uşlagiç", `(window.csvText = "", URL.createObjectURL = (b) => { b.text().then((s) => { window.csvText = s; }); return "data:,"; }, true)`)
@@ -41,7 +40,7 @@ func TestUI_ReportTree(t *testing.T) {
 		return strings.ReplaceAll(strings.TrimPrefix(p.str(`window.csvText`), "\ufeff"), "\r\n", "\n")
 	}
 	all := csv()
-	for _, want := range []string{"kg;;3.75;1.88\nkg;A;1.50;0.75\nkg;C;2.25;1.13", "dona;;10.10;5.05\ndona;B;7.00;3.50\ndona;D;3.10;1.55", p.str(`t("common.total")`) + ";;13.85;6.93"} {
+	for _, want := range []string{"kg;;3.75;1.88\nkg;A;1.50;0.75\nkg;C;2.25;1.13\nkg;E;0.00;0.00", "dona;;10.10;5.05\ndona;B;7.00;3.50\ndona;D;3.10;1.55\ndona;F;0.00;0.00", p.str(`t("common.total")`) + ";;13.85;6.93"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("CSV'da yöq:\n%s\nfayl:\n%s", want, all)
 		}
@@ -62,14 +61,13 @@ func TestUI_ReportTree(t *testing.T) {
 		excel = append(excel, strings.Join(r, ";"))
 	}
 	_, rows, _ := strings.Cut(strings.TrimSpace(all), "\n") // sarlavhasiz
-	norm := func(s string) string {                         // ekran sonni tilga qarab yozadi: 7,00 -> 7
+	norm := func(s string) string {                         // ekran sonni tilga qarab yozadi: 7,00 -> 7; nol ham yoziladi
 		var out []string
 		for _, line := range strings.Split(s, "\n") {
 			cells := strings.Split(strings.ReplaceAll(line, ",", "."), ";")
 			for i, c := range cells[2:] {
-				var f float64
-				if _, err := fmt.Sscan(c, &f); err == nil {
-					cells[i+2] = fmt.Sprintf("%.2f", f)
+				if whole, frac, ok := strings.Cut(c, "."); ok { // matn sifatida: aniq qiymat solişadi
+					cells[i+2] = strings.TrimSuffix(whole+"."+strings.TrimRight(frac, "0"), ".")
 				}
 			}
 			out = append(out, strings.Join(cells, ";"))
@@ -90,7 +88,7 @@ func TestUI_ReportTree(t *testing.T) {
 	// Bitta guruh yiğiladi; CSV töliq qoladi.
 	shown := `[...document.querySelectorAll("main table.tree tbody tr")].filter((r) => !r.hidden && r.offsetHeight > 0).length`
 	p.click("guruh", `document.querySelector("main tr.group-row .tree-toggle")`)
-	p.until("bittasi yiğildi", shown+` === 4 && document.querySelector("main tr.group-row .tree-toggle").getAttribute("aria-expanded") === "false"`)
+	p.until("bittasi yiğildi", shown+` === 5 && document.querySelector("main tr.group-row .tree-toggle").getAttribute("aria-expanded") === "false"`)
 	if csv() != all {
 		t.Error("yiğilgan guruh CSV'dan tuşib qoldi")
 	}
@@ -98,11 +96,11 @@ func TestUI_ReportTree(t *testing.T) {
 	p.until("hammasi yiğildi", shown+` === 2`)
 	p.screenshot("closed")
 	p.click("yoy", `document.querySelector('main [data-tree="open"]')`)
-	p.until("yoyildi", shown+` === 6`)
+	p.until("yoyildi", shown+` === 8`)
 
 	// Darajalar tartibi: nom yuqoriga - endi har tovar guruh.
 	p.click("sozlaş", `[...document.querySelectorAll("main button")].find((b) => b.textContent.includes(t("report.setup")))`)
 	p.click("yuqoriga", `document.querySelector('[data-group-move="title:-1"]')`)
-	p.until("tovar böyiça", `document.querySelectorAll("main table.tree tbody tr.group-row").length === 4`)
+	p.until("tovar böyiça", `document.querySelectorAll("main table.tree tbody tr.group-row").length === 6`)
 	p.screenshot("setup")
 }

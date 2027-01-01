@@ -73,11 +73,13 @@ const (
 	OpInTree
 )
 
-// Tree - OpInTree qiymati: daraxt jadvali (id ustuni bor), ota ustuni va boşlangʼiç elementlar (UUID matni).
+// Tree - OpInTree qiymati: daraxt jadvali (id ustuni bor), ota ustuni va boşlangʼiç elementlar (UUID matni). Where - daraxtning
+// qaysi qatorlari köriniş mumkin (foydalanuvçi doirasi, faqat matn qiymatli tenglik va röyxat): boşqasi orqali pastga tuşilmaydi.
 type Tree struct {
 	Table  string
 	Parent string
 	IDs    []string
+	Where  []Condition
 }
 
 // ChildContains — OpChildContains qiymati. Table/Key/Column - identifikatorlar (backend tekşiradi).

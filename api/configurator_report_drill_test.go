@@ -13,9 +13,11 @@ import (
 func TestConfiguratorReport_DrillTargets(t *testing.T) {
 	ts, dir := testConfiguratorServer(t)
 	for rel, text := range map[string]string{
-		"journals/jr.yaml": "kind: journal\nname: Jr\ndocuments: [Receipt, Sale]\nfilters: [customer]\n",
-		"reports/dq.yaml":  "kind: report\nname: Dq\nquery: SELECT i.title AS title FROM Catalog.Items AS i WHERE i.title = &Title\n",
-		"reports/ds.yaml":  "kind: report\nname: Ds\nsource: Register.Stock\n",
+		"journals/jr.yaml":   "kind: journal\nname: Jr\ndocuments: [Receipt, Sale]\nfilters: [customer]\n",
+		"reports/dq.yaml":    "kind: report\nname: Dq\nquery: SELECT i.title AS title FROM Catalog.Items AS i WHERE i.title = &Title\n",
+		"reports/ds.yaml":    "kind: report\nname: Ds\nsource: Register.Stock\n",
+		"registers/cnt.yaml": "kind: register\nname: Cnt\ntype: balance\nlock_order: [item, lot]\ndimensions:\n  - {name: item, type: ref, ref: Catalog.Items}\n  - {name: lot, type: int, optional: true}\nresources:\n  - {name: pcs, type: int}\n",
+		"reports/dt.yaml":    "kind: report\nname: Dt\nsource: RegisterTurnover.Cnt\nperiod: month\n",
 	} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
 			t.Fatal(err)
@@ -40,6 +42,9 @@ func TestConfiguratorReport_DrillTargets(t *testing.T) {
 	}
 	if !slices.Contains(fields["Journal.Jr"], "customer") || !slices.Equal(fields["Report.Dq"], []string{"Title"}) {
 		t.Errorf("nişonlar: %v", fields)
+	}
+	if !slices.Equal(fields["Report.Dt"], []string{"item", "lot"}) { // pcs_receipt - hisob natijasi, server uni filtrda rad etadi
+		t.Errorf("Dt filtrlari: %v", fields["Report.Dt"])
 	}
 	// Manbali hisobot nişonida timestamp yöq: bitta qiymat oraliq filtriga tuşmaydi.
 	if ds := fields["Report.Ds"]; len(ds) == 0 || slices.Contains(ds, "period") {
@@ -86,6 +91,10 @@ chart:
 		out, _ := os.ReadFile(file)
 		return string(out)
 	}
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
 	keep := []string{"# tafsilot", "# diagramma izohi", "# narx qatori", "drill: {column: title, open: Report.Dq, filter: {title: title}}", "- {value: price}"}
 	has := func(out string, want []string) {
 		t.Helper()
@@ -96,7 +105,15 @@ chart:
 		}
 	}
 	has(save(func(map[string]any) {}), keep)
+	// Ikkinçi qoida: birinçisi izohi va yozilişi bilan röyxatga ötadi, yana bitta qolsa ham izohi joyida.
 	out := save(func(r map[string]any) {
+		r["drill"] = append(r["drill"].([]any), map[string]any{"column": "price", "open": "Report.Dq", "filter": map[string]any{"title": "title"}})
+	})
+	has(out, []string{"- {column: title, open: Report.Dq, filter: {title: title}} # tafsilot", "column: price"})
+	if err := os.WriteFile(file, before, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out = save(func(r map[string]any) {
 		c := r["chart"].(map[string]any)
 		c["y_label"] = "Soʼm"
 		c["series"] = append(c["series"].([]any), map[string]any{"value": "price2", "type": "line", "axis": "right"})

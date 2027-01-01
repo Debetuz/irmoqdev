@@ -114,6 +114,65 @@ sut: [7.000 2.000 0.000 9.000]
 	}
 }
 
+// Daraxt ustunlarining turi bor (sörovli hisobotdagidek), davr böyiça guruhlangani - matn.
+func TestReportTree_ColumnTypes(t *testing.T) {
+	rep, err := demoSchema(t).Reports["StockByItem"].Regroup([]string{"item", "period:month"}, []string{"quantity"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs := []storage.Record{{Fields: map[string]any{"item": "non", "period": fixedNow, "quantity": "1.000"}}}
+	_, rows, err := buildReportResult(rep, recs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := reportTree(rep, rows, recs, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range append(tr.Columns, tr.Totals...) {
+		got = append(got, c.Name+" "+c.Type.String()+" "+c.Ref)
+	}
+	if want := "item uuid Catalog.Items|period string |quantity decimal(18,3) |quantity decimal(18,3) "; strings.Join(got, "|") != want {
+		t.Errorf("turlar: %q, kutilgan %q", strings.Join(got, "|"), want)
+	}
+}
+
+// Drill qoidasi faqat ustunlari natijada bor bölsa beriladi; svod jadvalda ham işlaydi.
+func TestReportResult_DrillFollowsColumns(t *testing.T) {
+	rep := *demoSchema(t).Reports["StockByItem"]
+	rep.Drill = []metadata.ReportDrill{{Column: "item", Open: "Report.X", Kind: "report", Name: "X", Filter: map[string]string{"item": "item"}},
+		{Column: "period", Open: "Report.X", Kind: "report", Name: "X"}, {Column: "quantity", Open: "Report.X", Kind: "report", Name: "X", Filter: map[string]string{"period": "period"}}}
+	recs := []storage.Record{{Fields: map[string]any{"item": "non", "period": fixedNow, "quantity": "1.000"}}}
+	rules := func(group []string, pivot string) string {
+		t.Helper()
+		r, err := rep.Regroup(group, []string{"quantity"})
+		if err == nil && pivot != "" {
+			r, err = r.WithPivot(pivot, "quantity")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, _, err := buildReportResult(r, recs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		list, _ := res["drill"].([]map[string]any)
+		for _, d := range list {
+			out = append(out, fmt.Sprint(d["column"]))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, c := range []struct{ group, pivot, want string }{
+		{"item,period:month", "", "item period quantity"}, {"item", "", "item"}, {"item,period:month", "period", "item"}, {"item,period:month", "item", "period"},
+	} {
+		if got := rules(strings.Split(c.group, ","), c.pivot); got != c.want {
+			t.Errorf("%s / %s: %q, kutilgan %q", c.group, c.pivot, got, c.want)
+		}
+	}
+}
+
 // Öçiq opsiya yaşirgan maydon daraja bölmaydi; bitta maydonli, guruhsiz va svod hisobotda daraxt yöq.
 func TestReportTree_WhenNone(t *testing.T) {
 	base := savdoSchema(t).Reports["StockByItem"]

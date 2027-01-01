@@ -1147,6 +1147,7 @@
   "report.setup_columns": "Устунлар",
   "report.cond": "Шарт",
   "report.cond_add": "Рўйхатга қўшиш",
+  "report.cond_one_line": "Рўйхатда ҳар қиймат битта қаторда бўлиши керак: кўп қаторли матн қўшилмайди",
   "report.op_range": "оралиқда",
   "report.op_eq": "тенг",
   "report.op_ne": "тенг эмас",

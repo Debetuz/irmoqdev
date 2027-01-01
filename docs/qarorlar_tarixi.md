@@ -7596,5 +7596,21 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **Pul va registr resursi şarti öqilgan qatorda tekşiriladi**: SQLite'da decimal - matn, resurs esa çiqimda manfiy körinadi va işora öqilgandan
   keyin qöyiladi. Çegarasi: manbada 100 000 dan ortiq qator bölsa, pul şarti uni kamaytirmaydi, davr yoki boşqa şart ham kerak.
 - **Yaşirin maydon**: roldan yaşirilgani bölsa hisobot avvalgidek butunlay rad etiladi (403), opsiya yaşirgan maydonga yangi şart - 400.
-- **Çegaralari**: aylanma hisobotida şart faqat ölçovga (kirim va qoldiq - hisob natijasi), `bool` va xususiyatlar maydoniga şart yöq. Bosganda
+- **Çegaralari**: aylanma hisobotida şart faqat ölçovga (kirim va qoldiq - hisob natijasi), xususiyatlar maydoniga şart yöq, `bool` ga faqat havolada (formada taklif qilinmaydi). Bosganda
   sörovli hisobot oçilsa, unga faqat tenglik ötadi: parametrda boşqa şart ifodalab bölmaydi.
+
+## Hisobot bandlarining Codex tekşiruvi (O120-O127, 2027-01-01)
+
+24 ta topilma tuzatildi. Kelajakda kerak böladigan qarorlar:
+
+- **Guruh tarkibi ham maʼlumot.** "Guruh içidagilar" şarti maʼlumotnomani öqiş huquqi, `row_access` va `parent` körinişini tekşiradi
+  (`storage.Tree.Where`): daraxt faqat foydalanuvçi köradigan elementlar böylab yuriladi. Aks holda şart natijasidan begona element
+  qaysi guruhda ekani bilinardi.
+- **Şart yozuvi ikki xil**: `maydon__ne` va `maydon:ne`. Aynan şu nomli maydon bölsa, u ustun turadi, şart esa ikki nuqta bilan
+  (`metadata.SplitReportCond`, UI'da `condKey`). Havola va drill kalitlari şu bitta funksiya bilan tekşiriladi.
+- **Havoladagi şart jimgina taşlanmaydi.** Formada yöq maydon (yaşirilgan, "ha/yöq", sananing oraliqqa siğmaydigan şarti) havolada kelsa
+  körinadi. Hisoblanadigan maydonga (aylanmaning kirimi va çiqimi, `calculated`) şart - 400, formada taklif qilinmaydi.
+- **Nol manbali hisobot daraxtida yoziladi**: CSV va Excel bilan bir xil. Böş katak faqat sörovli hisobotda (1C OSV odati).
+- **Köriş haqiqiy ötişning özini aytadi**: ikkalasi `drillCall` dan oladi, joriy tanlov va davr ham körinadi.
+- **Ustma-ust diagrammada har öqning öz ustuni bor**: ikki masştabdagi qiymat bir-birining ustiga qöyilmaydi.
+- **Manba almaşganda oçiliş qoidalari öçmaydi**: yangi manbada yöq ustun qizil bölib turadi, qarorni odam qabul qiladi.

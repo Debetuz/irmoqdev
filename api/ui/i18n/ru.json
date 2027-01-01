@@ -1147,6 +1147,7 @@
   "report.setup_columns": "Колонки",
   "report.cond": "Условие",
   "report.cond_add": "Добавить в список",
+  "report.cond_one_line": "В списке каждое значение занимает одну строку: многострочный текст не добавляется",
   "report.op_range": "в периоде",
   "report.op_eq": "равно",
   "report.op_ne": "не равно",

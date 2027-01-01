@@ -2316,7 +2316,12 @@ const rdChartType = (v) => t("cfg.rd.type_" + v);
 
 // Bosganda oçiliş (drill, O123): ustun -> jurnal yoki hisobot, nişon maydoni <- şu qatorning ustuni. Tanlanganda nomi bir xil
 // bölganlari özi boğlanadi. Ustuni yoki nişoni tanlanmagan qoida, böş juftlik yozilmaydi.
-const rdDrillColumns = () => (rdIsQuery() ? (rd.columns || []).map((f) => f.name) : rdEffectiveColumns());
+// Svod jadvalda faqat guruhlaş maydonlari qoladi (ustunlarga yoyilgani va körsatkiçlarning özi natijada yöq).
+function rdDrillColumns() {
+  if (rdIsQuery()) return (rd.columns || []).map((f) => f.name);
+  const pivot = rd.p.pivot && rd.p.pivot.field;
+  return pivot ? rd.p.group_by.map((g) => g.split(":")[0]).filter((n) => n !== pivot) : rdEffectiveColumns();
+}
 
 const rdTarget = (open) => rd.targets.find((x) => x.open === open);
 
@@ -2502,7 +2507,8 @@ function renderReportDesigner() {
         rdSelect([...rd.sources.map((s) => s.ref), RD_QUERY], p.source, (v) => {
           if (v !== RD_QUERY) disposeRdQuery();
           rd.def = rd.columns = rd.colOrder = null;
-          p.source = v; p.columns = []; p.group_by = []; p.totals = []; p.sort = []; p.format = []; p.chart = null; p.drill = [];
+          p.source = v; p.columns = []; p.group_by = []; p.totals = []; p.sort = []; p.format = []; p.chart = null;
+          // Bosganda oçiliş qoidalari qoladi: yangi manbada ham bor ustunlar işlayveradi, yöğini röyxat qizil qilib körsatadi.
           if (v !== RD_QUERY && p.column_synonyms) { // yangi manbada yöq ustunning nomi saqlaşga töʼsqinlik qilardi
             const have = new Set(rdFieldList().map((f) => f.name).concat((p.calculated || []).map((c) => c.name)));
             p.column_synonyms = Object.fromEntries(Object.entries(p.column_synonyms).filter(([n]) => have.has(n)));
@@ -2543,7 +2549,7 @@ function renderReportDesigner() {
 function rdFilterFormBlock() {
   const p = rd.p;
   const meta = rd.def || ((state.meta && state.meta.reports) || []).find((r) => r.name === rd.name);
-  const all = [...((meta && meta.filters) || []), ...((meta && meta.numbers) || [])].filter((f) => meta.query || f.type !== "bool");
+  const all = [...((meta && meta.filters) || []), ...((meta && meta.numbers) || [])].filter((f) => meta.query || (f.type !== "bool" && !f.computed));
   const ff = p.filter_form || { columns: 0, order: [], hidden: [] };
   ff.order ||= []; ff.hidden ||= [];
   const set = () => { p.filter_form = ff.columns || ff.order.length || ff.hidden.length ? ff : null; rdDirty(); };

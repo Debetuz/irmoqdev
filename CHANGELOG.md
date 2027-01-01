@@ -30,9 +30,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   böş, töldirilgan. Pul va miqdor böyiça ham tanlaş mumkin. Maʼlumotnomada guruh yoki hisoblar rejasida guruh hisob tanlansa, içidagilarning
   hammasi olinadi. «Teng emas» da qiymati böş qatorlar ham çiqadi. Şart saqlangan variantda, havolada (`?maydon__ne=qiymat`), CSV va Excel'da
   ham işlaydi. Yaşirin maydonga şart qöyib bölmaydi. Eski variantlar özgarmaydi, sörovli hisobotda şart sörovning özida qoladi.
+  Maydon nomi `__ne` kabi tugasa, şart ikki nuqta bilan yoziladi: `?maydon:ne=qiymat`.
 
 **Tuzatildi**
 
+- **Butun sonli resurs çiqimda manfiy.** `Register.X` manbali hisobotda `int` resursning çiqimi musbat turardi va jamida kirimga qöşilardi
+  (`decimal` töğri edi). Bunday hisobotlarning jamisi özgaradi.
+- **Hisobot özini boşqa tanlov bilan oçadi.** Bosganda öşa hisobotning özi oçiladigan bölsa, sahifa yangilanmasdi.
+- **Opsiya yaşirgan maʼlumotlar registri maydoni** (`InformationRegister.X.maydon`) hisobotda ham yaşiriladi.
 - **`column_synonyms` va `param_synonyms` maydonning öz nomini öçirmaydi.** Faqat bitta tilda nom berilsa, qolgan tillarda maydon sinonimi
   va platformaning sana nomlari yöqolib, texnik nom chiqardi. Endi berilgan tillar öz nomi ustiga qöyiladi.
 - **Hisobot konstruktorida tanlov haqiqiy qiymatni körsatadi.** Tartib, qoida yoki diagramma hisoblanadigan körsatkiçga yoxud harakat turiga

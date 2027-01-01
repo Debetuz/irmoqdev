@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -161,6 +162,37 @@ func TestConfiguratorReport_PreviewErrors(t *testing.T) {
 	}
 	if code, b = post(q("SELECT i.title AS title FROM Catalog.Items AS i"), true); code != http.StatusOK {
 		t.Errorf("boşqa fayldagi xato körişni töxtatdi: %d %v", code, b)
+	}
+}
+
+// Boşqa hisobotning diskda olib taşlangan, dasturda esa hali turgan havolasi körişni töxtatmaydi; diskda ham tursa - xato aytiladi.
+func TestConfiguratorReport_PreviewStaleIncomingLink(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	file := filepath.Join(dir, "reports", "from.yaml")
+	from := "kind: report\nname: From\nsource: Catalog.Items\ncolumns: [title, price]\n"
+	link := "drill: {column: price, open: Report.Pv, filter: {Min: price}}\n"
+	target := "kind: report\nname: Pv\nquery: SELECT i.title AS title FROM Catalog.Items AS i WHERE i.price >= &Min\n"
+	for f, s := range map[string]string{file: from + link, filepath.Join(dir, "reports", "pv.yaml"): target} {
+		if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reload", map[string]any{}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("qayta yuklaş: %d %v", resp.StatusCode, b)
+	}
+	renamed := map[string]any{"query": "SELECT i.title AS title FROM Catalog.Items AS i WHERE i.price >= &MinNarx"}
+	run := func() (int, map[string]any) {
+		resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reports/Pv/preview", map[string]any{"report": renamed, "run": true, "params": map[string]any{"MinNarx": "1"}})
+		return resp.StatusCode, b
+	}
+	if code, b := run(); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(b["error"]), "Min") {
+		t.Errorf("havola joyida: saqlanmaydigan hisobot %d %v", code, b)
+	}
+	if err := os.WriteFile(file, []byte(from), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, b := run(); code != http.StatusOK {
+		t.Errorf("eski havola körişni töxtatdi: %d %v", code, b)
 	}
 }
 

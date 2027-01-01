@@ -101,6 +101,16 @@ func resolveQueryReport(el errorList, reg *SchemaRegistry, r *ReportDef) bool {
 // ParseReportSpec - hisobot fayli matni sxema yuklagandagidek tekşiriladi (Konfigurator «Köriş», O120), lekin reg'ga qöşilmaydi.
 // Xato bölsa ham ustunlari aniqlangan hisobot qaytadi: sörovdan yöqolgan ustunga qöyilgan qoida ustunlar röyxatini yopmaydi.
 func ParseReportSpec(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
+	return parseReportSpec(reg, data, true)
+}
+
+// ParseReportSpecAlone - ParseReportSpec, lekin boşqa hisobotlarning şunga havolasi (drill) tekşirilmaydi: hisobotni işga tuşirişga
+// ular kerak emas.
+func ParseReportSpecAlone(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
+	return parseReportSpec(reg, data, false)
+}
+
+func parseReportSpec(reg *SchemaRegistry, data []byte, incoming bool) (*ReportDef, error) {
 	var errs SchemaErrors
 	el := errorList{errs: &errs}
 	rr := rawReport{}
@@ -127,7 +137,11 @@ func ParseReportSpec(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
 	if !known {
 		return nil, sortErrors(errs)
 	}
-	checkReportDrills(el, &own, map[string]string{})
+	if incoming {
+		checkReportDrills(el, &own, map[string]string{})
+	} else {
+		checkReportDrill(el, &own, r.Name)
+	}
 	if len(errs) > 0 {
 		return r, sortErrors(errs)
 	}

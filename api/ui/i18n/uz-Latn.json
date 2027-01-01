@@ -1144,6 +1144,7 @@
   "report.setup_columns": "Ustunlar",
   "report.cond": "Şart",
   "report.cond_add": "Röyxatga qöşiş",
+  "report.cond_one_line": "Röyxatda har qiymat bitta qatorda bölişi kerak: köp qatorli matn qöşilmaydi",
   "report.op_range": "oraliqda",
   "report.op_eq": "teng",
   "report.op_ne": "teng emas",

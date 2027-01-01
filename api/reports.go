@@ -153,7 +153,9 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 			signed[f.Name] = true
 		}
 	}
-	flt, err := s.reportFilter(r, rep, rep.Field, signed)
+	// Hisoblanadigan körsatkiç manba qatorida yöq, unga şart qöyilmaydi.
+	known := reportKnownFields(rep)
+	flt, err := s.reportFilter(r, rep, func(n string) (metadata.FieldDef, bool) { f, ok := known[n]; return f, ok }, signed)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -166,7 +168,7 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 	}
 	r2 := r.Clone(r.Context())
 	r2.URL.RawQuery = rest.Encode()
-	if err := applyListFilters(&q, r2, reportKnownFields(rep)); err != nil {
+	if err := applyListFilters(&q, r2, known); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -229,15 +231,18 @@ func (s *Server) writeReportResult(w http.ResponseWriter, r *http.Request, rep *
 // (2026-09-19): movement_kind=expense qatorlarda resurs manfiy bo'ladi (receipt
 // o'zgarmaydi). Shunda hisobotdagi yig'indi qoldiqqa mos keladi (Ostatki
 // semantikasi) va manbaning xom "musbat kiritilgan" qiymatlari yig'indini
-// buzmaydi. Matn ustida ishlaydi — float yo'q, shkala saqlanadi.
+// buzmaydi. Matn ustida ishlaydi, float yo'q, shkala saqlanadi; butun resurs - int64.
 func signRegisterResources(reg *metadata.RegisterDef, recs []storage.Record) {
 	for _, rec := range recs {
 		if rec.Fields[metadata.MovementKindColumn] != metadata.MovementExpense {
 			continue
 		}
 		for _, f := range reg.Resources {
-			if v, ok := rec.Fields[f.Name].(string); ok {
+			switch v := rec.Fields[f.Name].(type) {
+			case string:
 				rec.Fields[f.Name] = negateDecimalText(v)
+			case int64:
+				rec.Fields[f.Name] = -v
 			}
 		}
 	}
@@ -354,7 +359,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, dims []st
 	return map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": rep.Source, "grouped": rep.Grouped(),
 		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": len(recs),
-		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep),
+		"chart": reportChartJSON(rep), "drill": resultDrillJSON(rep, cols),
 	}, rows, nil
 }
 

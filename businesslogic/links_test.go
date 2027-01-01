@@ -27,6 +27,7 @@ func linkSchema(t *testing.T, script string) (*metadata.SchemaRegistry, *metadat
 func TestLinks_BuildAndOpen(t *testing.T) {
 	script := `log(link.list("Document.Sale", {customer: "a b&c", posted: "true"}))
 log(link.report("SalesByCustomer", {customer: "x1"}))
+log(link.report("SalesByCustomer", {customer__in: "x1,x2"}))
 log(link.form("Document.Sale", "id-1"))
 log(link.list("Catalog.Counterparties"))
 open_list("Document.Sale", {customer: "c1"})
@@ -37,7 +38,7 @@ notify("ali", "Yangi buyurtma", link.form("Document.Sale", "d9"))`
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"#/document/Sale?customer=a+b%26c&posted=true", "#/report/SalesByCustomer?customer=x1", "#/document/Sale/id-1", "#/catalog/Counterparties"}
+	want := []string{"#/document/Sale?customer=a+b%26c&posted=true", "#/report/SalesByCustomer?customer=x1", "#/report/SalesByCustomer?customer__in=x1%2Cx2", "#/document/Sale/id-1", "#/catalog/Counterparties"}
 	if strings.Join(res.Log, "|") != strings.Join(want, "|") {
 		t.Fatalf("log:\n%v\n%v", res.Log, want)
 	}

@@ -330,6 +330,8 @@ func mergeNames(old, next *yaml.Node) *yaml.Node {
 	switch {
 	case old.Kind == yaml.MappingNode && next.Kind == yaml.SequenceNode && len(next.Content) == 1: // drill: bitta qoida xarita bölib
 		return mergeNames(old, next.Content[0])
+	case old.Kind == yaml.MappingNode && next.Kind == yaml.SequenceNode: // ikkinçi qoida qöşildi: eskisi röyxatga ötadi
+		return mergeNames(&yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{old}}, next)
 	case old.Kind == yaml.MappingNode && next.Kind == yaml.MappingNode:
 		out := yamlOwn(old)
 		var content []*yaml.Node
@@ -470,7 +472,8 @@ func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Requ
 }
 
 // drillTargets - bosganda oçiladigan jurnal va hisobotlar hamda ularning filtrlari (O123). Manbali hisobot filtrlaridan
-// timestamp va davr oralig'i berilmaydi: bitta qiymat «dan/gaça» juftligiga tuşmaydi.
+// timestamp va davr oralig'i berilmaydi: bitta qiymat «dan/gaça» juftligiga tuşmaydi. Hisob natijasi (aylanma) va xususiyatlar
+// böyiça ham tanlab bölmaydi.
 func drillTargets(reg *metadata.SchemaRegistry) []map[string]any {
 	out := []map[string]any{}
 	for _, n := range slices.Sorted(maps.Keys(reg.Journals)) {
@@ -498,7 +501,7 @@ func drillTargets(reg *metadata.SchemaRegistry) []map[string]any {
 		rp := reg.Reports[n]
 		fields := []fieldJSON{}
 		for _, f := range reportFilterFields(rp) {
-			if rp.Query != "" || (f.Type != "timestamp" && f.Name != turnoverMomentField) {
+			if rp.Query != "" || (f.Type != "timestamp" && !f.Computed && f.RefKind != "chart_of_characteristics") {
 				fields = append(fields, f)
 			}
 		}

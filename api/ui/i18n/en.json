@@ -1147,6 +1147,7 @@
   "report.setup_columns": "Columns",
   "report.cond": "Condition",
   "report.cond_add": "Add to the list",
+  "report.cond_one_line": "Each list value must fit on one line: multi-line text cannot be added",
   "report.op_range": "in range",
   "report.op_eq": "equals",
   "report.op_ne": "not equal",
