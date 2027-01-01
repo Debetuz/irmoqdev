@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+- Rasm maydoni: ✕ (rasmni olib taşlaş) endi doim "Rasm tanlaş" tugmasining yonida turadi, rasm esa ulardan keyin çiqadi. Ilgari ✕ aynan
+  rasm kelgan lahzada paydo bölib, keyingi maydon örniga tuşardi: şu payt uni bosgan odam rasmni bilmay öçirib qöyardi
+  (`TestUI_FormTimerRichInputs` şundan ahyon-ahyonda yiqilgan). Telefonda va tor ustunda rasm ham, tugmalar ham ekranga siğadi.
+
 ## 0.68.1 (2027-01-01)
 
 **Yangi**

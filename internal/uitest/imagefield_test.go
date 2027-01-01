@@ -1,6 +1,7 @@
 package uitest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,5 +123,78 @@ func TestUI_ScriptSetsImage(t *testing.T) {
 	p.do(`localStorage.setItem("irmoq_token", "boşqa"), imageURL(` + js(strings.TrimPrefix(pic, "rasm=")) + `).then((u) => { window.other = String(u); })`)
 	if got := p.str("other"); got != "null" && p.str(`imageCache.size`) != "1" {
 		t.Errorf("keşda eski hisob rasmlari qoldi: %s", p.str(`imageCache.size`))
+	}
+}
+
+// Kelgan rasm ✕ ni boşqa maydon turgan joyga olib kelmaydi: şu lahzada uni bosgan odam rasmni öçirib qöyardi. Tor ustunda ham rasm
+// körinadi, ✕ ekranda qoladi.
+func TestUI_ImageClearStaysInPlace(t *testing.T) {
+	for name, form := range map[string]string{
+		"oddiy": "",
+		"qator": `form:
+  layout:
+    - group: line
+      direction: horizontal
+      items: [{field: photo, title_position: none}, {field: beside, title_position: none, width: 24}]
+    - group: rest
+      items: [{field: below}]
+`,
+		"orada": `form:
+  layout:
+    - group: line
+      direction: horizontal
+      items: [{field: beside, title_position: none, width: 47}, {field: photo, title_position: none}, {field: below, title_position: none, width: 40}]
+`,
+		"ustun": `form:
+  groups:
+    - title: Main
+      columns: 4
+      fields: [f1, f2, f3, photo]
+    - title: Rest
+      fields: [beside, below]
+`} {
+		t.Run(name, func(t *testing.T) { imageClearStays(t, form) })
+	}
+}
+
+func imageClearStays(t *testing.T, form string) {
+	a := watchApp(t, `header:
+  - {name: photo, type: string, format: image, optional: true}
+  - {name: beside, type: string, length: 20, optional: true}
+  - {name: f1, type: string, length: 20, optional: true, synonyms: {en: Invoice number, ru: Номер накладной}}
+  - {name: f2, type: string, length: 20, optional: true, synonyms: {en: Customer name, ru: Имя покупателя}}
+  - {name: f3, type: string, length: 20, optional: true, synonyms: {en: Delivery address, ru: Адрес доставки}}
+  - {name: below, type: string, length: 20, optional: true}
+`+form)
+	p := newPage(t, a.url)
+	for _, w := range []int{1366, 1024, 360} {
+		p.size(w, 1500)
+		p.open("/#/document/Watch/new")
+		p.until("forma", `!!document.querySelector("main .img-input") && document.querySelectorAll("main input[type=text]").length >= 5`)
+		p.settle()
+		var got string
+		if err := p.eval(`(async () => { const box = document.querySelector("main .img-input"), clear = box.querySelector(".img-actions button:nth-child(2)"), bad = new Set();
+		  const was = [...document.querySelectorAll("main input, main button, main select")].filter((e) => !box.contains(e)).map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+		  const look = () => { const r = clear.getBoundingClientRect(); // ✕ va maydonlarning ESKI örni kesişmaydi
+		    if (r.width && was.some((q) => r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom)) bad.add("✕ boşqa maydon örnida"); return r; };
+		  if (getComputedStyle(clear).visibility !== "hidden") bad.add("rasm yöqda ✕ körinadi");
+		  const c = document.createElement("canvas"); c.width = c.height = 160; c.getContext("2d").fillRect(0, 0, 160, 160);
+		  const blob = await new Promise((r) => c.toBlob(r, "image/png")), dt = new DataTransfer(); dt.items.add(new File([blob], "a.png", { type: "image/png" }));
+		  const f = box.querySelector("input[type=file]"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true }));
+		  for (const end = Date.now() + 8000; Date.now() < end; await new Promise((r) => setTimeout(r, 5))) {
+		    look(); const img = box.querySelector("img"); if (img?.naturalWidth !== 160) continue;
+		    const r = look(), q = img.getBoundingClientRect(), v = document.documentElement.clientWidth;
+		    if (getComputedStyle(clear).visibility !== "visible") bad.add("rasm bor, ✕ yöq");
+		    if (r.right > v) bad.add("✕ ekrandan çiqdi");
+		    if (q.width < 40 || q.right > v) bad.add("rasm körinmaydi: " + Math.round(q.width) + " px, " + Math.round(q.right) + " / " + v);
+		    return [...bad].join("; "); }
+		  return "rasm kelmadi"; })()`, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got != "" {
+			t.Errorf("%d px: %s", w, got)
+		}
+		p.screenshot(fmt.Sprint(w))
+		p.do(`dirtyGuard = null, 0`)
 	}
 }

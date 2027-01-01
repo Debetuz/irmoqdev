@@ -2118,7 +2118,7 @@ function buildInput(f, value, opts) {
     const clear = h("button", { type: "button", class: "btn", disabled }, "✕");
     const show = () => {
       view.replaceChildren(cur ? imageThumb(cur, "img-preview") : h("span", { class: "muted" }, t("image.none")));
-      clear.hidden = !cur;
+      clear.classList.toggle("img-none", !cur); // hidden emas: örni saqlansin (style.css, .img-input)
     };
     // Skript (on_change) yangi qiymatni olişi uçun "change" yuklaşdan KEYIN ketadi; fayl maydonining özinikini forma körmaydi.
     const set = (v) => { turn++; cur = v; show(); for (const ev of ["input", "change"]) view.dispatchEvent(new Event(ev, { bubbles: true })); };
@@ -2136,7 +2136,7 @@ function buildInput(f, value, opts) {
       finally { pick.disabled = disabled; }
     });
     show();
-    const el = h("div", { class: "img-input" }, view, h("div", { class: "img-actions" }, pick, clear, file));
+    const el = h("div", { class: "img-input" }, h("div", { class: "img-actions" }, pick, clear, file), view);
     return { el, get: () => required(cur), blank: () => cur === "", raw: () => cur, put: (v) => { if (cur !== (v || "")) { turn++; cur = v || ""; show(); } } };
   }
   if (f.format === "richtext") {
