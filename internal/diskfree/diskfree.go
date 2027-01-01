@@ -37,6 +37,9 @@ func Require(dir string, need int64) error {
 	return nil
 }
 
+// WithRoom - n baytli nusxa yozişga keragi: yana köpi bilan 1 GB böş qolsin, şu diskdagi işlayotgan baza yozolmay qolmasin.
+func WithRoom(n int64) int64 { return n + min(n, 1<<30) }
+
 // Size - "1.5 GB", "320 MB".
 func Size(n int64) string {
 	if n >= 1<<30 {

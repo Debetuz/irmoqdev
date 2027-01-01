@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -89,34 +88,6 @@ func IsBackupName(name, prefix, ext string) bool {
 	return err == nil
 }
 
-// Rotate — dir papkadagi `<prefix>-<vaqt>.db` nusxalardan eng yangi keep tasini qoldiradi; o'chirilganlar
-// ro'yxatini qaytaradi. keep <= 0 — hech narsa o'chirilmaydi.
-func Rotate(dir, prefix string, keep int) ([]string, error) {
-	if keep <= 0 {
-		return nil, nil
-	}
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var matches []string
-	for _, e := range ents {
-		if !e.IsDir() && IsBackupName(e.Name(), prefix+"-", ".db") {
-			matches = append(matches, filepath.Join(dir, e.Name()))
-		}
-	}
-	sort.Strings(matches) // nom vaqt bilan tugaydi — leksik tartib = xronologik
-	var removed []string
-	for len(matches) > keep {
-		if err := os.Remove(matches[0]); err != nil {
-			return removed, err
-		}
-		removed = append(removed, matches[0])
-		matches = matches[1:]
-	}
-	return removed, nil
-}
-
 // Restore — zaxira faylni dbPath o'rniga qo'yadi. Avval zaxira tekshiriladi (butunlik + IRMOQ
 // bazasi ekani); mavjud baza o'chirilmaydi, `<db>.before-restore-<vaqt>` nomiga o'tkaziladi (yöldoş -wal, -shm,
 // -journal fayllari ham, bazaning özi bölmasa ham) va shu yo'l qaytariladi ("" - baza yöq edi). Ilova to'xtatilgan bo'lishi kerak (Windows'da ochiq fayl ko'chirilmaydi).
@@ -132,12 +103,6 @@ func RestoreMarked(ctx context.Context, backupPath, dbPath string, now time.Time
 }
 
 func restore(ctx context.Context, backupPath, dbPath string, now time.Time, mark bool) (string, error) {
-	if err := verifyDB(ctx, backupPath); err != nil {
-		return "", err
-	}
-	if err := requireIRMOQ(ctx, backupPath); err != nil {
-		return "", err
-	}
 	// Nusxa va belgi avval yonidagi faylda tayyorlanadi: disk tölsa yoki belgi yozilmasa joriy bazaga tegilmaydi.
 	tmp, err := os.MkdirTemp(filepath.Dir(dbPath), filepath.Base(dbPath)+".restoring-*")
 	if err != nil {
@@ -145,26 +110,15 @@ func restore(ctx context.Context, backupPath, dbPath string, now time.Time, mark
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	staged := filepath.Join(tmp, "baza.db")
-	if err := copyFile(backupPath, staged); err != nil {
-		return "", fmt.Errorf("restore: nusxalash: %w", err)
+	if err := stage(ctx, backupPath, staged); err != nil {
+		return "", err
 	}
-	// Nusxaning öz yonida tugallanmagan jurnal bor (".before-restore-..." yoki qölda köçirilgan baza): oxirgi yozuvlar öşanda.
-	pending := false
-	for _, suffix := range []string{"-wal", "-journal"} {
-		if st, err := os.Stat(backupPath + suffix); err != nil || st.Size() == 0 {
-			continue
-		}
-		if err := copyFile(backupPath+suffix, staged+suffix); err != nil {
-			return "", fmt.Errorf("restore: nusxalash: %w", err)
-		}
-		pending = true
-	}
-	if mark || pending {
-		if err := settle(ctx, staged, now, mark); err != nil {
+	if mark {
+		if err := settle(ctx, staged, now, true); err != nil {
 			return "", err
 		}
 	}
-	old := dbPath + ".before-restore-" + now.Format("20060102-150405")
+	old := FreeName(dbPath+".before-restore-"+now.Format(BackupStamp), "", "-wal", "-shm", "-journal")
 	back, err := moveAside(dbPath, old)
 	if err != nil {
 		return "", fmt.Errorf("restore: joriy bazani chetga surib bo'lmadi (ilova ishlayotgan bo'lishi mumkin): %w", err)
@@ -179,17 +133,70 @@ func restore(ctx context.Context, backupPath, dbPath string, now time.Time, mark
 	return old, nil
 }
 
+// stage - nusxani target ga köçiradi va tekşiradi (butunlik, IRMOQ bazasi ekani): tiklaş ham, tiklaş sinovi ham (VerifyRestore) aynan
+// şu holatni oçadi. Nusxaning öz yonida tugallanmagan jurnal bölsa (".before-restore-..." yoki qölda köçirilgan baza) oxirgi yozuvlar
+// öşanda: avval u qöllanadi, keyin tekşiriladi - yarim tranzaksiyali faylni faqat öqişga oçib bölmaydi.
+func stage(ctx context.Context, backupPath, target string) error {
+	check := func(path string) error {
+		if err := verifyDB(ctx, path); err != nil {
+			return err
+		}
+		return requireIRMOQ(ctx, path)
+	}
+	var journals []string
+	for _, suffix := range []string{"-wal", "-journal"} {
+		if st, err := os.Stat(backupPath + suffix); err == nil && st.Size() > 0 {
+			journals = append(journals, suffix)
+		}
+	}
+	if len(journals) == 0 {
+		if err := check(backupPath); err != nil {
+			return err
+		}
+	}
+	for _, suffix := range append(journals, "") {
+		if err := copyFile(backupPath+suffix, target+suffix); err != nil {
+			return fmt.Errorf("restore: nusxalash: %w", err)
+		}
+	}
+	if len(journals) == 0 {
+		return nil
+	}
+	if err := settle(ctx, target, time.Time{}, false); err != nil {
+		return err
+	}
+	return check(target)
+}
+
+// FreeName - band bölmagan nom: base, base-2, base-3, ... Hamma suffixes bilan ham böş bölsin: bir soniyada ikki marta tiklansa
+// oldingi çetga surilgan fayllar ustiga yozilmaydi va ularga aralaşmaydi.
+func FreeName(base string, suffixes ...string) string {
+	name := base
+next:
+	for i := 2; ; i++ {
+		for _, s := range append([]string{""}, suffixes...) {
+			if _, err := os.Lstat(name + s); err == nil {
+				name = fmt.Sprintf("%s-%d", base, i)
+				continue next
+			}
+		}
+		return name
+	}
+}
+
+var rename = os.Rename // testda almaştiriladi
+
 // moveAside - baza va uning yöldoş fayllarini to nomiga suradi; back - joyiga qaytaradi. Yöldoşlar bazaning özi bölmasa ham suriladi:
 // qolgan -wal (yoki -journal) ni SQLite yangi faylniki deb biladi va ustiga yozadi, butunlik tekşiruvi esa buni sezmaydi (O129).
 func moveAside(from, to string) (back func(), err error) {
 	var done []string
 	back = func() {
 		for _, suffix := range done {
-			_ = os.Rename(to+suffix, from+suffix)
+			_ = rename(to+suffix, from+suffix)
 		}
 	}
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-		if err := os.Rename(from+suffix, to+suffix); errors.Is(err, os.ErrNotExist) {
+		if err := rename(from+suffix, to+suffix); errors.Is(err, os.ErrNotExist) {
 			continue
 		} else if err != nil {
 			back()
@@ -268,18 +275,4 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return out.Close()
-}
-
-// BackupAndRotate — Backup, so'ng dst papka bo'lsa (nom vaqtdan hosil bo'lgan) eng yangi keep
-// nusxani qoldirish. dst aniq fayl nomi bo'lsa rotatsiya qo'llanmaydi.
-func BackupAndRotate(ctx context.Context, src, dst string, keep int, now time.Time) (path string, removed []string, err error) {
-	path, err = Backup(ctx, src, dst, now)
-	if err != nil {
-		return "", nil, err
-	}
-	if keep > 0 && filepath.Dir(path) == filepath.Clean(dst) {
-		prefix := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
-		removed, err = Rotate(filepath.Dir(path), prefix, keep)
-	}
-	return path, removed, err
 }

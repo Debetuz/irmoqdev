@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
@@ -30,26 +31,57 @@ func backupAuth(auth, backupPath string) error {
 	return os.WriteFile(AuthFile(backupPath), data, 0o600)
 }
 
-// restoreAuth - zaxira yonidagi foydalanuvçilar faylini baza yoniga qaytaradi (joriysi .before-restore nomiga suriladi).
-func restoreAuth(backupPath, dbPath string) error {
+// stageAuth - zaxira yonidagi foydalanuvçilar faylini baza yonida tayyorlaydi, hali qöymaydi: u öqilmasa yoki yozilmasa baza ham
+// tiklanmaydi. staged "" - nusxada bunday fayl yöq.
+func stageAuth(backupPath, dbPath string) (staged string, err error) {
 	data, err := os.ReadFile(AuthFile(backupPath))
-	dst := AuthFile(dbPath)
 	if errors.Is(err, os.ErrNotExist) {
-		if _, err := os.Stat(dst); err != nil {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("zaxiradagi foydalanuvchilar fayli o'qilmadi: %w", err)
+	}
+	f, err := os.CreateTemp(filepath.Dir(dbPath), filepath.Base(AuthFile(dbPath))+".restoring-*") // huquqi 0600
+	if err != nil {
+		return "", fmt.Errorf("foydalanuvçilar faylini tayyorlab bölmadi: %w", err)
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("foydalanuvçilar faylini tayyorlab bölmadi: %w", err)
+	}
+	return f.Name(), nil
+}
+
+// installAuth - tayyorlangan faylni joyiga qöyadi, joriysi .before-restore nomiga suriladi. Qöyib bölmasa joriysi joyiga qaytadi:
+// faylsiz baza parolsiz oçilardi.
+func installAuth(staged, backupPath, dbPath string) error {
+	dst := AuthFile(dbPath)
+	_, err := os.Stat(dst)
+	exists := err == nil
+	if staged == "" {
+		if !exists {
 			log.Printf("DIQQAT: nusxa yonida foydalanuvchilar fayli yo'q (%s). Bazaga parolsiz kirilmasligi uchun foydalanuvchilarni tekshiring", AuthFile(backupPath))
 		}
 		return nil
 	}
-	if err != nil {
-		return fmt.Errorf("zaxiradagi foydalanuvchilar fayli o'qilmadi: %w", err)
-	}
-	if _, err := os.Stat(dst); err == nil {
-		if err := os.Rename(dst, dst+".before-restore-"+time.Now().Format(sqlite.BackupStamp)); err != nil {
-			return err
+	old := sqlite.FreeName(dst + ".before-restore-" + time.Now().Format(sqlite.BackupStamp))
+	if exists {
+		if err := os.Rename(dst, old); err != nil {
+			return fmt.Errorf("baza tiklandi, lekin foydalanuvçilar fayli joriysi qoldi (%s): %w", dst, err)
 		}
 	}
-	if err := os.WriteFile(dst, data, 0o600); err != nil {
-		return err
+	if err := os.Rename(staged, dst); err != nil {
+		if exists {
+			_ = os.Rename(old, dst)
+		}
+		return fmt.Errorf("baza tiklandi, lekin foydalanuvçilar fayli joyiga qöyilmadi (%s): %w", dst, err)
 	}
 	log.Printf("foydalanuvchilar fayli tiklandi: %s", dst)
 	return nil
@@ -62,6 +94,13 @@ func Command(ctx context.Context, dbPath, auth, backupTo string, keep int, resto
 		return fmt.Errorf("-backup va -restore birga berilmaydi")
 	}
 	if restoreFrom != "" {
+		users, err := stageAuth(restoreFrom, dbPath)
+		if err != nil {
+			return err
+		}
+		if users != "" {
+			defer func() { _ = os.Remove(users) }() // joyiga qöyilgan bölsa bu nom yöq
+		}
 		moved, err := sqlite.RestoreMarked(ctx, restoreFrom, dbPath, time.Now())
 		if err != nil {
 			return err
@@ -69,23 +108,28 @@ func Command(ctx context.Context, dbPath, auth, backupTo string, keep int, resto
 		if moved != "" {
 			log.Printf("eski baza saqlandi: %s", moved)
 		}
-		if err := restoreAuth(restoreFrom, dbPath); err != nil {
+		if err := installAuth(users, restoreFrom, dbPath); err != nil {
 			return err
 		}
 		log.Printf("baza tiklandi: %s <- %s", dbPath, restoreFrom)
 		return nil
 	}
-	path, removed, err := sqlite.BackupAndRotate(ctx, dbPath, backupTo, keep, time.Now())
+	path, err := sqlite.Backup(ctx, dbPath, backupTo, time.Now())
 	if err != nil {
 		return err
 	}
-	log.Printf("zaxira nusxa tayyor: %s", path)
+	r := Runner{Dir: filepath.Dir(path), Prefix: sqlitePrefix(dbPath), Ext: ".db", KeepLast: keep}
 	if err := backupAuth(auth, path); err != nil {
-		return err
+		r.mark(path, err)
+		return fmt.Errorf("%w (nusxa yarim: %s, eskilari öçirilmadi)", err, path)
 	}
-	for _, r := range removed {
-		log.Printf("eski nusxa o'chirildi: %s", r)
-		_ = os.Remove(AuthFile(r)) // nusxa bilan birga uning foydalanuvçilar fayli ham
+	log.Printf("zaxira nusxa tayyor: %s", path)
+	if r.Dir != filepath.Clean(backupTo) {
+		return nil // aniq fayl nomi berilgan: u yerda eskilari sanalmaydi
 	}
-	return nil
+	removed, err := r.rotate(path)
+	for _, p := range removed {
+		log.Printf("eski nusxa o'chirildi: %s", p)
+	}
+	return err
 }

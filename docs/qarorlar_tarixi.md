@@ -7574,7 +7574,9 @@ Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiq
 
 - **Eski nusxa faqat yangisi tekşiruvdan ötgaç öçadi**, öçirişda birinçi bölib tekşiruvdan ötmaganlari ketadi, hozirgina olingani esa heç qaçon (kompyuter
   soati orqaga surilgan bölişi mumkin). Buzuq nusxa darhol öçirilmaydi: boşqasi bölmasa undan ham nimadir tiklanadi.
-- **Ikki nusxalik joy kerak**, bir nusxalik emas: nusxadan keyin bazaning özi ham yozişda davom etadi. Böş joyni bilib bölmasa nusxa olinaveradi.
+- **Uç narsaga joy kerak** (`diskfree.WithRoom`): nusxa, uning yonidagi tiklaş sinovi va bazaning özi yozişda davom etişi (köpi bilan 1 GB). Böş joyni
+  bilib bölmasa nusxa olinaveradi.
+- **Yaroqsizlik belgisi faylda** (`<nusxa>.bad`), xotirada emas: dastur har kuni qayta yoqiladigan kompyuterda buzuq nusxalar butunini siqib çiqarardi.
 - **Foydalanuvçilar fayli nusxa yonida turadi** (`<nusxa>.auth.json`), içida emas: nusxa oddiy SQLite yoki pg_dump fayli bölib qoladi.
 
 ## Registr hisoboti yiğindisi bazada (O145, 2027-01-02)

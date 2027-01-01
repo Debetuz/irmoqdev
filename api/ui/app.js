@@ -5435,7 +5435,7 @@ async function backupsView() {
     [t("backup.last"), st.last_at && !st.last_at.startsWith("0001") ? localTime(st.last_at) + (st.last_error ? " — " + st.last_error : "") : "—"],
     [t("backup.next"), st.next_at && !st.next_at.startsWith("0001") ? localTime(st.next_at) : "—"],
   ];
-  if (st.free_bytes) info.push([t("backup.free"), kb(st.free_bytes) + (st.low_space ? " - " + t("backup.low_space", { need: kb(st.need_bytes) }) : "")]); // O144
+  if (st.free_bytes || st.low_space) info.push([t("backup.free"), kb(st.free_bytes || 0) + (st.low_space ? " - " + t("backup.low_space", { need: kb(st.need_bytes) }) : "")]); // O144
   if (state.meta) state.meta.backup_errors = [st.last_error, st.verify_error, st.upload_error].filter(Boolean);
   showBackupNotice();
   // B77: oxirgi tiklash tekshiruvi va S3 ga yuklash natijasi.
@@ -13567,6 +13567,11 @@ function liveDispatch(type, ev) {
     return;
   }
   if (type === "editing") { editingShow(ev); return; }
+  if (type === "backup") { // jadval böyiça zaxira tugadi: ogohlantiriş çiqadi yoki ketadi
+    if (state.meta) state.meta.backup_errors = ev.errors;
+    showBackupNotice();
+    return;
+  }
   if (type === "approval") {
     // Kelishuv: joriy qadam roliga so'rov, yuboruvchiga natija. Ochiq forma kartasi o'zi yangilanadi.
     window.dispatchEvent(new CustomEvent("irmoq-approval", { detail: ev }));

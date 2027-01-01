@@ -22,6 +22,8 @@ func TestUI_BackupProblem(t *testing.T) {
 			}
 			return "x.db", nil
 		}}
+	a.srv.WireBackupChecks()
+	a.srv.Backups.Verify = nil // nusxa soxta
 	_, _ = a.srv.Backups.Now(context.Background())
 	p := newPage(t, a.url)
 	box := `document.getElementById("backup-notice")`
@@ -33,4 +35,11 @@ func TestUI_BackupProblem(t *testing.T) {
 	broken = false
 	p.click("hozir nusxa", now)
 	p.until("ogohlantiriş ketdi", box+`.hidden`)
+	// Sahifa oçilgandan keyingi (jadval böyiça) nusxa: ogohlantiriş qayta yuklamasdan çiqadi va ketadi.
+	broken = true
+	_, _ = a.srv.Backups.Now(context.Background())
+	p.until("jonli ogohlantiriş", `!`+box+`.hidden && `+box+`.title.includes("disk uzildi")`)
+	broken = false
+	_, _ = a.srv.Backups.Now(context.Background())
+	p.until("jonli ogohlantiriş ketdi", box+`.hidden`)
 }

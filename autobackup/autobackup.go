@@ -29,9 +29,11 @@ type Runner struct {
 	Do func(ctx context.Context, dir string, now time.Time) (string, error)
 	// Auth - ixtiyoriy: işlayotgan foydalanuvçilar fayli ("" - yöq), nusxa yoniga yoziladi (AuthFile).
 	Auth func() string
-	// Need - ixtiyoriy: kutilayotgan nusxa hajmi, bayt (0 - nomaʼlum). Diskda ikki barobar joy bölmasa nusxa boşlanmaydi: disk
-	// tölsa bazaning özi ham yozolmay qoladi (O144).
+	// Need - ixtiyoriy: kutilayotgan nusxa hajmi, bayt (0 - nomaʼlum). Diskda nusxaga, uning tiklaş sinoviga va zaxirasiga joy bölmasa
+	// nusxa boşlanmaydi: disk tölsa bazaning özi ham yozolmay qoladi (O144).
 	Need func() int64
+	// Done - ixtiyoriy: Now tugadi (xato bilan bölsa ham), holat (Problems) yangilangan.
+	Done func()
 	free func(dir string) (int64, error) // testda almaştiriladi; nil - diskfree.At
 	// Verify - ixtiyoriy (B77): yangi nusxani tiklab tekshiradi, qisqa natija qaytaradi. Xato bo'lsa nusxa
 	// o'chirilmaydi, lekin S3 ga yuklanmaydi, eski nusxalar ham öçirilmaydi va holatda ko'rinadi.
@@ -47,7 +49,7 @@ type Runner struct {
 	upMsg   string
 	upErr   string
 	running bool
-	bad     map[string]bool // tekşiruvdan ötmagan nusxalar: rotatsiyada birinçi bölib öçadi
+	bad     map[string]bool // mark bilan birga: belgi fayli yozilmay qolsa ham (disk tölgan) eslab turiladi
 	lastAt  time.Time
 	lastErr string
 	lastOut string
@@ -120,7 +122,8 @@ func (r *Runner) space() (free, need int64) {
 	if err != nil || r.Need == nil {
 		return max(free, 0), 0
 	}
-	return free, 2 * r.Need()
+	n := r.Need()
+	return free, n + diskfree.WithRoom(n) // nusxa va uning yonidagi tiklaş sinovi (sqlite.VerifyRestore)
 }
 
 // Now - darhol zaxira (bir vaqtda ikkitasi ishlamaydi), so'ng tekşiruv va rotatsiya. Eski nusxalar faqat yangisi tekşiruvdan
@@ -133,6 +136,9 @@ func (r *Runner) Now(ctx context.Context) (string, error) {
 	}
 	r.running = true
 	r.mu.Unlock()
+	if r.Done != nil {
+		defer r.Done()
+	}
 
 	if err := os.MkdirAll(r.Dir, 0o755); err != nil {
 		r.finish("", err)
@@ -145,11 +151,13 @@ func (r *Runner) Now(ctx context.Context) (string, error) {
 	}
 	path, err := r.Do(ctx, r.Dir, time.Now())
 	if err == nil && r.Auth != nil {
-		err = backupAuth(r.Auth(), path)
+		if err = backupAuth(r.Auth(), path); err != nil {
+			r.mark(path, err) // foydalanuvçilar faylisiz nusxa yarim
+		}
 	}
 	good := err == nil && r.check(ctx, path)
 	if good {
-		err = r.rotate(path)
+		_, err = r.rotate(path)
 	}
 	r.finish(path, err)
 	if good && err == nil {
@@ -165,19 +173,33 @@ func (r *Runner) check(ctx context.Context, path string) bool {
 	}
 	name := filepath.Base(path)
 	msg, err := r.Verify(ctx, path)
+	if err != nil {
+		r.mark(path, err)
+		log.Printf("autobackup: tiklash tekshiruvi XATO (%s): %v", name, err)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.verAt, r.verMsg, r.verErr = time.Now(), name+": "+msg, ""
-	if err == nil {
-		return true
+	if err != nil {
+		r.verMsg, r.verErr = name, err.Error()
 	}
-	r.verMsg, r.verErr = name, err.Error()
+	return err == nil
+}
+
+// badFile - yaroqsiz nusxa (tekşiruvdan ötmagan yoki yarim) yonidagi belgi, içida sababi. Rotatsiyada bunday nusxalar birinçi bölib
+// öçadi; belgi faylda turadi, çunki dastur qayta yoqilgaç ham ular butun nusxani siqib çiqarmasligi kerak.
+func badFile(path string) string { return path + ".bad" }
+
+func (r *Runner) mark(path string, why error) {
+	r.mu.Lock()
 	if r.bad == nil {
 		r.bad = map[string]bool{}
 	}
-	r.bad[name] = true
-	log.Printf("autobackup: tiklash tekshiruvi XATO (%s): %v", name, err)
-	return false
+	r.bad[filepath.Base(path)] = true
+	r.mu.Unlock()
+	if err := os.WriteFile(badFile(path), []byte(why.Error()+"\n"), 0o600); err != nil {
+		log.Printf("autobackup: yaroqsiz nusxa belgisi yozilmadi (%s): %v", filepath.Base(path), err)
+	}
 }
 
 // upload - tekşirilgan nusxani S3 ga yuklaydi. Xato holatda va jurnalda.
@@ -227,37 +249,45 @@ func (r *Runner) finish(path string, err error) {
 }
 
 // rotate - eng yangi KeepLast nusxa qoladi, made (hozirgina olingani) doim şular içida: kompyuter soati orqaga surilgan bölsa u
-// "eng eski" bölib körinadi.
-func (r *Runner) rotate(made string) error {
+// "eng eski" bölib körinadi. removed - öçirilgan nusxalar.
+func (r *Runner) rotate(made string) (removed []string, err error) {
 	if r.KeepLast <= 0 {
-		return nil
+		return nil, nil
 	}
 	files, err := r.Files()
 	if err != nil {
-		return err
+		return nil, err
 	}
+	rank := map[string]int{filepath.Base(made): 0}
 	r.mu.Lock()
-	rank := func(f File) int {
-		switch {
-		case made != "" && f.Name == filepath.Base(made):
-			return 0
-		case r.bad[f.Name]:
-			return 2
+	for _, f := range files {
+		if _, err := os.Stat(badFile(filepath.Join(r.Dir, f.Name))); err == nil || r.bad[f.Name] {
+			rank[f.Name] = 2
+		} else if f.Name != filepath.Base(made) {
+			rank[f.Name] = 1
 		}
-		return 1
 	}
-	sort.SliceStable(files, func(i, j int) bool { return rank(files[i]) < rank(files[j]) })
 	r.mu.Unlock()
+	sort.Slice(files, func(i, j int) bool {
+		a, b := files[i].Name, files[j].Name
+		if rank[a] != rank[b] {
+			return rank[a] < rank[b]
+		}
+		return a > b // nomdagi vaqt böyiça: fayl sanasi papka köçirilganda özgaradi
+	})
 	for _, f := range files[min(len(files), r.KeepLast):] {
 		p := filepath.Join(r.Dir, f.Name)
 		if err := os.Remove(p); err != nil {
-			return fmt.Errorf("eski zaxirani o'chirib bo'lmadi: %w", err)
+			return removed, fmt.Errorf("eski zaxirani o'chirib bo'lmadi: %w", err)
 		}
-		if err := os.Remove(AuthFile(p)); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("eski zaxiraning foydalanuvçilar faylini öçirib bölmadi: %w", err)
+		removed = append(removed, p)
+		for _, side := range []string{AuthFile(p), badFile(p)} {
+			if err := os.Remove(side); err != nil && !os.IsNotExist(err) {
+				return removed, fmt.Errorf("eski zaxiraning yonidagi faylni öçirib bölmadi: %w", err)
+			}
 		}
 	}
-	return nil
+	return removed, nil
 }
 
 // Status — joriy holat va fayllar.

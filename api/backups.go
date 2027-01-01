@@ -37,6 +37,13 @@ func (s *Server) backupProblems(p *principal) []string {
 	return s.Backups.Problems()
 }
 
+// publishBackup - zaxira tugadi: oçiq sahifalarda ogohlantiriş çiqadi yoki ketadi (jadval böyiça zaxira tunda bölişi, sahifa esa
+// kunlab oçiq turişi mumkin).
+func (s *Server) publishBackup() {
+	s.live.publish(liveEvent{Type: "backup", Data: map[string]any{"errors": append([]string{}, s.Backups.Problems()...)},
+		filter: func(p *principal) bool { return p == nil || p.Admin }})
+}
+
 func (s *Server) handleBackupsPost(w http.ResponseWriter, r *http.Request) {
 	if s.Backups == nil {
 		writeError(w, errBackupsOff)

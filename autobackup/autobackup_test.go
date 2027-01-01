@@ -67,7 +67,7 @@ func TestRunner_IgnoresOtherBases(t *testing.T) {
 	put("savdo-20261220-100000.db", 2*time.Minute)
 	put("savdo-filial-20261220-100000.db", time.Minute)
 	put("savdo-filial-20261221-100000.db", 0)
-	if err := r.rotate(""); err != nil {
+	if _, err := r.rotate(""); err != nil {
 		t.Fatal(err)
 	}
 	files, err := r.Files()

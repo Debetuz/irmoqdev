@@ -53,11 +53,12 @@ func s3Resolved(c s3put.Config) s3put.Config {
 	return c
 }
 
-// WireBackupChecks - avtomatik zaxiraga tiklash tekshiruvi va S3 yuklashni ulaydi (Backups o'rnatilgandan keyin).
+// WireBackupChecks - avtomatik zaxiraga tiklash tekshiruvi, S3 yuklash va jonli ogohlantirişni ulaydi (Backups o'rnatilgandan keyin).
 func (s *Server) WireBackupChecks() {
 	if s.Backups == nil {
 		return
 	}
+	s.Backups.Done = s.publishBackup
 	s.Backups.Verify = s.verifyBackup
 	s.Backups.Upload = func(ctx context.Context, path string) (string, error) {
 		c, ok, err := s.s3Config(ctx)
@@ -70,16 +71,18 @@ func (s *Server) WireBackupChecks() {
 
 func (s *Server) s3Upload(ctx context.Context, c s3put.Config, path string) (string, error) {
 	c = s3Resolved(c)
+	// Avval foydalanuvçilar fayli, keyin baza: yuklaş örtada uzilsa S3 da parolsiz oçiladigan baza qolmasin (O144).
+	auth := autobackup.AuthFile(path)
+	users, err := os.ReadFile(auth)
+	if err == nil {
+		err = s3put.PutBytes(ctx, s.S3HTTP, c, c.Key(filepath.Base(auth)), users)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("foydalanuvçilar fayli: %w", err)
+	}
 	key := c.Key(filepath.Base(path))
 	if err := s3put.PutFile(ctx, s.S3HTTP, c, key, path); err != nil {
 		return "", err
-	}
-	// Foydalanuvçilar fayli ham: S3 dan tiklangan baza parolsiz oçilmasin (O144).
-	auth := autobackup.AuthFile(path)
-	if _, err := os.Stat(auth); err == nil {
-		if err := s3put.PutFile(ctx, s.S3HTTP, c, c.Key(filepath.Base(auth)), auth); err != nil {
-			return "", fmt.Errorf("foydalanuvçilar fayli: %w", err)
-		}
 	}
 	return "s3://" + c.Bucket + "/" + key, nil
 }

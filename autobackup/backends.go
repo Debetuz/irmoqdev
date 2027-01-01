@@ -17,14 +17,18 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
+// sqlitePrefix - sqlite.Backup papkaga yozadigan nusxa nomining boşi.
+func sqlitePrefix(dbPath string) string {
+	return strings.TrimSuffix(filepath.Base(dbPath), filepath.Ext(dbPath)) + "-"
+}
+
 // ForSQLite - SQLite bazasi uchun Runner (VACUUM INTO, butunlik tekshiruvi bilan). auth - Runner.Auth.
 func ForSQLite(dbPath string, def *metadata.BackupDef, auth func() string) *Runner {
 	dir := def.Directory
 	if dir == "" {
 		dir = filepath.Join(filepath.Dir(dbPath), "backups")
 	}
-	base := strings.TrimSuffix(filepath.Base(dbPath), filepath.Ext(dbPath))
-	return &Runner{Dir: dir, Prefix: base + "-", Ext: ".db", Every: def.Every, KeepLast: def.KeepLast, Auth: auth,
+	return &Runner{Dir: dir, Prefix: sqlitePrefix(dbPath), Ext: ".db", Every: def.Every, KeepLast: def.KeepLast, Auth: auth,
 		Need: func() int64 { return sqlite.FileSize(dbPath) },
 		Do: func(ctx context.Context, d string, now time.Time) (string, error) {
 			return sqlite.Backup(ctx, dbPath, d+string(os.PathSeparator), now)
