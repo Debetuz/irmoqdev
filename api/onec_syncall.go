@@ -309,7 +309,11 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 		job.update(func() { job.Catalogs = snap })
 	}
 	if !job.DryRun && (len(run.creates) > 0 || len(run.updates) > 0) {
-		if err := s.writeAllCtx(ctx, run.creates, run.updates); err != nil {
+		if err := ctx.Err(); err != nil {
+			finish("failed", err.Error())
+			return
+		}
+		if err := s.writeAllCtx(context.WithoutCancel(ctx), run.creates, run.updates); err != nil { // boşlangan yozuv oxirigaça boradi
 			finish("failed", fmt.Sprintf("ma'lumotnomalarni yozishda xato (hech narsa yozilmadi): %v", err))
 			return
 		}

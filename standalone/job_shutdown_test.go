@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -237,7 +238,7 @@ func TestWaitUpdateExit(t *testing.T) {
 	}
 }
 
-// runBackground - Slow işlovi foydalanuvçi sörovi bilan fonda boşlanadi va yopiliş paytida hali ketmoqda.
+// runBackground - Slow işlovi foydalanuvçi sörovi bilan fonda boşlanadi.
 func runBackground(t *testing.T, url string) {
 	t.Helper()
 	resp, err := http.Post(url+"/api/v1/processors/Slow/run", "application/json", strings.NewReader(`{"params":{}}`))
@@ -255,18 +256,22 @@ func runBackground(t *testing.T, url string) {
 	}
 	defer st.Body.Close()
 	if err := json.NewDecoder(st.Body).Decode(&j); err != nil || j["state"] != "running" {
-		t.Fatalf("iş yopilişdan oldin tugadi - uni uzunroq qiling: %v %v", j, err)
+		t.Fatalf("fon işi ketmayapti: %v %v", j, err)
 	}
 }
 
 // O92: foydalanuvçi boşlagan fon işi ham baza yopilişidan oldin tugaydi. Avval u kutilmasdi, natijasi yöqolardi.
 func TestRun_ShutdownWaitsForBackground(t *testing.T) {
+	// "kutiladi": işlov şu sörov javobini kutib turadi, javob esa yopiliş boşlangandan keyin keladi.
+	release := make(chan struct{})
+	gate := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer gate.Close()
 	for _, c := range []struct {
 		name, script string
 		grace        time.Duration
 		items        int
 	}{
-		{"kutiladi", "for i := 0; i < 10000000; i++ {}\ncatalogs.Items.add({title: \"fon\"})", time.Minute, 1},
+		{"kutiladi", "http.get(\"" + gate.URL + "\")\ncatalogs.Items.add({title: \"fon\"})", time.Minute, 1},
 		{"ulgurmasa töxtatiladi", "catalogs.Items.add({title: \"fon\"})\nfor true {}", 50 * time.Millisecond, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -275,9 +280,22 @@ func TestRun_ShutdownWaitsForBackground(t *testing.T) {
 			defer func() { jobGrace = old }()
 			fs := everyMinute(c.script)
 			delete(fs, "scheduled/tick.yaml")
+			fs["app.yaml"] = &fstest.MapFile{Data: []byte("kind: app\nhttp_allowed_domains: [127.0.0.1]\n")}
 			db := filepath.Join(testutil.TempDir(t), "app.db")
 			url, stop := startApp(t, fs, db)
 			runBackground(t, url)
+			if c.items > 0 {
+				go func() {
+					defer close(release)
+					for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+						resp, err := http.Get(url + "/api/v1/schema")
+						if err != nil { // yangi ulaniş olinmayapti: yopiliş boşlandi
+							return
+						}
+						_ = resp.Body.Close()
+					}
+				}()
+			}
 			if err := stop(); err != nil {
 				t.Fatalf("yopiliş: %v", err)
 			}

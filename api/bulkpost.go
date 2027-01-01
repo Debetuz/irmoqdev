@@ -174,7 +174,7 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 			posted++
 			touched[it.doc.Name] = it.doc
 			if hasLog {
-				s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: it.doc.Name, ObjectID: it.id, Action: "post", User: user, Detail: it.date.Format(time.RFC3339),
+				s.appendEventQuiet(ictx, el, storage.ObjectEvent{Kind: "document", Object: it.doc.Name, ObjectID: it.id, Action: "post", User: user, Detail: it.date.Format(time.RFC3339),
 					Scope: s.scopeOf(metadata.PermDocuments, it.doc.Name, row.fields)})
 			}
 		case errors.Is(err, posting.ErrAlreadyPosted), errors.Is(err, posting.ErrMarkedForDeletion), errors.Is(err, storage.ErrNotFound):

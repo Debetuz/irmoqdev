@@ -141,15 +141,6 @@ func (st *bgJobStore) add(j *bgJob) error {
 	return nil
 }
 
-// cancelKind - şu turdagi işlar bekor qilinadi (tugaganiga taʼsiri yöq).
-func (st *bgJobStore) cancelKind(kind string) {
-	for _, j := range st.list() {
-		if j.Kind == kind {
-			j.cancel()
-		}
-	}
-}
-
 func (st *bgJobStore) get(id string) *bgJob {
 	st.mu.Lock()
 	defer st.mu.Unlock()

@@ -13,6 +13,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sinxronlaş» ketayotganda dastur yopilsa, iş uzilib, natijasi yöqolardi. Endi dastur uning tugaşini 10 soniyagaça kutadi, ulgurmasa
   töxtatadi: boşlangan yozuv oxirigaça boradi, hujjatlar faqat orasida töxtaydi. Hisobot eksporti kutilmaydi, uni qayta boşlaş
   kerak. 1C bilan sinxronlaş ketayotganda dastur özini böş deb hisoblab yopilmaydi va yangilanmaydi.
+- **Qoralamalarni ommaviy ötkaziş bekor qilinganda oxirgi hujjatning tarixi yöqolmaydi.** Bekor qiliş (yoki dastur yopilişi) hujjat
+  ötayotgan paytga töğri kelsa, hujjat ötardi, lekin tarixida «ötkazildi» yozuvi qolmasdi.
 
 ## 0.67.0 (2027-01-01)
 

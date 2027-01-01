@@ -315,6 +315,12 @@ func TestShutdown_ExportStopsAtOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Qabul qilingan, lekin hali fon işlari röyxatiga tuşmagan eksport ham (Codex topilmasi, 2027-01-01).
+	ctx, end, err := srv.beginBackground(r, bgKindExport, "StockByItem", "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { <-ctx.Done(); end() }()
 	started := time.Now()
 	if err := srv.shutdown(&http.Server{}, time.Second, time.Minute, 30*time.Second, t.Logf); err != nil || time.Since(started) > 10*time.Second {
 		t.Errorf("yopiliş: %v, %v", err, time.Since(started))
@@ -337,7 +343,12 @@ func TestShutdown_OneCSyncAll(t *testing.T) {
 	if resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("sync-all: %d %v", resp.StatusCode, b)
 	}
-	<-asked
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		_, st := doJSON(t, http.MethodGet, fmt.Sprintf("%ssync-all/%v", base, b["job"]), nil)
+		t.Fatalf("1C'ga sörov ketmadi: %v", st)
+	}
 	if !srv.WorkRunning() || srv.IdleFor() != 0 {
 		t.Error("sinxronlaş ketayotganda dastur böş deb körindi")
 	}
@@ -350,6 +361,79 @@ func TestShutdown_OneCSyncAll(t *testing.T) {
 	for range 2 { // rad etilgan sörov sinxronlaş qulfini uşlab qolmaydi
 		if resp, b := doJSON(t, http.MethodPost, base+"sources/buh/sync-all", body); resp.StatusCode != http.StatusServiceUnavailable {
 			t.Errorf("yopilayotganda: %d %v", resp.StatusCode, b)
+		}
+	}
+}
+
+// beginHook - baza: tranzaksiya oçilişi bilan fn çaqiriladi.
+type beginHook struct {
+	*sqlite.Engine
+	fn func()
+}
+
+func (h *beginHook) BeginTx(ctx context.Context) (storage.Tx, error) {
+	h.fn()
+	return h.Engine.BeginTx(ctx)
+}
+
+// Muddat maʼlumotnomalar yozilayotganda tugadi: boşlangan yozuv oxirigaça boradi, 1C'dan olingan elementlar yöqolmaydi.
+func TestShutdown_OneCCatalogWriteFinishes(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteSavdoWith(t, func(s *Server) {
+		srv = s
+		s.Store = &beginHook{s.Store.(*sqlite.Engine), func() { s.jobs().cancelAll(errJobShutdown) }}
+	})
+	data := &fake1CData{rows: map[string][]map[string]any{}}
+	for _, e := range []string{"Catalog_КлассификаторЕдиницИзмерения", "Catalog_Номенклатура", "Catalog_Склады", "Catalog_ДоговорыКонтрагентов"} {
+		data.set(e)
+	}
+	data.set("Catalog_Контрагенты", el1C(20, "ООО Бухоро Савдо", map[string]any{"IsFolder": false, "ИНН": "200000001", "ПИНФЛ": ""}))
+	base := ts.URL + "/api/v1/"
+	if resp, b := doJSON(t, http.MethodPut, base+"onec/sources/buh", map[string]any{"url": fake1CSync(t, data).URL + "/Buh"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ulaniş: %d %v", resp.StatusCode, b)
+	}
+	resp, b := doJSON(t, http.MethodPost, base+"onec/sources/buh/sync-all", map[string]any{"from": "2026-02-01", "to": "2026-02-28"})
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("sync-all: %d %v", resp.StatusCode, b)
+	}
+	if err := srv.Shutdown(&http.Server{}, time.Second, time.Minute, t.Logf); err != nil {
+		t.Fatal(err)
+	}
+	if _, st := doJSON(t, http.MethodGet, fmt.Sprintf("%sonec/sync-all/%v", base, b["job"]), nil); st["state"] != "failed" || st["error"] != errJobShutdown.Error() {
+		t.Errorf("sinxronlaş: %v %v", st["state"], st["error"])
+	}
+	if _, cps := doJSONArray(t, http.MethodGet, base+"catalogs/Counterparties", nil); len(cps) != 1 {
+		t.Errorf("boşlangan yozuv saqlanmadi: %v", cps)
+	}
+}
+
+// Qoralamalarni ötkaziş hujjat yarmida bekor bölsa, şu hujjat ötadi va ötkazilgani tarixga ham yoziladi.
+func TestBulkPost_CanceledKeepsEvent(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteReg(t, repostReg(t, bulkFS), nil, func(s *Server) { srv = s })
+	e := newRepostEnv(t, ts, srv)
+	ids := []string{e.doc("CashIn", "5", "2026-01-03T09:00:00Z", false), e.doc("CashIn", "6", "2026-01-04T09:00:00Z", false)}
+	conds, err := bulkPostRange(bulkPostRequest{From: "2026-01-01", To: "2026-01-31"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	eng := srv.Store.(*sqlite.Engine)
+	srv.Store = &beginHook{eng, cancel}
+	res, err := srv.bulkPost(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), &bgJob{}, srv.reg(), []string{"CashIn"}, conds)
+	if !errors.Is(err, context.Canceled) || res["posted"] != 1 {
+		t.Fatalf("natija: %v %v", res, err)
+	}
+	for i, want := range []int{1, 0} {
+		evs, err := eng.ListEvents(t.Context(), "document", "CashIn", ids[i], 0)
+		n := 0
+		for _, ev := range evs {
+			if ev.Action == "post" {
+				n++
+			}
+		}
+		if err != nil || n != want {
+			t.Errorf("%d-hujjat tarixida ötkaziş: %d %v, kutilgan %d", i+1, n, err, want)
 		}
 	}
 }

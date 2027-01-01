@@ -39,7 +39,7 @@ func (s *Server) Shutdown(hs *http.Server, grace, jobGrace time.Duration, logf f
 func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration, logf func(string, ...any)) error {
 	end := time.Now().Add(limit)
 	s.jobs().refuse()
-	s.bgJobs.cancelKind(bgKindExport)
+	s.jobs().cancelKind(bgKindExport, errJobShutdown)
 	stopJobs := time.AfterFunc(jobGrace, func() { s.jobs().cancelAll(errJobShutdown) })
 	defer stopJobs.Stop()
 	shut := func(grace time.Duration) error {
@@ -121,6 +121,17 @@ func (st *jobState) begin(ctx context.Context, name string) (_ context.Context, 
 // ruxsatlar ctx da qoladi. Bir xil iş bir neçta bölişi mumkin, şuning uçun nomida id ham bor.
 func (s *Server) beginBackground(r *http.Request, kind, object, id string) (context.Context, func(), error) {
 	return s.jobs().begin(context.WithoutCancel(r.Context()), kind+":"+object+"#"+id)
+}
+
+// cancelKind - şu turdagi fon işlari bekor qilinadi (beginBackground). refuse dan keyin çaqirilsa birortasi qolmaydi.
+func (st *jobState) cancelKind(kind string, cause error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for name, cancel := range st.running {
+		if strings.HasPrefix(name, kind+":") {
+			cancel(cause)
+		}
+	}
 }
 
 func (st *jobState) refuse() {
