@@ -164,7 +164,12 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 	q.Limit, q.Offset = reportMaxRows+1, 0
 
 	if !denyAll { // jami bazada hisoblansa harakatlar öqilmaydi (reports_group.go)
-		if recs, n, ok := s.groupedInDB(r.Context(), rep, q.Where); ok {
+		recs, n, ok, err := s.groupedInDB(r.Context(), rep, q.Where)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if ok {
 			s.writeReport(w, r, rep, recs, n)
 			return
 		}
