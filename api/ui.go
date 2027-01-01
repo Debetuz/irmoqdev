@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
-	"net/url"
 	"path"
 	"sync"
 
 	"github.com/Debetuz/irmoqdev/internal/printdoc"
+	"github.com/Debetuz/irmoqdev/internal/webguard"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -132,30 +132,10 @@ func serveUIFile(w http.ResponseWriter, name, ctype string) {
 // boshqa sayt javobni o'qiy olmaydi.
 func sameOriginMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet, http.MethodHead, http.MethodOptions:
-		default:
-			if crossOrigin(r) {
-				writeJSON(w, http.StatusForbidden, map[string]any{"error": "boshqa manbadan (sayt/port) kelgan o'zgartiruvchi so'rov rad etildi", "code": "cross_origin"})
-				return
-			}
+		if webguard.Changes(r) && webguard.CrossOrigin(r) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "boshqa manbadan (sayt/port) kelgan o'zgartiruvchi so'rov rad etildi", "code": "cross_origin"})
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-// crossOrigin — so'rov brauzerdagi BOSHQA manbadan kelganmi. "same-site"
-// ham rad etiladi: shu kompyuterdagi boshqa port (boshqa dastur) brauzer
-// nazdida bir xil "site" hisoblanadi.
-func crossOrigin(r *http.Request) bool {
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
-		return true
-	}
-	if origin := r.Header.Get("Origin"); origin != "" {
-		u, err := url.Parse(origin)
-		if err != nil || u.Host != r.Host {
-			return true
-		}
-	}
-	return false
 }

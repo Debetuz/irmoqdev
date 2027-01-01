@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/webguard"
 	"github.com/Debetuz/irmoqdev/version"
 )
 
@@ -55,7 +56,7 @@ func viaProxy(r *http.Request) bool {
 			return true
 		}
 	}
-	return !isLoopbackHost(r.Host)
+	return !webguard.LoopbackHost(r.Host)
 }
 
 var proxyHeaders = []string{
@@ -63,24 +64,6 @@ var proxyHeaders = []string{
 	"Via", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Server", "X-Original-Forwarded-For", "X-Original-Host",
 	"True-Client-Ip", "X-Client-Ip", "X-Cluster-Client-Ip", "Cf-Ray", "Cdn-Loop", "Fastly-Client-Ip", "Fly-Client-Ip",
 	"X-Envoy-External-Address", "X-Azure-Clientip",
-}
-
-// isLoopbackHost - manzil satridagi nom şu kompyuterni bildiradimi: localhost yoki 127.0.0.0/8, ::1 (port bilan
-// yoki portsiz). Boş Host (HTTP/1.0) ham şu kompyuterniki hisoblanadi: brauzer va tunnel uni doim yuboradi.
-func isLoopbackHost(hostport string) bool {
-	if hostport == "" {
-		return true
-	}
-	host := hostport
-	if h, _, err := net.SplitHostPort(hostport); err == nil {
-		host = h
-	}
-	host = strings.Trim(host, "[]")
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 func isLoopbackRemote(remote string) bool {

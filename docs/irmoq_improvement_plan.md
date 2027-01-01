@@ -450,6 +450,9 @@ Global tahlil topilmalari (2027-01-01):
 - [x] O141 (2027-01-02). Muhim. `[Opus 5.6, high]` Outbox (global tahlil, M3, M13): javob matni UTF-8 çegarasidan kesilar, NUL yoki buzuq bayt PostgreSQL'da
   saqlanmas, xabar "sending" da qolib 3 marta yuborilardi; `CancelFor` yuborilayotganini bekor qilmasdi. Yeçim: `storable`, `Finish`
   (`storage/outboxsql`). Testlar: `TestSQLite_OutboxAnyResponse`, `TestIntegration_OutboxAnyResponse`, `TestSQLite_OutboxCancelForSending`.
+- [x] O142 (2027-01-02). Muhim. `[Opus 5.6, high]` Launcher boşqa saytdan kelgan sörovni qabul qilardi, DSN paroli javobda çiqardi (global tahlil, X3). Yeçim:
+  `internal/webguard` (asosiy server bilan umumiy), `launcher/guard.go`. Testlar: `TestLauncher_RefusesOtherSites`, `TestLauncher_HidesDSNPassword`.
+  Çegara: `-addr 0.0.0.0` bilan oçilgan Launcher tarmoqdagi odamdan hamon parol söramaydi.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
