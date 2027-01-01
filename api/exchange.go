@@ -102,6 +102,9 @@ type exNode struct {
 	LastImport   *time.Time `json:"last_import,omitempty"`
 	LastSync     *time.Time `json:"last_sync,omitempty"`
 	LastError    string     `json:"last_error,omitempty"`
+	// SentBefore - sinxronlaş xabari yölda, qiymati - undan oldin yuborilgan raqam (SentUpto). Javob kelguniça tugunning öz xabari
+	// bundan kattasini tasdiqlamaydi (ack): raqam qayta işlatilgan bölsa, u eski jurnalniki bölişi mumkin.
+	SentBefore *int64 `json:"sent_before,omitempty"`
 	// LastError ning sabablari (exchangeErrors): jadval ularni explainError bilan foydalanuvçi tilida körsatadi.
 	SendError    *errorCause `json:"send_error,omitempty"`
 	ReceiveError *errorCause `json:"receive_error,omitempty"`
@@ -176,7 +179,7 @@ type exResult struct {
 
 // ack — tugun bizdan `received`gacha olganini tasdiqladi (yuborilganidan katta raqam e'tiborsiz).
 func (n *exNode) ack(received int64, gotFull bool) {
-	if received > n.SentUpto {
+	if received > n.SentUpto || n.SentBefore != nil && received > *n.SentBefore {
 		return
 	}
 	n.AckedUpto = max(n.AckedUpto, received)
@@ -779,7 +782,7 @@ func (s *Server) handleExchangeExport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.exchangeMu.Lock()
 	defer s.exchangeMu.Unlock()
-	msg, err := s.exchangeBuild(r.Context(), plan, r.PathValue("code"), r.URL.Query().Get("full") == "true")
+	msg, err := s.exchangeBuild(r.Context(), plan, r.PathValue("code"), r.URL.Query().Get("full") == "true", false)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -789,8 +792,9 @@ func (s *Server) handleExchangeExport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, msg)
 }
 
-// exchangeBuild — tugun uchun xabar (exchangeMu ostida). Tugun holatiga sent_upto yoziladi.
-func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanDef, code string, full bool) (*exMessage, error) {
+// exchangeBuild — tugun uchun xabar (exchangeMu ostida). Tugun holatiga sent_upto yoziladi. sync - xabarning javobi kutiladi
+// (exchangeSync), fayl yoki narigi baza sörovi uçun false.
+func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanDef, code string, full, sync bool) (*exMessage, error) {
 	// Qayta ötkaziş paytida hujjatlar vaqtinça bekor qilingan: boşqa bazaga şu oraliq holat ketmasin.
 	ctx, release, err := s.gate.enter(noGateWait(ctx))
 	if err != nil {
@@ -947,6 +951,10 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
 		msg.sentUpto, msg.exported = n.SentUpto, now
 		n.SentUpto, n.LastExport = max(n.SentUpto, msg.Upto), &now // töliqdan keyingi birinçi sahifa kiçikroq bölişi mumkin
+		n.SentBefore = nil
+		if sync {
+			n.SentBefore = &msg.sentUpto
+		}
 		if full {
 			n.FullUpto = msg.Upto
 		}
@@ -1826,9 +1834,9 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	out, send, receive, err := s.exchangeSync(ctx, principalName(r), plan, code)
 	note := s.exchangeErrors(ctx, send, receive)
-	_, _ = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
+	_, _ = s.updateNode(context.WithoutCancel(ctx), plan.Name, code, func(n *exNode) {
 		now := time.Now().UTC()
-		n.LastSync = &now
+		n.LastSync, n.SentBefore = &now, nil // javobsiz qolgan xabarni tugunning keyingi xabari tasdiqlaydi
 		note(n)
 	})
 	if err != nil {
@@ -1904,7 +1912,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	sent := []any{}
 	tries := 0
 	for i := 0; i < exchangeSendLimit; i++ {
-		msg, err := s.exchangeBuild(ctx, plan, code, false)
+		msg, err := s.exchangeBuild(ctx, plan, code, false, true)
 		if errors.Is(err, errExchangeBusy) {
 			send = err
 			break
@@ -1926,6 +1934,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		// nusxadan tiklangan va raqamlar qayta işlatilgan. Tasdiqlansa özgarişlar jurnaldan öçib, heç qaçon yetib bormasdi.
 		reused := res.Skipped && !msg.Full && len(msg.Objects) > 0 && res.Received == msg.Upto && msg.Upto > msg.sentUpto
 		node, err := s.updateNode(ctx, plan.Name, code, func(n *exNode) {
+			n.SentBefore = nil
 			n.ackMet(res.MetReceived)
 			// Orada boşqa xabar tuzilgan bölsa, narigi baza şu raqamlarni undan olgan bölişi mumkin.
 			if reused = reused && n.LastExport != nil && n.LastExport.Equal(msg.exported); reused {
@@ -1998,14 +2007,21 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 }
 
 // exchangeQueuedAfter - jurnalning seq'dan keyingi qismida tugunga yuboriladigan obyekt bormi. Tugunning öziniki qaytarilmaydi,
-// butunlay öçirilgani esa yuborilmaydi (exchangeBuild).
+// butunlay öçirilgani esa yuborilmaydi (exchangeBuild). Faqat hozirgaça yozilgani qaraladi va exchangeMu (çaqiruvçi uşlab turgan)
+// boşatiladi: uzun jurnal boşqa xabarlarni kuttirmaydi.
 func (s *Server) exchangeQueuedAfter(ctx context.Context, plan *metadata.ExchangePlanDef, code string, seq int64) (bool, error) {
+	s.exchangeMu.Unlock()
+	defer s.exchangeMu.Lock()
 	cl, err := s.changeLog()
 	if err != nil {
 		return false, err
 	}
+	last, err := cl.MaxChangeSeq(ctx)
+	if err != nil {
+		return false, err
+	}
 	reg, queued, seen := s.reg(), &queueReader{s: s}, map[string]bool{}
-	for {
+	for seq < last {
 		chs, err := cl.ChangesAfter(ctx, seq, exchangeBatchLimit)
 		if err != nil || len(chs) == 0 {
 			return false, err
@@ -2026,6 +2042,7 @@ func (s *Server) exchangeQueuedAfter(ctx context.Context, plan *metadata.Exchang
 		}
 		seq = chs[len(chs)-1].Seq
 	}
+	return false, nil
 }
 
 func exchangeCall(ctx context.Context, method, u, token string, body []byte, out any) error {
@@ -2054,6 +2071,8 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 	lr := io.LimitReader(resp.Body, exchangeBodyLimit)
 	if resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(lr, 4096))
+		// Oradagi proksi javobi: bazaning özi işlamayapti. Bazaning öz javobida kod bor.
+		gateway := resp.StatusCode >= 502 && resp.StatusCode <= 504
 		var e struct {
 			Error string `json:"error"`
 			Code  string `json:"code"`
@@ -2076,9 +2095,12 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 			if e.Code == "stale_state" { // u yerda boşqa server şu payt xabar qabul qildi
 				return fmt.Errorf("%s: %w", e.Error, storage.ErrStaleState)
 			}
+			if gateway && !slices.Contains(errorCodes, e.Code) {
+				return fmt.Errorf("%w: HTTP %d: %s", errExchangeUnreachable, resp.StatusCode, e.Error)
+			}
 			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error)
 		}
-		if resp.StatusCode >= 502 && resp.StatusCode <= 504 { // oradagi proksi: bazaning özi işlamayapti
+		if gateway {
 			return fmt.Errorf("%w: HTTP %d", errExchangeUnreachable, resp.StatusCode)
 		}
 		return fmt.Errorf("HTTP %d", resp.StatusCode)

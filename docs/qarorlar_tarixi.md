@@ -7724,6 +7724,8 @@ O132-O140.
 - **Qayta işlatilgan raqam tasdiqlanmaydi.** Nusxadan tiklangan baza raqamlarni qaytadan beradi. Uning xabari narigi baza allaqaçon olgan
   raqamda aynan tugasa, javob oddiy «takroriy xabar» ga öxşaydi, aslida esa özgarişlar heç kimga yetmagan. Belgisi: xabar ötkazib
   yuborilgan, biz esa bu raqamlarni ilgari yubormagan edik. Unda `SentUpto` orqaga qaytariladi va `exchange_undelivered` aytiladi.
+  Xabar yölda ekan narigi baza öz xabarini yuborsa, undagi tasdiq ham şu raqamdan oşmaydi (`exNode.SentBefore`): javob hal qiladi.
+  Uçraşuv esa xabardagi raqam böyiça aniqlanadi, aks holda oddiy tahrir ham uçraşuv bölib körinardi.
 - **Çegarasi:** fayl orqali almaşuv, narigi baza özi boşlagan sinxronlaş va javobi yölda yöqolgan xabar takrorlanganda bu belgi işlamaydi.
   Töliq yeçim - jurnal avlodi (O128).
 - Test: `api/exchange_sync_warn_test.go`.

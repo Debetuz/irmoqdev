@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,6 +50,8 @@ func TestExchange_SyncKeepsWarningWhenReceiveFails(t *testing.T) {
 	}{
 		"band hujjat": {http.StatusConflict, `{"error":"band","code":"exchange_busy"}`, "exchange_busy"},
 		"aloqa":       {http.StatusBadGateway, ``, "exchange_unreachable"},
+		"proksi":      {http.StatusServiceUnavailable, `{"error":"upstream unavailable"}`, "exchange_unreachable"},
+		"proksi kodi": {http.StatusGatewayTimeout, `{"error":{"text":"timeout"},"code":504}`, "exchange_unreachable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
@@ -178,6 +181,133 @@ func TestExchange_SyncReusedSequence(t *testing.T) {
 		}
 		br.want("CashIn", first, "posted=true amount=3.00")
 		br.want("CashIn", second, "posted=true amount=4.00")
+	})
+}
+
+// Raqam qayta işlatilgan va xabar yölda ekan narigi baza öz xabarini yuboradi: undagi eski "shu raqamgaça oldim" yetmagan
+// özgarişni tasdiqlamaydi.
+func TestExchange_SyncReusedSequenceCrossed(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		crossed := 0
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(r *http.Request) bool {
+			if strings.HasSuffix(r.URL.Path, "/import") {
+				crossed++
+				_, msg := br.try("GET", "exchange/Branches/nodes/HQ/export", nil)
+				if code, b := hq.try("POST", "exchange/Branches/nodes/B1/import", msg); code != http.StatusOK {
+					t.Errorf("filial xabari: %d %v", code, b)
+				}
+			}
+			return true
+		})})
+		first := hq.doc("CashIn", "3", twoJan2, true)
+		top, err := hq.srv.Store.(storage.ChangeLog).MaxChangeSeq(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := br.srv.updateNode(t.Context(), "Branches", "HQ", func(n *exNode) { n.ReceivedUpto = top }); err != nil {
+			t.Fatal(err)
+		}
+		r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+		if b, _ := r["busy"].(map[string]any); b["code"] != "exchange_undelivered" {
+			t.Errorf("sinxronlaş: %v", r["busy"])
+		}
+		if n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1"); err != nil || n.AckedUpto >= top || n.SentUpto >= top {
+			t.Errorf("yetmagan özgariş tasdiqlangan: %+v %v", n, err)
+		}
+		second := hq.doc("CashIn", "4", twoJan2, true)
+		if r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); r["busy"] != nil {
+			t.Errorf("yangi raqam bilan: %v", r["busy"])
+		}
+		br.want("CashIn", first, "posted=true amount=3.00")
+		br.want("CashIn", second, "posted=true amount=4.00")
+		if crossed < 2 {
+			t.Errorf("narigi baza yuborgan xabarlar: %d", crossed)
+		}
+	})
+}
+
+// Oddiy holat: narigi baza xabarimizni oldi, hujjatni tahrirladi va javobi bizga yetmasdan öz xabarini yubordi. Uning tahriri
+// uçraşuv emas, sinxronlaşdan keyin esa hammasi tasdiqlangan (keyingi sinxronlaş heç narsa yubormaydi).
+func TestExchange_SyncCrossedReplyIsNotConflict(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		id := hq.doc("CashIn", "3", twoJan2, false)
+		done := false
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			first := !done && strings.HasSuffix(r.URL.Path, "/import")
+			if first {
+				done = true
+				rec := httptest.NewRecorder()
+				br.ts.Config.Handler.ServeHTTP(rec, r)
+				if code, b := br.try("PUT", "documents/CashIn/"+id, map[string]any{"header": map[string]any{"date": twoJan2, "amount": "7"}}); code != http.StatusNoContent {
+					t.Errorf("tahrir: %d %v", code, b)
+				}
+				_, msg := br.try("GET", "exchange/Branches/nodes/HQ/export", nil)
+				if code, b := hq.try("POST", "exchange/Branches/nodes/B1/import", msg); code != http.StatusOK || b["met"] != float64(0) {
+					t.Errorf("filial tahriri: %d %v", code, b)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(rec.Code)
+				_, _ = w.Write(rec.Body.Bytes())
+				return
+			}
+			br.ts.Config.Handler.ServeHTTP(w, r)
+		}))
+		t.Cleanup(ts.Close)
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": ts.URL})
+		if r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); r["busy"] != nil || r["receive_error"] != nil {
+			t.Errorf("sinxronlaş: %v", r)
+		}
+		hq.want("CashIn", id, "posted=false amount=7.00")
+		br.want("CashIn", id, "posted=false amount=7.00")
+		if n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1"); err != nil || n.AckedUpto != n.SentUpto || n.SentBefore != nil {
+			t.Errorf("tasdiq: %+v %v", n, err)
+		}
+	})
+}
+
+// endlessLog - jurnalga töxtovsiz narigi bazadan kelgan özgariş yozilib turibdi.
+type endlessLog struct {
+	storage.Engine
+	storage.ChangeLog
+	read func()
+	max  int64
+}
+
+func (l *endlessLog) MaxChangeSeq(context.Context) (int64, error) { return l.max, nil }
+
+func (l *endlessLog) ChangesAfter(_ context.Context, after int64, _ int) ([]storage.Change, error) {
+	l.read()
+	l.max++
+	return []storage.Change{{Seq: after + 1, Kind: "document", Object: "CashIn", ObjectID: "x", Origin: "B1"}}, nil
+}
+
+// Jurnal davomini tekşiriş qidiruv boşidagi oxirgi raqamda töxtaydi va almaşuvning boşqa xabarlarini kuttirmaydi.
+func TestExchange_QueuedAfterIsBounded(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		real, reads := hq.srv.Store, 0
+		log := &endlessLog{Engine: real, max: 5}
+		log.read = func() {
+			if reads++; reads > 20 {
+				t.Fatal("jurnal oxiri yöq, qidiruv töxtamadi")
+			}
+			if !hq.srv.exchangeMu.TryLock() {
+				t.Fatal("qidiruv paytida almaşuv qulfi band")
+			}
+			hq.srv.exchangeMu.Unlock()
+		}
+		hq.srv.Store = log
+		defer func() { hq.srv.Store = real }()
+		hq.srv.exchangeMu.Lock()
+		defer hq.srv.exchangeMu.Unlock()
+		plan, err := hq.srv.exchangePlan("Branches")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if queued, err := hq.srv.exchangeQueuedAfter(t.Context(), plan, "B1", 2); err != nil || queued || reads != 3 {
+			t.Errorf("queued=%v reads=%d err=%v", queued, reads, err)
+		}
 	})
 }
 
