@@ -7673,3 +7673,13 @@ O132-O140.
 - **Davr oxiri (loyiha qarori): oxirgi kun töliq kiradi.** Özgariş faqat formada: kun tanlanadi, sörovga keyingi kun boşi ketadi. `&To` ning maʼnosi
   (kirmaydi) va hisobot matnlari özgarmadi, aks holda mijozlarning öz hisobotlari va saqlangan variantlari buzilardi. Bahosi: sörov hisobotida davr
   oxiriga soat berib bölmaydi.
+
+## Tekşiruv qulfi: navbat blokirovkasiz kutiladi (2027-01-02)
+
+- **Nima böldi.** Qulf egasi bölgan `check.sh full` majburan töxtatildi (Windows `TerminateProcess`), navbatda turgan törtta papka esa
+  yarim soat qotib qoldi: jarayonlar orasida qulf egasi yöq, lekin uni heç kim ololmaydi.
+- **Sabab.** Git Bash'dagi `flock` egasiz qolgan qulfni faqat kutuvçi yolg'iz bölsa taniydi. Blokirovkada turgan ikki kutuvçi qulfni
+  bir-biri uçun "band" qilib turadi. `kill -9` da bu körinmaydi: u jarayonga qulfni özi yopişga imkon beradi.
+- **Yeçim.** `os_lock` navbatni 0,2 soniyalik urinişlar bilan kutadi (`LOCK_NB`). Navbat tartibi kafolatlanmaydi, avval ham yöq edi.
+- Eski şoxçadagi skript hali eskiça kutadi: yangisi bilan birga yurişi mumkin, lekin ikkita eski kutuvçi yana qotişi mumkin.
+- Test: `TestLock_KilledOwner` (`internal/devtools`).

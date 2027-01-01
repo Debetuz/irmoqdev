@@ -116,11 +116,11 @@ func checkIntValues(el errorList, key string, node *yaml.Node, t reflect.Type) b
 			ok = checkIntValues(el, key, c, t.Elem()) && ok
 		}
 	case node.Kind == yaml.MappingNode && t.Kind() == reflect.Map:
-		eachYAMLPair(node, map[string]bool{}, func(k string, v *yaml.Node) {
+		eachYAMLPair(node, func(k string, v *yaml.Node) {
 			ok = checkIntValues(el, k, v, t.Elem()) && ok
 		})
 	case node.Kind == yaml.MappingNode && t.Kind() == reflect.Struct:
-		eachYAMLPair(node, map[string]bool{}, func(k string, v *yaml.Node) {
+		eachYAMLPair(node, func(k string, v *yaml.Node) {
 			if _, ft, found := yamlField(t, k); found {
 				ok = checkIntValues(el, k, v, ft) && ok
 			}
@@ -130,14 +130,23 @@ func checkIntValues(el errorList, key string, node *yaml.Node, t reflect.Type) b
 }
 
 // eachYAMLPair - xaritaning amaldagi kalitlari, `<<` bilan qöşilganlari ham (O11). Ustunlik yaml.v3 dagidek: avval oçiq
-// yozilgan kalit, `<<: [a, b]` da esa oldingisi. Özini özi qöşgan langarni yaml.v3 oldinroq, öqişda rad etadi.
-func eachYAMLPair(node *yaml.Node, seen map[string]bool, f func(key string, value *yaml.Node)) {
+// yozilgan kalit, `<<: [a, b]` da esa oldingisi. Özini özi qöşgan langarni (`&a {<<: *a}`) yaml.v3 öqişda rad etadi, lekin
+// yaml.Node bölib öqiladigan qiymatda (dataset `measures`) keyinroq: şungaça har xarita bir marta köriladi.
+func eachYAMLPair(node *yaml.Node, f func(key string, value *yaml.Node)) {
+	eachMergedPair(node, map[string]bool{}, map[*yaml.Node]bool{}, f)
+}
+
+func eachMergedPair(node *yaml.Node, seen map[string]bool, done map[*yaml.Node]bool, f func(key string, value *yaml.Node)) {
 	if node.Kind == yaml.AliasNode {
 		node = node.Alias
 	}
+	if done[node] {
+		return
+	}
+	done[node] = true
 	if node.Kind == yaml.SequenceNode {
 		for _, c := range node.Content {
-			eachYAMLPair(c, seen, f)
+			eachMergedPair(c, seen, done, f)
 		}
 		return
 	}
@@ -152,7 +161,7 @@ func eachYAMLPair(node *yaml.Node, seen map[string]bool, f func(key string, valu
 		}
 	}
 	if merge != nil {
-		eachYAMLPair(merge, seen, f)
+		eachMergedPair(merge, seen, done, f)
 	}
 }
 
