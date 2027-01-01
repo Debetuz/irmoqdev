@@ -99,6 +99,28 @@ func oaQuery(name, desc, typ string) map[string]any {
 	return map[string]any{"name": name, "in": "query", "required": false, "description": desc, "schema": map[string]any{"type": typ}}
 }
 
+// oaQueryOp - sörov tili (query_lang.go): parametr oddiy qiymat, `IN (&Ids)` uçun massiv yoki `FROM &Rows(...)` uçun qatorlar jadvali.
+func oaQueryOp() map[string]any {
+	str, obj := map[string]any{"type": "string"}, map[string]any{"type": "object"}
+	list := func(items any) map[string]any { return map[string]any{"type": "array", "items": items} }
+	params := map[string]any{"type": "object", "additionalProperties": true,
+		"description": "&Nom -> qiymat: decimal va sana (RFC3339) - matn, butun son - son; IN (&Ids) uçun massiv; FROM &Rows(ustun tur, ...) uçun obyektlar massivi"}
+	body := map[string]any{"type": "object", "required": []string{"query"}, "properties": map[string]any{"query": str, "params": params, "max_rows": map[string]any{"type": "integer"}}}
+	op := oaOp("Query", "Sörov tili (faqat öqiş)", nil, body, "200", map[string]any{"type": "object", "properties": map[string]any{
+		"columns": list(map[string]any{"type": "object", "properties": map[string]any{"name": str, "type": str}}),
+		"rows":    list(list(map[string]any{})), "totals": obj, "hints": list(obj)}})
+	example := func(summary, q string, params map[string]any) map[string]any {
+		return map[string]any{"summary": summary, "value": map[string]any{"query": q, "params": params}}
+	}
+	id := "00000000-0000-0000-0000-000000000001"
+	op["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)["examples"] = map[string]any{
+		"scalar": example("Oddiy qiymat", "SELECT i.id FROM Catalog.Items AS i WHERE i.id = &Id", map[string]any{"Id": id}),
+		"list":   example("Massiv", "SELECT i.id FROM Catalog.Items AS i WHERE i.id IN (&Ids)", map[string]any{"Ids": []string{id}}),
+		"rows":   example("Qatorlar jadvali", "SELECT r.qty FROM &Rows(item Catalog.Items, qty decimal(15,3)) AS r", map[string]any{"Rows": []any{map[string]any{"item": id, "qty": "2.500"}}}),
+	}
+	return op
+}
+
 var oaIDParam = map[string]any{"name": "id", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}}
 
 func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +195,7 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 		ps = append(ps, oaQuery("format", "xlsx — Excel fayl", "string"))
 		paths["/api/v1/reports/"+n] = map[string]any{"get": oaOp("Report."+n, pickSyn(rp.Synonyms, "ru", n), ps, nil, "200", map[string]any{"type": "object"})}
 	}
+	paths["/api/v1/query"] = map[string]any{"post": oaQueryOp()}
 	// HTTP servislar: har ishlovchi — o'z yo'li ({nom} — path parametr), tana erkin JSON.
 	for _, n := range slices.Sorted(maps.Keys(reg.HTTPServices)) {
 		hs := reg.HTTPServices[n]

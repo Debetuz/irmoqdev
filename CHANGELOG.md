@@ -48,7 +48,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Konfiguratorda «Skriptlar» vkladkasi (O104).** Obyektning hamma kodi bir joyda: çapda hodisalar röyxati (kodi borlari belgilangan),
   öngda katta muharrir. Maydon özgarganda, forma buyruği va asosida kiritiş skripti ham şu yerdan qöşiladi - ilgari forma buyruqlari
   faqat YAML matnida yozilardi. Joy yoki vkladka almaşganda yozilgan kod yöqolmaydi, sahifa yopilsa brauzer ogohlantiradi. Saqlaş
-  YAML'dagi izoh, böş qator va tartibga tegmaydi; skript boşqa joyda özgargan bölsa ustidan yozmaydi va buni aytadi.
+  YAML'dagi izoh, böş qator va tartibga tegmaydi (bir qatorga yiğilgan `{kalit: ...}` yozuvda böş qatorlar ketadi, izohlar qoladi); skript boşqa joyda özgargan bölsa ustidan yozmaydi va buni aytadi.
 - **Obyektning öz moduli (O105).** «Skriptlar» vkladkasida `modules/<obyekt>.tengo` bitta tugma bilan yaratiladi va şu yerda tahrirlanadi;
   tagida uni qaysi skriptlar import qilgani körinadi, bosilsa öşa joy oçiladi. Skriptda avvalgidek `import("sale")` yoziladi.
 - **«Bosma şakllar» vkladkasi (O106).** Konfiguratorda «Maketlar» endi şunday ataladi, daraxtda hamma hujjatlarning bosma şakllari bitta
@@ -81,6 +81,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **API sonni jim yaxlitlamaydi.** `/api/v1/query` ga berilgan `1.0000000000000001` butun son sifatida qabul qilinardi, `9007199254740993` esa rad
   etilardi. Kasr son avvalgidek matn bölib beriladi (`"12.50"`). Sörov konsoli ham parametrdagi sonni yozilganidek yuboradi va natijadagi katta
   butun sonni töliq körsatadi.
+- **API tavsifida sörov tili.** `/api/v1/openapi.json` da `/api/v1/query` misollari bilan bor. Konfiguratorga juda katta tana yuborilsa 413 qaytadi.
 - **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
   körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
 - **Xususiyatlar bosma şaklda öqiladigan matn bölib çiqadi.** Xususiyatlar rejasiga (`ChartOfCharacteristics`) havola maydoni maket, HTML va

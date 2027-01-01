@@ -227,6 +227,10 @@ func (s *Server) schemaWrite(next http.HandlerFunc) http.HandlerFunc {
 	return s.withAuth(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, layerArchiveMax+1<<20))
+			if errors.As(err, new(*http.MaxBytesError)) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: fmt.Sprintf("sörov tanasi %d MB dan katta", layerArchiveMax>>20), Code: "invalid_request"})
+				return
+			}
 			if err != nil {
 				writeError(w, fmt.Errorf("sörov tanasi öqilmadi: %w", err))
 				return

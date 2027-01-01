@@ -75,6 +75,30 @@ func TestConfigurator_StaleSave(t *testing.T) {
 	put("joyi almaşgan asos", base+"scripts/document/Sale", http.StatusConflict, map[string]any{"changes": []any{c}})
 }
 
+// Juda katta tana - 413, umumiy "notöğri sörov" emas; sörov tili OpenAPI'da bor va misollari haqiqatan işlaydi.
+func TestConfigurator_BigBodyAndQuerySpec(t *testing.T) {
+	ts, _ := testConfiguratorServer(t)
+	resp, b := doJSON(t, http.MethodPut, ts.URL+"/api/v1/configurator/file?path=documents/sale.yaml", map[string]any{"content": strings.Repeat("#", layerArchiveMax+2<<20)})
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("katta tana: %d %v", resp.StatusCode, b)
+	}
+	_, spec := doJSON(t, http.MethodGet, ts.URL+"/api/v1/openapi.json", nil)
+	op, _ := spec["paths"].(map[string]any)["/api/v1/query"].(map[string]any)
+	if op == nil {
+		t.Fatal("OpenAPI'da /api/v1/query yöq")
+	}
+	body := op["post"].(map[string]any)["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)
+	examples := body["examples"].(map[string]any)
+	if len(examples) != 3 {
+		t.Errorf("misollar: %v", examples)
+	}
+	for name, x := range examples {
+		if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/query", x.(map[string]any)["value"].(map[string]any)); resp.StatusCode != http.StatusOK {
+			t.Errorf("%s misoli: %d %v", name, resp.StatusCode, b)
+		}
+	}
+}
+
 // Modul kengaytmasi yuklagiçdagidek har qanday harfda: fayl va uning import nomi öz holida.
 func TestConfiguratorScripts_ModuleExt(t *testing.T) {
 	ts, dir := testConfiguratorServer(t)

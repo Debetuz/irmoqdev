@@ -97,6 +97,27 @@ func TestSet_NewKeyAndContainer(t *testing.T) {
 	}
 }
 
+// Bölim izohi kalit qatorida bölsa ham oxirgi hodisa bilan birga yöqolmaydi; BOM esa fayl qayta yozilganda ham qoladi.
+func TestSet_KeepsKeyCommentAndBOM(t *testing.T) {
+	src := "name: A\non_change: # maydon hodisalari\n  item: |\n    x := 1\nheader: []\n"
+	got := edit(t, src, "on_change/item", "")
+	if want := "name: A\non_change: # maydon hodisalari\nheader: []\n"; got != want {
+		t.Errorf("kalit izohi:\n%q", got)
+	}
+	if got = edit(t, got, "on_change/item", "x := 1"); got != src {
+		t.Errorf("qayta qöşiş:\n%q", got)
+	}
+	for _, src := range []string{"\ufeffname: A\non_change: {item: \"x := 1\"}\n", "\ufeffname: A\nbefore_write: |\n  x := 1\n"} {
+		path := "on_change/item"
+		if strings.Contains(src, "before_write") {
+			path = "before_write"
+		}
+		if got := edit(t, src, path, "x := 2"); !strings.HasPrefix(got, "\ufeffname: A\n") || strings.Count(got, "\ufeff") != 1 || !strings.Contains(got, "x := 2") {
+			t.Errorf("BOM:\n%q", got)
+		}
+	}
+}
+
 // Qatorlar böyiça almaştirib bölmaydigan yozuvda ham qolgan maʼlumot va izohlar yöqolmaydi.
 func TestSet_Fallback(t *testing.T) {
 	src := "# bosh\nname: A\non_change: {a: \"x := 1\", b: \"y := 2\"} # bir qatorda\nform_commands:\n  - script: \"z := 1\"\n    name: c\npost_question: \"m := 1\n  n := 2\"\n"

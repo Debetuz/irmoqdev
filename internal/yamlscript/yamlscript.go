@@ -238,10 +238,13 @@ type text struct {
 	eol   string
 	out   []string // nil - qatorlar böyiça bölmadi
 	multi bool     // `---` bilan bir neça hujjat: daraxt faqat birinçisi, qayta yozilsa qolgani yöqoladi
+	bom   bool
 }
 
+const bom = "\ufeff"
+
 func newText(raw []byte) *text {
-	t := &text{lines: strings.SplitAfter(string(raw), "\n"), eol: "\n"}
+	t := &text{lines: strings.SplitAfter(string(raw), "\n"), eol: "\n", bom: bytes.HasPrefix(raw, []byte(bom))}
 	if n := len(t.lines); t.lines[n-1] == "" {
 		t.lines = t.lines[:n-1]
 	}
@@ -314,10 +317,13 @@ func (t *text) blockIndent(v *yaml.Node, column int) int {
 	return column + 2
 }
 
-// hasComment - m xaritasi (kaliti key) qatorlari orasida alohida turgan izoh bormi.
+// hasComment - m xaritasining izohi bormi: kaliti (key) qatorida yoki qatorlari orasida alohida turgan.
 func (t *text) hasComment(key, m *yaml.Node) bool {
 	if m.Style&yaml.FlowStyle != 0 {
 		return false
+	}
+	if m.Line > key.Line && strings.Contains(t.lines[key.Line-1], "#") {
+		return true
 	}
 	v := m.Content[1]
 	for i := key.Line; i < t.end(key.Line-1, key.Column-1); i++ {
@@ -461,6 +467,9 @@ func (t *text) finish(want *yaml.Node) ([]byte, error) {
 		return nil, err
 	}
 	_ = enc.Close()
+	if t.bom {
+		buf = *bytes.NewBuffer(append([]byte(bom), buf.Bytes()...))
+	}
 	if got, err := parse(buf.Bytes()); err != nil || !same(got, want) {
 		return nil, errors.New("skriptni YAML'ga xatosiz yozib bölmadi - uni YAML matnida özgartiring")
 	}
