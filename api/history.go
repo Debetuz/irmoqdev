@@ -92,7 +92,7 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 		r = r.WithContext(ctx)
 		rec := &historyRecorder{ResponseWriter: w}
 		next(rec, r)
-		if rec.status <= 299 && te.Logged != nil {
+		if rec.status <= 299 && te.Logged != nil && w.Header().Get(idemReplayHeader) == "" { // takror: hodisa bekor bölgan tranzaksiyada qolgan
 			s.publishLogged(r, kind, te.Logged.Action, te.Logged.ObjectID)
 		}
 	}

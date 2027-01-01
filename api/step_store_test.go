@@ -31,6 +31,7 @@ type stepStoreExtra interface {
 
 type stepTx struct {
 	*lostTx
+	storage.IdempotencyTx
 	storage.TxLocker
 	storage.TxPreparer
 	storage.PostedStamper
@@ -75,7 +76,7 @@ func (h *stepStore) BeginTx(ctx context.Context) (storage.Tx, error) {
 		return nil, err
 	}
 	l := tx.(*lostTx)
-	return &stepTx{lostTx: l, TxLocker: l.Tx.(storage.TxLocker), TxPreparer: l.Tx.(storage.TxPreparer), PostedStamper: l.Tx.(storage.PostedStamper), h: h}, nil
+	return &stepTx{lostTx: l, IdempotencyTx: l.Tx.(storage.IdempotencyTx), TxLocker: l.Tx.(storage.TxLocker), TxPreparer: l.Tx.(storage.TxPreparer), PostedStamper: l.Tx.(storage.PostedStamper), h: h}, nil
 }
 
 func (t *stepTx) HoldsWriter() bool {
