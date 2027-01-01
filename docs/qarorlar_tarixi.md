@@ -7740,3 +7740,17 @@ ulaniş satrini paroli bilan şu yerga yozardi.
 - `service install` ulaniş satrini dastur yonidagi `<nom>-service.dsn` ga köçiradi: fayl faqat tizim, administratorlar va xizmatga
   oçiq. Parol özgarsa, şu faylni tahrirlaş yetarli, xizmatni qayta örnatiş kerak emas. Xizmat öçirilsa fayl ham öçadi.
 - Avval örnatilgan xizmatlar özgarmaydi: parolni yaşiriş uçun xizmatni öçirib, qayta örnating.
+
+## Proksi ortida kiriş çeklovi (2027-01-02)
+
+5 ta xato paroldan keyin manzil bir daqiqa bloklanadi. Tunnel yoki proksi ortida esa hamma `127.0.0.1` dan keladi: begona odam 5 ta
+xato bilan butun ofisni taşqarida qoldirardi. Loyiha qarori - ikkala yöl ham:
+
+- **Işonçli proksi** (`-trusted-proxy`, `IRMOQ_TRUSTED_PROXY`). Mijoz manzili X-Forwarded-For ning oxiridan, işonçli bölmagan birinçi
+  yozuvdan olinadi: boşidagilarni mijozning özi yozib yubora oladi. Hammaga işoniş (`0.0.0.0/0`) rad etiladi. Standart qiymat yöq:
+  sarlavhaga sözsiz işonilsa, lokal tarmoqdagi odam har safar yangi manzil yozib çeklovdan qutulardi.
+- **Bayroq bölmasa** `127.0.0.1` dan kelgan urinişlar hisob böyiça sanaladi. Hisob nomi 1024 guruhdan biriga aylantiriladi: soxta nomlar
+  xotirani töldirmaydi, bloklaniş esa bunday hisob borligini bildirmaydi. Bir vaqtda 5 tadan ortiq parol tekşirilmaydi.
+- Bayroqsiz holatda hujumçi bitta hisobni nomi böyiça töxtatib turişi va köp hisobga bittadan parol sinaşi mumkin. Internetga oçilgan
+  baza uçun bayroqni yozing va ikki bosqiçli kirişni yoqing.
+- Foydalanuvçi yaratilmagan bazaga proksi orqali kiriş avvalgidek rad etiladi (`lanGuard`): bayroq bunga taʼsir qilmaydi.

@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -167,6 +168,8 @@ type Server struct {
 	// ham bo'lmasa autentifikatsiya yo'q (ochiq rejim). standalone .exe uni baza fayli yoniga qo'yadi.
 	AuthPath string
 
+	// TrustedProxies - `-trusted-proxy`: şu manzillardan kelgan X-Forwarded-For ga işoniladi (clientIP).
+	TrustedProxies []netip.Prefix
 	// DefaultLang — interfeysning standart tili (`-lang` bayrog'i); bo'sh
 	// bo'lsa ru (qarang i18n.go). PackFS — qo'shimcha til paketlari (`i18n/
 	// <til>.json`) joylashgan FS (sxema papkasi); nil bo'lsa faqat yadro tillari.

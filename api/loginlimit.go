@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"strconv"
 	"sync"
@@ -38,16 +37,8 @@ const loginUsersTracked = 32
 
 type loginLimiter struct {
 	mu   sync.Mutex
-	byIP map[string]*loginAttempt // IP yoki "user:<login>" (beginAccount)
+	byIP map[string]*loginAttempt // loginKey, "user:<login>" (beginAccount) yoki "navbat:<IP>" (beginLogin)
 	free chan struct{}            // band joy böşaganda yopiladi
-}
-
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }
 
 // blocked — IP bloklangan bo'lsa qolgan vaqtni qaytaradi.
@@ -181,12 +172,46 @@ func (sl *loginSlot) success() {
 	})
 }
 
+// loginSlots - kiriş urinişi: hisob (loginKey) va umumiy manzilda navbat. Navbatda xato sanalmaydi, u faqat bir vaqtdagi bcrypt
+// tekşiruvlarini çeklaydi: hisoblar köp bölgani uçun begona odam protsessorni band qilib qöymasin.
+type loginSlots struct{ key, queue *loginSlot }
+
+func (sl loginSlots) release() {
+	sl.key.release()
+	if sl.queue != nil {
+		sl.queue.release()
+	}
+}
+
+func (sl loginSlots) fail(now time.Time) { sl.key.fail(now); sl.release() }
+func (sl loginSlots) success()           { sl.key.success(); sl.release() }
+
+func (s *Server) beginLogin(ctx context.Context, ip, username string) (sl loginSlots, wait time.Duration, ok bool) {
+	if sl.key, wait = s.login.begin(ctx, loginKey(ip, username), username, s.loginNow); sl.key == nil {
+		return sl, wait, false
+	}
+	if sharedIP(ip) { // hisobdan keyin: bitta hisobning kutayotgan urinişlari navbatni band qilmasin
+		if sl.queue, wait = s.login.begin(ctx, "navbat:"+ip, "", s.loginNow); sl.queue == nil {
+			sl.key.release()
+			return sl, wait, false
+		}
+	}
+	return sl, 0, true
+}
+
 // accountSlot - kirgan foydalanuvçining öz paroli yoki kodini tekşiriş: IP va hisob böyiça alohida sanaladi.
-type accountSlot struct{ ip, user *loginSlot }
+type accountSlot struct {
+	ip, user *loginSlot
+	shared   bool // umumiy manzil (sharedIP): xato faqat hisobga yoziladi, boşqalar bloklanmaydi
+}
 
 func (a accountSlot) release() { a.ip.release(); a.user.release() }
 func (a accountSlot) fail(now time.Time) {
-	a.ip.fail(now)
+	if a.shared {
+		a.ip.release()
+	} else {
+		a.ip.fail(now)
+	}
 	a.user.fail(now)
 }
 func (a accountSlot) success() { a.ip.release(); a.user.success() }
@@ -195,7 +220,13 @@ func (a accountSlot) success() { a.ip.release(); a.user.success() }
 // Hisob böyiça alohida kalit: oçiq qolgan sessiya bilan parolni bir neça IP'dan taxmin qiliş ham çeklanadi, lekin bu
 // hisobning kirişi (login) boşqa IP'dan yopilib qolmaydi. authFileMu dan OLDIN çaqiriladi: navbat qulf ostida kutilmaydi.
 func (s *Server) beginAccount(w http.ResponseWriter, r *http.Request, name string) (accountSlot, bool) {
-	ip, wait := s.login.begin(r.Context(), clientIP(r), "", s.loginNow)
+	addr := s.clientIP(r)
+	shared := sharedIP(addr)
+	key := addr
+	if shared {
+		key = "navbat:" + addr
+	}
+	ip, wait := s.login.begin(r.Context(), key, "", s.loginNow)
 	if ip == nil {
 		rateLimited(w, wait)
 		return accountSlot{}, false
@@ -206,7 +237,7 @@ func (s *Server) beginAccount(w http.ResponseWriter, r *http.Request, name strin
 		rateLimited(w, wait)
 		return accountSlot{}, false
 	}
-	return accountSlot{ip: ip, user: user}, true
+	return accountSlot{ip: ip, user: user, shared: shared}, true
 }
 
 func rateLimited(w http.ResponseWriter, wait time.Duration) {

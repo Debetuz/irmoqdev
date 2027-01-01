@@ -77,6 +77,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **PostgreSQL paroli buyruq satrida körinmaydi (O162).** Uni şu kompyuterdagi har kim jarayonlar röyxatida körardi. Launcher va zaxira (`pg_dump`)
   endi parolni muhit özgaruvçisida beradi, `service install` esa ulaniş satrini faqat xizmat va administratorlarga oçiq `<nom>-service.dsn` fayliga
   yozadi. Qölda işga tuşirganda `-db @fayl` yoki `-db env:NOM` yozsa böladi. Örnatilgan xizmatda parolni yaşiriş uçun uni öçirib, qayta örnating.
+- **Proksi yoki tunnel ortida bitta odam hammani taşqarida qoldira olmaydi (O163).** Cloudflare Tunnel, ngrok yoki nginx orqali oçilgan bazada hamma
+  bitta manzildan kelardi va 5 ta xato parol butun ofisni bir daqiqaga bloklardi. Endi urinişlar har hisob uçun alohida sanaladi. `-trusted-proxy
+  127.0.0.1` yozilsa, çeklov har mijozning öz manzili böyiça işlaydi - internetga oçilgan baza uçun şu tavsiya etiladi.
 
 ## 0.69.0 (2027-01-02)
 

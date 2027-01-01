@@ -133,7 +133,7 @@ func decodeLogin(w http.ResponseWriter, r *http.Request) (username, password, co
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	if wait, blocked := s.login.blocked(ip, s.loginNow()); blocked {
 		rateLimited(w, wait)
 		return
@@ -157,8 +157,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slot, wait := s.login.begin(r.Context(), ip, username, s.loginNow) // tana öqilgandan keyin: sekin mijoz joyni band qilmaydi
-	if slot == nil {
+	slot, wait, ok := s.beginLogin(r.Context(), ip, username) // tana öqilgandan keyin: sekin mijoz joyni band qilmaydi
+	if !ok {
 		rateLimited(w, wait)
 		return
 	}

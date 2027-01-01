@@ -21,6 +21,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -59,6 +60,7 @@ func MainContext(ctx context.Context, args []string) int {
 	addr := flag.String("addr", ":8080", "HTTP server tinglaydigan manzil")
 	applyDDL := flag.Bool("apply-ddl", false, "Ishga tushishdan OLDIN sxemadan DDL generatsiya qilib, bazaga qo'llaydi (Hisoblar rejasi bo'lsa — seed ham qiladi). Faqat DASTLABKI o'rnatishda ishlating — mavjud jadvalga qayta qo'llash idempotent EMAS (CREATE TABLE, IF NOT EXISTS'siz).")
 	lang := flag.String("lang", os.Getenv("IRMOQ_LANG"), "Interfeys tili: ru (standart) | uz-Latn | uz-Cyrl | en | sxema papkasidagi i18n/<til>.json paketi")
+	trustedProxy := flag.String("trusted-proxy", os.Getenv("IRMOQ_TRUSTED_PROXY"), "Dastur oldidagi işonçli proksi yoki tunnel manzili, vergul bilan (masalan 127.0.0.1): kiriş çeklovi mijozning özi manzilini X-Forwarded-For dan oladi")
 	totalsCmd := flag.String("totals", "", "Registr jamlanmalari (totals) xizmat buyrug'i: \"check\" — jamlanma harakatlarga mosligini tekshiradi, \"rebuild\" — harakatlardan qayta quradi; buyruq bajarilgach dastur to'xtaydi (server ishga tushmaydi)")
 	transferTo := flag.String("transfer-to", "", "SQLite -> PostgreSQL ko'chirish: nishon PostgreSQL DSN (BO'SH baza; @fayl yoki env:NOM ham böladi). Faqat -backend sqlite (-db — manba fayl) bilan; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
 	backupTo := flag.String("backup", "", "SQLite zaxira nusxa: fayl yoki papka yo'li (papka bo'lsa nom vaqtdan hosil bo'ladi); faqat -backend sqlite; bajarilgach dastur to'xtaydi. PostgreSQL uchun pg_dump ishlating")
@@ -110,6 +112,11 @@ func MainContext(ctx context.Context, args []string) int {
 		return 0
 	}
 	overlayDirs = splitOverlay(*overlay)
+	var err error
+	if trustedProxies, err = api.ParseTrustedProxies(*trustedProxy); err != nil {
+		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+		return 2
+	}
 	if err := run(ctx, *schemaDir, *backend, *dsn, *addr, *lang, *applyDDL, *totalsCmd, *transferTo); err != nil {
 		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 		return 1
@@ -280,6 +287,7 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	srv.PackBase = PackBase
 	srv.RunConfigTest = RunConfigTest
 	srv.DefaultLang = lang
+	srv.TrustedProxies = trustedProxies
 	srv.Backend = backend
 	if backend == "sqlite" {
 		srv.DBPath = dsn
@@ -469,6 +477,9 @@ func marksAdvice(backend string, overlay bool) string {
 
 // overlayDirs — `-overlay` qatlamlari (B40).
 var overlayDirs []string
+
+// trustedProxies - `-trusted-proxy` (api.Server.TrustedProxies).
+var trustedProxies []netip.Prefix
 
 func splitOverlay(v string) []string {
 	var out []string

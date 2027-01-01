@@ -24,6 +24,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -111,6 +112,8 @@ type Options struct {
 	// Lang — interfeysning standart tili (ru | uz-Latn | uz-Cyrl | en yoki
 	// sxemadagi `i18n/<til>.json` paketi); bo'sh bo'lsa ru.
 	Lang string
+	// TrustedProxies - `-trusted-proxy` (api.Server.TrustedProxies).
+	TrustedProxies []netip.Prefix
 	// AllowDestructive - sxemada yo'q ustunlarni ma'lumoti bilan O'CHIRISHga va ustun turini o'zgartirishga ruxsat
 	// (-allow-destructive). Standart - yo'q: bunday sxema o'zgarishi rad etiladi.
 	AllowDestructive bool
@@ -236,6 +239,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		opts.UIProbe(apiSrv.UIOpened)
 	}
 	apiSrv.DefaultLang = opts.Lang
+	apiSrv.TrustedProxies = opts.TrustedProxies
 	apiSrv.PackFS = schema
 	apiSrv.Backend = "sqlite"
 	apiSrv.DBPath = opts.DBPath
@@ -780,6 +784,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	addr := flags.String("addr", DefaultAddr, "HTTP API manzili (standart — faqat shu kompyuter)")
 	db := flags.String("db", defaultDBPath(), "SQLite ma'lumotlar fayli (yo'q bo'lsa yaratiladi)")
 	lang := flags.String("lang", os.Getenv("IRMOQ_LANG"), "Interfeys tili: ru (standart) | uz-Latn | uz-Cyrl | en | sxemadagi til paketi")
+	trustedProxy := flags.String("trusted-proxy", os.Getenv("IRMOQ_TRUSTED_PROXY"), "Dastur oldidagi işonçli proksi yoki tunnel manzili, vergul bilan (masalan 127.0.0.1): kiriş çeklovi mijozning özi manzilini X-Forwarded-For dan oladi")
 	transferTo := flags.String("transfer-to", "", "Barcha ma'lumotni BO'SH PostgreSQL bazasiga ko'chiradi (DSN, @fayl yoki env:NOM) va to'xtaydi; ilovani to'xtatib ishlating")
 	showVersion := flags.Bool("version", false, "IRMOQ platforma versiyasini chiqarib, to'xtaydi")
 	allowDestructive := flags.Bool("allow-destructive", false, "Sxemadan olib tashlangan ustunlarni ma'lumoti bilan O'CHIRADI (avval zaxira oling: -backup)")
@@ -826,6 +831,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 			return 1
 		}
 		return 0
+	}
+	trusted, err := api.ParseTrustedProxies(*trustedProxy)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+		return 2
 	}
 	updateHost := func(reg *metadata.SchemaRegistry, actual string) *selfupdate.Host {
 		exe, err := selfExe()
@@ -893,7 +903,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		return 0
 	}
 	if headless || !nativeWindowSupported() {
-		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost}); err != nil {
+		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost}); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1
@@ -937,11 +947,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 	defer release()
 	_ = os.Remove(instanceAddrFile(*db)) // avvalgi nusxa majburan yopilgan bo'lsa eski manzil qolgan
-	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
+	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 	if readyAddr == "" {
 		err := <-runErrCh
 		if !addrFlagGiven && isAddrInUseErr(err) {
-			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
+			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 			if readyAddr == "" {
 				err = <-runErrCh
 			}
@@ -956,7 +966,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 				err = fmt.Errorf("eski faylni zaxiralab bo'lmadi: %w", berr)
 			} else {
 				fmt.Fprintf(os.Stderr, "eski baza zaxiralandi: %s\n", backup)
-				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
+				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 				if readyAddr == "" {
 					err = <-runErrCh
 				}

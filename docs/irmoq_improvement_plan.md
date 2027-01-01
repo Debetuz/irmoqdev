@@ -468,6 +468,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   fayli boşqa hisoblardan yopiladi (`internal/winsvc`, `internal/secfile`).
 - [x] O162 (2027-01-02). PostgreSQL paroli jarayon va xizmat buyruq satrida körinmaydi: `-db @fayl` / `env:NOM`, launcher va `pg_dump` uçun muhit özgaruvçisi,
   xizmat uçun yopiq `<nom>-service.dsn` (`internal/secfile`, `internal/winsvc`).
+- [x] O163 (2027-01-02). Proksi yoki tunnel ortida 5 ta xato parol hammani bloklamaydi: `-trusted-proxy` (mijoz manzili X-Forwarded-For dan), bayroqsiz esa
+  `127.0.0.1` uçun hisob böyiça çeklov (`api/clientaddr.go`).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

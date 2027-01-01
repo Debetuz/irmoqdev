@@ -60,7 +60,10 @@ WantedBy=multi-user.target
 sudo systemctl enable --now uymulk
 ```
 
-HTTPS uçun oldiga nginx/Caddy qöying yoki Cloudflare Tunnel işlating (port oçmasdan).
+HTTPS uçun oldiga nginx/Caddy qöying yoki Cloudflare Tunnel işlating (port oçmasdan). Bunda dasturga proksi manzilini ayting:
+`-trusted-proxy 127.0.0.1` (yoki `IRMOQ_TRUSTED_PROXY`, bir neçtasi vergul bilan). Şunda xato parollar çeklovi har mijozning öz
+manzili böyiça sanaladi. Bayroq bölmasa `127.0.0.1` dan kelgan urinişlar har foydalanuvçi uçun alohida sanaladi. nginx mijoz manzilini
+öziga qöşib yuborişi kerak: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
 
 ## Android telefon (Termux)
 
