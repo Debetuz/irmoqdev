@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -28,8 +29,9 @@ func connect() (*mgr.Mgr, error) {
 	return m, nil
 }
 
-// Install — xizmatni o'rnatadi: avtomatik ishga tushadi, yiqilsa qayta ishga tushiriladi.
-func Install(name, display, exe string, args []string) error {
+// Install — xizmatni o'rnatadi: avtomatik ishga tushadi, yiqilsa qayta ishga tushiriladi. account: "" - xizmatning öz hisobi
+// (NT SERVICE\<nom>), dirs papkalariga yoziş huquqi bilan; SystemAccount - LocalSystem, ruxsatlarga tegilmaydi (O161).
+func Install(name, display, exe string, args []string, account string, dirs []string) error {
 	m, err := connect()
 	if err != nil {
 		return err
@@ -39,15 +41,30 @@ func Install(name, display, exe string, args []string) error {
 		s.Close()
 		return fmt.Errorf("%q xizmati allaqachon o'rnatilgan (avval: service uninstall -name %s)", name, name)
 	}
-	s, err := m.CreateService(name, exe, mgr.Config{
+	cfg := mgr.Config{
 		DisplayName: display,
 		Description: "IRMOQ ma'lumotlar bazasi serveri (" + name + ")",
 		StartType:   mgr.StartAutomatic,
-	}, append([]string{RunArg, name}, args...)...)
+	}
+	if account != SystemAccount {
+		cfg.ServiceStartName = serviceAccount(name)
+	}
+	s, err := m.CreateService(name, exe, cfg, append([]string{RunArg, name}, args...)...)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
+	if account != SystemAccount {
+		sid, err := accountSID(cfg.ServiceStartName)
+		if err == nil {
+			if err = openAccess(sid, dirs); err != nil {
+				_ = closeAccess(sid, dirs)
+			}
+		}
+		if err != nil { // ruxsatsiz xizmat baribir ochilmaydi
+			return errors.Join(err, s.Delete())
+		}
+	}
 	_ = s.SetRecoveryActions([]mgr.RecoveryAction{
 		{Type: mgr.ServiceRestart, Delay: 5 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
@@ -73,7 +90,23 @@ func Uninstall(name string) error {
 			return err
 		}
 	}
-	return s.Delete()
+	var sid *windows.SID
+	var dirs []string
+	if cfg, err := s.Config(); err == nil && strings.EqualFold(cfg.ServiceStartName, serviceAccount(name)) {
+		if exe, args := installedArgs(cfg.BinaryPathName); exe != "" {
+			sid, _ = accountSID(cfg.ServiceStartName) // hisob xizmat bilan birga yöqoladi
+			dirs, _ = accessDirs(exe, args)
+		}
+	}
+	if err := s.Delete(); err != nil {
+		return err
+	}
+	if sid != nil {
+		if err := closeAccess(sid, dirs); err != nil {
+			fmt.Printf("DIQQAT: papka ruxsatlari töliq qaytarilmadi: %v\n", err)
+		}
+	}
+	return nil
 }
 
 // controller - xizmatning töxtatişga kerak qismi (mgr.Service).

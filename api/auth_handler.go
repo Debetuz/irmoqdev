@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/auth"
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -102,12 +103,8 @@ func saveAuthConfig(path string, cfg *AuthConfig) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
 	defer authSaves.Add(1)
-	return os.Rename(tmp, path)
+	return secfile.WriteFile(path, data)
 }
 
 // decodeCredentials — login/setup tanasini o'qiydi: hajm va uzunlik chegaralari bilan.

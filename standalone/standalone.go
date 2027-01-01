@@ -35,6 +35,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/autobackup"
 	"github.com/Debetuz/irmoqdev/internal/appmigrate"
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 	"github.com/Debetuz/irmoqdev/internal/winsvc"
 
@@ -151,6 +152,9 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	}
 	if opts.DBPath == "" {
 		return fmt.Errorf("standalone: ma'lumotlar fayli (DBPath) ko'rsatilmagan")
+	}
+	if err := secfile.Check(authFilePath(opts.DBPath)); err != nil {
+		return err
 	}
 
 	reg, err := metadata.LoadFS(schema, ".")
@@ -1095,7 +1099,7 @@ func backupAuth(dbPath, backupPath string) error {
 	if err != nil {
 		return fmt.Errorf("foydalanuvchilar fayli o'qilmadi: %w", err)
 	}
-	return os.WriteFile(authFilePath(backupPath), data, 0o600)
+	return secfile.WriteLike(authFilePath(backupPath), authFilePath(dbPath), data)
 }
 
 // restoreAuth — zaxira yonida foydalanuvchilar fayli bo'lsa uni tiklaydi (joriysi .before-restore nomiga suriladi).
@@ -1108,13 +1112,15 @@ func restoreAuth(backupPath, dbPath string) error {
 		return fmt.Errorf("zaxiradagi foydalanuvchilar fayli o'qilmadi: %w", err)
 	}
 	dst := authFilePath(dbPath)
+	model := dst
 	if _, err := os.Stat(dst); err == nil {
-		if err := os.Rename(dst, dst+".before-restore-"+time.Now().Format("20060102-150405")); err != nil {
+		model = dst + ".before-restore-" + time.Now().Format("20060102-150405")
+		if err := os.Rename(dst, model); err != nil {
 			return err
 		}
 	}
 	log.Printf("foydalanuvchilar fayli tiklandi: %s", dst)
-	return os.WriteFile(dst, data, 0o600)
+	return secfile.WriteLike(dst, model, data)
 }
 
 // ErrSchemaIncompatible — baza fayli mos kelmaydigan (migratsiya qamrovidan tashqari) sxema

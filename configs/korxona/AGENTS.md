@@ -264,6 +264,8 @@ yozing (5-qoidaga qarang).
    Savdo.exe service start
    ```
 
+   Dastur va bazani alohida papkaga qöying (masalan `C:\Savdo`): xizmat öz hisobida işlaydi va faqat şu papkaga yozadi.
+   Zaxira boşqa papkaga yozilsa, u yerga ruxsatni qölda bering (`NT SERVICE\<nom>`; tarmoqdagi papkaga - kompyuter hisobi).
    Kompyuter yoqilganda baza o'zi ishga tushadi, boshqa kompyuterlar brauzerda
    `http://<server IP>:8080/` ochadi (Launcher'da "Локальная сеть" belgisi ham shu).
    Tarmoqdan kirish uchun foydalanuvchilar SHART: ular yaratilmaguncha baza faqat

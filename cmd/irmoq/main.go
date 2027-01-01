@@ -120,7 +120,7 @@ func usage() {
   irmoq unpack <Dastur.exe> -out <papka>   qadoqdagi konfiguratsiyani papkaga chiqarish
   irmoq mcp -schema <papka> [-overlay <qatlam>] [-db <baza.db>]
                                  SI agentlar uchun MCP server (stdio; faqat o'qiydi): check, describe, query, langref
-  irmoq service install [-name NOM] -- -schema <papka> -backend sqlite -db <baza.db> -addr 0.0.0.0:8080
+  irmoq service install [-name NOM] [-account system] -- -schema <papka> -backend sqlite -db <baza.db> -addr 0.0.0.0:8080
   irmoq service start|stop|status|uninstall [-name NOM]
                                  Windows xizmati: kompyuter yoqilganda baza o'zi ishga tushadi (administrator huquqi kerak)
   irmoq keygen -out <kalit.key>   relizlarni imzolash uchun kalit juftligi (maxfiy kalit faylga, ochiq kalit ekranga)

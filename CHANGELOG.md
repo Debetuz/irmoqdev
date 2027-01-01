@@ -70,6 +70,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   jadvallarida faqat sörovga kerakli ustunlar hisoblanadi. Natija özgarmaydi (O159).
 - SQLite bazasi sekinroq kattalaşadi: özgarişlar tarixidagi nusxalar siqib yoziladi. Tarix töliq qoladi, eski yozuvlar avvalgidek öqiladi. Baza
   birinçi oçilişda 5-formatga ötadi (oldin özi nusxa oladi), şundan keyin uni oldingi versiyadagi dastur oçmaydi (O160).
+- **Windows xizmati öz hisobida işlaydi (O161).** `service install` xizmatni LocalSystem örniga `NT SERVICE\<nom>` hisobida örnatadi: u faqat dastur,
+  baza va sxema papkalariga yozadi. Ilgari `.exe` ni almaştira olgan har kim tizim huquqini olardi. Foydalanuvçilar fayli (`<baza>.auth.json`) endi
+  faqat xizmat va administratorlarga oçiq. Dastur disk ildizida yoki iş stolida tursa, uni alohida papkaga köçiring. Boşqa papkaga yoziladigan zaxira
+  uçun ruxsatni qölda bering. Örnatilgan xizmatlar özgarmaydi, eski tartib - `-account system`.
 
 ## 0.69.0 (2027-01-02)
 

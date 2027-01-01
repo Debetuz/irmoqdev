@@ -464,6 +464,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   181-409 ms, davr qoldiği 1744 -> 355 ms.
 - [x] O160 (2027-01-02). SQLite'da obyekt versiyalari siqib yoziladi (loyiha qarori): 5 qatorli hujjatda 523 -> 265 bayt, maydoni köp hujjatda farq kattaroq.
   Eski yozuvlar öqiladi, heç narsa öçirilmaydi. Saqlaş formati 5: eski dastur yangi bazani oçmaydi.
+- [x] O161 (2027-01-02). Windows xizmati öz hisobida (`NT SERVICE\<nom>`) örnatiladi: yoziş huquqi faqat dastur, baza va sxema papkalarida, foydalanuvçilar
+  fayli boşqa hisoblardan yopiladi (`internal/winsvc`, `internal/secfile`).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

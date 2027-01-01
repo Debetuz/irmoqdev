@@ -11,6 +11,10 @@
 // uchun kiruvchi qoida qo'shiladi (o'chirishda olib tashlanadi). Xizmat jurnali - dastur yonidagi
 // `<nom>-service.log`. Nisbiy yo'llar (-db, -schema, -overlay) o'rnatishda mutlaq yo'lga aylantiriladi: xizmat
 // C:\Windows\System32 papkasidan ishga tushadi.
+//
+// Xizmat öz hisobida (NT SERVICE\<nom>) işlaydi: paroli yöq, yoziş huquqi faqat dastur, baza, -schema va -overlay papkalarida;
+// foydalanuvçilar fayli (<baza>.auth.json) boşqa hisoblardan yopiladi (O161). Boşqa papkaga (masalan tarmoqdagi zaxira) ruxsat
+// qölda beriladi; eski tartib - `service install -account system`. Avval örnatilgan xizmatlar özgarmaydi.
 package winsvc
 
 import (
@@ -51,7 +55,12 @@ func Command(args []string, runPrefix []string, out io.Writer) int {
 	fs.SetOutput(out)
 	name := fs.String("name", defaultName(), "xizmat nomi")
 	display := fs.String("display", "", "xizmatning ko'rinadigan nomi (standart: \"IRMOQ <nom>\")")
+	account := fs.String("account", "", "xizmat hisobi: bo'ş - öz hisobi (NT SERVICE\\<nom>, faqat dastur papkasiga ruxsat), \"system\" - LocalSystem")
 	if err := fs.Parse(rest); err != nil {
+		return 2
+	}
+	if *account != "" && *account != SystemAccount {
+		fmt.Fprintf(out, "-account faqat %q yoki bo'ş\n", SystemAccount)
 		return 2
 	}
 	var err error
@@ -67,9 +76,18 @@ func Command(args []string, runPrefix []string, out io.Writer) int {
 			d = "IRMOQ " + *name
 		}
 		full := append(append([]string{}, runPrefix...), AbsPaths(runArgs)...)
-		err = Install(*name, d, exe, full)
+		var dirs []string
+		if *account == "" {
+			if dirs, err = accessDirs(exe, full); err != nil {
+				break
+			}
+		}
+		err = Install(*name, d, exe, full, *account, dirs)
 		if err == nil {
 			fmt.Fprintf(out, "xizmat o'rnatildi: %s (%s)\n", *name, strings.Join(full, " "))
+			if *account == "" {
+				fmt.Fprintf(out, "hisobi: NT SERVICE\\%s, yoziş huquqi: %s\n(boşqa papkaga, masalan tarmoqdagi zaxiraga yozsa, u yerga ruxsatni qölda bering)\n", *name, strings.Join(dirs, ", "))
+			}
 			if port, open := LANPort(full); open {
 				if ferr := addFirewallRule(*name, port); ferr != nil {
 					fmt.Fprintf(out, "DIQQAT: brandmauer qoidasi qo'shilmadi (%v) - %s portini qo'lda oching\n", ferr, port)
@@ -130,17 +148,28 @@ var pathFlags = map[string]bool{"db": true, "schema": true, "overlay": true}
 // AbsPaths — yo'l bayroqlaridagi nisbiy yo'llarni mutlaqqa aylantiradi (-db=x va -db x shakllari; -overlay - vergul
 // bilan ro'yxat). PostgreSQL DSN (= yoki :// bor) tegilmaydi.
 func AbsPaths(args []string) []string {
+	return eachPath(args, func(_, p string) string {
+		if a, err := filepath.Abs(p); err == nil && !filepath.IsAbs(p) {
+			return a
+		}
+		return p
+	})
+}
+
+// eachPath - yo'l bayroqlaridagi har bir yo'lga fn ni qöllab, yangi argumentlarni qaytaradi.
+func eachPath(args []string, fn func(flag, path string) string) []string {
 	out := append([]string{}, args...)
-	conv := func(v string) string {
+	conv := func(flag, v string) string {
 		if v == "" || strings.Contains(v, "=") || strings.Contains(v, "://") {
 			return v
 		}
+		if flag == "db" { // fayl nomida vergul bölişi mumkin
+			return fn(flag, v)
+		}
 		parts := strings.Split(v, ",")
 		for i, p := range parts {
-			if p != "" && !filepath.IsAbs(p) {
-				if a, err := filepath.Abs(p); err == nil {
-					parts[i] = a
-				}
+			if p != "" {
+				parts[i] = fn(flag, p)
 			}
 		}
 		return strings.Join(parts, ",")
@@ -152,12 +181,12 @@ func AbsPaths(args []string) []string {
 		}
 		if k, v, ok := strings.Cut(a, "="); ok {
 			if pathFlags[k] {
-				out[i] = "-" + k + "=" + conv(v)
+				out[i] = "-" + k + "=" + conv(k, v)
 			}
 			continue
 		}
 		if pathFlags[a] && i+1 < len(out) {
-			out[i+1] = conv(out[i+1])
+			out[i+1] = conv(a, out[i+1])
 			i++
 		}
 	}

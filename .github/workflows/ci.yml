@@ -79,3 +79,7 @@ jobs:
           go build -tags webview -o "$RUNNER_TEMP/irmoq-gui.exe" ./cmd/irmoq
           go vet -tags webview ./cmd/irmoq ./launcher ./standalone ./internal/webview2
           go test -count=1 -tags webview ./internal/webview2
+      # Haqiqiy Windows xizmati: öz hisobi, papka ruxsatlari (administrator huquqi kerak, şuning uçun faqat şu yerda).
+      - run: go test -count=1 ./internal/winsvc ./internal/secfile
+        env:
+          IRMOQ_SERVICETEST: "1"

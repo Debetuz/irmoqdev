@@ -8,11 +8,13 @@ import (
 	"log"
 )
 
-func Install(name, display, exe string, args []string) error { return ErrUnsupported }
-func Uninstall(name string) error                            { return ErrUnsupported }
-func Start(name string) error                                { return ErrUnsupported }
-func Stop(name string) error                                 { return ErrUnsupported }
-func Status(name string) (string, error)                     { return "", ErrUnsupported }
+func Install(name, display, exe string, args []string, account string, dirs []string) error {
+	return ErrUnsupported
+}
+func Uninstall(name string) error        { return ErrUnsupported }
+func Start(name string) error            { return ErrUnsupported }
+func Stop(name string) error             { return ErrUnsupported }
+func Status(name string) (string, error) { return "", ErrUnsupported }
 
 // Run — Windows bo'lmagan tizimda oddiy ishga tushirish.
 func Run(name string, fn func(ctx context.Context) int) int { return fn(context.Background()) }

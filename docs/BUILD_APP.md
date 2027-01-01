@@ -265,7 +265,8 @@ Change the template's bot only where the request differs. Never call the Telegra
 5. The bot answers only while the program is running. Messages sent while it is off are kept by Telegram for
    24 hours and are processed when the program starts again; older ones are lost. For a bot that must always
    answer, run the program on an always-on computer or a server as a Windows service
-   (`<Name>.exe service install`).
+   (`<Name>.exe service install`, run as administrator). Keep the program in its own folder (for example
+   `C:\<Name>`): the service runs under its own account and can write only there.
 
 ## When something goes wrong
 

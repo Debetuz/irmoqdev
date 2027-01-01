@@ -33,6 +33,7 @@ import (
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/internal/appmigrate"
 	"github.com/Debetuz/irmoqdev/internal/conftest"
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -272,6 +273,9 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	if backend == "sqlite" {
 		srv.DBPath = dsn
 		srv.AuthPath = sqliteAuthPath(dsn, schemaDir)
+		if err := secfile.Check(srv.AuthPath); err != nil {
+			return err
+		}
 	}
 	srv.PackFS = os.DirFS(schemaDir)
 	if all, _, err := metadata.ExpandLayers([]string{schemaDir}); err == nil && len(all) > 1 && len(overlayDirs) == 0 {

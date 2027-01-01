@@ -7712,3 +7712,20 @@ Qaror: SIQIŞ. Maʼlumot yöqolmaydi, tarix töliq qoladi, heç narsa öçirilma
 - Eski yozuvlar qayta yozilmaydi va avvalgidek öqiladi. Saqlaş formati baribir 5 ga oşdi: eski dastur siqilgan yozuvni buzuq deb
   körsatardi, endi u yangi bazani oçmaydi (format qoidasi, AGENTS 18).
 - Oxirgi versiya oçilmasa, hujjatni saqlaş töxtamaydi - yangi versiya yoziladi.
+
+## Windows xizmati öz hisobida işlaydi (2027-01-02)
+
+Xizmat LocalSystem hisobida örnatilardi, `.exe` esa odatda oddiy papkada turadi: uni almaştira olgan har bir foydalanuvçi SYSTEM huquqini
+olardi. Parol xeşlari fayli (`<baza>.auth.json`) ham papka ruxsatlari bilan turardi: Windows'da 0o600 heç narsani yopmaydi.
+
+Qaror: yangi örnatişda xizmat virtual hisobda (`NT SERVICE\<nom>`) işlaydi. Parol yöq, Windows uni xizmat bilan birga yaratadi va yöqotadi.
+
+- Yoziş huquqi faqat dastur, SQLite baza, `-schema` va `-overlay` papkalarida (içidagi fayllarga ötadi). Umumiy papka (disk ildizi, Windows,
+  Program Files ildizi, iş stoli, yuklanmalar) rad etiladi: uni oçiş begona fayllarni ham oçardi.
+- Foydalanuvçilar va SSO fayllari, ularning zaxira nusxalari faqat tizim, administratorlar va xizmatga oçiq; fayl almaştirilganda
+  ruxsati saqlanadi (`internal/secfile`). Zaxirani boşqa joyga nusxalaş uçun administrator huquqi kerak.
+- Xizmat öçirilsa ruxsatlar avvalgi holiga qaytadi va dastur oddiy foydalanuvçida yana işlaydi.
+- Tarmoqdagi zaxira papkasiga ruxsat qölda beriladi: u yerga xizmat kompyuter hisobi bilan kiradi.
+- Avval örnatilgan xizmatlar özgarmaydi; eski tartib kerak bölsa `service install -account system`.
+- **Stol dasturida (xizmatsiz) fayl papka ruxsatlari bilan qoladi.** Uni faqat yaratgan hisobga yopsak, şu kompyuterga boşqa hisob bilan
+  kirgan kassir bazani oça olmasdi. Kompyuterda begona hisoblar bölsa - papkaga ruxsatni çeklaş yoki xizmat qilib örnatiş kerak.
