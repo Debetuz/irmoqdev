@@ -34,6 +34,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Davr bilan işlaydigan hisobotlarda (yalpi foyda, pul oqimi, kurs farqlari va boşqalar) davr oxiri endi oddiy kun bölib tanlanadi va u kun töliq
   kiradi: «31.12» tanlansa, 31-dekabr hujjatlari ham körinadi. Ilgari oxirgi kun jimgina tuşib qolardi. Saqlangan sozlamalar özgarmaydi, faqat haqiqiy
   oxirgi kuni bilan körinadi; API'da `&To` avvalgidek keyingi kun boşi.
+- Launcher (bazalar röyxati) kirişida ham şunday: bir vaqtda yuborilgan notöğri parollardan faqat 5 tasi tekşiriladi (avval 60 tadan 11 tasi).
 
 ## 0.68.1 (2027-01-01)
 

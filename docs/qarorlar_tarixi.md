@@ -7542,6 +7542,7 @@ O132-O140.
 - **Uriniş tekşiruvdan oldin band qilinadi.** Xatolar va hozir tekşirilayotganlar birga 5 tadan oşmaydi. Ortiqçasi 429 emas, navbat oladi (5 soniyagaça):
   bitta IP ortidagi ofis ertalab birga kiradi. Parol almaştiriş va 2FA hisob böyiça ham sanaladi, lekin alohida kalitda (`user:`): oçiq qolgan
   sessiyadagi taxmin egasining kirişini boşqa IP'dan yopib qöymasin. Navbat `authFileMu` dan oldin kutiladi.
+  Launcher'da ham şunday (`launcher/loginlimit.go`, ataylab nusxa), faqat login va hisob kaliti yöq: u yerda parol bitta.
 - **Tana çegarasi bitta joyda** (`bodyLimitFor`), yangi yöl özi himoyalangan. Kattaroq kerak bölgan yöl şu röyxatga yoziladi, öz kiçik çegarasi
   esa yölning özida qoladi.
 - **Guruhlar aylanasi: eng kiçik id yuqoriga çiqadi.** «Oxirgi kelgan yutadi» ikki bazada ikki xil natija berardi. Tanlov faqat aylananing öziga

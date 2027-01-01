@@ -111,14 +111,20 @@ func decodePassword(w http.ResponseWriter, r *http.Request) (string, bool) {
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	if wait, blocked := s.login.blocked(ip, time.Now()); blocked {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeErr(w, http.StatusTooManyRequests, fmt.Errorf("juda ko'p noto'g'ri urinish — birozdan keyin qayta urining"))
+		rateLimited(w, wait)
 		return
 	}
 	password, ok := decodePassword(w, r)
 	if !ok {
 		return
 	}
+	// Tana öqilgandan keyin band qilinadi: sekin yuborilayotgan sörov boşqalarning navbatini uşlab turmaydi.
+	slot, wait := s.login.begin(r.Context(), ip, time.Now)
+	if slot == nil {
+		rateLimited(w, wait)
+		return
+	}
+	defer slot.release()
 
 	cfg, err := loadAuthConfig()
 	if err != nil {
@@ -132,14 +138,19 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if bcrypt.CompareHashAndPassword([]byte(cfg.PasswordHash), []byte(password)) != nil {
-		s.login.fail(ip, time.Now())
+		slot.fail(time.Now())
 		writeErr(w, http.StatusUnauthorized, fmt.Errorf("parol noto'g'ri"))
 		return
 	}
 
-	s.login.success(ip)
+	slot.success()
 	token, _ := sessionManager.CreateSession("admin", cfg.PasswordHash)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+func rateLimited(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+	writeErr(w, http.StatusTooManyRequests, fmt.Errorf("juda ko'p noto'g'ri urinish — birozdan keyin qayta urining"))
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
