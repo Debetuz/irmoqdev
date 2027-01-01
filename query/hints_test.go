@@ -27,6 +27,12 @@ func TestHints(t *testing.T) {
 		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.item = &I`, "", ""},
 		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price IS NULL`, "", ""},
 		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE COALESCE(p.price, 0) = 0`, "", ""},
+		// Taxallussiz ustun, IN, BETWEEN va mantiqiy ustun ham topilmagan qatorni taşlaydi; OR ... IS NULL esa qoldiradi.
+		{`SELECT i.title FROM Catalog.Items AS i JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE price > 100`, "price >", fmt.Sprintf(slice, 0, "price")},
+		{`SELECT i.title FROM Catalog.Items AS i JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE title = &T`, "", ""},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price IN (100, 200)`, "p.price IN", fmt.Sprintf(slice, 0, "price")},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price BETWEEN 1 AND 2`, "p.price BETWEEN", fmt.Sprintf(slice, 0, "price")},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price > 5 OR p.item IS NULL`, "", ""},
 		{`SELECT i.title FROM Catalog.Items AS i WHERE EXISTS (SELECT price FROM InfoRegister.Prices.SliceLast(NULL) WHERE title = &T)`, "", ""},
 	} {
 		reg := demo

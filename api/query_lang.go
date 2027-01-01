@@ -65,7 +65,8 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 
-	res, err := query.Run(ctx, s.Store, s.reg(), req.Query, req.Params, opts)
+	reg := s.reg()
+	res, err := query.Run(ctx, s.Store, reg, req.Query, req.Params, opts)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -74,7 +75,7 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = [][]any{}
 	}
-	writeJSON(w, http.StatusOK, queryResponse{Columns: res.Columns, Rows: rows, Totals: res.Totals, Hints: query.Hints(req.Query, s.reg())})
+	writeJSON(w, http.StatusOK, queryResponse{Columns: res.Columns, Rows: rows, Totals: res.Totals, Hints: query.Hints(req.Query, reg)})
 }
 
 // GET /api/v1/query/schema — so'rov tili manbalari va ustunlari (2026-09-24):

@@ -473,6 +473,11 @@ const CLIENT_ID = "c" + Math.random().toString(36).slice(2, 12) + Date.now().toS
 // uzaytirmaydi va kiriş oynasini oçmaydi. bg.messages berilsa xabarlar darhol körsatilmaydi, çaqiruvçiga qaytadi.
 let apiQuiet = false;
 
+// RawBody - tayyor JSON matni: qölda yozilgan sonlar JSON.parse'dan ötib yaxlitlanmaydi (sörov konsoli).
+class RawBody { constructor(text) { this.text = text; } }
+// exactInt - 2^53 dan katta butun son matn bölib qoladi: JS soni uni yaxlitlardi. Eski brauzerda c yöq - avvalgidek.
+function exactInt(k, v, c) { return typeof v === "number" && !Number.isSafeInteger(v) && c && /^-?\d+$/.test(c.source) ? c.source : v; }
+
 async function api(method, path, body, bg) {
   if (!bg && apiQuiet) bg = {};
   const opts = { method, headers: {} };
@@ -482,7 +487,7 @@ async function api(method, path, body, bg) {
   if (bg) opts.headers["X-Irmoq-Background"] = "1";
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
-    opts.body = JSON.stringify(body);
+    opts.body = body instanceof RawBody ? body.text : JSON.stringify(body);
   }
   let resp;
   try {
@@ -500,7 +505,7 @@ async function api(method, path, body, bg) {
   const text = await resp.text();
   let data = null;
   if (text) {
-    try { data = JSON.parse(text); } catch (err) { data = text; }
+    try { data = JSON.parse(text, path === "/api/v1/query" ? exactInt : undefined); } catch (err) { data = text; }
   }
   if (resp.status === 401 && data && data.code === "auth_required" && !bg) {
     if (await loginDialog()) return api(method, path, body); // kirgach so'rovni qaytadan yuboramiz
@@ -12186,9 +12191,10 @@ function queryView() {
     out.replaceChildren();
     state.queryText = text.value;
     state.queryParams = params.value;
-    let p;
+    const query = text.value, raw = params.value.trim() || "{}";
+    const body = (more) => new RawBody(JSON.stringify({ query, ...more }).slice(0, -1) + ',"params":' + raw + "}");
     try {
-      p = params.value.trim() ? JSON.parse(params.value) : {};
+      const p = JSON.parse(raw);
       if (p === null || typeof p !== "object" || Array.isArray(p)) throw new Error();
     } catch (e) {
       setError(slot, new Error(t("query.bad_params")));
@@ -12197,17 +12203,16 @@ function queryView() {
     run.disabled = true;
     try {
       // INSERT / UPDATE / DELETE (2026-12-07): avval sinov (dry_run), tasdiqdan keyin bajariladi.
-      if (isQueryDML(text.value)) {
-        const body = { query: text.value, params: p };
-        const plan = await api("POST", "/api/v1/query/exec", { ...body, dry_run: true });
+      if (isQueryDML(query)) {
+        const plan = await api("POST", "/api/v1/query/exec", body({ dry_run: true }));
         if (!(await confirmDML(plan))) return;
-        const res = await api("POST", "/api/v1/query/exec", body);
+        const res = await api("POST", "/api/v1/query/exec", body());
         queryHistoryAdd(text.value, params.value);
         renderHistory();
         out.replaceChildren(h("div", { class: "alert ok" }, t("query.dml_done", { n: res.affected, object: res.object })));
         return;
       }
-      const res = await api("POST", "/api/v1/query", { query: text.value, params: p });
+      const res = await api("POST", "/api/v1/query", body());
       queryHistoryAdd(text.value, params.value);
       renderHistory();
       out.replaceChildren(queryResultView(res));

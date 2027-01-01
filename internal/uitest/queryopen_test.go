@@ -269,7 +269,7 @@ func TestUI_QueryConstructorEditKeepsRest(t *testing.T) {
 	if got := p.str(`said.join("|")`); !strings.Contains(got, "SELECT r.n") {
 		t.Errorf("öçadigan ustun aytilmadi: %q", got)
 	}
-	if got := p.str(`qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (0, &Ns)", "Ns") + " " + JSON.stringify(qcJSON('[1, -2.50, "01"]')) + " " + (() => { try { return JSON.stringify(qcJSON("[01]")); } catch (e) { return "xato"; } })()`); got != `["..."] ["1","-2.50","01"] xato` {
+	if got := p.str(`qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (0, &Ns)", "Ns") + qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (LOWER(TRIM('A')), &Ns)", "Ns") + qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (LOWER(&Ns), 'b')", "Ns") + qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (SELECT y FROM T WHERE z = &Ns)", "Ns") + " " + JSON.stringify(qcJSON('[1, -2.50, "01", 1e3, -1.25E+1, 5e-3]')) + " " + (() => { try { return JSON.stringify(qcJSON("[01]")); } catch (e) { return "xato"; } })()`); got != `["..."]["..."] ["1","-2.50","01","1000","-12.5","0.005"] xato` {
 		t.Errorf("röyxat parametri: %s", got)
 	}
 

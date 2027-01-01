@@ -46,6 +46,7 @@ func TestExec_SubqueryExact_Errors(t *testing.T) {
 			{"decimal JSON soni", `SELECT r.n AS n FROM &R(n decimal(5,2)) AS r`, `"1.25"`, map[string]any{"R": []any{row("n", json.Number("1.25"))}}},
 			{"NUL", `SELECT r.s AS s FROM &R(s string) AS r`, "NUL", map[string]any{"R": []any{row("s", "a\x00b")}}},
 			{"uzun nom", `SELECT r.* FROM &R(` + long + `x int, ` + long + `y int) AS r`, "juda uzun", map[string]any{"R": []any{}}},
+			{"ikki kalit, biri aynan", `SELECT r.qty AS q FROM &R(qty int) AS r`, "ikki kalit", map[string]any{"R": []any{row("Qty", 1, "qty", 2)}}},
 			{"ikki kalit", `SELECT r.qty AS q FROM &R(QTY int) AS r`, "ikki kalit", map[string]any{"R": []any{row("Qty", 1, "qty", 2)}}},
 		} {
 			_, err := Run(context.Background(), b.eng, demoReg(t), c.src, c.args, storage.QueryOptions{})

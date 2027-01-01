@@ -20,11 +20,20 @@ function qcListParam(q, text, name) {
   const tb = q.tables.find((x) => x.sub === undefined && x.path.startsWith("&" + name + "("));
   if (tb) return JSON.stringify([Object.fromEntries((tb.columns || []).map((c) => [c, "..."]))]);
   const code = qcCode(text), at = (re) => new RegExp(re + "(?![\\p{L}\\p{N}_])", "iu").test(code);
-  return at("\\bIN\\s*\\([^()]*&" + name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
+  const inner = "(?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*"; // IN (LOWER('A'), &Ids): röyxat elementida funksiya bölişi mumkin
+  return at("\\bIN\\s*\\((?!\\s*SELECT\\b)" + inner + "&" + name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
 }
 // qcJSON - qölda yozilgan JSON; sonlar matnga aylanadi: JS ularni yaxlitlab yuborardi, server esa matnni ustun turiga qarab öqiydi.
 // JSON'da yöq yozuv (01) tegilmaydi - uni JSON.parse rad etadi.
-function qcJSON(s) { return JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*/g, (m) => (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(m) ? '"' + m + '"' : m))); }
+function qcJSON(s) { return JSON.parse(s.replace(/"(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*/g, (m) => (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(m) ? '"' + qcPlain(m) + '"' : m))); }
+// qcPlain - darajali JSON soni oddiy yozuvda ("1.5e3" - "1500"): server butun ustun matnida daraja belgisini qabul qilmaydi.
+function qcPlain(s) {
+  const m = /^(-?)(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(s), e = m && Number(m[4]);
+  if (!m || Math.abs(e) > 100) return s;
+  const d = "0".repeat(Math.max(0, 1 - m[2].length - e)) + m[2] + (m[3] || "") + "0".repeat(Math.max(0, e - (m[3] || "").length));
+  const at = Math.max(m[2].length + e, 1), frac = d.slice(at).replace(/0+$/, "");
+  return m[1] + (d.slice(0, at).replace(/^0+(?=\d)/, "")) + (frac ? "." + frac : "");
+}
 // qcCode - satr, izoh va qöştirnoqli nomlar olib taşlangan matn.
 function qcCode(s) { return s.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|\/\*[\s\S]*?\*\//g, " "); }
 // qcMask - satr, izoh va qöştirnoqli nomlar örnida şunça probel: topilgan joy asl matnda ham öşa.

@@ -2,6 +2,7 @@ package query
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -105,9 +106,9 @@ func selectHints(s *Select, idx *schemaIndex) []Hint {
 			switch {
 			case len(p.Parts) == 2:
 				h = found[strings.ToLower(p.Parts[0])]
-			case len(p.Parts) == 1 && len(s.Joins) == 0:
+			case len(p.Parts) == 1:
 				for _, x := range found {
-					if x.cols[strings.ToLower(p.Parts[0])] { // aks holda taşqi sörov ustuni
+					if x.cols[strings.ToLower(p.Parts[0])] { // ustun bir maʼnoli ekanini Prepare tekşirgan; yöq bölsa boşqa manbaniki
 						h = x
 					}
 				}
@@ -134,7 +135,7 @@ func selectHints(s *Select, idx *schemaIndex) []Hint {
 			}
 			code, field = HintSlice, other
 		}
-		if src.null && (other == "" || !comparesColumn(c)) {
+		if src.null && (other == "" || !dropsNull(c)) {
 			continue // `IS NULL` va `COALESCE(...)` - topilmagan qatorni atayin qoldiradigan şart
 		}
 		p := paths[0].Position()
@@ -181,15 +182,24 @@ func (idx *schemaIndex) hintSource(ts *TableSource) *hintSource {
 	return h
 }
 
-// comparesColumn - `ustun = qiymat` körinişidagi şart: ustun NULL bölgan qator albatta tuşib qoladi.
-func comparesColumn(e Expr) bool {
-	b, ok := e.(*Binary)
-	if !ok {
-		return false
+// dropsNull - ustunning özi solişturiladigan şart (`ustun = qiymat`, IN, BETWEEN, LIKE): ustun NULL bölgan qator albatta tuşib qoladi.
+func dropsNull(e Expr) bool {
+	col := func(es ...Expr) bool {
+		return slices.ContainsFunc(es, func(x Expr) bool { _, ok := x.(*Path); return ok })
 	}
-	_, l := b.L.(*Path)
-	_, r := b.R.(*Path)
-	return l || r
+	switch x := e.(type) {
+	case *Path:
+		return true // mantiqiy ustun
+	case *Binary:
+		return x.Op != "OR" && col(x.L, x.R)
+	case *In:
+		return col(x.X)
+	case *Between:
+		return col(x.X)
+	case *Like:
+		return col(x.X)
+	}
+	return false
 }
 
 // conjuncts - AND bilan ulangan şartlar.

@@ -116,15 +116,14 @@ func bindRows(p storage.PlanParam, v any) (any, error) {
 		}
 		cells := make([]any, len(p.Rows))
 		for j, c := range p.Rows {
-			cell, ok := m[c.Name]
-			if !ok { // sörov tilida katta-kiçik harf farqsiz: `Qty` ustuniga `qty` kaliti ham boradi
-				for k, v := range m {
-					if strings.EqualFold(k, c.Name) {
-						if ok {
-							return nil, fmt.Errorf("%d-qator: %q ustuniga ikki kalit mos keladi", i+1, c.Name)
-						}
-						cell, ok = v, true
+			var cell any
+			ok := false
+			for k, v := range m { // sörov tilida katta-kiçik harf farqsiz: `Qty` ustuniga `qty` kaliti ham boradi
+				if strings.EqualFold(k, c.Name) {
+					if ok {
+						return nil, fmt.Errorf("%d-qator: %q ustuniga ikki kalit mos keladi", i+1, c.Name)
 					}
+					cell, ok = v, true
 				}
 			}
 			if !ok {
