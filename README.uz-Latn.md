@@ -1,6 +1,11 @@
-# IRMOQ
+# IrmoqDev
 
-[Ўзбекча (кирилл)](README.md) · **Özbekça (lotin)** · [Русский](README.ru.md)
+<p align="center">
+<kbd><a href="README.md">Ўзбекча</a></kbd>
+<kbd><b>Özbekça</b></kbd>
+<kbd><a href="README.ru.md">Русский</a></kbd>
+<kbd><a href="README.en.md">English</a></kbd>
+</p>
 
 Yangiliklar va qöllanmalar: Telegram kanal [t.me/irmoqdev](https://t.me/irmoqdev)
 
@@ -13,7 +18,7 @@ bilan yozadi (SI yordamçi bilan) va natijada **bitta `.exe`** oladi: server ham
 
 ## Misol: Savdo dasturi (FINSOFT XK)
 
-IRMOQ ustida qurilgan savdo dasturi:
+IrmoqDev ustida qurilgan savdo dasturi:
 
 | Naşr | Nima bor |
 |---|---|
@@ -39,6 +44,14 @@ relizidan özi yuklanadi. Savdo, buyurtma, xarid, kassa va bank, ombor, qarzlar,
 menyu şablonda bor. Özgartirgandan keyin: `build-app.cmd Hisob`.
 
 SI vosita (opencode, Claude Code, Cursor va h.k., kiçik model bilan ham) uçun yöriqnoma: [`docs/BUILD_APP.md`](docs/BUILD_APP.md).
+Unga şunday promt bering:
+
+```text
+Clone https://github.com/Debetuz/irmoqdev and read docs/BUILD_APP.md. Follow it exactly: do not install
+Go or a C compiler. Make a program named Hisob titled "Hisob-kitob" for <biznes tavsifi>.
+Build it with new-app.cmd, change only what the template does not have, rebuild with build-app.cmd
+until READY, and tell me the path to the .exe.
+```
 
 **Öz dasturingizni yasaş:** qadamlar va tayyor promtlar - [`docs/qollanma_yangi_dastur.uz-Latn.md`](docs/qollanma_yangi_dastur.uz-Latn.md).
 
@@ -46,9 +59,9 @@ SI vosita (opencode, Claude Code, Cursor va h.k., kiçik model bilan ham) uçun 
 
 **Ombor va tannarx:** qoldiq nazorati, FIFO va örtaça tannarx - [`docs/qollanma_qoldiq_va_tannarx.md`](docs/qollanma_qoldiq_va_tannarx.md) (kirillda).
 
-## Noldan yoziş va IRMOQ bilan: vaqt va token
+## Noldan yoziş va IrmoqDev bilan: vaqt va token
 
-Ikkala variantda ham Claude yordamida işlanadi. IRMOQ böyiça raqamlar **haqiqiy ölçov** (git tarixi),
+Ikkala variantda ham Claude yordamida işlanadi. IrmoqDev böyiça raqamlar **haqiqiy ölçov** (git tarixi),
 noldan yoziş böyiça **taxmin**.
 
 ```mermaid
@@ -61,14 +74,14 @@ flowchart LR
         A5["Rollar, kiriş, zaxira, migrasiya"]
         A6["Baza, API, bitta .exe"]
     end
-    subgraph B["IRMOQ bilan: ~2,75 soat"]
+    subgraph B["IrmoqDev bilan: ~2,75 soat"]
         B1["Savdo mantiği: YAML + Tengo (~2 400 qator)"]
-        B2["IRMOQ platformasi - tayyor"]
+        B2["IrmoqDev platformasi - tayyor"]
     end
     A -- "bir xil natija" --> B
 ```
 
-| | Go/Pythonda noldan (taxmin) | IRMOQ bilan (haqiqiy) |
+| | Go/Pythonda noldan (taxmin) | IrmoqDev bilan (haqiqiy) |
 |---|---|---|
 | Savdo Standart | 35-60 soat | ~2 soat |
 | + Boşqaruv hisobi va QQS | 15-30 soat | ~45 daqiqa |
@@ -114,7 +127,7 @@ Zaxira: `demo.exe -backup zaxira\` · tiklaş: `demo.exe -restore zaxira\fayl.db
 - **Asboblar**: `cmd/irmoq-build` (sxema -> bitta .exe), Konfigurator, `cmd/irmoq-launcher` (bir neçta baza).
 
 Joriy holat va reja: [`ROADMAP.md`](ROADMAP.md), [`docs/irmoq_improvement_plan.md`](docs/irmoq_improvement_plan.md).
-Qarorlar tarixi: [`CLAUDE.md`](CLAUDE.md). SI-agentlar uçun qisqa qoidalar: [`AGENTS.md`](AGENTS.md).
+Qarorlar tarixi: [`docs/qarorlar_tarixi.md`](docs/qarorlar_tarixi.md). SI-agentlar uçun qisqa qoidalar: [`AGENTS.md`](AGENTS.md).
 Buxgalter sxemasi uçun qoidalar: [`cmd/irmoqdemo/schema/AGENTS.md`](cmd/irmoqdemo/schema/AGENTS.md).
 
 Tahlil hujjatlari:
@@ -132,18 +145,18 @@ PostgreSQL integrasion testlari `IRMOQ_TEST_DATABASE_URL` berilsa işlaydi, aks 
 
 ## Ilhom manbalari va minnatdorçilik
 
-IRMOQ ikki manbadan ilhomlangan:
+IrmoqDev ikki manbadan ilhomlangan:
 
 - **1S:Predpriyatiye** - metamaʼlumotlar modeli (maʼlumotnoma, hujjat, registrlar, hisoblar rejasi,
   ötkaziş, jamlanmalar), sörov tilidagi virtual jadvallar, kengaytmalar.
 - **[OneBase](https://github.com/ivanarama/onebase)** (Ivan Titov, MIT lisenziyasi) - Goda 1S
-  ğoyalarini oçiq qayta quriş. IRMOQning köp yeçimlari OneBase namunasida qilingan: registr
+  ğoyalarini oçiq qayta quriş. IrmoqDevning köp yeçimlari OneBase namunasida qilingan: registr
   jamlanmalari, xato hisoboti, şakl va hisobot konstruktorlari, naşr qatlamlari va boşqalar.
-  Kod OneBasedan köçirilmagan, IRMOQda hammasi qaytadan yozilgan. Ğoyalar uçun muallifga katta rahmat.
+  Kod OneBasedan köçirilmagan, IrmoqDevda hammasi qaytadan yozilgan. Ğoyalar uçun muallifga katta rahmat.
 
-IRMOQning OneBasedan farqi:
+IrmoqDevning OneBasedan farqi:
 
-| | OneBase | IRMOQ |
+| | OneBase | IrmoqDev |
 |---|---|---|
 | Mijozga yetkaziş | platforma (`onebase.exe`) + konfigurasiya papkasi yoki bazasi | bitta `.exe`: platforma va konfigurasiya içida, dastur nomi va versiyasi bilan |
 | Skript tili | rus tilidagi DSL (1S uslubida) | inglizça [Tengo](https://github.com/d5/tengo): SI agentlar maxsus örgatilmasdan yozadi |
@@ -154,4 +167,4 @@ IRMOQning OneBasedan farqi:
 [MIT](LICENSE) © 2026 FINSOFT XK. Platformani bepul işlatiş, özgartiriş, tarqatiş va uning ustida dastur
 sotiş mumkin; şart bitta: mualliflik yozuvi va lisenziya matni saqlanadi. Öz konfigurasiyangiz va
 naşringizni (masalan, pullik qatlamni) oçiş majburiyati yöq, unga öz şartlaringizni qöyasiz.
-Özgartirilgan yiğmani öz nomi va versiyasi bilan çiqaring, toki foydalanuvçi uni asl IRMOQdan ajrata olsin.
+Özgartirilgan yiğmani öz nomi va versiyasi bilan çiqaring, toki foydalanuvçi uni asl IrmoqDevdan ajrata olsin.

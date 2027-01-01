@@ -1,6 +1,17 @@
-# IRMOQ
+# IrmoqDev
 
-**Ўзбекча (кирилл)** · [Özbekça (lotin)](README.uz-Latn.md) · [Русский](README.ru.md)
+<p align="center">
+<kbd><b>Ўзбекча</b></kbd>
+<kbd><a href="README.uz-Latn.md">Özbekça</a></kbd>
+<kbd><a href="README.ru.md">Русский</a></kbd>
+<kbd><a href="README.en.md">English</a></kbd>
+</p>
+
+> **English:** IrmoqDev is an open-source platform for building business applications (trade, warehouse, cash,
+> accounting) from YAML and scripts with the help of AI; the result is a single `.exe`. [Read in English](README.en.md)
+>
+> **Русский:** IrmoqDev - открытая платформа для создания бизнес-программ (торговля, склад, касса, учет) на YAML
+> и скриптах с помощью ИИ; результат - один `.exe`. [Читать на русском](README.ru.md)
 
 Янгиликлар ва қўлланмалар: Телеграм канал [t.me/irmoqdev](https://t.me/irmoqdev)
 
@@ -13,7 +24,7 @@ Go + [Tengo](https://github.com/d5/tengo) + PostgreSQL/SQLite платформа
 
 ## Мисол: Savdo дастури (FINSOFT XK)
 
-IRMOQ устида қурилган савдо дастури:
+IrmoqDev устида қурилган савдо дастури:
 
 | Нашр | Нима бор |
 |---|---|
@@ -54,9 +65,9 @@ until READY, and tell me the path to the .exe.
 
 **Омбор ва таннарх:** қолдиқ назорати, ФИФО ва ўртача таннарх - [`docs/qollanma_qoldiq_va_tannarx.md`](docs/qollanma_qoldiq_va_tannarx.md).
 
-## Нолдан ёзиш ва IRMOQ билан: вақт ва токен
+## Нолдан ёзиш ва IrmoqDev билан: вақт ва токен
 
-Иккала вариантда ҳам Claude ёрдамида ишланади. IRMOQ бўйича рақамлар **ҳақиқий ўлчов** (git тарихи),
+Иккала вариантда ҳам Claude ёрдамида ишланади. IrmoqDev бўйича рақамлар **ҳақиқий ўлчов** (git тарихи),
 нолдан ёзиш бўйича **тахмин**.
 
 ```mermaid
@@ -69,14 +80,14 @@ flowchart LR
         A5["Роллар, кириш, захира, миграция"]
         A6["База, API, битта .exe"]
     end
-    subgraph B["IRMOQ билан: ~2,75 соат"]
+    subgraph B["IrmoqDev билан: ~2,75 соат"]
         B1["Савдо мантиғи: YAML + Tengo (~2 400 қатор)"]
-        B2["IRMOQ платформаси - тайёр"]
+        B2["IrmoqDev платформаси - тайёр"]
     end
     A -- "бир хил натижа" --> B
 ```
 
-| | Go ёки Python тилида нолдан (тахмин) | IRMOQ билан (ҳақиқий) |
+| | Go ёки Python тилида нолдан (тахмин) | IrmoqDev билан (ҳақиқий) |
 |---|---|---|
 | Savdo Стандарт | 35-60 соат | ~2 соат |
 | + Бошқарув ҳисоби ва ҚҚС | 15-30 соат | ~45 дақиқа |
@@ -122,7 +133,7 @@ go run ./cmd/irmoqapi -schema cmd/irmoqdemo/schema -backend sqlite -db dev.db -a
 - **Асбоблар**: `cmd/irmoq-build` (схема -> битта .exe), Конфигуратор, `cmd/irmoq-launcher` (бир нечта база).
 
 Жорий ҳолат ва режа: [`ROADMAP.md`](ROADMAP.md), [`docs/irmoq_improvement_plan.md`](docs/irmoq_improvement_plan.md).
-Қарорлар тарихи: [`CLAUDE.md`](CLAUDE.md). ИИ-агентлар учун қисқа қоидалар: [`AGENTS.md`](AGENTS.md).
+Қарорлар тарихи: [`docs/qarorlar_tarixi.md`](docs/qarorlar_tarixi.md). ИИ-агентлар учун қисқа қоидалар: [`AGENTS.md`](AGENTS.md).
 Бухгалтер схемаси учун қоидалар: [`cmd/irmoqdemo/schema/AGENTS.md`](cmd/irmoqdemo/schema/AGENTS.md).
 
 Таҳлил ҳужжатлари:
@@ -140,18 +151,18 @@ PostgreSQL интеграцион тестлари `IRMOQ_TEST_DATABASE_URL` б�
 
 ## Илҳом манбалари ва миннатдорчилик
 
-IRMOQ икки манбадан илҳомланган:
+IrmoqDev икки манбадан илҳомланган:
 
 - **1С:Предприятие** - метамаълумотлар модели (маълумотнома, ҳужжат, регистрлар, ҳисоблар режаси,
   ўтказиш, жамланмалар), сўров тилидаги виртуал жадваллар, кенгайтмалар.
 - **[OneBase](https://github.com/ivanarama/onebase)** (Иван Титов, MIT лицензияси) - Go'да 1С
-  ғояларини очиқ қайта қуриш. IRMOQ'нинг кўп ечимлари OneBase намунасида қилинган: регистр
+  ғояларини очиқ қайта қуриш. IrmoqDev'нинг кўп ечимлари OneBase намунасида қилинган: регистр
   жамланмалари, хато ҳисоботи, шакл ва ҳисобот конструкторлари, нашр қатламлари ва бошқалар.
-  Код OneBase'дан кўчирилмаган, IRMOQ'да ҳаммаси қайтадан ёзилган. Ғоялар учун муаллифга катта раҳмат.
+  Код OneBase'дан кўчирилмаган, IrmoqDev'да ҳаммаси қайтадан ёзилган. Ғоялар учун муаллифга катта раҳмат.
 
-IRMOQ'нинг OneBase'дан фарқи:
+IrmoqDev'нинг OneBase'дан фарқи:
 
-| | OneBase | IRMOQ |
+| | OneBase | IrmoqDev |
 |---|---|---|
 | Мижозга етказиш | платформа (`onebase.exe`) + конфигурация папкаси ёки базаси | битта `.exe`: платформа ва конфигурация ичида, дастур номи ва версияси билан |
 | Скрипт тили | рус тилидаги DSL (1С услубида) | инглизча [Tengo](https://github.com/d5/tengo): ИИ агентлар махсус ўргатилмасдан ёзади |
@@ -162,4 +173,4 @@ IRMOQ'нинг OneBase'дан фарқи:
 [MIT](LICENSE) © 2026 FINSOFT XK. Платформани бепул ишлатиш, ўзгартириш, тарқатиш ва унинг устида дастур
 сотиш мумкин; шарт битта: муаллифлик ёзуви ва лицензия матни сақланади. Ўз конфигурацияингиз ва
 нашрингизни (масалан, пуллик қатламни) очиш мажбурияти йўқ, унга ўз шартларингизни қўясиз.
-Ўзгартирилган йиғмани ўз номи ва версияси билан чиқаринг, токи фойдаланувчи уни асл IRMOQ'дан ажрата олсин.
+Ўзгартирилган йиғмани ўз номи ва версияси билан чиқаринг, токи фойдаланувчи уни асл IrmoqDev'дан ажрата олсин.
