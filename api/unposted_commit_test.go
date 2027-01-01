@@ -19,6 +19,7 @@ type lostStore struct {
 	storage.SettingsStore
 	storage.SettingsLister
 	storage.ChangeLog
+	storage.EventPreparer
 	n    atomic.Int32
 	mode string
 	hold func()
@@ -32,6 +33,7 @@ type lostTx struct {
 	storage.UnpostLogTx
 	storage.OutboxTx
 	storage.SettingsGuard
+	storage.EventTx
 	s    *lostStore
 	late bool
 }
@@ -42,7 +44,7 @@ func (l *lostStore) BeginTx(ctx context.Context) (storage.Tx, error) {
 		return nil, err
 	}
 	return &lostTx{Tx: tx, TxReader: tx.(storage.TxReader), SettingsStore: tx.(storage.SettingsStore), UnpostLogTx: tx.(storage.UnpostLogTx), OutboxTx: tx.(storage.OutboxTx),
-		SettingsGuard: tx.(storage.SettingsGuard), s: l}, nil
+		SettingsGuard: tx.(storage.SettingsGuard), EventTx: tx.(storage.EventTx), s: l}, nil
 }
 
 func (l *lostTx) Commit(ctx context.Context) error {
@@ -81,7 +83,7 @@ func (l *lostTx) Rollback(ctx context.Context) error {
 // lose - keyingi n-Commit javobi yöqoladi.
 func (e *repostEnv) lose(n int32, mode string) (restore func()) {
 	real := e.srv.Store
-	ls := &lostStore{Engine: real, SettingsStore: real.(storage.SettingsStore), SettingsLister: real.(storage.SettingsLister), ChangeLog: real.(storage.ChangeLog), mode: mode}
+	ls := &lostStore{Engine: real, SettingsStore: real.(storage.SettingsStore), SettingsLister: real.(storage.SettingsLister), ChangeLog: real.(storage.ChangeLog), EventPreparer: real.(storage.EventPreparer), mode: mode}
 	ls.n.Store(n)
 	e.srv.Store = ls
 	return func() {

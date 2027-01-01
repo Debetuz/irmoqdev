@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -390,6 +389,12 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		}
 		return put, nil
 	}
+	if len(docs) > 0 {
+		if err := s.prepareEvents(ctx); err != nil {
+			return nil, err
+		}
+	}
+	user := storage.AuditUser(ctx)
 	var put []string // yangilangan nusxalar
 	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 || len(tgMsgs) > 0 || once != nil {
 		recs := make([]storage.Record, len(res.Creates))
@@ -415,6 +420,10 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 					return fmt.Errorf("documents.%s.add: %w", docs[i].doc.Name, err)
 				}
 				docs[i].id = id
+				if err := eventInTx(ctx, tx, storage.ObjectEvent{Kind: "document", Object: docs[i].doc.Name, ObjectID: id, Action: "create", User: user, Detail: "processor " + name,
+					Scope: s.scopeOf(metadata.PermDocuments, docs[i].doc.Name, docs[i].header)}); err != nil {
+					return err
+				}
 			}
 			if len(tgMsgs) > 0 {
 				otx, ok := tx.(storage.OutboxTx)
@@ -451,24 +460,19 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		res.Log = append(res.Log, fmt.Sprintf("Telegram (%s): ommaviy yuboriş %s - %d ta chat navbatda", b.rec.Bot, b.rec.ID, b.rec.Queued))
 	}
 	posted, notPosted := 0, 0
-	el, hasLog := s.Store.(storage.EventLog)
-	user := storage.AuditUser(ctx)
 	postedDocs := map[string]*metadata.DocumentDef{}
 	for _, d := range docs {
 		item := map[string]any{"document": d.doc.Name, "id": d.id}
-		if hasLog {
-			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "create", User: user, Detail: "processor " + name,
-				Scope: s.scopeOf(metadata.PermDocuments, d.doc.Name, d.header)})
-		}
 		if d.post {
 			pctx, past := withPastCheck(ctx)
-			pctx, row := withActedRow(pctx)
-			period, perr := time.Time{}, requirePostable(d.doc)
+			perr := requirePostable(d.doc)
 			if perr == nil {
 				if d.pending != nil {
 					pctx = withPostTx(pctx, d.pending.drop)
 				}
-				period, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
+				if pctx, _, perr = s.trackEvent(pctx, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "post", User: user}); perr == nil {
+					_, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
+				}
 			}
 			if perr != nil {
 				if d.pending != nil && !noReply(perr) { // hujjat rad etildi; baza javob bermagan bölsa yozuv qoladi va hujjat keyin ötadi
@@ -485,10 +489,6 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 				}
 				posted++
 				postedDocs[d.doc.Name] = d.doc
-				if hasLog {
-					s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "post", User: user, Detail: period.Format(time.RFC3339),
-						Scope: s.scopeOf(metadata.PermDocuments, d.doc.Name, row.fields)})
-				}
 			}
 		}
 		items = append(items, item)

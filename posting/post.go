@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/internal/sequence"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -91,6 +92,10 @@ type Input struct {
 	// yoqiladi; qayta ötkazişda (api/repost.go) yoqilmaydi - u yerda tartibni navbatning özi tekşiradi.
 	CheckPast bool
 
+	// OwnSequence - ketma-ketlik belgisini çaqiruvçining özi yuritadi (qayta ötkaziş navbati, api/repost.go). Aks holda orqa
+	// sanali hujjat undan keyin eskirgan guruhlarni öz tranzaksiyasida belgilaydi.
+	OwnSequence bool
+
 	// Check - çaqiruvçining öz tekşiruvi (masalan kelişuv, api/approval_print.go). Ötkaziş tranzaksiyasi içida, hujjat qatori
 	// ExpectVersion'da "ötkazilgan" deb belgilangandan keyin çaqiriladi: hujjat Commit'gaça özgara olmaydi. Xato - Rollback.
 	// Faqat tx orqali öqiydi (store boşqa ulaniş).
@@ -161,11 +166,12 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 		maxAttempts = defaultMaxAttempts
 	}
 
+	exclusive := in.Document.ClosesPeriod // sozlamalar qulfi (storage.LockSettings); davr yopuvçi sanani özi yozadi
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		var number string
 		closedInTx := false
 		var past []*storage.ShortageError
-		res, committed, err := postAttempt(ctx, reg, store, engine, in, &number, &closedInTx, &past)
+		res, committed, err := postAttempt(ctx, reg, store, engine, in, &number, &closedInTx, &exclusive, &past)
 		if err != nil {
 			return nil, err
 		}
@@ -224,7 +230,7 @@ func validateInput(reg *metadata.SchemaRegistry, in Input) error {
 // urinishi kerak. (nil, false, err) — tuzatib bo'lmaydigan xato (Rollback
 // allaqachon bajarilgan). (res, true, nil) — muvaffaqiyatli Commit, res —
 // yozilgan harakat/provodka/ma'lumot registri qatorlari.
-func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, engine businesslogic.Engine, in Input, assigned *string, closedInTx *bool, past *[]*storage.ShortageError) (*businesslogic.RunResult, bool, error) {
+func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, engine businesslogic.Engine, in Input, assigned *string, closedInTx, exclusive *bool, past *[]*storage.ShortageError) (*businesslogic.RunResult, bool, error) {
 	// ---- 0-qadam: hujjat holati (2026-09-14) ----
 	//
 	// O'tkazilgan hujjat rad etiladi (ErrAlreadyPosted) — skript ham ishga
@@ -632,11 +638,30 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		}
 	}
 
+	// ---- 6.8-qadam: tarix hodisasi va ketma-ketlik (2027-01-02) ----
+	// Ikkalasi şu tranzaksiyada: avval ular Commit'dan keyin yozilar va xatosi yutilardi. Keyingi hujjatlar qulf ostida
+	// qidiriladi (şu kalitlarga boşqa hujjat yoza olmaydi), sozlamalar qulfi esa hali olinmagan.
+	if err := storage.LogAction(ctx, tx, storage.ObjectAction{Kind: "document", Object: in.Document.Name, ID: in.DocumentID, Action: "post",
+		Detail: in.Period.UTC().Format(time.RFC3339), Row: in.Header}); err != nil {
+		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+	}
+	var outdated []storage.SequenceKey
+	if !in.OwnSequence && sequence.Needed(in.Document) {
+		rd, err := storage.ReaderOf(tx)
+		if err == nil {
+			outdated, err = sequence.Posted(ctx, rd, in.Document, in.DocumentID, nil)
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("posting: %s: ketma-ketlik: %w", in.Document.Name, err)
+		}
+	}
+
 	// ---- 6.9-qadam: taqiqlaş sanasi va ketma-ketlik tranzaksiya içida qayta (2026-12-20, tekşiruv №9) ----
 	// Tranzaksiyadan oldingi tekşiruv bilan Commit orasida taqiqlaş sanasi özgarsa, hujjat yopilgan davrga ötib
 	// ketardi. Umumiy qulf bilan qayta öqiladi (yozuvçi kutadi), davr yopuvçi hujjat taqiqlaş sanasini şu yerda yozadi.
 	if _, ok := tx.(storage.SettingsStore); ok {
-		if err := storage.GuardSettings(ctx, tx, in.Document.ClosesPeriod); err != nil {
+		mark, err := storage.LockSettings(ctx, tx, outdated, exclusive)
+		if err != nil {
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 		if cc, ok := tx.(storage.CommitChecker); ok {
@@ -661,6 +686,12 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 				return nil, false, fmt.Errorf("posting: %s: taqiqlaş sanasi qöyilmadi: %w", in.Document.Name, err)
 			}
 			*closedInTx = true
+		}
+		if err := mark(); errors.Is(err, storage.ErrTxRestart) {
+			rollback()
+			return nil, false, nil
+		} else if err != nil {
+			return nil, false, fmt.Errorf("posting: %s: ketma-ketlik belgisi: %w", in.Document.Name, err)
 		}
 	}
 

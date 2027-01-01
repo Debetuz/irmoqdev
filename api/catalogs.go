@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -117,17 +118,16 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
 	resp := maskMap(expandChars(recordJSON(rec), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name))
-	if idem != nil {
-		// Kalit va element bitta tranzaksiyada (B59).
-		err = s.inTx(r.Context(), func(tx storage.Tx) error {
-			if err := tx.BulkInsert(r.Context(), rec.Table, []storage.Record{rec}); err != nil {
-				return err
-			}
-			return idem.put(r.Context(), tx, http.StatusCreated, resp)
-		})
-	} else {
-		err = s.Store.Insert(r.Context(), rec)
-	}
+	// Element, uning tarixdagi hodisasi va (berilgan bölsa) takrorlanmaslik kaliti (B59) bitta tranzaksiyada.
+	err = s.inTx(r.Context(), func(tx storage.Tx) error {
+		if err := tx.BulkInsert(r.Context(), rec.Table, []storage.Record{rec}); err != nil {
+			return err
+		}
+		if err := storage.LogAction(r.Context(), tx, catalogAction(cat, rec.ID, "create", fields)); err != nil || idem == nil {
+			return err
+		}
+		return idem.put(r.Context(), tx, http.StatusCreated, resp)
+	})
 	if err != nil {
 		if s.idemFail(w, r, idem, err) {
 			return
@@ -136,8 +136,21 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	noteActedRow(r.Context(), fields)
 	writeJSON(w, http.StatusCreated, resp)
+}
+
+func catalogAction(cat *metadata.CatalogDef, id, action string, row map[string]any) storage.ObjectAction {
+	return storage.ObjectAction{Kind: "catalog", Object: cat.Name, ID: id, Action: action, Row: row}
+}
+
+// updateCatalogRow - element qatori va uning tarixdagi hodisasi bitta tranzaksiyada; row - özgarişdan keyingi holati.
+func (s *Server) updateCatalogRow(ctx context.Context, cat *metadata.CatalogDef, id, action string, fields map[string]any, version int64, row map[string]any) error {
+	return s.inTx(ctx, func(tx storage.Tx) error {
+		if err := tx.Update(ctx, postgres.CatalogTable(cat.Name), id, fields, version); err != nil {
+			return err
+		}
+		return storage.LogAction(ctx, tx, catalogAction(cat, id, action, row))
+	})
 }
 
 // GET /api/v1/catalogs/{name}/{id}
@@ -311,11 +324,10 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.Store.Update(r.Context(), postgres.CatalogTable(cat.Name), id, fields, version); err != nil {
+	if err := s.updateCatalogRow(r.Context(), cat, id, "update", fields, version, mergeFields(before, fields)); err != nil {
 		writeError(w, fmt.Errorf("catalog %q (id=%s): yangilanmadi: %w", cat.Name, id, err))
 		return
 	}
-	noteActedRow(r.Context(), mergeFields(before, fields))
 	w.WriteHeader(http.StatusNoContent)
 }
 

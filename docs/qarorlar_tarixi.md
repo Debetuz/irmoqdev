@@ -7683,3 +7683,18 @@ O132-O140.
 - **Yeçim.** `os_lock` navbatni 0,2 soniyalik urinişlar bilan kutadi (`LOCK_NB`). Navbat tartibi kafolatlanmaydi, avval ham yöq edi.
 - Eski şoxçadagi skript hali eskiça kutadi: yangisi bilan birga yurişi mumkin, lekin ikkita eski kutuvçi yana qotişi mumkin.
 - Test: `TestLock_KilledOwner` (`internal/devtools`).
+
+## Ketma-ketlik belgisi va tarix hodisasi hujjatning öz tranzaksiyasida (2027-01-02)
+
+- **Nima bor edi.** Ötkazişda avval harakatlar Commit bölardi, keyin alohida tranzaksiyalarda ketma-ketlik belgisi (`sequence_from`) va tarix
+  hodisasi yozilardi. Ikkinçi qadam yiqilsa (aloqa uzilişi, disk, jarayonning töxtaşi), jurnalda bitta ogohlantiriş qolardi: orqa sanali hujjat
+  FIFO tartibini buzgan, lekin oyni yopişda tekşiruv buni körmaydi; kim ötkazgani ham nomaʼlum.
+- **Yeçim.** Belgi sozlama qulfi bilan Commit orasida yoziladi (`storage.LockSettings`), hodisa esa hujjat qatoridan keyin (`storage.LogAction`),
+  ikkalasi şu tranzaksiyaning özida. Yozilmasa amal ham bekor bölib, xato foydalanuvçiga çiqadi.
+- **Qulf.** Hamma ötkaziş sozlama qulfini umumiy oladi, belgi özgaradigani esa töliq (exclusive) - aks holda parallel ikki hujjat bir-birining
+  belgisini öçirib yuborardi. Qiymat orada surilib qolsa, tranzaksiya töliq qulf bilan qayta boşlanadi; kutib öqiş örniga qayta boşlaş -
+  qulfni kuçaytiriş ikki tomonda qotişga olib keladi (AGENTS 86). Belgi özgarmasa qöşimça qulf yöq, parallel sotuvlar avvalgidek.
+- **Hodisa kimga tegişli.** Yozuvçi kod (hujjat, ötkaziş) amalni biladi, foydalanuvçini va sababini çaqiruvçi beradi (`storage.WithEvent`).
+  Şuning uçun hodisa bosqiçning amaldagi ötişidan, hududi esa yozilgan qatordan olinadi; HTTP javobini qayta öqiş kerak emas.
+- **Obyekt qatoriga tegmaydigan hodisalar** (kelişuv, fayl, taşqi tizim javobi) avvalgidek amaldan keyin yoziladi.
+- Farqi: ötkaziş hodisasining izohida endi doim hujjat davri turadi; özgariş bölmagan belgilaş hodisa yozmaydi.

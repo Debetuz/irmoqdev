@@ -25,6 +25,7 @@ type stepStoreExtra interface {
 	storage.UnpostLogStore
 	storage.PostedStamper
 	storage.TxLimiter
+	storage.EventPreparer
 	rvChecker
 }
 

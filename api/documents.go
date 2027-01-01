@@ -249,8 +249,8 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			if idem == nil {
-				return nil
+			if lerr := document.LogCreated(r.Context(), tx, doc, id, header); lerr != nil || idem == nil {
+				return lerr
 			}
 			return idem.put(r.Context(), tx, http.StatusCreated, map[string]any{"id": id})
 		})
@@ -271,7 +271,6 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	noteActedRow(r.Context(), header)
 	s.externalManual(r, doc, id, manual, nil, header)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
@@ -921,7 +920,6 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	document.MarkSequence(r.Context(), s.Store, doc, id)           // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
 	s.publishNotifications(result.Notifications, principalName(r)) // B72: notify(...) - Commit'dan keyin
 	addUserMessages(r.Context(), result.Messages)                  // user_message(...) - Commit'dan keyin
 	if result.Outbox > 0 {

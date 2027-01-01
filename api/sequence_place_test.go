@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/internal/sequence"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -216,7 +216,11 @@ func TestSequence_SameMomentRandom(t *testing.T) {
 					}
 				}
 				got := map[string]bool{}
-				for _, k := range document.LaterKeys(t.Context(), e.srv.Store, e.srv.reg().Documents[it.Doc], it.ID, nil) {
+				keys, err := sequence.Posted(t.Context(), e.srv.Store, e.srv.reg().Documents[it.Doc], it.ID, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, k := range keys {
 					got[k.Register] = true
 				}
 				for _, reg := range []string{"Avg", "Lots"} {

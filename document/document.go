@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Debetuz/irmoqdev/internal/sequence"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -59,11 +60,19 @@ func Create(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	if err != nil {
 		return "", err
 	}
+	if err := LogCreated(ctx, tx, doc, id, header); err != nil {
+		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("document: Create: %s: commit xatosi: %w", doc.Name, err)
 	}
 	finished = true
 	return id, nil
+}
+
+// LogCreated - yaratiş hodisasi (storage.LogAction); CreateTx çaqiruvçisi uni öz tranzaksiyasida çaqiradi.
+func LogCreated(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, id string, header map[string]any) error {
+	return storage.LogAction(ctx, tx, storage.ObjectAction{Kind: "document", Object: doc.Name, ID: id, Action: "create", Row: header})
 }
 
 // CreateTx — Create'ning chaqiruvchi tranzaksiyasi ichidagi varianti (2026-12-01, HTTP servislar:
@@ -292,6 +301,9 @@ func UpdateAt(ctx context.Context, store storage.Engine, doc *metadata.DocumentD
 		}
 	}
 
+	if err := storage.LogAction(ctx, tx, storage.ObjectAction{Kind: "document", Object: doc.Name, ID: id, Action: "update", Row: rowAfter(cur.Fields, header)}); err != nil {
+		return 0, fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
+	}
 	after := version + int64(min(len(headerFields), 1))
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("document: Update: %s (%s): commit xatosi: %w", doc.Name, id, err)
@@ -383,8 +395,9 @@ func Unpost(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 // atomik bajariladi (2026-09-18).
 func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, cur storage.Record, extra map[string]any) error {
 	_, inTx := store.(*storage.TxEngine) // butun tranzaksiyani çaqiruvçi (tahrir) özi takrorlaydi
+	exclusive := doc.ClosesPeriod        // sozlamalar qulfi; davr yopuvçi hujjat sanani özi yozişi mumkin
 	for attempt := 1; ; attempt++ {
-		err := unpostOnce(ctx, store, doc, id, cur, extra)
+		err := unpostOnce(ctx, store, doc, id, cur, extra, &exclusive)
 		if inTx || !errors.Is(err, storage.ErrTxRestart) {
 			return err
 		}
@@ -488,10 +501,11 @@ func closedByOther(ctx context.Context, st any, doc *metadata.DocumentDef, id, d
 	return "", nil
 }
 
-// unpostAttempts - qulf kutilganda nişon qatorlari yana özgarib, ularning kaliti band bölsa, amal boşidan boşlanadi.
+// unpostAttempts - qulf kutilganda nişon qatorlari yana özgarib, ularning kaliti band bölsa yoki ketma-ketlik belgisi özgarsa
+// (storage.LockSettings), amal boşidan boşlanadi.
 const unpostAttempts = 5
 
-func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, cur storage.Record, extra map[string]any) error {
+func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, cur storage.Record, extra map[string]any, exclusive *bool) error {
 	docTable := postgres.DocumentTable(doc.Name)
 	version, _ := cur.Fields["version"].(int64)
 
@@ -545,7 +559,7 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	form := storage.KeysOf(store) // ötkaziş bilan bir xil kalit
 	// O'tkazishdan chiqarish izi (B60): o'chiriladigan qatorlar nusxasi (jadval -> qatorlar).
 	logRows := map[string][]map[string]any{}
-	seq := "" // birinçi harakat raqami: bir xil sanada hujjatning örni (sequence.go)
+	seq := "" // birinçi harakat raqami: bir xil sanada hujjatning örni (internal/sequence)
 	regByName := make(map[string]*metadata.RegisterDef, len(doc.PostRegisterDefs()))
 	for _, r := range doc.PostRegisterDefs() {
 		regByName[r.Name] = r
@@ -561,8 +575,8 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 			key := form.Key(r, mr.Fields)
 			period, _ := mr.Fields["period"].(time.Time)
 			hash := r.Name + "|" + key.Hash()
-			mid := movementID(mr)
-			seq = firstID(seq, mid)
+			mid := sequence.MovementID(mr)
+			seq = sequence.FirstID(seq, mid)
 			existing, ok := byHash[hash]
 			switch {
 			case !ok || period.After(existing.period):
@@ -674,8 +688,8 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 			if err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: subconto_ct dekod xatosi: %w", doc.Name, id, ar.Name, err)
 			}
-			mid := movementID(lr)
-			seq = firstID(seq, mid)
+			mid := sequence.MovementID(lr)
+			seq = sequence.FirstID(seq, mid)
 			if err := addSide(debitID, subDt, period, mid); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: %w", doc.Name, id, ar.Name, err)
 			}
@@ -712,9 +726,9 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 			if p, ok := r.Fields["registration_period"].(time.Time); ok && calcTables[tbl] {
 				registered = append(registered, p)
 			}
-			if mid := movementID(r); mid != "" {
+			if mid := sequence.MovementID(r); mid != "" {
 				sideIDs[tbl] = append(sideIDs[tbl], mid)
-				seq = firstID(seq, mid)
+				seq = sequence.FirstID(seq, mid)
 			}
 		}
 	}
@@ -848,7 +862,7 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		for _, t := range byHash {
 			if t.soft || laterAsSequence(ctx) || !laterBlocks(regByName[t.register]) {
 				// Qoldiqni faqat oshiradi yoki tartibga bog'liq emas - keyingi hujjatga taʼsir qilmaydi. Keyingi
-				// hujjatlarning FIFO tannarxi eskirgan bo'lsa, commit'dan keyin ketma-ketlik belgilanadi (markUnposted).
+				// hujjatlarning FIFO tannarxi eskirgan bo'lsa ketma-ketlik belgilanadi (6-qadam).
 				continue
 			}
 			checks = append(checks, storage.LaterMovementCheck{
@@ -983,14 +997,28 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		}
 	}
 
+	action := "unpost"
+	if del, _ := extra["deleted"].(bool); del {
+		action = "mark"
+	}
+	if err := storage.LogAction(ctx, tx, storage.ObjectAction{Kind: "document", Object: doc.Name, ID: id, Action: action, Row: cur.Fields}); err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	// Keyingi hujjatlarning eskirgan guruhlari: kalitlar qulfi bizda, sozlamalar qulfi esa hali olinmagan (AGENTS 86).
+	outdated, err := sequence.Unposted(ctx, rd, doc, id, logRows, seq)
+	if err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): ketma-ketlik: %w", doc.Name, id, err)
+	}
+
 	// 6-qadam: taqiqlaş sanasi tranzaksiya içida qayta (2026-12-20, tekşiruv №9): tranzaksiyadan oldingi
 	// tekşiruv bilan Commit orasida sana özgarsa, yopilgan davrdagi harakatlar öçib ketardi. Umumiy qulf bilan
 	// qayta öqiladi (yozuvçi kutadi); davr qayta oçilişi (reopen) ham şu tranzaksiyada yoziladi. Hujjat qatoridan KEYIN
 	// (AGENTS 86): qulfni oldin olib qatorni kutgan bekor qiliş şu qatorni uşlagan tahrir bilan bir-birini kutardi.
 	reopenedInTx := false
 	if _, ok := tx.(storage.SettingsStore); ok {
-		// Davr yopuvçi hujjat qulfni darhol yolg'iz oladi: sanani özi yozişi mumkin, umumiysini keyin kötarib bölmaydi.
-		if err := storage.GuardSettings(ctx, tx, doc.ClosesPeriod); err != nil {
+		// Davr yopuvçi hujjat va belgi qöyadigan amal qulfni darhol yolg'iz oladi: umumiysini keyin kötarib bölmaydi.
+		mark, err := storage.LockSettings(ctx, tx, outdated, exclusive)
+		if err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
 		// Sana şu paytgaça özgargan bölişi mumkin (O46): eski qaror bilan administrator yopgan davr oçilib ketardi.
@@ -1037,6 +1065,9 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 			}
 		}
+		if err := mark(); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): ketma-ketlik belgisi: %w", doc.Name, id, err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -1046,7 +1077,6 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	if warn != nil {
 		warn(past)
 	}
-	markUnposted(ctx, store, doc, id, logRows, seq)
 	if reopen && !reopenedInTx {
 		if err := storage.ReopenPeriod(ctx, store, id, reopenPrev); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s) bekor qilindi, lekin taqiqlash sanasi qaytarilmadi (qo'lda qo'ying): %w", doc.Name, id, err)
@@ -1122,6 +1152,10 @@ func SetDeletionMark(ctx context.Context, store storage.Engine, doc *metadata.Do
 	err = tx.Update(ctx, docTable, id, map[string]any{"deleted": mark}, version)
 	if fn, ok := ctx.Value(unpostTxKey{}).(func(context.Context, storage.Tx) error); err == nil && ok && mark {
 		err = fn(ctx, tx)
+	}
+	if err == nil {
+		action := map[bool]string{true: "mark", false: "unmark"}[mark]
+		err = storage.LogAction(ctx, tx, storage.ObjectAction{Kind: "document", Object: doc.Name, ID: id, Action: action, Row: cur.Fields})
 	}
 	if err != nil {
 		_ = tx.Rollback(ctx)
@@ -1213,7 +1247,26 @@ func SetStateWith(ctx context.Context, store storage.Engine, doc *metadata.Docum
 			return ch, fmt.Errorf("document: SetState: %s: %s -> %s (rollar: %s): %w", doc.Name, from, state, strings.Join(roles, ", "), ErrStateRole)
 		}
 	}
-	if err := store.Update(ctx, docTable, id, map[string]any{"state": state}, version); err != nil {
+	change := map[string]any{"state": state}
+	err = func() error { // bosqiç va uning hodisasi birga: "qayerda qotib qoldi" hisoboti hodisaga qaraydi
+		tx, err := store.BeginTx(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := tx.Update(ctx, docTable, id, change, version); err != nil {
+			return err
+		}
+		action := "state"
+		if ch.OffRoute {
+			action = "state_off"
+		}
+		if err := storage.LogAction(ctx, tx, storage.ObjectAction{Kind: "document", Object: doc.Name, ID: id, Action: action, Detail: from + " → " + state, Row: rowAfter(cur.Fields, change)}); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}()
+	if err != nil {
 		return ch, fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
 	}
 	ch.Changed = true
@@ -1490,16 +1543,17 @@ func unpostSideTables(doc *metadata.DocumentDef) []string {
 	return out
 }
 
-// movementID - harakat (provodka) qatorining id'si kichik harfda: o'tkazish paytida UUIDv7 bilan yaratiladi, shuning
-// uchun bir xil davrdagi harakatlar orasida o'tkazish tartibini beradi (bekor qilish sharti, 2026-12-19).
-func movementID(r storage.Record) string {
-	id := r.ID
-	if id == "" {
-		if v, ok := r.Fields["id"]; ok && v != nil {
-			id = fmt.Sprint(v)
+// rowAfter - bazadan öqilgan qator ustiga yozilgan maydonlar. Öqilgan qator kaliti - sxemadagi nom yoki ustun nomi (kiçik
+// harf), şuning uçun ikkalasi ham almaştiriladi.
+func rowAfter(row, written map[string]any) map[string]any {
+	out := maps.Clone(row)
+	for k, v := range written {
+		if low := strings.ToLower(k); low != k {
+			delete(out, low)
 		}
+		out[k] = v
 	}
-	return strings.ToLower(id)
+	return out
 }
 
 type rowCheckKey struct{}
@@ -1594,7 +1648,7 @@ func skipBalanceCheck(ctx context.Context) bool {
 type laterAsSequenceKey struct{}
 
 // WithLaterAsSequence - bekor qilishda "keyingi hujjat bor" sharti bloklamaydi: bekor qilish davom etadi, natijasi
-// tartibga bog'liq registrda esa ketma-ketlik belgilanadi (markUnposted; 1C kabi, "Ketma-ketlikni tiklash" keyingi
+// tartibga bog'liq registrda esa ketma-ketlik belgilanadi (internal/sequence; 1C kabi, "Ketma-ketlikni tiklash" keyingi
 // hujjatlarni qayta o'tkazadi). FAQAT o'tkazilgan hujjatni tahrirlab qayta o'tkazish (api/doc_repost.go) uchun: hujjat shu zahoti
 // qayta o'tkaziladi, oddiy bekor qilish esa avvalgidek bloklanadi (2026-12-20). Taqiqlash sanasi, yopilgan davr va
 // non_negative tekshiruvlariga ta'sir qilmaydi.

@@ -1025,7 +1025,7 @@ and vet steps. Failed tests are printed as annotations on the run page.
 62. **Only order-dependent registers break the sequence (2026-12-26).** A
     back-dated document sets `sequence_from` only through a register whose
     result depends on document order (`RegisterDef.SequenceRule`,
-    `document/sequence.go`): by default one with `lock_by` (FIFO batches)
+    `internal/sequence`): by default one with `lock_by` (FIFO batches)
     that has a later expense in the same `lock_by` group, or whose expense
     took a batch received later. Plain balances (cash, bank, settlements,
     ledgers) are sums and never set it. `sequence: true` in the register
@@ -1158,7 +1158,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     document's result depends only on movements in the groups it writes to
     itself. The mark is then a date plus the broken groups
     (`storage.SequenceMark`, settings `sequence_from` and `sequence_keys`);
-    always write both through `storage.SetSequence` or `AddSequence`, never
+    always write both through `storage.LockSettings` (inside the document's
+    transaction) or `storage.SetSequence` (the queue), never
     `sequence_from` alone. The queue (`api/repostscope.go`) walks documents in
     date order: a document touching a broken group joins, and every group it
     touches is broken from then on, so a transfer pulls in the other warehouse.
@@ -1376,6 +1377,17 @@ and vet steps. Failed tests are printed as annotations on the run page.
     under the settings lock (`lastClosing`). When several documents closed
     the same day, only the last of them puts it back (`storage.LastCloser`);
     when the order is unknown (closed before 0.63.5), none does.
+    The sequence mark and the history event belong to the operation itself
+    (2027-01-02): `storage.LockSettings` writes the mark between the settings
+    lock and `Commit`, `storage.LogAction` writes the event to
+    `irmoq_events` after the document row, both through the same `Tx`. If
+    either fails, the operation is rolled back; never write them afterwards
+    with a warning in the log. The events table is created before the
+    transaction (`storage.EventPreparer`). When the mark moved while a
+    transaction held the shared lock, `LockSettings` answers
+    `ErrTxRestart` and the next attempt takes the exclusive one. Code that
+    changes an object row calls `LogAction`; who and why comes from the
+    caller (`storage.WithEvent`, in handlers `Server.logged`).
     Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
@@ -1397,7 +1409,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestUnpostClosing_LockDateMovedMeanwhile`,
     `TestUnpost_ClosingLockDateMeanwhile`, `TestUnpost_DayClosedTwice`,
     `TestUnpost_ClosedTwiceByOldVersion`,
-    `TestTxEngine_SettingsLockLast` and
+    `TestTxEngine_SettingsLockLast`,
+    `TestSequence_MarkInDocumentTx`, `TestHistory_EventInObjectTx`,
+    `TestLockSettings_MarkMovedMeanwhile` and
     `TestEdit_ClosingDoesNotBlockPosting` show it.
 
 87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**

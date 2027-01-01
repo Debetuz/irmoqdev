@@ -438,6 +438,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O140 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `&To` li hisobotda davrning oxirgi kuni tuşib qoladi: `lastDayInput` (`api/ui/app.js`), sinov `TestUI_ReportLastDayIncluded`.
 - [x] O147 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Launcher kirişida ham parallel urinişlar çeklovdan ötadi (O136 ning nusxasi): `launcher/loginlimit.go`,
   sinov `launcher/login_parallel_test.go`.
+- [x] O150 (2027-01-02). Muhim. `[Opus 5.6, high]` Ketma-ketlik belgisi va tarix hodisasi amaldan keyin, alohida tranzaksiyada yozilardi: yiqilsa belgi ham,
+  hodisa ham yöqolardi. Endi hujjatning öz tranzaksiyasida: `storage.LockSettings`, `storage.LogAction`, `internal/sequence`. Sinov `api/event_tx_test.go` (M9,
+  T7).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

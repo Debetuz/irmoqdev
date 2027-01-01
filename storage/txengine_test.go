@@ -339,9 +339,7 @@ func TestTxEngine_Sequence(t *testing.T) {
 		day := func(d int) time.Time { return time.Date(2026, 1, d, 0, 0, 0, 0, time.UTC) }
 		for i, reg := range []string{"A", "B", "A"} {
 			e := begin(t, st, &storage.TxPlan{})
-			if err := storage.AddSequence(ctx, e, []storage.SequenceKey{{Register: reg, From: day(5 + i)}}); err != nil {
-				t.Fatal(err)
-			}
+			e.DeferSequence([]storage.SequenceKey{{Register: reg, From: day(5 + i)}})
 			if i == 0 {
 				if m, err := storage.ReadSequence(ctx, st); err != nil || !m.From.IsZero() {
 					t.Errorf("belgi Commit'dan oldin yozildi: %v %v", m, err)
@@ -498,4 +496,65 @@ func TestTxEngine_GuardedSettingChanged(t *testing.T) {
 		e.Close()
 		wantSetting(t, st, storage.SettingLockDate, "")
 	}
+}
+
+// guardHook - sozlamalar qulfidan oldin before ni bir marta bajaradigan tranzaksiya.
+type guardHook struct {
+	storage.Tx
+	storage.SettingsStore
+	before func()
+}
+
+func (g *guardHook) GuardSettings(ctx context.Context, exclusive bool) error {
+	if g.before != nil {
+		g.before()
+		g.before = nil
+	}
+	return storage.GuardSettings(ctx, g.Tx, exclusive)
+}
+
+// Belgi qulfsiz qaralganda yetarli edi, umumiy qulfni kutgunça esa qayta ötkaziş uni oldi: qulfni kötariş mumkin emas, amal
+// boşidan boşlanadi va endi yolg'iz qulf oladi. Aks holda keyingi hujjatlar eskirgani aytilmay qolardi.
+func TestLockSettings_MarkMovedMeanwhile(t *testing.T) {
+	eachTxStore(t, func(t *testing.T, st txStore) {
+		if _, ok := st.(*sqlite.Engine); ok {
+			t.Skip("SQLite: yozuvçi bitta, belgi tranzaksiya oçiqligida özgarmaydi")
+		}
+		ctx := t.Context()
+		at := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC)
+		keys := []storage.SequenceKey{{Register: "A", From: at}}
+		if err := storage.SetSequence(ctx, st, storage.SequenceMark{From: at, Keys: keys}); err != nil {
+			t.Fatal(err)
+		}
+		exclusive := false
+		attempt := func(before func()) error {
+			tx, err := st.BeginTx(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			mark, err := storage.LockSettings(ctx, &guardHook{Tx: tx, SettingsStore: tx.(storage.SettingsStore), before: before}, keys, &exclusive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := mark(); err != nil {
+				return err
+			}
+			return tx.Commit(ctx)
+		}
+		err := attempt(func() {
+			if err := storage.SetSequence(ctx, st, storage.SequenceMark{}); err != nil {
+				t.Error(err)
+			}
+		})
+		if !errors.Is(err, storage.ErrTxRestart) || !exclusive {
+			t.Fatalf("qaytadan boşlaniş kerak edi: %v, yolg'iz qulf %v", err, exclusive)
+		}
+		if err := attempt(nil); err != nil {
+			t.Fatal(err)
+		}
+		if m, err := storage.ReadSequence(ctx, st); err != nil || !m.From.Equal(at) || len(m.Keys) != 1 {
+			t.Fatalf("belgi yozilmadi: %+v %v", m, err)
+		}
+	})
 }

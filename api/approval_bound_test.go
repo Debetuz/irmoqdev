@@ -62,6 +62,7 @@ func boundRegWith(t *testing.T, purchase string) *metadata.SchemaRegistry {
 type boundStore struct {
 	storage.Engine
 	storage.SettingsStore
+	storage.EventPreparer
 	onFind func(table string, recs []storage.Record)
 	setErr func(key string) error
 }
@@ -156,7 +157,7 @@ func runApprovalBound(t *testing.T, serve boundServer) {
 	wrapped := func(t *testing.T) (boundEnv, *boundStore) {
 		var bs *boundStore
 		ts := serve(t, func(s *Server) {
-			bs = &boundStore{Engine: s.Store, SettingsStore: s.Store.(storage.SettingsStore)}
+			bs = &boundStore{Engine: s.Store, SettingsStore: s.Store.(storage.SettingsStore), EventPreparer: s.Store.(storage.EventPreparer)}
 			s.Store = bs
 		})
 		return boundEnv{t: t, base: ts.URL}, bs

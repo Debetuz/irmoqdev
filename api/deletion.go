@@ -100,7 +100,8 @@ func (s *Server) handleCatalogDeletionMark(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		version, _ := cur.Fields["version"].(int64)
-		if err := s.Store.Update(r.Context(), table, id, map[string]any{"deleted": mark}, version); err != nil {
+		action := map[bool]string{true: "mark", false: "unmark"}[mark]
+		if err := s.updateCatalogRow(r.Context(), cat, id, action, map[string]any{"deleted": mark}, version, cur.Fields); err != nil {
 			writeError(w, fmt.Errorf("catalog %q (%s): o'chirish belgisi: %w", cat.Name, id, err))
 			return
 		}

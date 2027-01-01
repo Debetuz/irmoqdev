@@ -78,26 +78,71 @@ func ReadSequence(ctx context.Context, ss SettingsStore) (SequenceMark, error) {
 	return m, nil
 }
 
-// SetSequence - belgini almaştiradi (From nol - olib taşlaydi).
+// SetSequence - belgini almaştiradi (From nol - olib taşlaydi): sana va guruhlar öz tranzaksiyasida, yolg'iz qulf ostida.
 func SetSequence(ctx context.Context, store any, m SequenceMark) error {
-	return updateSequence(ctx, store, func(SettingsStore) (SequenceMark, bool, error) { return m, true, nil })
-}
-
-// AddSequence - guruhlarni joriy belgiga qöşadi, har guruhning eng erta sanasi qoladi.
-func AddSequence(ctx context.Context, store any, keys []SequenceKey) error {
-	if e, ok := store.(*TxEngine); ok { // belgi umumiy tranzaksiyaning oxirida, bir marta
-		e.DeferSequence(keys)
-		return nil
+	if e, ok := store.(interface {
+		BeginTx(ctx context.Context) (Tx, error)
+	}); ok {
+		tx, err := e.BeginTx(ctx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if ts, ok := tx.(SettingsStore); ok {
+			if err := GuardSettings(ctx, tx, true); err != nil {
+				return err
+			}
+			if err := writeSequence(ctx, ts, m); err != nil {
+				return err
+			}
+			return tx.Commit(ctx)
+		}
 	}
 	ss, ok := store.(SettingsStore)
-	if !ok || len(keys) == 0 {
+	if !ok {
 		return nil
 	}
-	next := func(ss SettingsStore) (SequenceMark, bool, error) { return nextSequence(ctx, ss, keys) }
-	if _, changed, err := next(ss); err != nil || !changed { // odatda belgi allaqaçon bor: tranzaksiya oçilmaydi
-		return err
+	return writeSequence(ctx, ss, m)
+}
+
+// LockSettings - Commit oldidagi sozlamalar qulfi (AGENTS 86) va ketma-ketlik belgisi amalning öz tranzaksiyasida: avval belgi
+// amaldan keyin, alohida tranzaksiyada yozilardi va xatosi jimgina yöqolardi - oy eskirgan tannarx bilan yopilişi mumkin edi.
+//
+// keys - şu amaldan keyin eskirgan guruhlar. Belgi özgarmasa qulf umumiy: odatdagi hujjatlar bir-birini kutmaydi. exclusive -
+// yolg'iz qulf kerakligi, urinişlar orasida saqlanadi. mark hamma tekşiruvdan keyin, Commit oldidan çaqiriladi; ErrTxRestart -
+// belgi umumiy qulfni kutgunça özgargan (qulfni kötariş mumkin emas: ikki şunday amal bir-birini kutib qoladi), *exclusive
+// endi true va amal boşidan boşlanadi.
+func LockSettings(ctx context.Context, tx Tx, keys []SequenceKey, exclusive *bool) (mark func() error, err error) {
+	if p, ok := tx.(*partTx); ok { // belgi ham, qulf ham umumiy tranzaksiyaning oxirida (TxEngine.finish)
+		p.e.DeferSequence(keys)
+		return func() error { return nil }, nil
 	}
-	return updateSequence(ctx, store, next)
+	ss, ok := tx.(SettingsStore)
+	if !ok {
+		return func() error { return nil }, nil
+	}
+	if len(keys) > 0 && !*exclusive {
+		if _, *exclusive, err = nextSequence(ctx, ss, keys); err != nil {
+			return nil, err
+		}
+	}
+	if err := GuardSettings(ctx, tx, *exclusive); err != nil {
+		return nil, err
+	}
+	return func() error {
+		if len(keys) == 0 {
+			return nil
+		}
+		m, changed, err := nextSequence(ctx, ss, keys)
+		if err != nil || !changed {
+			return err
+		}
+		if !*exclusive {
+			*exclusive = true
+			return fmt.Errorf("%w: ketma-ketlik belgisi özgardi", ErrTxRestart)
+		}
+		return writeSequence(ctx, ss, m)
+	}, nil
 }
 
 // nextSequence - keys qöşilgandan keyingi belgi va u joriysidan farq qiladimi.
@@ -164,39 +209,4 @@ func earliest(keys []SequenceKey) time.Time {
 		}
 	}
 	return from
-}
-
-// updateSequence - sana va guruhlar bitta tranzaksiyada, yolğiz qulf ostida öqilib yoziladi: bir vaqtda ötkazilgan ikki
-// hujjatdan birining guruhi yöqolmasin.
-func updateSequence(ctx context.Context, store any, next func(SettingsStore) (SequenceMark, bool, error)) error {
-	apply := func(ss SettingsStore) error {
-		m, changed, err := next(ss)
-		if err != nil || !changed {
-			return err
-		}
-		return writeSequence(ctx, ss, m)
-	}
-	if e, ok := store.(interface {
-		BeginTx(ctx context.Context) (Tx, error)
-	}); ok {
-		tx, err := e.BeginTx(ctx)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback(ctx) }()
-		if ts, ok := tx.(SettingsStore); ok {
-			if err := GuardSettings(ctx, tx, true); err != nil {
-				return err
-			}
-			if err := apply(ts); err != nil {
-				return err
-			}
-			return tx.Commit(ctx)
-		}
-	}
-	ss, ok := store.(SettingsStore)
-	if !ok {
-		return nil
-	}
-	return apply(ss)
 }

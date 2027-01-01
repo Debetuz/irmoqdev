@@ -49,6 +49,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   faylni öqiyotganda xotira tugab butunlay yopilardi. Endi fayl nomi va kaliti bilan oddiy sxema xatosi çiqadi.
 - **Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni ham hisobga oladi (O60).** `<<: {view: input}` yozilgan konfiguratsiya uçun eski
   platforma ham yetarli deb hisoblanardi. Ustunlik avvalgidek: oçiq yozilgan qiymat langardagisidan ustun.
+- **Ötkaziş bilan birga yoziladigan belgi va tarix yöqolmaydi (O150).** Orqa sanali hujjat ketma-ketlikni buzgani va kim nima qilgani (obyekt tarixi)
+  hujjatning öz tranzaksiyasida yoziladi. Ilgari bular ötkazişdan keyin alohida yozilardi: aloqa şu payt uzilsa, belgi qoyilmay qolib, oyni yopiş
+  tekşiruvi buzilgan tartibni körmasdi.
 
 ## 0.69.0 (2027-01-02)
 

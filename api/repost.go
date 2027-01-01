@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/internal/sequence"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -42,7 +43,7 @@ import (
 // sanani suradi. Şuning uçun davom ettirişda navbat qaytadan tuziladi (refreshQueue), sanoq esa navbat uzunligidan
 // emas, haqiqatan ötkazilmagan hujjatlardan olinadi (unpostedItems). Töxtaganda `sequence_from` navbatning birinçi
 // hujjati sanasiga suriladi: undan oldingilari tartibga keltirilgan; oldinroq sanali özgarişni odatdagi belgilaş
-// (document.MarkSequence, document.Unpost) yana orqaga suradi va davom ettiriş öşa sanadan boşlanadi.
+// (storage.LockSettings) yana orqaga suradi va davom ettiriş öşa sanadan boşlanadi.
 
 const (
 	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan (guruhlari - storage.SequenceMark)
@@ -1105,11 +1106,15 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 		}
 		if _, e = posting.PostDocument(ctx, reg, s.Store, posting.Input{
 			Document: doc, DocumentID: it.ID, Period: it.Period, Operative: false, Header: hv, Sections: sv, ExpectVersion: recordVersion(header),
-			BalancesUpTo: q.To, Check: approved,
+			BalancesUpTo: q.To, Check: approved, OwnSequence: true,
 		}); e == nil {
 			res.done++
 			if len(q.Keys) > 0 {
-				q.Stray = storage.MergeSequenceKeys(q.Stray, document.LaterKeys(ctx, s.Store, doc, it.ID, scope.covers))
+				stray, err := sequence.Posted(ctx, s.Store, doc, it.ID, scope.covers)
+				if err != nil { // hujjat ötgan, guruhlari öqilmadi: şu sanadan boşlab hamma narsa eskirgan deb olinadi
+					stray = []storage.SequenceKey{{From: it.Period}}
+				}
+				q.Stray = storage.MergeSequenceKeys(q.Stray, stray)
 			}
 		}
 		return number, e, nil
@@ -1176,12 +1181,14 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 
 // advanceRepost - töxtagan navbatni saqlaydi va buzilgan sana belgisini undagi birinçi hujjatga suradi.
 func (s *Server) advanceRepost(ctx context.Context, q *repostQueue) error {
-	s.advanceScope(ctx, q)
+	if err := s.advanceScope(ctx, q); err != nil {
+		return err
+	}
 	if err := s.saveRepostQueue(ctx, q); err != nil {
 		return err
 	}
 	if len(q.Keys) == 0 {
-		s.advanceSequence(ctx, q)
+		return s.advanceSequence(ctx, q)
 	}
 	return nil
 }
@@ -1189,31 +1196,31 @@ func (s *Server) advanceRepost(ctx context.Context, q *repostQueue) error {
 // advanceSequence - töxtagan navbatda `sequence_from` ni navbatning birinçi hujjati sanasiga suradi: undan oldingilari
 // tartib bilan qayta ötkazilgan. Belgi navbat boşlangan sanadan oldin bölsa (foydalanuvçi keçroq sanani tanlagan) -
 // tegilmaydi.
-func (s *Server) advanceSequence(ctx context.Context, q *repostQueue) {
+func (s *Server) advanceSequence(ctx context.Context, q *repostQueue) error {
 	ss, err := s.settings()
 	if err != nil || len(q.Items) == 0 {
-		return
+		return err
 	}
 	cur, _, err := ss.Setting(ctx, settingSequenceFrom)
 	if err != nil {
-		return
+		return err
 	}
 	if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.Before(q.From) {
-		return
+		return nil
 	}
-	_ = storage.SetSequence(ctx, s.Store, storage.SequenceMark{From: q.first()})
+	return storage.SetSequence(ctx, s.Store, storage.SequenceMark{From: q.first()})
 }
 
 // advanceScope - guruhli navbat uçun advanceSequence: har guruh navbatning birinçi hujjati sanasiga suriladi (keyinroq
 // boğlangan guruh öz sanasida qoladi), navbatdan taşqari eskirganlari qöşiladi.
-func (s *Server) advanceScope(ctx context.Context, q *repostQueue) {
+func (s *Server) advanceScope(ctx context.Context, q *repostQueue) error {
 	if len(q.Keys) == 0 || len(q.Items) == 0 {
-		return
+		return nil
 	}
 	for i := range q.Keys {
 		if q.Keys[i].From.Before(q.first()) {
 			q.Keys[i].From = q.first()
 		}
 	}
-	_ = storage.SetSequence(ctx, s.Store, scopeMark(storage.MergeSequenceKeys(q.Keys, q.Stray)))
+	return storage.SetSequence(ctx, s.Store, scopeMark(storage.MergeSequenceKeys(q.Keys, q.Stray)))
 }

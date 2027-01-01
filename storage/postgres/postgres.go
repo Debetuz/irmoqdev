@@ -50,13 +50,13 @@ type Engine struct {
 	// settingsMu/settingsOK — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsMu sync.Mutex
 	settingsOK atomic.Bool
-	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
-	eventsOnce sync.Once
-	eventsErr  error
-	histOnce   sync.Once
-	histErr    error
-	chgOnce    sync.Once
-	chgErr     error
+	// eventsMu/eventsOK — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
+	eventsMu sync.Mutex
+	eventsOK atomic.Bool
+	histOnce sync.Once
+	histErr  error
+	chgOnce  sync.Once
+	chgErr   error
 }
 
 // Open — dsn bo'yicha ulanadi va tayyor Engine qaytaradi (Ping bilan
