@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -57,18 +56,12 @@ func TestExec_SubqueryExact_Errors(t *testing.T) {
 	}
 }
 
-// JSON boğlangan içki sörovda ham bir marta öqiladi: aks holda 3000 x 3000 qator daqiqalar olardi.
+// Katta jadval boğlangan içki sörovda. JSON bir marta öqilişini storage/sqlite dagi TestRows_ReadOnce tekşiradi (vaqt emas).
 func TestExec_RowsParam_Correlated(t *testing.T) {
-	rows := make([]any, 3000)
+	rows := make([]any, 1000)
 	for i := range rows {
 		rows[i] = row("n", i)
 	}
-	backends := setupBackends(t, demoReg(t))
-	start := time.Now()
-	runBoth(t, backends, []qcase{{name: "eng kattasi", src: `SELECT COUNT(*) AS c FROM &A(n int) AS a WHERE a.n = (SELECT MAX(b.n) FROM &A(n int) AS b WHERE b.n >= a.n)`,
+	runBoth(t, setupBackends(t, demoReg(t)), []qcase{{name: "eng kattasi", src: `SELECT COUNT(*) AS c FROM &A(n int) AS a WHERE a.n = (SELECT MAX(b.n) FROM &A(n int) AS b WHERE b.n >= a.n)`,
 		args: map[string]any{"A": rows}, want: "1"}})
-	if d := time.Since(start); d > 20*time.Second {
-		t.Errorf("juda sekin: %s", d)
-	}
-	t.Log(time.Since(start))
 }
