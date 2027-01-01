@@ -3464,6 +3464,7 @@ function owTemplates(pane) {
     // Keç kelgan javob: boşqa obyekt yoki vkladka oçilgan bölsa u yerdagi tahrirga tegilmaydi.
     const here = (pf) => strip.isConnected && ow.edit.print_forms === list && list.includes(pf);
     const picks = new WeakMap(); // şakl -> oxirgi tanlov (fayl yoki tur) raqami: oldingi faylning keçikkan javobi uni almaştirmaydi
+    const made = new WeakMap(); // şakl -> blankdan oxirgi maket yasaş raqami
     const pickNow = (pf) => { const n = (picks.get(pf) || 0) + 1; picks.set(pf, n); return () => here(pf) && picks.get(pf) === n; };
     const preview = printPreview(() => list[sel]);
     const drawStrip = () => {
@@ -3491,6 +3492,7 @@ function owTemplates(pane) {
       try {
         const path = await uploadAsset(file);
         if (!last()) return;
+        made.set(pf, (made.get(pf) || 0) + 1); // şu nomli fayl almaşgan bölişi mumkin
         setPfKind(pf, "excel", fields);
         pf.template = path;
         touch(); redraw();
@@ -3507,19 +3509,21 @@ function owTemplates(pane) {
       } catch (e) { setStatus(e.message, "err"); }
     };
     const xlsxToLayout = async (pf) => {
-      const last = pickNow(pf);
+      const from = pf.template, n = (made.get(pf) || 0) + 1; // blank almaşsa javob taşlanadi; rad etilgan yuklaş uni almaştirmaydi
+      made.set(pf, n);
+      const last = () => here(pf) && pf.template === from && made.get(pf) === n;
       try {
         const d = await api("POST", `/api/v1/configurator/print-layout/${enc(ow.kind)}/${enc(ow.name)}`, { template: pf.template });
         if (!last()) return;
         const base = pf.name.slice(0, 36) + "Layout"; // nom köpi bilan 48 belgi
         let name = base;
         for (let n = 2; list.some((p) => p.name === name); n++) name = base + n;
-        const made = { name, title: pf.title || pf.name, layout: d.layout };
+        const form = { name, title: pf.title || pf.name, layout: d.layout };
         const tr = Object.entries(pf.translations || {}).filter(([, v]) => v && v.title).map(([k, v]) => [k, { title: v.title }]);
-        if (tr.length) made.translations = Object.fromEntries(tr);
-        list.splice(list.indexOf(pf) + 1, 0, made);
-        lostNotes.set(lostKey(made), d.notes || []);
-        sel = list.indexOf(made);
+        if (tr.length) form.translations = Object.fromEntries(tr);
+        list.splice(list.indexOf(pf) + 1, 0, form);
+        lostNotes.set(lostKey(form), d.notes || []);
+        sel = list.indexOf(form);
         touch(); redraw();
       } catch (e) { setStatus(e.message, "err"); }
     };

@@ -429,6 +429,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     const has = (s) => qcParams(s || "").includes(name), w = q.where.find((x) => x.raw === undefined && has(x.value));
     return (w && typeOf(w)) || (q.tables.some((tb) => (tb.args || []).some(has)) ? "timestamp" : Object.hasOwn(q.types, name) && q.types[name] || "string");
   };
+  const dated = new Set(); // hozir sana maydoni bölib turgan parametrlar
   const drawText = () => {
     const text = qcText(q);
     sql.textContent = text || t("cfg.qc_no_fields");
@@ -439,7 +440,8 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     const now = new Date();
     parBox.replaceChildren(...names.map((n) => {
       const list = qcListParam(q, text, n), date = !list && paramType(n).startsWith("timestamp"); // sanalar röyxati - JSON matn
-      if (list && /^\d{4}-\d\d-\d\d$/.test(params[n] || "")) params[n] = "";
+      if (list && dated.has(n)) params[n] = ""; // sana maydoni röyxatga almaşdi
+      if (date) dated.add(n); else dated.delete(n);
       if (params[n] === undefined) params[n] = !date ? "" : n === "From" ? day(new Date(now.getFullYear(), now.getMonth(), 1)) : day(now);
       return el("label", { class: "rd-check" }, "&" + n, el("input", { type: date ? "date" : "text", placeholder: list, value: params[n], "data-qc-param": n, onchange: (e) => { params[n] = e.target.value; } }));
     }));

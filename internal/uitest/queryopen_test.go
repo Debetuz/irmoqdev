@@ -379,6 +379,14 @@ func TestUI_QueryConstructorRowsParam(t *testing.T) {
 	p.expectError("400")
 	try(`[{"item": null,`, `[1]`, "&Rows: ")
 	try(`[{"item": null, "qty": 1}]`, `[1]`, "1-qatorda")
+	// Sanaga öxşagan matn ham qiymat: qayta çizişda öçmaydi.
+	ids, distinct := `document.querySelector('[data-qc-param="Ids"]')`, `[...document.querySelectorAll(".qc-right input[type=checkbox]")].at(-1)`
+	p.do(`((e) => { e.value = "2026-01-01"; e.dispatchEvent(new Event("change")); })(` + ids + `)`)
+	p.click("DISTINCT", distinct)
+	p.click("DISTINCT", distinct)
+	if got := p.str(ids + `.value`); got != "2026-01-01" {
+		t.Errorf("kiritilgan matn öçdi: %q", got)
+	}
 	p.click("qöyiş", `document.querySelector("[data-qc-insert]")`)
 	p.until("matn öziniki", `window.put === `+js(query))
 }

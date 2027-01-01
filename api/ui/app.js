@@ -2156,7 +2156,7 @@ function buildInput(f, value, opts) {
     ed.addEventListener("focus", () => { entered = raw(); });
     ed.addEventListener("blur", () => { if (ed.isConnected && raw() !== entered) { entered = raw(); ed.dispatchEvent(new Event("change", { bubbles: true })); } });
     return { el, get: () => required(raw()), blank: () => ed.textContent.trim() === "", raw,
-      put: (v) => { const next = h("div", null, richNodes(v || "")); if (richHTML(next) !== richHTML(ed)) ed.replaceChildren(...next.childNodes); } };
+      put: (v) => { const next = h("div", null, richNodes(v || "")); if (richHTML(next) !== richHTML(ed)) { ed.replaceChildren(...next.childNodes); entered = raw(); } } }; // skript qöygani foydalanuvçi tahriri emas
   }
   if (f.multiline) {
     // Ko'p qatorli matn (2026-12-01, `multiline: true`).

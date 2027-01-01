@@ -59,7 +59,14 @@ func TestUI_PrintBlank(t *testing.T) {
 	p.until("şakl", `document.querySelector('[data-pf-kind] option[value="excel"]')`)
 	p.do(fmt.Sprintf(`ow.loadXlsx(new File([Uint8Array.from(atob(%q), (c) => c.charCodeAt(0))], "Hisob blanki.xlsx"))`, base64.StdEncoding.EncodeToString(uiBlank(t))))
 	p.until("blank ulandi", `ow.edit.print_forms[0].template === "templates/Hisob_blanki.xlsx" && !ow.edit.print_forms[0].fields && document.querySelector("[data-pf-kind]").value === "excel"`)
+	// Maket kelgunça yaroqsiz fayl tanlandi: u rad etiladi, amaldagi blankning maketi esa qöşiladi.
+	p.expectError("400")
+	p.do(`(() => { window.real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o);
+	  if (String(u).includes("/print-layout/")) await new Promise((go) => { window.held = go; }); return r; }; })()`)
 	p.click("maket yasaş", `document.querySelector('[data-pf-xlsx="layout"]')`)
+	p.until("javob uşlandi", `!!window.held`)
+	p.do(`ow.loadXlsx(new File(["buzuq"], "buzuq.xlsx"))`)
+	p.do(`window.fetch = real, held()`)
 	p.until("maket", `document.querySelectorAll(".lay-area").length === 3 && ow.edit.print_forms.length === 2 && ow.edit.print_forms[1].name === "BillLayout"`)
 	if got := p.str(`document.querySelector('[data-pf-xlsx="notes"]').textContent`); !strings.Contains(got, "B4 =SUM(C3:C3)") || strings.Contains(got, "cfg.") {
 		t.Errorf("köçmaganlar: %q", got)

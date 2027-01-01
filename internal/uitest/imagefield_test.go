@@ -58,6 +58,24 @@ func TestUI_ScriptSetsImage(t *testing.T) {
 
 	// Skript rasm va matnning yangi qiymatini oladi: öçirilganda, yuklangandan keyin va matndan çiqqanda.
 	seen := "(" + field("documents", "Photo", "seen") + ").value"
+	// Kursor matnda turganda skript uni almaştirdi, foydalanuvçi heç narsa yozmay çiqdi: matnning on_change'i işlamaydi.
+	rich := `document.querySelector(".rich-edit")`
+	p.click("matn", rich)
+	p.do(`document.execCommand("insertText", false, "boşqa ")`)
+	p.click("izoh", note)
+	p.until("matn skriptga yetdi", seen+`.startsWith("matn=")`)
+	p.do(`(() => { window.was = window.fetch; window.fetch = async (u, o) => { const r = await was(u, o);
+	  if (String(u).includes("/on-change")) await new Promise((go) => { window.held = go; }); return r; }; })()`)
+	p.fill("izoh", note, "tört")
+	p.click("matn", rich)
+	p.until("javob uşlandi", `!!window.held && document.activeElement === `+rich)
+	p.do(`window.fetch = was, held()`)
+	p.until("skript matni", rich+`.textContent === "qalin" && `+seen+` === `+js(logo))
+	p.click("izoh", note)
+	p.settle()
+	if got := p.str(seen); got != logo {
+		t.Errorf("skript qöygan matn foydalanuvçi tahriri deb olindi: %s", got)
+	}
 	p.click("öçiriş", `document.querySelector(".img-actions button:nth-child(2)")`)
 	p.until("böş rasm", seen+` === "rasm="`)
 	p.do(`(() => { window.real = window.fetch; window.ups = []; window.fetch = async (u, o) => { const r = await real(u, o);
