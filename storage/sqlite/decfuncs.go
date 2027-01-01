@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -99,6 +100,17 @@ func init() {
 		return n, nil
 	})
 	det("irm_dec_neg", 2, func(a []driver.Value) (driver.Value, error) {
+		if s, ok := a[0].(string); ok {
+			if n, frac, ok := shortDec(s); ok && int64(frac) == a[1] {
+				if n == 0 {
+					return strings.TrimPrefix(s, "-"), nil
+				}
+				if p, neg := strings.CutPrefix(s, "-"); neg {
+					return p, nil
+				}
+				return "-" + s, nil
+			}
+		}
 		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.Neg().StringFixed(sc), nil })
 	})
 	det("irm_dec_abs", 2, func(a []driver.Value) (driver.Value, error) {
@@ -289,6 +301,11 @@ func init() {
 
 	// IRM_DEC kollatsiyasi: decimal matnlarni SONLI solishtirish (tartib va tenglik: "10.5" = "10.50", "9" < "10").
 	msqlite.MustRegisterCollationUtf8("IRM_DEC", func(l, r string) int {
+		if x, fx, ok := shortDec(l); ok {
+			if y, fy, ok := shortDec(r); ok && fx == fy {
+				return cmp.Compare(x, y)
+			}
+		}
 		dl, e1 := decimal.NewFromString(l)
 		dr, e2 := decimal.NewFromString(r)
 		if e1 != nil || e2 != nil {
@@ -315,6 +332,36 @@ func decOf(v driver.Value) (d decimal.Decimal, ok bool, err error) {
 		return decOf(string(x))
 	}
 	return d, false, fmt.Errorf("decimal argumentda kutilmagan tur %T (float bo'lishi mumkin emas — AGENTS.md qoida 1)", v)
+}
+
+// shortDec - 18 belgigaça bölgan oddiy decimal matn ("-12.50" -> -1250, kasr 2 xona) butun son bölib. Har qatorda çaqiriladigan
+// funksiyalarning tez yöli: decimal.NewFromString dan bir necha marta tez va xotira olmaydi. ok=false - umumiy yöl kerak.
+func shortDec(s string) (n int64, frac int, ok bool) {
+	digits := strings.TrimPrefix(s, "-")
+	if len(digits) == 0 || len(s) > 18 || digits[0] == '.' || digits[len(digits)-1] == '.' {
+		return 0, 0, false
+	}
+	if digits[0] == '0' && len(digits) > 1 && digits[1] != '.' { // "007.25": natija kanonik şaklda çiqsin
+		return 0, 0, false
+	}
+	point := len(digits)
+	for i := 0; i < len(digits); i++ {
+		switch c := digits[i]; {
+		case c >= '0' && c <= '9':
+			n = n*10 + int64(c-'0')
+		case c == '.' && point == len(digits):
+			point = i
+		default:
+			return 0, 0, false
+		}
+	}
+	if point < len(digits) {
+		frac = len(digits) - point - 1
+	}
+	if len(digits) < len(s) {
+		n = -n
+	}
+	return n, frac, true
 }
 
 func scaleOf(v driver.Value) (int32, error) {
@@ -430,8 +477,6 @@ const (
 	aggMax
 )
 
-// decAgg — aniq decimal agregati. SUM/AVG: shkalaga tayyor matn; MIN/MAX: kirish matni saqlanadi (shkalasi o'zgarmaydi).
-// Bo'sh kirishda — NULL (SQL semantikasi).
 // singleAgg - qiymat örnidagi içki sörovning yagona qatori: 0 qator - NULL, 2 va undan köp - xato (PostgreSQL'dagi kabi).
 type singleAgg struct {
 	v   driver.Value
@@ -453,17 +498,31 @@ func (a *singleAgg) WindowInverse(*msqlite.FunctionContext, []driver.Value) erro
 func (a *singleAgg) WindowValue(*msqlite.FunctionContext) (driver.Value, error) { return a.v, nil }
 func (a *singleAgg) Final(*msqlite.FunctionContext)                             {}
 
+// decAgg — aniq decimal agregati. SUM/AVG: shkalaga tayyor matn; MIN/MAX: kirish matni saqlanadi (shkalasi o'zgarmaydi).
+// Bo'sh kirishda — NULL (SQL semantikasi).
 type decAgg struct {
 	kind  aggKind
 	scale int32
-	sum   decimal.Decimal
+	fast  int64           // şkalasi mos qisqa qiymatlar yiğindisi (10^scale marta katta butun son)
+	sum   decimal.Decimal // qolganlari: uzun, boşqa şkaladagi va fast'ga siğmagan qiymatlar
 	n     int64
 	best  decimal.Decimal
 	bestS string
 	has   bool
 }
 
+func (a *decAgg) total() decimal.Decimal { return a.sum.Add(decimal.New(a.fast, -a.scale)) }
+
 func (a *decAgg) Step(_ *msqlite.FunctionContext, args []driver.Value) error {
+	if s, ok := args[0].(string); ok && (a.kind == aggSum || a.kind == aggAvg) {
+		if v, frac, ok := shortDec(s); ok && frac == int(a.scale) {
+			if r := a.fast + v; (r > a.fast) == (v > 0) { // int64'dan oşmadi
+				a.fast = r
+				a.n++
+				return nil
+			}
+		}
+	}
 	d, ok, err := decOf(args[0])
 	if err != nil {
 		return err
@@ -497,12 +556,12 @@ func (a *decAgg) WindowValue(*msqlite.FunctionContext) (driver.Value, error) {
 		if a.n == 0 {
 			return nil, nil
 		}
-		return a.sum.StringFixed(a.scale), nil
+		return a.total().StringFixed(a.scale), nil
 	case aggAvg:
 		if a.n == 0 {
 			return nil, nil
 		}
-		return a.sum.DivRound(decimal.NewFromInt(a.n), a.scale).StringFixed(a.scale), nil
+		return a.total().DivRound(decimal.NewFromInt(a.n), a.scale).StringFixed(a.scale), nil
 	}
 	if !a.has {
 		return nil, nil

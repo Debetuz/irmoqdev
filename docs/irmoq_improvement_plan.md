@@ -458,6 +458,10 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   `-tags webview` va Linux arm64 faqat reliz kuni yig'ilardi; CI'dagi gofmt 6 papkani körmasdi. Endi `TestConfigTests` hamma `configs/*/tests` va
   `examples/*/tests` ni hozirgi va yangi yil soatida yurgizadi, 7 test örnida bitta işlaydigani bor, CI va `check.sh full` reliz yig'adigan hamma variantni
   tekşiradi.
+- [x] O159 (2027-01-02). SQLite'da sörov tilining önlik yiğindisi har qatorda shopspring/decimal orqali ötar edi, qoldiq va aylanma virtual jadvali esa sörovga
+  bitta jami kerak bölsa ham hamma resursni hamma ölçov kesimida hisoblar edi. Endi qisqa qiymatlar butun son bilan qöşiladi (uzun yoki boşqa şkaladagi qiymat
+  avvalgi aniq yöldan), `sqlgen.prune` keraksiz resurs va ölçovni taşlaydi (ikkala backend). Ölçov: 300 000 harakatli partiya registrida ombor qiymati 843 ->
+  181-409 ms, davr qoldiği 1744 -> 355 ms.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

@@ -66,6 +66,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   4 tilda: server kod va qiymatlarni beradi (`notes`, xatoda `info.notes`), baza özgarişlari ham şunday. Sxema xatosining javob kodi -
   `schema_invalid` (avval `invalid_request`). Maydonlar jadvalida ustun sarlavhalari, «Nomi» ustuni va turlarning oddiy nomlari bor, yangi maydonning
   identifikatori nomidan özi tuziladi («Цвет товара» - `tsvet_tovara`).
+- Hisobotlar va boş sahifa körsatkiçlari tezroq: SQLite bazasida pul va miqdor yiğindisi bir neça marta tez hisoblanadi, qoldiq va aylanma
+  jadvallarida faqat sörovga kerakli ustunlar hisoblanadi. Natija özgarmaydi (O159).
 
 ## 0.69.0 (2027-01-02)
 

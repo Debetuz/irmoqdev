@@ -192,7 +192,7 @@ func (g *gen) query(pq *storage.PlanQuery) (string, error) {
 				b.WriteString(" UNION ")
 			}
 		}
-		sql, err := g.selectStmt(s, pq.Columns, len(pq.Selects) > 1)
+		sql, err := g.selectStmt(s, pq)
 		if err != nil {
 			return "", err
 		}
@@ -215,7 +215,8 @@ func (g *gen) query(pq *storage.PlanQuery) (string, error) {
 	return b.String(), nil
 }
 
-func (g *gen) selectStmt(s *storage.PlanSelect, unified []storage.PlanColumn, union bool) (string, error) {
+func (g *gen) selectStmt(s *storage.PlanSelect, pq *storage.PlanQuery) (string, error) {
+	unified, union := pq.Columns, len(pq.Selects) > 1
 	var b strings.Builder
 	b.WriteString("SELECT ")
 	if s.Distinct {
@@ -234,13 +235,13 @@ func (g *gen) selectStmt(s *storage.PlanSelect, unified []storage.PlanColumn, un
 		}
 		b.WriteString(g.d.Item(op) + " AS " + Ident(it.Name))
 	}
-	src, err := g.source(s.From)
+	src, err := g.source(prune(s.From, s, pq.OrderBy))
 	if err != nil {
 		return "", err
 	}
 	b.WriteString(" FROM " + src)
 	for _, j := range s.Joins {
-		js, err := g.source(j.Source)
+		js, err := g.source(prune(j.Source, s, pq.OrderBy))
 		if err != nil {
 			return "", err
 		}
