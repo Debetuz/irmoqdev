@@ -92,6 +92,8 @@ func RunCallStoreContract(t *testing.T, s storage.CallStore) {
 	usage(nil, 0, "3 105 0.500001")
 	usage(&phone, 0, "1 65 0.3")
 	usage(&phone, time.Minute, "0 0 0")
+	local := "901234567" // operator şu raqamni mamlakat kodisiz yubordi: çeklov öşa
+	usage(&local, 0, "1 65 0.3")
 	usage(&hidden, 0, "1 30 0.2") // sinov qönğirogi yaşirin raqam hisobiga kirmaydi
 
 	if n, err := s.PurgeCalls(ctx, "sales", t0.Add(90*time.Minute)); err != nil || n != 2 {
@@ -103,22 +105,22 @@ func RunCallStoreContract(t *testing.T, s storage.CallStore) {
 		}
 	}
 
-	lease := func(holder string, now, until time.Duration, want bool) {
+	lease := func(holder string, ttl time.Duration, want bool) {
 		t.Helper()
-		if ok, err := s.LeaseLine(ctx, "Sales", holder, t0.Add(now), t0.Add(until)); err != nil || ok != want {
+		if ok, err := s.LeaseLine(ctx, "Sales", holder, ttl); err != nil || ok != want {
 			t.Fatalf("ijara %s: %v %v", holder, ok, err)
 		}
 	}
-	lease("A", 0, time.Minute, true)
-	lease("B", 30*time.Second, 90*time.Second, false)
-	lease("A", 30*time.Second, 90*time.Second, true)
-	lease("B", 80*time.Second, 3*time.Minute, false)
-	lease("B", 91*time.Second, 3*time.Minute, true)
-	lease("A", 92*time.Second, 3*time.Minute, false)
+	lease("A", time.Minute, true)
+	lease("B", time.Minute, false)
+	lease("A", 50*time.Millisecond, true) // özinikini uzaytiradi (yoki qisqartiradi)
+	time.Sleep(100 * time.Millisecond)
+	lease("B", time.Minute, true)
+	lease("A", time.Minute, false)
 	must(s.ReleaseLine(ctx, "sales", "A")) // begona ijara boşamaydi
-	lease("A", 92*time.Second, 3*time.Minute, false)
+	lease("A", time.Minute, false)
 	must(s.ReleaseLine(ctx, "SALES", "B"))
-	lease("A", 92*time.Second, 3*time.Minute, true)
+	lease("A", time.Minute, true)
 	must(s.ReleaseLine(ctx, "sales", "A"))
 
 	// Böş liniyaga birdan köp talabgor: faqat bittasi oladi.
@@ -126,7 +128,7 @@ func RunCallStoreContract(t *testing.T, s storage.CallStore) {
 	won := make(chan int, 8)
 	for i := range 8 {
 		wg.Go(func() {
-			if ok, err := s.LeaseLine(ctx, "sales", fmt.Sprint("h", i), t0, t0.Add(time.Minute)); err != nil {
+			if ok, err := s.LeaseLine(ctx, "sales", fmt.Sprint("h", i), time.Minute); err != nil {
 				t.Error(err)
 			} else if ok {
 				won <- i

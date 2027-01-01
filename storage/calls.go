@@ -58,9 +58,9 @@ type CallStore interface {
 	CallUsage(ctx context.Context, line string, phone *string, since time.Time) (PhoneUsage, error)
 	// PurgeCalls - liniyaning before dan eski suhbat matnlarini tozalaydi; qönğiroqning özi (vaqt, sarf) qoladi.
 	PurgeCalls(ctx context.Context, line string, before time.Time) (int, error)
-	// LeaseLine - liniyani until gaça holder ga beradi: böş, muddati ötgan yoki özining ijarasi bölsa true. Bitta bazaga ulangan
-	// ikki server bir loginda röyxatdan ötmaydi.
-	LeaseLine(ctx context.Context, line, holder string, now, until time.Time) (bool, error)
+	// LeaseLine - liniyani ttl ga holder ga beradi: böş, muddati ötgan yoki özining ijarasi bölsa true. Bitta bazaga ulangan
+	// ikki server bir loginda röyxatdan ötmaydi. Muddat baza soati bilan: serverlar soati farq qilişi mumkin.
+	LeaseLine(ctx context.Context, line, holder string, ttl time.Duration) (bool, error)
 	// BasePlace - bazaning joyi (kompyuter va fayl, yoki PostgreSQL klasteri va baza raqami): sinov uçun oçilgan nusxa asosiy
 	// baza örniga mijozlarga javob bermasin. Xotiradagi bazada "".
 	BasePlace(ctx context.Context) (string, error)

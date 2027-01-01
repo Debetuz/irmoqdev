@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math/rand/v2"
 	"net"
-	"net/netip"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/voice"
@@ -59,11 +58,8 @@ func (c *Call) Read(out func([]int16)) {
 			media, pt := c.media, c.payload
 			c.mu.Unlock()
 			if from := src.Addr().Unmap(); from == media {
-				if seq, data, ok := parseRTP(buf[:n], pt); ok && !(started && int16(seq-last) <= 0 && int16(seq-last) > -100) {
+				if seq, data, ok := parseRTP(buf[:n], pt); ok && !(started && int16(seq-last) <= 0 && int16(seq-last) > -100) && c.heardFrom(src, time.Now()) {
 					last, started, heard = seq, true, time.Now()
-					c.mu.Lock()
-					c.remote = netip.AddrPortFrom(from, src.Port())
-					c.mu.Unlock()
 					c.alive.Store(true)
 					pcm := make([]int16, len(data))
 					for i, b := range data {

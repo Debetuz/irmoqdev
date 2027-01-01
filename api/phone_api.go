@@ -1,13 +1,13 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -99,18 +99,18 @@ func (s *Server) phoneLangNames(def *metadata.PhoneLineDef) []string {
 
 // phonePut - PUT tanasi: berilmagan maydon özgarmaydi.
 type phonePut struct {
-	Enabled      bool                  `json:"enabled"`
-	Host         *string               `json:"host"`
-	User         *string               `json:"user"`
-	Password     *string               `json:"password"`
-	Key          *string               `json:"key"`
-	Own          *[]string             `json:"own"`
-	Model        *string               `json:"model"`
-	Voice        *string               `json:"voice"`
-	Limits       *phoneLimits          `json:"limits"`
-	Prices       *metadata.PhonePrices `json:"prices"`
-	NotifyTo     *string               `json:"notify_to"`
-	ConfirmPlace bool                  `json:"confirm_place"` // boşqa bazada yoqilgan liniyani şu yerda yoqiş
+	Enabled      *bool           `json:"enabled"`
+	Host         *string         `json:"host"`
+	User         *string         `json:"user"`
+	Password     *string         `json:"password"`
+	Key          *string         `json:"key"`
+	Own          *[]string       `json:"own"`
+	Model        *string         `json:"model"`
+	Voice        *string         `json:"voice"`
+	Limits       json.RawMessage `json:"limits"` // içidagi berilmagan maydon ham özgarmaydi
+	Prices       json.RawMessage `json:"prices"`
+	NotifyTo     *string         `json:"notify_to"`
+	ConfirmPlace bool            `json:"confirm_place"` // boşqa bazada yoqilgan liniyani şu yerda yoqiş
 }
 
 func (s *Server) handlePhoneLinePut(w http.ResponseWriter, r *http.Request) {
@@ -132,7 +132,9 @@ func (s *Server) handlePhoneLinePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cfg := old
-	cfg.Enabled = req.Enabled
+	if req.Enabled != nil {
+		cfg.Enabled = *req.Enabled
+	}
 	if which, msg := s.phoneApply(def, &cfg, &req); which != "" {
 		badPhone(w, which, msg)
 		return
@@ -165,7 +167,7 @@ func (s *Server) handlePhoneLinePut(w http.ResponseWriter, r *http.Request) {
 		cfg.Place = place
 	}
 	// Ulanişga tegişli özgariş liniyani qayta ulaydi; qolgani (çeklov, narx, model) keyingi qönğiroqda öqiladi.
-	again := cfg.Enabled != old.Enabled || cfg.Host != old.Host || cfg.User != old.User || cfg.Password != old.Password || cfg.Place != old.Place || !slices.Equal(cfg.Own, old.Own)
+	again := !cfg.sameLink(old)
 	l := s.phoneLine(def.Name)
 	if again && cfg.Enabled && l != nil && l.calls.Load() > 0 {
 		writeError(w, errPhoneBusy)
@@ -224,8 +226,11 @@ func (s *Server) phoneApply(def *metadata.PhoneLineDef, cfg *phoneConfig, req *p
 			return x.name, x.name + " notöğri"
 		}
 	}
-	if req.Limits != nil {
-		l := *req.Limits
+	if len(req.Limits) > 0 {
+		l := cfg.Limits
+		if err := phoneMerge(req.Limits, &l); err != nil {
+			return "limits", err.Error()
+		}
 		for _, x := range []struct{ v, top int }{{l.CallMinutes, 60}, {l.DayMinutes, 1440}, {l.NumberMinutes, 1440}, {l.NumberCalls, 1000}, {l.HiddenMinutes, 1440}, {l.KeepDays, 3650}} {
 			if x.v < 0 || x.v > x.top {
 				return "limits", "çeklov qiymati ruxsat etilgan oraliqda emas"
@@ -238,8 +243,11 @@ func (s *Server) phoneApply(def *metadata.PhoneLineDef, cfg *phoneConfig, req *p
 		}
 		cfg.Limits = l
 	}
-	if req.Prices != nil {
-		p := *req.Prices
+	if len(req.Prices) > 0 {
+		p := cfg.Prices
+		if err := phoneMerge(req.Prices, &p); err != nil {
+			return "prices", err.Error()
+		}
 		for _, v := range []*string{&p.AudioIn, &p.TextIn, &p.AudioOut, &p.TextOut} {
 			*v = strings.TrimSpace(*v)
 		}
@@ -274,6 +282,13 @@ func (s *Server) phoneApply(def *metadata.PhoneLineDef, cfg *phoneConfig, req *p
 		}
 	}
 	return "", ""
+}
+
+// phoneMerge - dst dagi qiymatlar ustiga faqat raw da bor maydonlar yoziladi.
+func phoneMerge(raw json.RawMessage, dst any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	return d.Decode(dst)
 }
 
 func notPlain(c rune) bool { return c <= ' ' || c >= 0x7f }
@@ -315,7 +330,7 @@ func (s *Server) handlePhoneTest(w http.ResponseWriter, r *http.Request) {
 		badPhone(w, "need_key", "SI kaliti kiritilmagan")
 		return
 	}
-	_, key, err := s.phoneUnseal(def.Name, cfg)
+	key, err := s.phoneKey(def.Name, cfg)
 	if err != nil {
 		badPhone(w, "secrets", err.Error())
 		return

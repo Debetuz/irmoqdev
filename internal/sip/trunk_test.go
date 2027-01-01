@@ -305,6 +305,30 @@ func TestCall(t *testing.T) {
 	if m = o.final(); m.Status != 200 {
 		t.Errorf("re-INVITE: %d", m.Status)
 	}
+	// Ovoz boşqa serverga köçdi; keçikkan eski sörov uni orqaga qaytarmaydi, takroriy paketga öşa javob.
+	media := func(want string) {
+		t.Helper()
+		until(t, "ovoz manzili "+want, func() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.media.String() == want })
+	}
+	o.send("INVITE", "", "k1", "e", 4, tag, from1, o.sdp("127.0.0.3"))
+	o.final()
+	media("127.0.0.3")
+	o.send("INVITE", "", "k1", "d", 3, tag, from1, o.sdp("127.0.0.2"))
+	if m = o.final(); m.Status != 500 {
+		t.Errorf("eski re-INVITE: %d", m.Status)
+	}
+	o.send("INVITE", "", "k1", "e", 4, tag, from1, o.sdp("127.0.0.3"))
+	if m = o.final(); m.Status != 200 {
+		t.Errorf("takroriy re-INVITE: %d", m.Status)
+	}
+	media("127.0.0.3")
+	// SDP siz sörov: biz manzilimizni aytamiz, operatorniki ACK da keladi.
+	o.send("INVITE", "", "k1", "f", 5, tag, from1, "")
+	if m = o.final(); m.Status != 200 || !strings.Contains(m.Body, "m=audio") {
+		t.Errorf("SDP siz re-INVITE: %d %s", m.Status, m.Body)
+	}
+	o.send("ACK", "", "k1", "g", 5, tag, from1, o.sdp("127.0.0.2"))
+	media("127.0.0.2")
 	c.Hangup("bye")
 	select {
 	case b := <-o.robotBy:
@@ -513,6 +537,8 @@ func TestCaller(t *testing.T) {
 		{map[string]string{"from": `<sip:712000000@op>`, "p-asserted-identity": "<tel:+998-90-111-22-33>"}, "+998901112233"},
 		{map[string]string{"from": `"Anonymous" <sip:anonymous@anonymous.invalid>;tag=1`}, ""},
 		{map[string]string{"from": `<sip:anonymous@x>`, "p-asserted-identity": "<sip:901112233@op>", "privacy": "id"}, ""},
+		{map[string]string{"from": `<sip:901112233@op>`, "privacy": "critical; id"}, ""},
+		{map[string]string{"from": `<sip:901112233@op>`, "privacy": "none"}, "901112233"},
 		{map[string]string{"from": `<sip:939998877@op>`, "diversion": "<sip:+998939998877@op>;reason=no-answer"}, ""},
 		{map[string]string{"from": `<sip:1001@op>`}, ""},
 	} {
@@ -541,6 +567,26 @@ func TestMediaAddress(t *testing.T) {
 		if c.media.String() != x.want {
 			t.Errorf("%s + %s: %s", x.src, x.sdp, c.media)
 		}
+	}
+}
+
+// TestMediaPort - ovoz bitta portdan olinadi: boşqa oqim javob ovozini öziga burib ololmaydi, port almaşgani esa jimlikdan
+// yoki operator xabaridan keyin qabul qilinadi.
+func TestMediaPort(t *testing.T) {
+	c, now := &Call{src: netip.MustParseAddrPort("8.8.8.8:5060")}, time.Now()
+	sdp := &offer{port: 4000, addr: netip.MustParseAddr("8.8.8.8")}
+	c.setRemote(sdp)
+	for _, x := range []struct {
+		port  uint16
+		after time.Duration
+		want  bool
+	}{{4002, 0, true}, {4002, time.Second, true}, {5555, time.Second, false}, {4002, 1500 * time.Millisecond, true}, {5555, 3 * time.Second, false}, {5555, 4 * time.Second, true}, {4002, 4 * time.Second, false}} {
+		if got := c.heardFrom(netip.AddrPortFrom(sdp.addr, x.port), now.Add(x.after)); got != x.want || got && c.remote.Port() != x.port || !got && c.remote.Port() == x.port {
+			t.Errorf("%+v: %v, ovoz %s ga ketadi", x, got, c.remote)
+		}
+	}
+	if c.setRemote(sdp); !c.heardFrom(netip.AddrPortFrom(sdp.addr, 4002), now.Add(4*time.Second)) {
+		t.Error("re-INVITE dan keyingi port olinmadi")
 	}
 }
 

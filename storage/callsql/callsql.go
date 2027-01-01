@@ -27,6 +27,7 @@ type Dialect struct {
 	Rebind  func(string) string // `?` -> backend belgisi
 	Exists  string              // irmoq_calls borligini qaytaradigan sörov
 	IntType string              // BIGINT / INTEGER
+	Now     string              // bazaning hozirgi vaqti, Unix millisoniya
 }
 
 // DDL - jadvallar.
@@ -146,8 +147,14 @@ func Usage(ctx context.Context, db DB, d Dialect, line string, phone *string, si
 	}
 	q, args := "SELECT seconds, cost FROM irmoq_calls WHERE line = ? AND started_at >= ?", []any{strings.ToLower(line), ms(since)}
 	if phone != nil {
-		q += " AND phone = ? AND test = 0"
-		args = append(args, *phone)
+		q += " AND test = 0"
+		if n := len(*phone); n >= 9 { // operator bitta raqamni mamlakat kodi bilan ham, usiz ham yuborişi mumkin
+			q += " AND phone LIKE ?"
+			args = append(args, "%"+(*phone)[n-9:])
+		} else {
+			q += " AND phone = ?"
+			args = append(args, *phone)
+		}
 	}
 	rows, err := db.QueryContext(ctx, d.Rebind(q), args...)
 	if err != nil {
@@ -187,10 +194,10 @@ func Purge(ctx context.Context, db DB, d Dialect, line string, before time.Time)
 }
 
 // Lease - storage.CallStore.LeaseLine: bitta şartli yozuv, ikki server bir vaqtda ega böla olmaydi.
-func Lease(ctx context.Context, db DB, d Dialect, line, holder string, now, until time.Time) (bool, error) {
-	res, err := db.ExecContext(ctx, d.Rebind("INSERT INTO irmoq_phone_lease (line, holder, until_at) VALUES (?, ?, ?) "+
+func Lease(ctx context.Context, db DB, d Dialect, line, holder string, ttl time.Duration) (bool, error) {
+	res, err := db.ExecContext(ctx, d.Rebind(fmt.Sprintf("INSERT INTO irmoq_phone_lease (line, holder, until_at) VALUES (?, ?, %s + %d) "+
 		"ON CONFLICT (line) DO UPDATE SET holder = excluded.holder, until_at = excluded.until_at "+
-		"WHERE irmoq_phone_lease.holder = excluded.holder OR irmoq_phone_lease.until_at < ?"), strings.ToLower(line), holder, ms(until), ms(now))
+		"WHERE irmoq_phone_lease.holder = excluded.holder OR irmoq_phone_lease.until_at < %s", d.Now, ttl.Milliseconds(), d.Now)), strings.ToLower(line), holder)
 	if err != nil {
 		return false, err
 	}

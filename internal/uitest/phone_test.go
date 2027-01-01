@@ -100,8 +100,16 @@ func TestUI_PhoneMicrophone(t *testing.T) {
 	p.until("tugadi", status+` === t("phone.talk_done")`)
 	s.Closed(t)
 
+	// Manzil özgarmasdan qayta çizilsa ham (til, körinişni saqlaş) eski sahifaning mikrofoni yoqiq qolmaydi.
+	p.click("yana gaplaşiş", phoneInput("talk"))
+	s = ai.Accept(t)
+	p.until("yana eşityapti", status+` === t("phone.talk_on")`)
+	p.do(`render()`)
+	s.Closed(t)
+	p.until("qayta çizildi", `!!document.querySelector("main a[href='#/phone-calls']")`)
+
 	p.click("jurnal", `document.querySelector("main a[href='#/phone-calls']")`)
-	row := `document.querySelector("main tr[data-call]")`
+	row := `[...document.querySelectorAll("main tr[data-call]")].at(-1)` // birinçi suhbat; yangisi tepada
 	p.until("jurnalda sinov", row+`?.textContent.includes("+998901234567") && `+row+`.textContent.includes(t("phone.test")) && `+row+`.textContent.includes(t("phone.end_caller"))`)
 	p.click("qator", row+`.firstChild`)
 	p.until("suhbat matni", `(() => { const x = document.querySelector(".phone-text")?.textContent || ""; return x.includes("Assalomu alaykum") && x.includes("olma bormi") && x.indexOf("Assalomu") < x.indexOf("olma"); })()`)

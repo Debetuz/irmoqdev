@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,7 +22,7 @@ import (
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
-// Telefon roboti (O148, AGENTS 88): `phone_lines:` eʼlon qilingan va administrator yoqqan bölsa, dastur SIP operatorga mijoz
+// Telefon roboti (O148, AGENTS 89): `phone_lines:` eʼlon qilingan va administrator yoqqan bölsa, dastur SIP operatorga mijoz
 // bölib ulanadi va kiruvçi qönğiroqqa ovozli SI javob beradi.
 //
 //	phone.go        sozlama, çeklovlar, liniya sikli va ijarasi
@@ -86,10 +87,11 @@ type phoneTimes struct {
 	lastCall                time.Duration // tugaşdan oldin ogohlantiriş
 	bye                     time.Duration // xayrlaşuv gapi kelmasa
 	save, renew, retry, min time.Duration
+	idle                    time.Duration // yoqilmagan liniya sozlamasi şunçada bir öqiladi (boşqa serverda yoqilgan bölişi mumkin)
 }
 
 var phoneDefaultTimes = phoneTimes{silence: 20 * time.Second, silenceEnd: 15 * time.Second, tool: 5 * time.Second, toolWait: 7 * time.Second, answer: 2 * time.Second,
-	lastCall: time.Minute, bye: 4 * time.Second, save: time.Minute, renew: 20 * time.Second, retry: 20 * time.Second, min: 30 * time.Second}
+	lastCall: time.Minute, bye: 4 * time.Second, save: time.Minute, renew: 20 * time.Second, retry: 20 * time.Second, min: 30 * time.Second, idle: time.Minute}
 
 type phoneState struct {
 	holder  string // ijara egasi: dasturning şu nusxasi
@@ -132,8 +134,12 @@ type phoneLine struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	calls  atomic.Int32 // ketayotgan haqiqiy suhbatlar
+	turn   sync.Mutex   // qönğiroq: oldingisining vaqti va sarfi jurnalga tuşgunça keyingisi çeklovni hisoblamaydi
+
+	purged time.Time // faqat sikl goroutine'ida
 
 	mu     sync.Mutex
+	till   time.Time // ijara muddati
 	code   string
 	trunk  *sip.Trunk
 	panics int // ketma-ket
@@ -155,6 +161,13 @@ func (l *phoneLine) state() (code string, status int, refused string) {
 		return st.Code, st.Status, st.Refused
 	}
 	return l.code, 0, ""
+}
+
+// holds - ijara hali bizda: baza javob bermay qolsa, muddati ötgaç yangi qönğiroq olinmaydi (uni boşqa server olgan bölişi mumkin).
+func (l *phoneLine) holds() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return time.Now().Before(l.till)
 }
 
 // connected - liniya operator bilan işlayapti (ulanmoqda yoki ulangan).
@@ -212,15 +225,24 @@ func phoneSecret(line, field string) string {
 }
 
 func (s *Server) phoneUnseal(line string, cfg phoneConfig) (password, key string, err error) {
+	if key, err = s.phoneKey(line, cfg); err != nil {
+		return "", "", err
+	}
 	v, err := s.phoneVault()
 	if err != nil {
 		return "", "", err
 	}
-	if password, err = v.Unseal(phoneSecret(line, "password"), cfg.Password); err != nil {
-		return "", "", err
-	}
-	key, err = v.Unseal(phoneSecret(line, "key"), cfg.Key)
+	password, err = v.Unseal(phoneSecret(line, "password"), cfg.Password)
 	return password, key, err
+}
+
+// phoneKey - SI kaliti: suhbat va sinovga operator paroli kerak emas (baza köçganda avval kalitning özi kiritilişi mumkin).
+func (s *Server) phoneKey(line string, cfg phoneConfig) (string, error) {
+	v, err := s.phoneVault()
+	if err != nil {
+		return "", err
+	}
+	return v.Unseal(phoneSecret(line, "key"), cfg.Key)
 }
 
 func (c phoneConfig) notifyTo() string {
@@ -319,17 +341,34 @@ func (s *Server) phoneAllowance(ctx context.Context, cs storage.CallStore, line 
 
 // ---- liniya sikli ----
 
-// StartPhone - yoqilgan liniyalarni işga tuşiradi (ctx bekor qilinguniça). Liniya eʼlon qilinmagan bölsa heç narsa qilmaydi.
+// StartPhone - liniyalarni yuritadi (ctx bekor qilinguniça). Liniya eʼlon qilinmagan bölsa faqat ctx eslab qolinadi:
+// konfiguratsiya qayta yuklanganda qöşilişi mumkin (phoneReload).
 func (s *Server) StartPhone(ctx context.Context) {
-	if len(s.reg().PhoneLines()) == 0 {
-		return
-	}
 	st := s.phone()
 	st.mu.Lock()
 	st.root = ctx
 	st.mu.Unlock()
 	for _, l := range s.reg().PhoneLines() {
 		s.phoneRestart(l.Name)
+	}
+}
+
+// phoneReload - sxema qayta yuklandi: yangi liniya işga tuşadi, olib taşlangani yopiladi. Qolganlarida yangi eʼlon (rol,
+// asboblar) keyingi qönğiroqdan işlaydi.
+func (s *Server) phoneReload() {
+	st := s.phone()
+	st.mu.Lock()
+	for key, l := range st.lines {
+		if s.reg().PhoneLine(l.def) == nil {
+			l.cancel()
+			delete(st.lines, key)
+		}
+	}
+	st.mu.Unlock()
+	for _, l := range s.reg().PhoneLines() {
+		if s.phoneLine(l.Name) == nil {
+			s.phoneRestart(l.Name)
+		}
 	}
 }
 
@@ -355,10 +394,14 @@ func (s *Server) phoneRestart(line string) {
 		if old != nil {
 			<-old.done // ikki ulaniş bir loginda röyxatdan ötmasin
 		}
-		for ctx.Err() == nil && s.phoneServe(ctx, l) {
+		for ctx.Err() == nil {
+			wait := s.phoneServe(ctx, l)
+			if wait == 0 {
+				return
+			}
 			select {
 			case <-ctx.Done():
-			case <-time.After(st.times.retry):
+			case <-time.After(wait):
 			}
 		}
 	}()
@@ -391,65 +434,92 @@ func (s *Server) stopPhone() <-chan struct{} {
 	return done
 }
 
-// phoneServe - liniyani bir marta yuritadi: ijara, operatorga ulaniş. true - biroz kutib yana urinib köriladi.
-func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (again bool) {
+// phonePurge - muddati ötgan suhbat matnlari öçiriladi, soatiga bir marta. Liniya öçiq bölsa ham: matn sinovdan ham qoladi.
+func (s *Server) phonePurge(ctx context.Context, cs storage.CallStore, l *phoneLine, cfg phoneConfig) {
+	if time.Since(l.purged) < time.Hour {
+		return
+	}
+	l.purged = time.Now()
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if n, err := cs.PurgeCalls(ctx, l.def, s.now().AddDate(0, 0, -cfg.Limits.withDefaults().KeepDays)); err != nil {
+		slog.Warn("telefon jurnali tozalanmadi", "line", l.def, "err", err)
+	} else if n > 0 {
+		slog.Info("telefon jurnali: eski suhbat matnlari öçirildi", "line", l.def, "count", n)
+	}
+}
+
+// phoneServe - liniyani bir marta yuritadi: ijara, operatorga ulaniş. Qaytadi - qançadan keyin yana urinib köriladi; 0 - töxtatilgan.
+func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Duration) {
+	st := s.phone()
 	defer func() {
 		if v := recover(); v != nil {
-			again = s.phonePanic(l, "liniya", v, nil)
+			if wait = st.times.retry; !s.phonePanic(l, "liniya", v, nil) {
+				wait = 0
+			}
 		}
 	}()
 	def := s.reg().PhoneLine(l.def)
 	cs, ok := s.Store.(storage.CallStore)
 	if def == nil || !ok {
-		return false
+		return 0
 	}
-	failed := func(err error) bool {
+	failed := func(err error) time.Duration {
 		if ctx.Err() == nil {
 			l.set(phoneBaseError, nil)
 			slog.Warn("telefon liniyasi", "line", def.Name, "err", err)
 		}
-		return true
+		return st.times.retry
+	}
+	off := func(code, why string) time.Duration { // sozlama kutiladi: uni şu bazadagi boşqa server özgartirişi ham mumkin
+		if old, _, _ := l.state(); why != "" && old != code {
+			slog.Warn("telefon liniyasi yoqilmadi: "+why, "line", def.Name)
+		}
+		l.set(code, nil)
+		return st.times.idle
 	}
 	cfg, err := s.phoneConfig(ctx, def.Name)
 	if err != nil {
 		return failed(err)
 	}
+	s.phonePurge(ctx, cs, l, cfg)
 	if !cfg.Enabled {
-		l.set(phoneOff, nil)
-		return false
+		return off(phoneOff, "")
 	}
 	password, key, err := s.phoneUnseal(def.Name, cfg)
 	if err != nil {
-		l.set(phoneOtherKey, nil)
-		slog.Warn("telefon liniyasi yoqilmadi", "line", def.Name, "err", err)
-		return false
+		return off(phoneOtherKey, err.Error())
 	}
 	if cfg.Host == "" || cfg.User == "" || key == "" {
-		l.set(phoneNoLogin, nil)
-		return false
+		return off(phoneNoLogin, "operator yoki SI maʼlumoti kiritilmagan")
 	}
 	place, err := cs.BasePlace(ctx)
 	if err != nil {
 		return failed(err)
 	}
 	if place != cfg.Place { // sinov uçun oçilgan nusxa haqiqiy mijozlarga eski narx bilan javob bermasin
-		l.set(phoneOtherPlace, nil)
-		slog.Warn("telefon liniyasi yoqilmadi: u boşqa bazada yoqilgan, bu - nusxa", "line", def.Name)
-		return false
+		return off(phoneOtherPlace, "u boşqa bazada yoqilgan, bu - nusxa")
 	}
 	if err := cs.EnsureCalls(ctx); err != nil {
 		return failed(err)
 	}
-	st := s.phone()
 	lease := func() (bool, error) {
-		now := time.Now()
-		return cs.LeaseLine(ctx, def.Name, st.holder, now, now.Add(phoneLeaseTTL))
+		at := time.Now() // muddat sörov ketgan paytdan: bazaniki undan erta tugamaydi
+		lctx, cancel := context.WithTimeout(ctx, phoneLeaseTTL/6)
+		defer cancel()
+		ok, err := cs.LeaseLine(lctx, def.Name, st.holder, phoneLeaseTTL)
+		if ok && err == nil {
+			l.mu.Lock()
+			l.till = at.Add(phoneLeaseTTL)
+			l.mu.Unlock()
+		}
+		return ok, err
 	}
 	if ok, err = lease(); err != nil {
 		return failed(err)
 	} else if !ok {
 		l.set(phoneLeased, nil)
-		return true
+		return st.times.retry
 	}
 	defer func() {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -463,52 +533,68 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (again bool) {
 			once.Do(func() { close(broken) })
 		}
 	}
+	var talks sync.WaitGroup
 	t, err := sip.Start(sip.Config{Host: cfg.Host, User: cfg.User, Password: password, Own: cfg.Own, Listen: st.listen, MaxCalls: 1,
 		Log:     func(f string, a ...any) { slog.Info("telefon: "+fmt.Sprintf(f, a...), "line", def.Name) },
 		OnPanic: onPanic},
-		func(c *sip.Call) { s.phoneAnswer(ctx, l, def, c, false, onPanic) })
+		func(c *sip.Call) {
+			talks.Add(1)
+			defer talks.Done()
+			now := s.reg().PhoneLine(l.def) // sxema qayta yuklangan bölişi mumkin
+			if now == nil || !l.holds() {
+				c.Reject(sip.EndShutdown)
+				return
+			}
+			s.phoneAnswer(ctx, l, now, c, false, onPanic)
+		})
 	if err != nil {
-		l.set(phoneNoLogin, nil)
-		slog.Warn("telefon liniyasi yoqilmadi", "line", def.Name, "err", err)
-		return false
+		return off(phoneNoLogin, err.Error())
 	}
 	l.set("", t)
 	stopped := phoneOff
-	defer func() { l.set(stopped, nil); t.Close() }()
+	defer func() {
+		l.set(stopped, nil)
+		t.Close()
+		talks.Wait() // oxirgi suhbat jurnalga tuşsin: yangi ulaniş çeklovni şundan hisoblaydi
+	}()
 	tick := time.NewTicker(st.times.renew)
 	defer tick.Stop()
-	till, purged := time.Now().Add(phoneLeaseTTL), time.Time{}
 	for {
-		if time.Since(purged) > time.Hour {
-			purged = time.Now()
-			if n, err := cs.PurgeCalls(ctx, def.Name, s.now().AddDate(0, 0, -cfg.Limits.withDefaults().KeepDays)); err != nil {
-				slog.Warn("telefon jurnali tozalanmadi", "line", def.Name, "err", err)
-			} else if n > 0 {
-				slog.Info("telefon jurnali: eski suhbat matnlari öçirildi", "line", def.Name, "count", n)
-			}
-		}
 		select {
 		case <-ctx.Done():
-			return false
+			return 0
 		case <-broken:
 			stopped = phoneBroken
 			s.phoneTell(l, cfg, "stopped", "phone.n_stopped", "")
-			return false
+			return 0
 		case <-tick.C:
 		}
 		switch ok, err := lease(); {
 		case err != nil:
-			if time.Now().After(till) { // ijara muddati ötdi: liniyani boşqa nusxa olgan bölişi mumkin
+			if !l.holds() { // liniyani boşqa nusxa olgan bölişi mumkin
 				stopped = phoneBaseError
 				return failed(err)
 			}
+			continue
 		case !ok:
 			stopped = phoneLeased
-			return true
-		default:
-			till = time.Now().Add(phoneLeaseTTL)
+			return st.times.retry
 		}
+		// Sozlamani boşqa server özgartirgan bölişi mumkin: öçirilgani darhol, qolgani suhbat tugagaç kuçga kiradi.
+		now, err := s.phoneConfig(ctx, def.Name)
+		if err != nil {
+			continue
+		}
+		if !now.Enabled || !now.sameLink(cfg) && l.calls.Load() == 0 {
+			return time.Millisecond
+		}
+		s.phonePurge(ctx, cs, l, now)
 	}
+}
+
+// sameLink - operatorga ulaniş maʼlumoti bir xil; qolgan sozlama har qönğiroqda qayta öqiladi.
+func (c phoneConfig) sameLink(o phoneConfig) bool {
+	return c.Enabled == o.Enabled && c.Host == o.Host && c.User == o.User && c.Password == o.Password && c.Place == o.Place && slices.Equal(c.Own, o.Own)
 }
 
 // phonePanic - kod xatosi uşlandi: dastur işlayveradi. false - ketma-ket köp, liniya töxtatiladi.

@@ -11091,6 +11091,7 @@ function phoneTalkBox(line) {
       if (stop !== end) return;
       stop = null;
       window.removeEventListener("hashchange", leave);
+      clearInterval(gone);
       if (mic) mic.getTracks().forEach((x) => x.stop());
       if (audio) audio.close();
       if (ws) ws.close();
@@ -11098,6 +11099,8 @@ function phoneTalkBox(line) {
       say.textContent = text;
     };
     const leave = () => end("");
+    // Sahifa manzil özgarmasdan ham qayta çiziladi (til, körinişni saqlaş): tugmasi yöq mikrofon yoqiq qolmasin.
+    const gone = setInterval(() => { if (!btn.isConnected) end(""); }, 500);
     stop = end;
     window.addEventListener("hashchange", leave);
     btn.textContent = pt("talk_stop");

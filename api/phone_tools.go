@@ -19,7 +19,7 @@ import (
 )
 
 // Telefon roboti asboblari (O148). Skriptga tuşgan narsa SI orqali notaniş odamga aytilişi mumkin, şuning uçun bu yerda
-// odatdagi "skript - işonçli kod" qoidasi işlamaydi (AGENTS 88):
+// odatdagi "skript - işonçli kod" qoidasi işlamaydi (AGENTS 89):
 //
 //   - sörov faqat liniya roli öqiy oladigan manbalardan, qator çeklovi bilan; query.privileged ham şunday;
 //   - yozadigan yagona joy - needs_offer asbobi: faqat yangi qoralama, rol yoza oladigan obyektda. Ötkaziş, özgartiriş,
@@ -28,8 +28,18 @@ import (
 
 // phoneRun - telefon işlovining bajarilişi, runProcessor ga ctx orqali boradi.
 type phoneRun struct {
-	call *businesslogic.PhoneCall
-	tool *metadata.PhoneToolDef // nil - qönğiroq boşi yoki oxiri (handler)
+	call  *businesslogic.PhoneCall
+	tool  *metadata.PhoneToolDef // nil - qönğiroq boşi yoki oxiri (handler)
+	wrote bool                   // COMMIT boşlangan: xato bölsa yozilgan-yozilmagani nomaʼlum
+}
+
+// phoneReplyErr - javob SI aytib ulguradigan hajmdami. Yozadigan asbobda yozişdan OLDIN tekşiriladi: aks holda hujjat saqlanib,
+// mijozga "saqlanmadi" deyilardi.
+func phoneReplyErr(call *businesslogic.PhoneCall) error {
+	if b, err := json.Marshal(call.Reply); err != nil || len(b) > phoneMaxReply {
+		return errors.Join(err, fmt.Errorf("call.reply juda katta (%d bayt, çegara %d): SI uni aytib ulgurmaydi", len(b), phoneMaxReply))
+	}
+	return nil
 }
 
 type phoneRunKey struct{}
@@ -81,6 +91,9 @@ func (s *Server) phoneWrites(ctx context.Context, run *phoneRun, res *businesslo
 	}
 	if len(res.Creates)+len(docs) > 0 && (run.tool == nil || !run.tool.NeedsOffer) {
 		return errors.New("bu telefon işlovi yoza olmaydi: faqat needs_offer asbobi, mijoz taklifga rozi bölgaç yozadi")
+	}
+	if err := phoneReplyErr(run.call); err != nil {
+		return err
 	}
 	p := principalFrom(ctx)
 	allowed := func(group, object string, fields map[string]any) error {
@@ -257,7 +270,7 @@ func phoneValues(p *metadata.ProcessorDef, refs *phoneRefs, m map[string]any) (m
 
 // ---- rozilik tartibi ----
 
-// Taklif holatlari: 0 yöq -> tayyor -> mijozga töliq aytildi -> mijoz javob berdi. Yoziş faqat oxirgisida (AGENTS 88): robot
+// Taklif holatlari: 0 yöq -> tayyor -> mijozga töliq aytildi -> mijoz javob berdi. Yoziş faqat oxirgisida (AGENTS 89): robot
 // summani aytmasdan yoki gapi bölinganda buyurtma yoza olmaydi, SI nima desa ham.
 const (
 	offerNone = iota
@@ -277,7 +290,6 @@ type phoneOffer struct {
 	voiced int64          // taklifdan keyin kelgan robot ovozi
 	mark   int64          // taklif gapi navbatning şu joyida tugaydi; -1 - gap hali tugamagan
 	cut    bool           // mijoz gapni bölgan
-	using  bool           // yozilyapti
 	answer string
 }
 

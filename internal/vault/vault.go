@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -94,6 +95,11 @@ func fromKey(key []byte) (*Vault, error) {
 
 func loadKey(file string) ([]byte, error) {
 	var last error
+	if st, err := os.Stat(file); err == nil && runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 { // nusxadan oçiq huquq bilan tiklangan
+		if err := os.Chmod(file, 0o600); err != nil {
+			return nil, fmt.Errorf("kalit faylini boşqalar öqiy oladi: %w", err)
+		}
+	}
 	for range 20 { // boşqa nusxa hozir yozayotgan bölsa kutiladi
 		b, err := os.ReadFile(file)
 		if err != nil {

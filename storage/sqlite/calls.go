@@ -11,7 +11,8 @@ import (
 )
 
 // Telefon roboti jurnali (O148): storage.CallStore - umumiy SQL storage/callsql'da.
-var callDialect = callsql.Dialect{Rebind: func(q string) string { return q }, IntType: "INTEGER", Exists: "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'irmoq_calls'"}
+var callDialect = callsql.Dialect{Rebind: func(q string) string { return q }, IntType: "INTEGER",
+	Now: "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)", Exists: "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'irmoq_calls'"}
 
 // EnsureCalls - storage.CallStore: jadvallar bir marta oçiladi (xato bölsa keyingi çaqiruvda yana urinadi).
 func (e *Engine) EnsureCalls(ctx context.Context) error {
@@ -49,8 +50,8 @@ func (e *Engine) PurgeCalls(ctx context.Context, line string, before time.Time) 
 	return callsql.Purge(ctx, e.db, callDialect, line, before)
 }
 
-func (e *Engine) LeaseLine(ctx context.Context, line, holder string, now, until time.Time) (bool, error) {
-	return callsql.Lease(ctx, e.db, callDialect, line, holder, now, until)
+func (e *Engine) LeaseLine(ctx context.Context, line, holder string, ttl time.Duration) (bool, error) {
+	return callsql.Lease(ctx, e.db, callDialect, line, holder, ttl)
 }
 
 func (e *Engine) ReleaseLine(ctx context.Context, line, holder string) error {

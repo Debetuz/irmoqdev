@@ -74,9 +74,19 @@ func TestPhoneAPI_Settings(t *testing.T) {
 	if p, k, err := b.srv.phoneUnseal("sales", cfg); p != "sir-parol" || k != "sir-kalit" || err != nil {
 		t.Fatalf("%q %q %v", p, k, err)
 	}
-	// Berilmagan maydon özgarmaydi, böş parol - öçiriladi.
+	// Berilmagan maydon özgarmaydi (liniya yoqilgani ham), böş parol - öçiriladi.
+	if code, out, text := b.put(map[string]any{"voice": "Kore"}); code != 200 || out["enabled"] != true || out["voice"] != "Kore" {
+		t.Fatalf("%d %s", code, text)
+	}
 	if code, out, text := b.put(map[string]any{"enabled": false, "voice": "Puck"}); code != 200 || out["host"] != "sip.example.uz" || out["key_set"] != true || out["voice"] != "Puck" || out["limits"].(map[string]any)["day_cost"] != "2.5" {
 		t.Fatalf("%d %s", code, text)
+	}
+	// Çeklov va narx ham maydonma-maydon.
+	if code, out, text := b.put(map[string]any{"limits": map[string]any{"number_calls": 3}, "prices": map[string]any{"audio_in": "4"}}); code != 200 || fmt.Sprint(out["limits"]) != fmt.Sprint(map[string]any{"call_minutes": 10, "day_minutes": 30, "number_minutes": 15, "number_calls": 3, "hidden_minutes": 20, "day_cost": "2.5", "keep_days": 90}) {
+		t.Fatalf("%d %s", code, text)
+	}
+	if code, out, text := b.put(map[string]any{"limits": map[string]any{"day_minute": 3}}); code != 400 || infoPhone(out) != "limits" {
+		t.Fatalf("nomaʼlum çeklov: %d %s", code, text)
 	}
 	if code, out, text := b.put(map[string]any{"password": ""}); code != 200 || out["password_set"] != false || out["key_set"] != true {
 		t.Fatalf("%d %s", code, text)
@@ -190,6 +200,11 @@ func TestPhoneAPI_Test(t *testing.T) {
 	b := newPhoneBench(t, false, nil)
 	resp, out := doJSON(t, "POST", b.ts.URL+"/api/v1/phone/lines/sales/test", nil)
 	if resp.StatusCode != 200 || out["ok"] != true {
+		t.Fatalf("%d %v", resp.StatusCode, out)
+	}
+	// Operator paroli oçilmasa ham (baza köçgan) kalitni sinaş mumkin.
+	b.config(func(c *phoneConfig) { c.Password = strings.Replace(c.Password, "enc:v1:", "enc:v1:00", 1) })
+	if resp, out := doJSON(t, "POST", b.ts.URL+"/api/v1/phone/lines/sales/test", nil); resp.StatusCode != 200 || out["ok"] != true {
 		t.Fatalf("%d %v", resp.StatusCode, out)
 	}
 	b.srv.phone().liveURL = "ws://127.0.0.1:1"

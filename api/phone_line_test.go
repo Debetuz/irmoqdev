@@ -2,20 +2,25 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/llm/livetest"
 	"github.com/Debetuz/irmoqdev/internal/sip"
 	"github.com/Debetuz/irmoqdev/internal/voice"
 	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
 // Liniya sikli: haqiqiy SIP va RTP paketlari, soxta operator (UDP) va soxta Gemini.
@@ -27,7 +32,8 @@ type phoneOperator struct {
 	robot *net.UDPAddr
 	regs  []string // Expires qiymatlari
 	uri   string
-	heard int // robotdan kelgan baland ovoz namunalari
+	tag   string // oxirgi javobdagi robot belgisi (To tag)
+	heard int    // robotdan kelgan baland ovoz namunalari
 	resp  chan *sip.Message
 	byes  chan *sip.Message
 	n     int
@@ -113,7 +119,8 @@ func (o *phoneOperator) call(id, phone string) (rtp *net.UDPAddr, status int) {
 			if m.Status < 200 || m.Get("call-id") != id {
 				continue
 			}
-			o.send("ACK", id, 1, phone, sip.Param(m.Get("to"), "tag"), "")
+			o.tag = sip.Param(m.Get("to"), "tag")
+			o.send("ACK", id, 1, phone, o.tag, "")
 			if m.Status == 200 {
 				var p int
 				fmt.Sscanf(m.Body[strings.Index(m.Body, "m=audio ")+8:], "%d", &p)
@@ -148,6 +155,7 @@ func (b *phoneBench) startLine(o *phoneOperator, change func(*phoneConfig)) {
 	b.t.Helper()
 	b.srv.phone().times.retry = 50 * time.Millisecond
 	b.srv.phone().times.renew = 50 * time.Millisecond
+	b.srv.phone().times.idle = 50 * time.Millisecond
 	b.config(func(c *phoneConfig) {
 		c.Host = o.host()
 		if change != nil {
@@ -256,14 +264,13 @@ func TestPhoneLine_States(t *testing.T) {
 	defer cancel()
 	srv.StartPhone(ctx)
 	waitLine(t, srv, phoneOff)
-	<-srv.phoneLine("sales").done
+	<-srv.stopPhone()
 	if _, err := os.Stat(key); err == nil {
 		t.Error("liniya öçiq, lekin kalit fayli tuzildi")
 	}
 	if n, err := srv.Store.Count(ctx, storage.Query{Table: "irmoq_calls"}); err == nil {
 		t.Errorf("liniya öçiq, lekin jadval oçildi: %d", n)
 	}
-	<-srv.stopPhone()
 
 	b := newPhoneBench(t, false, nil)
 	o := newPhoneOperator(t)
@@ -308,11 +315,11 @@ func TestPhoneLine_Lease(t *testing.T) {
 		second.StartPhone(ctx)
 		waitLine(t, second, phoneLeased)
 		// Baza yozuvi boşqasiga ötdi (masalan tarmoq uzilib qaytdi): birinçisi telefonni darhol boşatadi.
-		cs, now := b.srv.Store.(storage.CallStore), time.Now()
+		cs := b.srv.Store.(storage.CallStore)
 		if err := cs.ReleaseLine(ctx, "sales", b.srv.phone().holder); err != nil {
 			t.Fatal(err)
 		}
-		if ok, err := cs.LeaseLine(ctx, "sales", "begona", now, now.Add(700*time.Millisecond)); err != nil {
+		if ok, err := cs.LeaseLine(ctx, "sales", "begona", 700*time.Millisecond); err != nil {
 			t.Fatal(err)
 		} else if ok {
 			waitLine(t, b.srv, phoneLeased)
@@ -322,6 +329,136 @@ func TestPhoneLine_Lease(t *testing.T) {
 		waitLine(t, second, lineOnline)
 		<-second.stopPhone()
 	})
+}
+
+// TestPhoneLine_OtherServer - sozlama boşqa serverda özgardi: öçirilgani ham, qayta yoqilgani ham şu yerda kuçga kiradi.
+func TestPhoneLine_OtherServer(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	o := newPhoneOperator(t)
+	b.startLine(o, nil)
+	waitLine(t, b.srv, lineOnline)
+	b.config(func(c *phoneConfig) { c.Enabled = false }) // bazaga yozildi, phoneRestart çaqirilmadi
+	waitLine(t, b.srv, phoneOff)
+	b.config(func(c *phoneConfig) { c.Host = o.host() })
+	waitLine(t, b.srv, lineOnline)
+}
+
+// noLease - ijara sörovi javobsiz qoladigan baza.
+type noLease struct {
+	*sqlite.Engine
+	fail atomic.Bool
+}
+
+func (n *noLease) LeaseLine(ctx context.Context, line, holder string, ttl time.Duration) (bool, error) {
+	if n.fail.Load() {
+		return false, errors.New("baza javob bermadi")
+	}
+	return n.Engine.LeaseLine(ctx, line, holder, ttl)
+}
+
+// TestPhoneLine_LeaseLost - baza javob bermay, ijara muddati ötdi: liniyani boşqa server olgan bölişi mumkin, qönğiroq olinmaydi.
+func TestPhoneLine_LeaseLost(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	st := &noLease{Engine: b.srv.Store.(*sqlite.Engine)}
+	b.srv.Store = st
+	o := newPhoneOperator(t)
+	b.startLine(o, nil)
+	waitLine(t, b.srv, lineOnline)
+	st.fail.Store(true)
+	time.Sleep(200 * time.Millisecond)
+	if got, _, _ := b.srv.phoneLine("sales").state(); got != lineOnline {
+		t.Fatalf("muddat ötmay turib uzildi: %s", got)
+	}
+	l := b.srv.phoneLine("sales")
+	l.mu.Lock()
+	l.till = time.Now().Add(-time.Millisecond)
+	l.mu.Unlock()
+	waitLine(t, b.srv, phoneBaseError)
+	st.fail.Store(false)
+	waitLine(t, b.srv, lineOnline)
+}
+
+// TestPhoneLine_Reload - sxema qayta yuklandi (▶): yangi rol keyingi qönğiroqdan işlaydi, olib taşlangan liniya yopiladi, qaytgani oçiladi.
+func TestPhoneLine_Reload(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	o := newPhoneOperator(t)
+	b.startLine(o, nil)
+	waitLine(t, b.srv, lineOnline)
+	reload := func(change func(fstest.MapFS)) {
+		t.Helper()
+		if _, err := b.srv.reloadSchema(httptest.NewRequest("POST", "/", nil), phoneReg(t, change), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	title := func(id string) string {
+		t.Helper()
+		got := make(chan *livetest.Session, 1)
+		go func() { got <- b.ai.Accept(t) }()
+		if _, status := o.call(id, "+998901112233"); status != 200 {
+			t.Fatalf("%d", status)
+		}
+		r := (<-got).Tool(t, "PhoneBad", map[string]any{"mode": "debt"})
+		o.send("BYE", id, 2, "+998901112233", o.tag, "")
+		for end := time.Now().Add(10 * time.Second); b.srv.phoneLine("sales").calls.Load() > 0; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("qönğiroq tugamadi")
+			}
+		}
+		return fmt.Sprint(r["error"])
+	}
+	if got := title("r1"); got == "<nil>" {
+		t.Fatal("rol qarzni öqidi")
+	}
+	before := b.srv.phoneLine("sales")
+	reload(func(fs fstest.MapFS) {
+		fs["roles/robot.yaml"].Data = []byte("kind: role\nname: PhoneRobot\npermissions:\n  catalogs: {Items: [read], Debts: [read]}\n  documents: {Order: [read, write]}\n")
+	})
+	if b.srv.phoneLine("sales") != before {
+		t.Fatal("qayta yuklaş ulanişni uzdi")
+	}
+	if got := title("r2"); got != "<nil>" {
+		t.Fatalf("yangi rol işlamadi: %s", got)
+	}
+	reload(func(fs fstest.MapFS) {
+		fs["app.yaml"].Data = []byte("kind: app\n")
+		for _, x := range []string{"call", "find", "quote", "order", "bad"} {
+			delete(fs, "processors/"+x+".yaml")
+		}
+	})
+	if b.srv.phoneLine("sales") != nil {
+		t.Fatal("olib taşlangan liniya qoldi")
+	}
+	<-before.done
+	reload(nil)
+	waitLine(t, b.srv, lineOnline)
+}
+
+// TestPhoneLine_Purge - suhbat matni liniya öçiq bölsa ham muddatida öçadi.
+func TestPhoneLine_Purge(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	cs := b.srv.Store.(storage.CallStore)
+	for id, days := range map[string]int{"eski": 100, "yangi": 10} {
+		if err := cs.SaveCall(context.Background(), storage.PhoneCallRecord{ID: id, Line: "sales", StartedAt: time.Now().AddDate(0, 0, -days), Seconds: 5, Detail: `{"texts":[]}`}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.startLine(newPhoneOperator(t), func(c *phoneConfig) { c.Enabled = false })
+	waitLine(t, b.srv, phoneOff)
+	text := func(id string) string {
+		r, err := cs.GetCall(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Detail
+	}
+	for end := time.Now().Add(5 * time.Second); text("eski") != ""; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("eski suhbat matni qoldi")
+		}
+	}
+	if text("yangi") == "" {
+		t.Fatal("yangi suhbat matni öçdi")
+	}
 }
 
 // TestPhoneLine_Broken - ketma-ket 3 ta kod xatosi: liniya töxtaydi, dastur esa işlayveradi.

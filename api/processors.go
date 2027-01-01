@@ -450,6 +450,9 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 				}
 				return once.commit(ctx, tx, docs)
 			}
+			if phone != nil {
+				phone.wrote = true // şundan oldingi xato aniq yozilmagan, COMMIT niki esa nomaʼlum
+			}
 			return nil
 		})
 		if err != nil {

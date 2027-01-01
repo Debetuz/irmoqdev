@@ -17,7 +17,8 @@ Uç xil odam uç joyda işlaydi:
 | Administrator | «Настройки -> Телефонный робот» | operator va SI login-kalitlari, çeklovlar, narx, kimga xabar boradi |
 | Xodim | buyurtmalar röyxati, qönğiroqlar jurnali | qoralamani tekşiradi, mijozga qayta qönğiroq qiladi |
 
-`phone_lines:` yozilmagan yoki liniya öçiq bölsa: port ham, jadval ham, fon işi ham yöq.
+`phone_lines:` yozilmagan bölsa port ham, jadval ham, fon işi ham yöq. Yozilgan, lekin öçiq liniya portni oçmaydi: dastur daqiqada bir
+marta sozlama yoqilganini tekşiradi va muddati ötgan suhbat matnini öçiradi, xolos.
 
 ## 1. Eʼlon
 
@@ -91,7 +92,7 @@ call.reply({items: out})
   taşqi HTTP sörovi telefon işlovida rad etiladi.
 - `call.test` - administrator sozlama oynasidan mikrofon bilan sinayapti. Qoralama baribir haqiqiy: izohiga belgi qöying.
 
-Töliq namuna - `configs/savdo`: `processors/phone_*.yaml`, `modules/phone.yaml`, `roles/phone_robot.yaml`.
+Töliq namuna - `configs/savdo`: `processors/phone_*.yaml`, `modules/phone.tengo`, `roles/phone_robot.yaml`.
 
 ## 3. Platforma nimani kafolatlaydi
 
@@ -99,10 +100,20 @@ SI ham, mijoz ham özgartira olmaydigan qoidalar:
 
 1. Taklif tayyorlanmagan, mijozga töliq eşittirilmagan yoki u javob bermagan bölsa, yozadigan asbob bajarilmaydi. Mijoz gapni
    bölsa, robot summani qaytadan aytadi.
-2. Bitta qönğiroqda köpi bilan 2 ta buyurtma; bir buyurtma ikki marta yozilmaydi.
+2. Bitta qönğiroqda köpi bilan 2 ta buyurtma; bir buyurtma ikki marta yozilmaydi. Buyurtma yozilayotganda yangi hisob ham,
+   ikkinçi yoziş ham kutadi. Baza yoziş paytida javob bermasa (hujjat bor-yöqligi nomaʼlum), robot "saqlandi" ham, "saqlanmadi"
+   ham demaydi, şu suhbatda boşqa yozmaydi, xodimga esa "buyurtmani tekşiring" degan xabar boradi.
 3. Sörov ham, yoziş ham liniya roli bilan. Skript rol öqiy olmaydigan obyektni sörasa - xato (`query.privileged` ham).
 4. Raqam, narx va qoldiq faqat asbob natijasidan. SI hisoblagan son bazaga tuşmaydi.
 5. Robotdagi xato dasturni yiqitmaydi; uç marta ketma-ket xato bölsa liniya töxtaydi va masʼul xodimga xabar boradi.
+
+**Nimani kafolatlamaydi** - buni skript va xodim hal qiladi:
+
+- Taklifning **mazmuni**: platforma robot taklifdan keyin kamida 1 soniya gapirganini va ovozi mijozga yetganini biladi, lekin aynan
+  töğri summa aytilganini tekşirmaydi. Oxirgi 0,8 soniyasi bölinsa ham gap aytilgan hisoblanadi.
+- Mijozning **"ha"si**: uni SI tuşunadi. Platforma gapni `call.answer` da skriptga beradi, qoralama izohiga yozing.
+- Narx va qoldiqning **eskirgani**: yozadigan asbobda `call.offered` ni qayta hisoblang, farq bölsa yangi `call.offer` bering.
+- `reject` matni SI ga boradi, mijoz eşitişi mumkin: unga maxfiy narsa yozmang.
 
 ## 4. Çeklovlar
 
@@ -122,13 +133,18 @@ tuşadi. Şuni albatta yoqing - dastur yopiq turganida ham yagona yöl şu.
 
 Bir vaqtda bitta suhbat; ikkinçi mijoz "band" eşitadi.
 
+Çeklov qönğiroq boşida hisoblanadi: suhbat qolgan vaqtdan oşmaydi. Summa suhbat örtasida tugasa, robot xayrlaşişga ulguradi
+(30 soniyagaça), şuning uçun sarf çeklovdan biroz oşişi mumkin. Mikrofon bilan sinov ham kunlik daqiqa va summaga kiradi, lekin telefon
+suhbati bilan bir vaqtda ketsa ikkalasi ham oxirigaça boradi.
+
 ## 5. Sirlar
 
 SIP paroli va SI kaliti bazada **şifrlangan** holda turadi. Kalit bazadan taşqarida: Windows'da `%AppData%\IRMOQ\secret.key`,
 Linux'da `~/.config/IRMOQ/secret.key`, yoki `IRMOQ_SECRET_KEY` muhit özgaruvçisi (kamida 32 belgi). Oqibatlari:
 
 - bazani boşqa kompyuterga köçirsangiz, parol va kalitni qayta kiritasiz;
-- baza nusxasini oçsangiz (şu kompyuterda ham), liniya özi yoqilmaydi: mijozlarga eski nusxa javob bermaydi;
+- baza nusxasini oçsangiz (şu kompyuterda ham), liniya özi yoqilmaydi: mijozlarga eski nusxa javob bermaydi. PostgreSQL'da baza manzili
+  yoki porti özgarganda ham liniyani qayta tasdiqlab yoqasiz;
 - bitta bazaga ikki server ulansa, ikkalasiga bir xil `IRMOQ_SECRET_KEY` bering; telefonni ulardan bittasi yuritadi.
 
 ## 6. Operator
@@ -149,7 +165,8 @@ Kompyuterda port oçiş kerak emas: dastur özi operatorga ulanadi.
 3. Operator maʼlumotini kiriting, «Qönğiroqlarga javob bersin» ni belgilab saqlang. Holat belgisi özi yangilanadi; ulanmasa
    sababi yoziladi (login notöğri, server topilmadi va hokazo).
 
-Çeklov, narx, model va ovoz keyingi qönğiroqdan kuçga kiradi. Server, login va parolni suhbat ketayotganda özgartirib bölmaydi;
+Çeklov, narx, model va ovoz keyingi qönğiroqdan kuçga kiradi. Bitta bazada boşqa server yurituvçi liniyaga özgariş 20 soniyaçada yetib
+boradi. Server, login va parolni suhbat ketayotganda özgartirib bölmaydi;
 liniyani öçirsa böladi - suhbat ham uziladi.
 
 **Robot faqat dastur işlab turganda javob beradi.** Brauzer oynasi yopilgandan keyin oddiy rejimda dastur ham özi yopiladi.

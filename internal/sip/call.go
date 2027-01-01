@@ -47,7 +47,12 @@ type Call struct {
 	remote   netip.AddrPort
 	media    netip.Addr // ovoz faqat şu manzildan olinadi
 	payload  byte
-	quiet    bool // kutişga qöyilgan
+	quiet    bool      // kutişga qöyilgan
+	late     bool      // operator ovoz manzilini ACK da yuboradi (SDP siz re-INVITE)
+	from     uint16    // ovoz keladigan port: birinçi paketdan
+	fromAt   time.Time // şu portdan oxirgi paket
+	reSeq    int       // oxirgi re-INVITE raqami va javobi
+	reply    string
 }
 
 func (c *Call) ID() string            { return c.id }
@@ -81,7 +86,23 @@ func (c *Call) setRemote(o *offer) {
 	if a := o.addr; a.IsValid() && !a.IsUnspecified() && !a.IsMulticast() && (!private(a) || private(c.src.Addr())) {
 		c.media = a
 	}
-	c.remote = netip.AddrPortFrom(c.media, uint16(o.port))
+	c.remote, c.from = netip.AddrPortFrom(c.media, uint16(o.port)), 0
+}
+
+// portSilence - ovoz porti şunça jim bölsagina boşqa portga ötiladi (router manzilni almaştirgan).
+const portSilence = 2 * time.Second
+
+// heardFrom - şu portdagi paket suhbatnikimi. Operatorning boşqa oqimi yoki manzili soxtalaştirilgan paket ovozni burib
+// yubormasin: birinçi port eslab qolinadi.
+func (c *Call) heardFrom(src netip.AddrPort, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.from != 0 && c.from != src.Port() && now.Sub(c.fromAt) < portSilence {
+		return false
+	}
+	c.from, c.fromAt = src.Port(), now
+	c.remote = netip.AddrPortFrom(src.Addr().Unmap(), src.Port())
+	return true
 }
 
 func private(a netip.Addr) bool {
@@ -243,6 +264,7 @@ func (t *Trunk) handle(m *Message, src netip.AddrPort) {
 	case "ACK":
 		if c != nil && c.mine(m) {
 			c.ackOnce.Do(func() { close(c.acked) })
+			c.lateMedia(m)
 		}
 	case "CANCEL":
 		n, _, _ := strings.Cut(m.Get("cseq"), " ")
@@ -302,7 +324,7 @@ func (t *Trunk) onInvite(m *Message, src netip.AddrPort, c *Call) {
 		t.reply(m, src, 500, "Server Error", "")
 		return
 	}
-	c = &Call{t: t, id: m.Get("call-id"), phone: t.caller(m), invite: m, src: src, tag: randHex(8), fromTag: Param(m.Get("from"), "tag"), rtp: rtp,
+	c = &Call{t: t, id: m.Get("call-id"), phone: t.caller(m), invite: m, src: src, tag: randHex(8), fromTag: Param(m.Get("from"), "tag"), rtp: rtp, reSeq: seqOf(m),
 		acked: make(chan struct{}), byeDone: make(chan struct{}), done: make(chan struct{})}
 	c.setRemote(o)
 	c.answer = o.answer(t.localIP(src), c.rtpPort())
@@ -332,6 +354,18 @@ func (t *Trunk) reinvite(m *Message, src netip.AddrPort, c *Call) {
 		t.reply(m, src, 481, "Call Does Not Exist", "")
 		return
 	}
+	seq := seqOf(m)
+	c.mu.Lock()
+	last, reply := c.reSeq, c.reply
+	c.mu.Unlock()
+	if seq == last && reply != "" { // takroriy paket
+		t.send(reply, src)
+		return
+	}
+	if seq < last { // keçikkan eski sörov yangi ovoz manzilini bosib ketmasin
+		t.reply(m, src, 500, "Server Internal Error", "")
+		return
+	}
 	body := c.answer
 	if m.Body != "" {
 		o, err := parseSDP(m.Body)
@@ -342,8 +376,28 @@ func (t *Trunk) reinvite(m *Message, src netip.AddrPort, c *Call) {
 		c.setRemote(o)
 		body = o.answer(t.localIP(src), c.rtpPort())
 	}
-	t.send(response(m, src, 200, "OK", c.tag, "Contact: "+t.contact(src)+"\r\nContent-Type: application/sdp\r\n", body), src)
+	reply = response(m, src, 200, "OK", c.tag, "Contact: "+t.contact(src)+"\r\nContent-Type: application/sdp\r\n", body)
+	c.mu.Lock()
+	c.reSeq, c.reply, c.late = seq, reply, m.Body == ""
+	c.mu.Unlock()
+	t.send(reply, src)
 }
+
+// lateMedia - SDP siz re-INVITE ga biz manzilimizni aytganmiz, operatorniki esa ACK da keladi.
+func (c *Call) lateMedia(m *Message) {
+	c.mu.Lock()
+	late := c.late && c.reSeq == seqOf(m)
+	c.late = c.late && !late
+	c.mu.Unlock()
+	if !late || m.Body == "" {
+		return
+	}
+	if o, err := parseSDP(m.Body); err == nil {
+		c.setRemote(o)
+	}
+}
+
+func seqOf(m *Message) int { n, _, _ := strings.Cut(m.Get("cseq"), " "); return atoi(n) }
 
 // addressed - INVITE bizga atalganmi: röyxatdan ötişda berilgan tasodifiy belgi yoki öz raqamimiz (operator belgini raqamga
 // almaştirişi mumkin). Boşqasi rad etiladi va manzili sozlama oynasida körinadi.
@@ -380,6 +434,11 @@ func (t *Trunk) isOwn(number string) bool {
 // caller - mijoz raqami. Yönaltirilgan qönğiroqda operator mijoz örniga öz raqamimizni körsatişi mumkin: bunday va yaşirin
 // raqam "" böladi, aks holda hamma qönğiroq bitta mijozniki bölib qolardi.
 func (t *Trunk) caller(m *Message) string {
+	for _, p := range strings.FieldsFunc(strings.ToLower(m.Get("privacy")), func(r rune) bool { return r == ';' || r == ',' || r == ' ' }) {
+		if p == "id" || p == "user" || p == "header" { // mijoz raqamini yaşirgan, operator esa baribir körsatgan
+			return ""
+		}
+	}
 	var via []string
 	for _, k := range []string{"diversion", "history-info"} {
 		for _, v := range m.Header[k] {
@@ -387,10 +446,7 @@ func (t *Trunk) caller(m *Message) string {
 		}
 	}
 	from := append([]string{}, m.Header["from"]...)
-	if !strings.Contains(strings.ToLower(m.Get("privacy")), "id") {
-		from = append(append(from, m.Header["p-asserted-identity"]...), m.Header["remote-party-id"]...)
-	}
-	for _, v := range from {
+	for _, v := range append(append(from, m.Header["p-asserted-identity"]...), m.Header["remote-party-id"]...) {
 		n := numberOf(URIOf(v))
 		if n == "" || t.isOwn(n) {
 			continue

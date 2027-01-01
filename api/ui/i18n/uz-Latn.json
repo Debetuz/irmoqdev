@@ -1896,6 +1896,8 @@
   "phone.n_missed": "Telefon ({line}): {phone} qönğirogi olinmadi - {why}. Mijozga qayta qönğiroq qiling.",
   "phone.n_lost": "Telefon ({line}): {phone} bilan suhbat uzildi - {why}. Mijozga qayta qönğiroq qiling.",
   "phone.n_stopped": "Telefon ({line}): dastur xatosi sabab robot töxtatildi. Uni telefon roboti sozlamasida qayta yoqiş mumkin.",
+  "phone.n_unsure": "Telefon ({line}): {phone} buyurtmasi saqlangan-saqlanmagani nomaʼlum - baza javob bermadi. Buyurtmalar röyxatini tekşiring va mijozga qayta qönğiroq qiling.",
+  "phone.n_promised": "Telefon ({line}): {phone} bilan suhbatda dastur javob bermadi, buyurtma yozilmadi. Robot mijozga \"sotuvçi qayta qönğiroq qiladi\" dedi. Suhbat matni qönğiroqlar jurnalida.",
   "phone.end_robot": "robot xayrlaşdi",
   "phone.end_silence": "mijoz jim qoldi",
   "phone.end_time": "suhbat vaqti tugadi",

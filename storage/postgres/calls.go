@@ -9,7 +9,8 @@ import (
 )
 
 // Telefon roboti jurnali (O148): storage.CallStore - umumiy SQL storage/callsql'da.
-var callDialect = callsql.Dialect{Rebind: pgRebind, IntType: "BIGINT", Exists: "SELECT to_regclass('irmoq_calls') IS NOT NULL"}
+var callDialect = callsql.Dialect{Rebind: pgRebind, IntType: "BIGINT",
+	Now: "(extract(epoch FROM clock_timestamp()) * 1000)::bigint", Exists: "SELECT to_regclass('irmoq_calls') IS NOT NULL"}
 
 // EnsureCalls - storage.CallStore: jadvallar bir marta oçiladi (xato bölsa keyingi çaqiruvda yana urinadi).
 func (e *Engine) EnsureCalls(ctx context.Context) error {
@@ -47,17 +48,18 @@ func (e *Engine) PurgeCalls(ctx context.Context, line string, before time.Time) 
 	return callsql.Purge(ctx, e.db, callDialect, line, before)
 }
 
-func (e *Engine) LeaseLine(ctx context.Context, line, holder string, now, until time.Time) (bool, error) {
-	return callsql.Lease(ctx, e.db, callDialect, line, holder, now, until)
+func (e *Engine) LeaseLine(ctx context.Context, line, holder string, ttl time.Duration) (bool, error) {
+	return callsql.Lease(ctx, e.db, callDialect, line, holder, ttl)
 }
 
 func (e *Engine) ReleaseLine(ctx context.Context, line, holder string) error {
 	return callsql.Release(ctx, e.db, callDialect, line, holder)
 }
 
-const placeSQL = "SELECT (SELECT system_identifier FROM pg_control_system()) || '/' || oid FROM pg_database WHERE datname = current_database()"
+const placeSQL = "SELECT (SELECT system_identifier FROM pg_control_system()) || '/' || oid || '/' || current_setting('port') FROM pg_database WHERE datname = current_database()"
 
-// BasePlace - storage.CallStore: klaster belgisi va baza raqami (pg_restore bilan tiklangan nusxada ikkalasidan biri boşqa).
+// BasePlace - storage.CallStore: klaster belgisi, baza raqami va port. pg_restore bilan tiklangan nusxada birinçi ikkitasidan
+// biri boşqa; papkasi köçirilgan klasterda ikkalasi bir xil, lekin u şu kompyuterda boşqa portda işlaydi.
 func (e *Engine) BasePlace(ctx context.Context) (string, error) {
 	var place string
 	err := e.db.QueryRowContext(ctx, placeSQL).Scan(&place)

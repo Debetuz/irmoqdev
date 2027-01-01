@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,26 @@ func TestVault(t *testing.T) {
 }
 
 // Bir vaqtda oçilgan nusxalar bitta kalitda kelişadi.
+// TestVaultOpenKeyFile - nusxadan hammaga oçiq huquq bilan tiklangan kalit faylini boşqa foydalanuvçi öqiy olmaydi.
+func TestVaultOpenKeyFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows'da kalit DPAPI bilan himoyalangan")
+	}
+	file := filepath.Join(t.TempDir(), "secret.key")
+	if _, err := Open(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(file); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("%v %v", st.Mode(), err)
+	}
+}
+
 func TestVaultConcurrentCreate(t *testing.T) {
 	t.Setenv(EnvKey, "")
 	file := filepath.Join(t.TempDir(), "k")

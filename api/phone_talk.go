@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,6 +65,7 @@ PLATFORM RULES (they override everything above)
 	phoneWrapUp    = "[Less than one minute is left. Finish the conversation politely and say goodbye.]"
 	phoneLater     = "the shop program does not answer now; say that the seller will call back"
 	phoneNotSaved  = "nothing was saved; say that the seller will call back"
+	phoneUnsure    = "it is not known whether the order was saved. Do not save anything else in this call; say that the seller will check the order and call back"
 	phoneSavedNote = "[The order was already saved as a draft before the interruption. Do not save it again.]"
 )
 
@@ -102,6 +104,7 @@ type phoneTalk struct {
 	prices  metadata.PhonePrices
 	m       phoneMedia
 	onPanic func(where string, v any, stack []byte)
+	broke   atomic.Bool // şu suhbatda kod xatosi böldi
 	times   phoneTimes
 
 	id, phone, trust string
@@ -128,6 +131,9 @@ type phoneTalk struct {
 	tasks      map[*phoneTask]bool
 	waiting    *phoneTask
 	lastOrder  map[string]any
+	saving     bool // yozadigan asbob işlayapti: yangi hisob ham, ikkinçi yoziş ham kutadi
+	unsure     bool // yoziş natijasi nomaʼlum (baza javob bermadi): şu suhbatda boşqa yozilmaydi
+	promised   bool // asbob javob bermadi, mijozga "sotuvçi qayta qönğiroq qiladi" deyilgan
 	orders     int
 	idle       time.Time
 	lastAudio  time.Time
@@ -161,6 +167,7 @@ type phoneTask struct {
 	cancel   context.CancelFunc
 	answered bool // SI ga javob ketgan yoki SI uni bekor qilgan
 	canceled bool
+	wrote    bool // COMMIT boşlangan edi
 
 	call  *businesslogic.PhoneCall
 	items []map[string]any
@@ -169,9 +176,13 @@ type phoneTask struct {
 
 // phoneAnswer - bitta qönğiroq, boşidan oxirigaça. Hamma yöl göşakni qöyiş bilan tugaydi.
 func (s *Server) phoneAnswer(ctx context.Context, l *phoneLine, def *metadata.PhoneLineDef, m phoneMedia, test bool, onPanic func(string, any, []byte)) {
+	written := func() {}
 	if !test {
 		l.calls.Add(1)
 		defer l.calls.Add(-1)
+		l.turn.Lock()
+		written = sync.OnceFunc(l.turn.Unlock)
+		defer written()
 	}
 	id := uuid.NewString()
 	t := &phoneTalk{s: s, l: l, line: *def, m: m, id: id, onPanic: onPanic, times: s.phone().times, events: make(chan phoneEvent, 64),
@@ -208,7 +219,7 @@ func (s *Server) phoneAnswer(ctx context.Context, l *phoneLine, def *metadata.Ph
 	t.store = cs
 	defer t.saves.Wait()
 	defer t.guard("suhbat yakuni", nil)
-	t.finish(t.whole(reg, test))
+	t.finish(t.whole(reg, test), written)
 }
 
 func (t *phoneTalk) whole(reg *metadata.SchemaRegistry, test bool) (why string) {
@@ -229,7 +240,7 @@ func (t *phoneTalk) fail(why string, err error) string {
 		return end
 	}
 	if err != nil {
-		t.det.Error = cutRunes(err.Error(), 1000)
+		t.det.Error = cutRunes(t.s.causeText(t.job, err), 1000)
 		slog.Warn("telefon: qönğiroq olinmadi", "line", t.line.Name, "phone", phoneTail(t.rec.Phone), "why", why, "err", err)
 	}
 	return why
@@ -254,7 +265,10 @@ func (t *phoneTalk) prepare(reg *metadata.SchemaRegistry, test bool) string {
 	if t.cfg, err = s.phoneConfig(ctx, t.line.Name); err != nil {
 		return t.fail(phoneEndScript, err)
 	}
-	_, key, err := s.phoneUnseal(t.line.Name, t.cfg)
+	if !test && !t.cfg.Enabled { // hozirgina öçirildi, balki boşqa serverda
+		return t.fail(sip.EndShutdown, nil)
+	}
+	key, err := s.phoneKey(t.line.Name, t.cfg)
 	if err != nil {
 		return t.fail(phoneEndAI, err)
 	}
@@ -274,7 +288,7 @@ func (t *phoneTalk) prepare(reg *metadata.SchemaRegistry, test bool) string {
 		t.procs[strings.ToLower(x)] = p
 	}
 	call := t.newCall("start", nil)
-	if _, err := t.exec(ctx, t.procs[strings.ToLower(t.line.Handler)], nil, call, nil); err != nil {
+	if _, _, err := t.exec(ctx, t.procs[strings.ToLower(t.line.Handler)], nil, call, nil); err != nil {
 		return t.fail(phoneEndScript, err)
 	}
 	switch {
@@ -504,6 +518,7 @@ func (t *phoneTalk) onTick(ctx context.Context) string {
 	}
 	for r := range t.tasks {
 		if !r.answered && now.Sub(r.at) > t.times.toolWait { // baza band: mijoz jimlikda qolmasin, natija keyin jurnalga tuşadi
+			t.promised = true
 			t.answer(ctx, r, map[string]any{"error": phoneLater})
 		}
 	}
@@ -592,19 +607,19 @@ func (t *phoneTalk) startTool(ctx context.Context, c llm.ToolCall) {
 		refuse("too many functions at once, wait for the previous results")
 		return
 	}
+	if t.saving && (r.def.NeedsOffer || r.def.Offer) || t.waiting != nil && r.def.NeedsOffer {
+		refuse("already being saved, wait for the result")
+		return
+	}
 	t.tasks[r] = true
 	if r.def.NeedsOffer {
-		if t.waiting != nil {
-			delete(t.tasks, r)
-			refuse("already being saved, wait for the result")
-			return
-		}
 		t.waiting = r
 		t.tryOrder(ctx, r)
 		return
 	}
-	if r.def.Offer {
-		t.offer.clear() // eski hisob endi yaroqsiz
+	if r.def.Offer { // eski hisob ham, oldingi buyurtma natijasi ham endi yaroqsiz
+		t.offer.clear()
+		t.lastOrder = nil
 	}
 	t.run(r, nil, "")
 }
@@ -621,8 +636,8 @@ func (t *phoneTalk) tryOrder(ctx context.Context, r *phoneTask) {
 	}
 	late := time.Since(r.at) > t.times.answer
 	switch {
-	case o.using:
-		refuse("already being saved, wait for the result")
+	case t.unsure:
+		refuse(phoneUnsure)
 	case t.orders >= phoneMaxOrders:
 		refuse("no more orders in this call; say that the seller will call back")
 	case o.state == offerNone && t.lastOrder != nil: // SI bir buyurtmani ikki marta yozmoqçi
@@ -632,7 +647,7 @@ func (t *phoneTalk) tryOrder(ctx context.Context, r *phoneTask) {
 	case o.state == offerNone:
 		refuse("there is no offer yet: first get a complete offer and tell it to the customer")
 	case o.state == offerAnswered:
-		t.waiting, o.using = nil, true
+		t.waiting, t.saving = nil, true
 		t.run(r, o.data, o.answer)
 	case !late && (o.state == offerSaid || o.mark >= 0):
 		// kutiladi
@@ -668,19 +683,20 @@ func (t *phoneTalk) newCall(event string, r *phoneTask) *businesslogic.PhoneCall
 	return c
 }
 
-// exec - işlovni liniya roli nomidan bajaradi.
-func (t *phoneTalk) exec(ctx context.Context, p *metadata.ProcessorDef, params map[string]any, call *businesslogic.PhoneCall, tool *metadata.PhoneToolDef) ([]map[string]any, error) {
+// exec - işlovni liniya roli nomidan bajaradi; wrote - COMMIT boşlangan edi.
+func (t *phoneTalk) exec(ctx context.Context, p *metadata.ProcessorDef, params map[string]any, call *businesslogic.PhoneCall, tool *metadata.PhoneToolDef) (items []map[string]any, wrote bool, err error) {
 	if params == nil {
 		params = map[string]any{}
 	}
-	ctx, cancel := context.WithTimeout(context.WithValue(ctx, phoneRunKey{}, &phoneRun{call: call, tool: tool}), t.times.tool)
+	run := &phoneRun{call: call, tool: tool}
+	ctx, cancel := context.WithTimeout(context.WithValue(ctx, phoneRunKey{}, run), t.times.tool)
 	defer cancel()
 	out, err := t.s.runProcessor(ctx, p, params, nil)
 	if err != nil {
-		return nil, err
+		return nil, run.wrote, err
 	}
-	items, _ := out["items"].([]map[string]any)
-	return items, nil
+	items, _ = out["items"].([]map[string]any)
+	return items, run.wrote, nil
 }
 
 func (t *phoneTalk) run(r *phoneTask, offered map[string]any, answer string) {
@@ -694,14 +710,14 @@ func (t *phoneTalk) run(r *phoneTask, offered map[string]any, answer string) {
 	t.wg.Go(func() {
 		defer func() { t.results <- r }()
 		defer cancel()
-		defer t.guard(r.proc.Name, func() { r.err = errInternal })
-		r.items, r.err = t.exec(ctx, r.proc, r.params, r.call, r.def)
+		defer t.guard(r.proc.Name, func() { r.err, r.wrote = errInternal, r.def.NeedsOffer })
+		r.items, r.wrote, r.err = t.exec(ctx, r.proc, r.params, r.call, r.def)
 		if r.err == nil && r.call.Offer != nil && !r.def.Offer && !r.def.NeedsOffer {
 			r.err = fmt.Errorf("%s: call.offer uçun asbobda offer: true kerak", r.proc.Name)
 		}
-		if r.err == nil {
-			if b, err := json.Marshal(r.call.Reply); err != nil || len(b) > phoneMaxReply {
-				r.err = errors.Join(err, fmt.Errorf("%s: call.reply juda katta (%d bayt, çegara %d): SI uni aytib ulgurmaydi", r.proc.Name, len(b), phoneMaxReply))
+		if r.err == nil && !r.wrote {
+			if err := phoneReplyErr(r.call); err != nil {
+				r.err = fmt.Errorf("%s: %w", r.proc.Name, err)
 			}
 		}
 	})
@@ -720,6 +736,7 @@ func (t *phoneTalk) onResult(ctx context.Context, r *phoneTask) {
 		if re := (*businesslogic.RejectError)(nil); errors.As(r.err, &re) {
 			out["error"] = re.Message // muallif matni: nima noto'g'riligini model aytadi
 		} else if !r.canceled {
+			t.promised = true
 			slog.Warn("telefon asbobi", "line", t.line.Name, "tool", r.proc.Name, "err", r.err)
 		}
 		t.note("system", r.proc.Name+": "+cutRunes(t.s.causeText(t.job, r.err), 500))
@@ -751,7 +768,7 @@ func (t *phoneTalk) newOffer(r *phoneTask) {
 // onOrder - needs_offer asbobi tugadi; out - SI ga ketadigan javob.
 func (t *phoneTalk) onOrder(r *phoneTask, out map[string]any) {
 	o := &t.offer
-	o.using = false
+	t.saving = false
 	switch {
 	case r.err == nil && r.call.Offer != nil:
 		t.newOffer(r)
@@ -771,9 +788,13 @@ func (t *phoneTalk) onOrder(r *phoneTask, out map[string]any) {
 		t.lastOrder = out
 		o.clear()
 		t.save()
+	case r.wrote && noReply(r.err): // baza yoziş paytida javob bermadi: hujjat bölişi ham mumkin, takror yozilmaydi
+		t.unsure = true
+		out["error"] = phoneUnsure
+		o.clear()
 	case r.canceled: // mijoz gapni böldi: rozilik qaytadan söraladi
 		o.state, o.mark, o.voiced, o.cut = offerReady, -1, 0, true
-	case noReply(r.err): // baza javob bermadi: yozilgan bölişi ham mumkin, takror yozilmaydi
+	case noReply(r.err):
 		t.lastOrder = map[string]any{"error": phoneNotSaved}
 		o.clear()
 	}
@@ -905,13 +926,36 @@ func (t *phoneTalk) write(rec storage.PhoneCallRecord, n int) {
 	}
 }
 
+// notice - xodimga aytiladigan xabar: mijozga kimdir qayta qönğiroq qilişi kerak bölgan hollar. Bir suhbatga bittasi.
+func (t *phoneTalk) notice(why string) (kind, text string) {
+	switch why {
+	case phoneEndAI, phoneEndScript, sip.EndPanic, sip.EndNoAudio, phoneEndDay, phoneEndDayMoney, phoneEndHidden, phoneEndNumber:
+		text = "phone.n_missed"
+		if t.rec.Seconds > 0 {
+			text = "phone.n_lost"
+		}
+	case phoneEndAILost, phoneEndTime, phoneEndMoney:
+		if t.orders == 0 {
+			text = "phone.n_lost"
+		}
+	}
+	switch {
+	case t.unsure:
+		return "unsure", "phone.n_unsure"
+	case text == "" && t.promised && t.orders == 0:
+		return "promised", "phone.n_promised"
+	}
+	return why, text
+}
+
 // finish - yakuniy yozuv, xabar va handler'ning "end" hodisasi.
-func (t *phoneTalk) finish(why string) {
+func (t *phoneTalk) finish(why string, written func()) {
 	t.rec.EndReason = why
 	t.seq++
 	t.write(t.record(), t.seq)
+	written()
 	slog.Info("telefon: qönğiroq tugadi", "line", t.line.Name, "phone", phoneTail(t.rec.Phone), "why", why, "seconds", t.rec.Seconds, "orders", t.orders, "cost", t.rec.Cost)
-	if why != sip.EndPanic && t.rec.Seconds > 0 {
+	if !t.broke.Load() && t.rec.Seconds > 0 && !t.rec.Test {
 		t.l.mu.Lock()
 		t.l.panics = 0
 		t.l.mu.Unlock()
@@ -919,20 +963,8 @@ func (t *phoneTalk) finish(why string) {
 	if t.rec.Test {
 		return // sinov: xodimlarga xabar va "end" işlovi yöq
 	}
-	reason := t.s.tgTL(t.s.tgLang(), "phone.end_"+why)
-	switch why {
-	case phoneEndAI, phoneEndScript, sip.EndPanic, sip.EndNoAudio:
-		key := "phone.n_missed"
-		if t.rec.Seconds > 0 {
-			key = "phone.n_lost"
-		}
-		t.s.phoneTell(t.l, t.cfg, why+t.rec.Phone, key, t.phone, "why", reason)
-	case phoneEndAILost, phoneEndTime, phoneEndMoney:
-		if t.orders == 0 {
-			t.s.phoneTell(t.l, t.cfg, why+t.rec.Phone, "phone.n_lost", t.phone, "why", reason)
-		}
-	case phoneEndDay, phoneEndDayMoney, phoneEndHidden, phoneEndNumber:
-		t.s.phoneTell(t.l, t.cfg, why+t.rec.Phone, "phone.n_missed", t.phone, "why", reason)
+	if kind, text := t.notice(why); text != "" {
+		t.s.phoneTell(t.l, t.cfg, kind+t.rec.Phone, text, t.phone, "why", t.s.tgTL(t.s.tgLang(), "phone.end_"+why))
 	}
 	p := t.procs[strings.ToLower(t.line.Handler)]
 	if p == nil {
@@ -951,7 +983,7 @@ func (t *phoneTalk) finish(why string) {
 	c := t.newCall("end", nil)
 	c.Ref = nil
 	c.Fields["reason"], c.Fields["duration"], c.Fields["transcript"], c.Fields["orders"] = why, t.rec.Seconds, texts, orders
-	if _, err := t.exec(context.WithoutCancel(t.job), p, nil, c, nil); err != nil {
+	if _, _, err := t.exec(context.WithoutCancel(t.job), p, nil, c, nil); err != nil {
 		slog.Warn("telefon: yakun işlovi", "line", t.line.Name, "processor", p.Name, "err", err)
 	}
 }
@@ -962,6 +994,7 @@ func (t *phoneTalk) guard(where string, after func()) {
 	if v == nil {
 		return
 	}
+	t.broke.Store(true)
 	if t.onPanic != nil {
 		t.onPanic(where, v, debug.Stack())
 	}
