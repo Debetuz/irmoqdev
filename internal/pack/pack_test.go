@@ -25,7 +25,7 @@ func TestPackOpenUnpack(t *testing.T) {
 	if err := os.CopyFS(tmpSchema, os.DirFS(schema)); err != nil {
 		t.Fatal(err)
 	}
-	for _, junk := range []string{"demo.db", ".git/HEAD", "auth.json", "x.log"} {
+	for _, junk := range []string{"demo.db", ".git/HEAD", "auth.json", "app.db.auth.json", "app.db.oidc.json", "x.log"} {
 		p := filepath.Join(tmpSchema, filepath.FromSlash(junk))
 		_ = os.MkdirAll(filepath.Dir(p), 0o755)
 		_ = os.WriteFile(p, []byte("x"), 0o644)
@@ -48,7 +48,7 @@ func TestPackOpenUnpack(t *testing.T) {
 		closer.Close()
 		t.Fatalf("catalogs/units.yaml qadoqda yo'q: %v", err)
 	}
-	for _, junk := range []string{"demo.db", ".git/HEAD", "auth.json", "x.log"} {
+	for _, junk := range []string{"demo.db", ".git/HEAD", "auth.json", "app.db.auth.json", "app.db.oidc.json", "x.log"} {
 		if _, err := fs.Stat(fsys, junk); err == nil {
 			t.Errorf("%s qadoqqa kirmasligi kerak edi", junk)
 		}
@@ -113,6 +113,19 @@ func TestPackOpenUnpack(t *testing.T) {
 // B78: konfiguratsiya testlari qadoqqa kirmaydi.
 func TestSkipFile_Tests(t *testing.T) {
 	for p, want := range map[string]bool{"tests": true, "tests/fifo.tengo": true, "catalogs/tests.yaml": false, "modules/fifo.tengo": false} {
+		if got := SkipFile(p); got != want {
+			t.Errorf("SkipFile(%q) = %v", p, got)
+		}
+	}
+}
+
+// O133: 0.11.2 dan beri foydalanuvçilar fayli `<baza>.auth.json` - dasturga parol xeşlari va 2FA kalitlari bilan kirib qolardi.
+func TestSkipFile_Secrets(t *testing.T) {
+	for p, want := range map[string]bool{
+		"auth.json": true, "app.db.auth.json": true, "data/App.DB.Auth.JSON": true, "app.db.oidc.json": true, "launcher_auth.json": true,
+		"app.db.auth.json.tmp": true, "app.db.auth.json.before-restore-20270101-101010": true, "app.db.before-restore-20270101-101010": true,
+		"catalogs/auth.yaml": false, "assets/author.json": false, "data.json": false,
+	} {
 		if got := SkipFile(p); got != want {
 			t.Errorf("SkipFile(%q) = %v", p, got)
 		}

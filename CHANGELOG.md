@@ -13,6 +13,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   (`TestUI_FormTimerRichInputs` şundan ahyon-ahyonda yiqilgan). Telefonda va tor ustunda rasm ham, tugmalar ham ekranga siğadi.
 - **Hisoblar rejasi tarjimasi begona provodkalarni körsatmaydi (O132).** `mappings: run` huquqi yetarli emas: registrni öqiş huquqi ham kerak,
   `row_access` çeklovi esa tarjimada ham işlaydi. Ilgari faqat tarjima huquqi bor foydalanuvçi butun buxgalteriya registrini körardi.
+- **Dastur içiga foydalanuvçilar fayli qöşilmaydi (O133).** SQLite bazasi sxema papkasida tursa, `<baza>.auth.json` va `<baza>.oidc.json` (parol
+  xeşlari, 2FA kalitlari) yiğilgan `.exe` va konfiguratsiya versiyalariga tuşib qolardi. Ilgari yiğilgan dasturni `irmoq unpack` bilan tekşiring:
+  içida şunday fayl bölsa, parollarni va 2FA kalitlarini almaştiring.
 
 ## 0.68.1 (2027-01-01)
 

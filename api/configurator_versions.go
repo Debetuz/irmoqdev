@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/pack"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -54,7 +55,7 @@ func versionedFile(p string) bool {
 			return false
 		}
 	}
-	return low != "auth.json" && low != "oidc.json"
+	return !pack.SecretFile(low)
 }
 
 // historyFiles - papkadagi tarixga kiradigan fayllar (nisbiy yo'l -> mazmun).
