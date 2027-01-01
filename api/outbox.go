@@ -36,6 +36,7 @@ const (
 	outboxBatch           = 20
 	outboxPoll            = 5 * time.Second
 	outboxMaxBackoff      = time.Hour
+	outboxRespRead        = 4096 // saqlanadigani - 4000 baytgaça, harf çegarasida (storage/outboxsql)
 )
 
 type outboxConfig struct {
@@ -139,7 +140,13 @@ func (s *Server) deliverOutbox(ctx context.Context) (int, error) {
 		for _, m := range batch {
 			r := s.sendOutbox(ctx, m)
 			if err := ob.FinishOutbox(ctx, m.ID, r); err != nil {
-				return total, err
+				// Natija yozilmasa xabar ijara tugagaç qayta yuborilardi: taşqi matnsiz yana bir uriniladi. Bu ham yozilmasa baza işlamayapti -
+				// navbatdagilar yuborilmaydi.
+				slog.Warn("outbox: natija yozilmadi", "id", m.ID, "error", err)
+				r.RespBody, r.Error = "", ""
+				if err := ob.FinishOutbox(ctx, m.ID, r); err != nil {
+					return total, err
+				}
 			}
 			total++
 		}
@@ -221,7 +228,7 @@ func (s *Server) sendOutbox(ctx context.Context, m storage.OutboxMessage) storag
 		return retry(err.Error(), 0, "")
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4000))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, outboxRespRead))
 	switch code := resp.StatusCode; {
 	case code >= 200 && code < 300:
 		return storage.OutboxResult{Status: storage.OutboxSent, NextAt: now, RespStatus: code, RespBody: string(raw), At: now}

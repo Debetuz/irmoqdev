@@ -447,6 +447,9 @@ Global tahlil topilmalari (2027-01-01):
 - [x] O131 (2027-01-01). Muhim. `[Opus 5.6, high]` SQLite'dan PostgreSQL'ga köçiriş (global tahlil, M4, M7, M11): `irmoq_outbox`, `irmoq_changes`, `irmoq_idempotency`
   köçmasdi, uzilsa nişonda jadvallar qolardi, katta yiğindida tekşiruv yiqilardi. Yeçim: `transfer/runtime.go`. Testlar: `TestTransfer_RuntimeTables`,
   `TestTransfer_InterruptedLeavesNothing`, `TestTransfer_TargetHasRuntimeTables`, `TestTransfer_HugeSum`, `TestIntegration_TransferKeepsQueues`.
+- [x] O141 (2027-01-02). Muhim. `[Opus 5.6, high]` Outbox (global tahlil, M3, M13): javob matni UTF-8 çegarasidan kesilar, NUL yoki buzuq bayt PostgreSQL'da
+  saqlanmas, xabar "sending" da qolib 3 marta yuborilardi; `CancelFor` yuborilayotganini bekor qilmasdi. Yeçim: `storable`, `Finish`
+  (`storage/outboxsql`). Testlar: `TestSQLite_OutboxAnyResponse`, `TestIntegration_OutboxAnyResponse`, `TestSQLite_OutboxCancelForSending`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

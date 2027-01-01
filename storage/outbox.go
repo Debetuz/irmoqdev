@@ -72,7 +72,7 @@ type OutboxStore interface {
 	// ClaimOutbox — vaqti kelgan (pending, next_at <= now) yoki muddati o'tgan sending xabarlarni oladi: holat sending,
 	// locked_until = now + lease. Ikki yuboruvchi bir xabarni olmaydi (shartli UPDATE).
 	ClaimOutbox(ctx context.Context, now time.Time, limit int, lease time.Duration) ([]OutboxMessage, error)
-	// FinishOutbox — urinish natijasi (attempts + 1). Xabar sending bo'lmasa (bekor qilingan) - jim o'tadi.
+	// FinishOutbox - urinish natijasi (attempts + 1). Xabar sending bo'lmasa jim o'tadi; yuborilayotganda bekor qilingan xabarga faqat "sent" yoziladi.
 	FinishOutbox(ctx context.Context, id string, r OutboxResult) error
 	// RetryOutbox — failed/canceled xabarni yana pending qiladi (urinishlar nolga); sent - xato.
 	RetryOutbox(ctx context.Context, id string, now time.Time) error
@@ -88,7 +88,7 @@ type OutboxTx interface {
 	// PutOutbox — xabarlarni shu tranzaksiyada yozadi. Key berilgan va shu manzilga shu kalit bilan pending/sending/sent
 	// xabar bor bo'lsa - o'tkazib yuboriladi (takror yuborilmaydi). Qaytaradi: yozilganlar soni.
 	PutOutbox(ctx context.Context, msgs []OutboxMessage) (int, error)
-	// CancelOutboxFor — hujjatning hali yuborilmagan (pending) xabarlarini bekor qiladi (Unpost). Jadval yo'q bo'lsa 0.
+	// CancelOutboxFor - hujjatning hali yuborilmagan (pending va sending) xabarlarini bekor qiladi (Unpost). Jadval yo'q bo'lsa 0.
 	CancelOutboxFor(ctx context.Context, recorderType, recorderID string) (int, error)
 }
 

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -102,6 +103,11 @@ func Put(ctx context.Context, db DB, d Dialect, msgs []storage.OutboxMessage) (i
 	n := 0
 	for _, m := range msgs {
 		if m.Key != "" {
+			// Şu kalitli xabar hozir yölda, hujjati esa bekor qilinib darhol qayta ötkazildi (CancelFor): u yana kutiladi, aks holda ikkita ketardi.
+			if _, err := db.ExecContext(ctx, d.Rebind("UPDATE irmoq_outbox SET status = ?, last_error = '' WHERE endpoint = ? AND msg_key = ? AND status = ? AND locked_until > ?"),
+				storage.OutboxSending, m.Endpoint, m.Key, storage.OutboxCanceled, ms(m.CreatedAt)); err != nil {
+				return n, err
+			}
 			var c int64
 			if err := db.QueryRowContext(ctx, d.Rebind("SELECT COUNT(*) FROM irmoq_outbox WHERE endpoint = ? AND msg_key = ? AND status IN (?, ?, ?)"),
 				m.Endpoint, m.Key, storage.OutboxPending, storage.OutboxSending, storage.OutboxSent).Scan(&c); err != nil {
@@ -128,13 +134,28 @@ func Put(ctx context.Context, db DB, d Dialect, msgs []storage.OutboxMessage) (i
 	return n, nil
 }
 
-// CancelFor — storage.OutboxTx.CancelOutboxFor.
+// storable - taşqi matnni saqlaşga yaroqli qiladi: nol bayt olinadi, UTF-8 bölmagan qismi "\uFFFD" bölib qoladi (PostgreSQL ikkalasini
+// ham rad etadi), uzuni harf çegarasida kesiladi.
+func storable(s string) string {
+	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), "\uFFFD")
+	if len(s) <= maxRespBody {
+		return s
+	}
+	n := maxRespBody
+	for !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// CancelFor - storage.OutboxTx.CancelOutboxFor. Yuborilayotgan (sending) xabar ham bekor böladi: urinişi yiqilsa yoki dastur töxtab
+// qolsa navbatga qaytmaydi, yetib borsa Finish uni "sent" qiladi.
 func CancelFor(ctx context.Context, db DB, d Dialect, recorderType, recorderID string) (int, error) {
 	if ok, err := Exists(ctx, db, d); err != nil || !ok {
 		return 0, err
 	}
-	res, err := db.ExecContext(ctx, d.Rebind("UPDATE irmoq_outbox SET status = ?, last_error = ? WHERE recorder_type = ? AND recorder_id = ? AND status = ?"),
-		storage.OutboxCanceled, "hujjat o'tkazishdan chiqarildi", recorderType, recorderID, storage.OutboxPending)
+	res, err := db.ExecContext(ctx, d.Rebind("UPDATE irmoq_outbox SET status = ?, last_error = ? WHERE recorder_type = ? AND recorder_id = ? AND status IN (?, ?)"),
+		storage.OutboxCanceled, "hujjat o'tkazishdan chiqarildi", recorderType, recorderID, storage.OutboxPending, storage.OutboxSending)
 	if err != nil {
 		return 0, err
 	}
@@ -216,23 +237,15 @@ func Claim(ctx context.Context, db DB, d Dialect, now time.Time, limit int, leas
 	return out, nil
 }
 
-// Finish — storage.OutboxStore.FinishOutbox.
+// Finish - storage.OutboxStore.FinishOutbox. Yuborilayotganda bekor qilingan xabarga faqat "sent" yoziladi: u haqiqatan yetib borgan.
 func Finish(ctx context.Context, db DB, d Dialect, id string, r storage.OutboxResult) error {
-	body := r.RespBody
-	if len(body) > maxRespBody {
-		body = body[:maxRespBody]
-	}
-	errText := r.Error
-	if len(errText) > maxRespBody {
-		errText = errText[:maxRespBody]
-	}
 	var sent any
 	if r.Status == storage.OutboxSent {
 		sent = ms(r.At)
 	}
 	_, err := db.ExecContext(ctx, d.Rebind("UPDATE irmoq_outbox SET status = ?, attempts = attempts + 1, next_at = ?, locked_until = 0, last_error = ?, "+
-		"resp_status = ?, resp_body = ?, sent_at = ? WHERE id = ? AND status = ?"),
-		r.Status, ms(r.NextAt), errText, r.RespStatus, body, sent, id, storage.OutboxSending)
+		"resp_status = ?, resp_body = ?, sent_at = ? WHERE id = ? AND (status = ? OR (status = ? AND ? = ?))"),
+		r.Status, ms(r.NextAt), storable(r.Error), r.RespStatus, storable(r.RespBody), sent, id, storage.OutboxSending, storage.OutboxCanceled, r.Status, storage.OutboxSent)
 	return err
 }
 

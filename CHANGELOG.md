@@ -9,6 +9,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Taşqi tizimga xabar ikki marta ketmaydi (O141).** Javobida notöğri belgi bölsa, PostgreSQL uni saqlay olmas va yetkazilgan xabar qayta yuborilardi.
+  Ötkazişi bekor qilingan hujjatning yuborilayotgan xabari ham endi qayta uriniş navbatidan çiqadi.
 - **SQLite'dan PostgreSQL'ga köçiriş hamma narsani olib ötadi (O131).** Yuborilmagan xabarlar (taşqi tizim, poçta, Telegram) va baza almaşinuvi jurnali
   köçmasdi: xabarlar yöqolar, filiallarga esa köçirişdan keyingi birinçi özgarişlar yetmasdi, dastur «köçiriş tugadi» derdi. Endi ular ham, takroriy sörov
   kalitlari ham köçadi, qatorlari soni tekşiriladi. Dastur bilmaydigan xizmat jadvali qolsa, «DIQQAT» deb aytiladi.
