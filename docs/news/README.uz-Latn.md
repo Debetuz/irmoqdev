@@ -11,6 +11,21 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.69.0 (2027-01-01)
+
+Hisobot Konfiguratorda töliq tayyorlanadi: köriş, nomlar, diagramma, oraliq jamilar va tanlov
+
+- Hisobot saqlanmasdan haqiqiy maʼlumot bilan körinadi
+- Ustunlar röyxatdan tanlanadi, nomlari 4 tilda yoziladi, tartibi ↑↓ bilan almaşadi
+- Qator bosilganda qaysi jurnal yoki hisobot oçilişi röyxatdan tanlanadi
+- Bitta diagrammada 6 tagaça körsatkiç: ustun, çiziq, yuza
+- Har guruhda oraliq jami bor, guruh yiğiladi va yoyiladi. Ekran, CSV va Excel bir xil
+- Tanlovda şart: teng emas, röyxatda, içida bor, katta, kiçik, böş
+- Fiskal çek tasdiğini kassir qölda yoza olmaydi
+- Butun sonli miqdorda çiqim endi manfiy: bunday hisobot jamisi özgaradi
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.68.1 (2027-01-01)
 
 Bu versiya maʼlumot yöqolişi va huquqlarga oid xatolarni tuzatadi
