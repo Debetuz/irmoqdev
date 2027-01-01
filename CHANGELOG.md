@@ -27,6 +27,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Almaşuv (256 MB), konfiguratsiya arxivi (32 MB), ilova fayl (20 MB) va jadval importi (64 MB) öz çegarasi bilan qoldi.
 - Ötkazilgan hujjatga biriktirilgan faylni öçirib bölmaydi (administrator ham - avval ötkaziş bekor qilinadi), qöşiş oçiq qoldi; davr yopilgan bölsa
   hujjatga fayl qöşilmaydi ham, öçirilmaydi ham. Maʼlumotnoma va hujjat faylini qöşiş va öçiriş endi obyekt tarixida körinadi.
+- Bir bazada A guruhi B içiga, boşqasida B guruhi A içiga köçirilsa, almaşuvdan keyin ikkala guruh ham daraxtdan yöqolib qolmaydi: bittasi eng yuqori
+  darajaga çiqadi, hamma baza bir xil holatga keladi va uçraşuv almaşuv sahifasida körinadi. Avval hosil bölgan aylana ham keyingi almaşuvda oçiladi.
 
 ## 0.68.1 (2027-01-01)
 
