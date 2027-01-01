@@ -269,6 +269,9 @@ func TestUI_QueryConstructorEditKeepsRest(t *testing.T) {
 	if got := p.str(`said.join("|")`); !strings.Contains(got, "SELECT r.n") {
 		t.Errorf("öçadigan ustun aytilmadi: %q", got)
 	}
+	if got := p.str(`["(&N + 1)", "((&N))", "(1, (&N), 2)", "(1 - &N)", "(SELECT a, &N, b FROM T)", "(ROUND(&N, 1))"].map((s) => (qcInList("x IN " + s, "N") ? 1 : 0)).join("")`); got != "011000" {
+		t.Errorf("röyxat elementi: %s", got)
+	}
 	if got := p.str(`qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (0, &Ns)", "Ns") + qcListParam({ tables: [] }, "SELECT 1 WHERE x in (LOWER(TRIM(LOWER(TRIM('A')))), &ns)", "Ns") + qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (LOWER(&Ns), 'b')", "Ns") + qcListParam({ tables: [] }, "SELECT 1 WHERE x IN (SELECT y FROM T WHERE z = &Ns)", "Ns") + " " + JSON.stringify(qcJSON('[1, -2.50, "01", 1e3, -1.25E+1, 5e-3]')) + " " + (() => { try { return JSON.stringify(qcJSON("[01]")); } catch (e) { return "xato"; } })() + ((s) => qcPlain(s) === s ? "" : " uzun")("0." + "0".repeat(40000) + "1e0")`); got != `["..."]["..."] ["1","-2.50","01","1000","-12.5","0.005"] xato` {
 		t.Errorf("röyxat parametri: %s", got)
 	}

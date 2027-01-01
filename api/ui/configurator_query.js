@@ -22,19 +22,22 @@ function qcListParam(q, text, name) {
   const code = qcCode(text), at = (re) => new RegExp(re + "(?![\\p{L}\\p{N}_])", "iu").test(code);
   return qcInList(code, name) ? '["..."]' : at("\\b(?:FROM|JOIN)\\s+&" + name) ? "[{}]" : "";
 }
-// qcInList - parametr `IN (...)` röyxatining özida: element funksiya içida (LOWER(&x)) yoki içki sörovda bölsa - yöq.
+// qcInList - parametr `IN (...)` röyxatining butun bitta elementi (qavsda bölsa ham): ifoda (&x + 1), funksiya (LOWER(&x)) yoki
+// içki sörov içida bölsa - oddiy qiymat.
 function qcInList(code, name) {
-  const stack = [];
-  let prev = "";
-  for (const m of code.matchAll(/[()]|[&.]?[\p{L}_][\p{L}\p{N}_]*/gu)) {
-    const w = m[0].toUpperCase();
-    if (w === "(") stack.push(prev === "IN");
-    else if (w === ")") stack.pop();
-    else if (w === "SELECT") stack[stack.length - 1] = false;
-    else if (w === "&" + name.toUpperCase() && stack[stack.length - 1]) return true;
-    prev = w;
-  }
-  return false;
+  const w = [...code.matchAll(/[&.]?[\p{L}_][\p{L}\p{N}_]*|\S/gu)].map((m) => m[0].toUpperCase());
+  const ends = (l, r) => (w[l] === "(" || w[l] === ",") && (w[r] === ")" || w[r] === ",");
+  return w.some((x, i) => {
+    if (x !== "&" + name.toUpperCase()) return false;
+    let l = i - 1, r = i + 1;
+    while (w[l] === "(" && w[r] === ")" && (w[l - 1] === "(" || w[l - 1] === ",")) { l--; r++; }
+    if (!ends(l, r)) return false;
+    for (let depth = 0; l >= 0; l--) {
+      if (w[l] === ")") depth++;
+      else if (w[l] === "(" && depth-- === 0) return w[l - 1] === "IN" && w[l + 1] !== "SELECT";
+    }
+    return false;
+  });
 }
 // qcJSON - qölda yozilgan JSON; sonlar matnga aylanadi: JS ularni yaxlitlab yuborardi, server esa matnni ustun turiga qarab öqiydi.
 // JSON'da yöq yozuv (01) tegilmaydi - uni JSON.parse rad etadi.
@@ -435,16 +438,18 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const now = new Date();
     parBox.replaceChildren(...names.map((n) => {
-      const date = paramType(n).startsWith("timestamp");
+      const list = qcListParam(q, text, n), date = !list && paramType(n).startsWith("timestamp"); // sanalar röyxati - JSON matn
+      if (list && /^\d{4}-\d\d-\d\d$/.test(params[n] || "")) params[n] = "";
       if (params[n] === undefined) params[n] = !date ? "" : n === "From" ? day(new Date(now.getFullYear(), now.getMonth(), 1)) : day(now);
-      return el("label", { class: "rd-check" }, "&" + n, el("input", { type: date ? "date" : "text", placeholder: qcListParam(q, text, n), value: params[n], "data-qc-param": n, onchange: (e) => { params[n] = e.target.value; } }));
+      return el("label", { class: "rd-check" }, "&" + n, el("input", { type: date ? "date" : "text", placeholder: list, value: params[n], "data-qc-param": n, onchange: (e) => { params[n] = e.target.value; } }));
     }));
   };
   const test = async () => {
     const values = Object.create(null); // butun son matn bölib ketadi: Number 2^53 dan keyin yaxlitlaydi
     for (const i of parBox.querySelectorAll("[data-qc-param]")) {
       const n = i.dataset.qcParam, type = paramType(n);
-      if (type.startsWith("timestamp") && !i.value) { // böş yoki çala sana: toISOString() jim yiqilardi
+      const date = i.type === "date";
+      if (date && !i.value) { // böş yoki çala sana: toISOString() jim yiqilardi
         result.replaceChildren(el("p", { class: "err" }, t(i.validity.badInput ? "errmsg.date_partial" : "errmsg.required", { label: "&" + n })));
         i.focus();
         return;
@@ -458,7 +463,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
         continue;
       }
       // Kun oxiri: "To" va "AsOf" şu kunni ham qamraydi.
-      values[n] = type.startsWith("timestamp") ? new Date(i.value + (n === "From" ? "T00:00:00" : "T23:59:59")).toISOString() : type === "int" ? i.value.trim() || "0" : type === "bool" ? /^(true|1)$/i.test(i.value) : i.value;
+      values[n] = date ? new Date(i.value + (n === "From" ? "T00:00:00" : "T23:59:59")).toISOString() : type === "int" ? i.value.trim() || "0" : type === "bool" ? /^(true|1)$/i.test(i.value) : i.value;
     }
     result.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
     try {
