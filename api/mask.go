@@ -19,14 +19,21 @@ import (
 // So'rov tili/konsoli yashirishni aylanib o'tadi — cheklangan foydalanuvchiga berilmaydi (restricted()).
 
 // hiddenSet — p uchun group/object ustida o'qishda yashirin maydonlar (nil — yo'q). Öqiş huquqi umuman yöq bölsa (yoziş
-// yoki ötkaziş javobi), obyektga kirişni bergan amal rollari böyiça.
+// yoki ötkaziş javobi), biror rol yaşirgan hamma maydon: maydonni oçadigan rol yöq.
 func (p *principal) hiddenSet(group, object string) map[string]bool {
-	for _, a := range []string{metadata.ActionRead, metadata.ActionWrite, metadata.ActionPost, metadata.ActionUnpost} {
-		if p.can(group, object, a) {
-			return p.hiddenBy(group, object, a)
+	if p == nil || p.Admin {
+		return nil
+	}
+	if p.can(group, object, metadata.ActionRead) {
+		return p.hiddenBy(group, object, metadata.ActionRead)
+	}
+	hidden := map[string]bool{}
+	for _, d := range p.defs {
+		for _, f := range d.HiddenFields(group, object) {
+			hidden[f] = true
 		}
 	}
-	return nil
+	return hidden
 }
 
 // lockedSet - p yoza olmaydigan maydonlar: yoziş huquqini bergan hamma rol ularni yaşiradi. Öqişda körinişi mumkin.

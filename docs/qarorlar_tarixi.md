@@ -7418,8 +7418,12 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
 - **Hodisa.** `hiddenSet` öqiş yoki yoziş huquqi bor har bir rolni sanardi va yaşirmagan bitta rol yetardi. Biri öqiydi va maydonni yaşiradi,
   ikkinçisi faqat yozadi: maydon hamma joyda oçilib ketardi, garçi ikkinçi rol öqişga umuman ruxsat bermagan.
 - **Qaror: har amal öz rollari böyiça** (`hiddenBy`, `api/mask.go`). Öqişda yaşirin maydonlar - `read` bergan rollar kesişmasi (`hiddenSet`), yoziş
-  taqiqi - `write` bergan rollarniki (`lockedSet`). `read` umuman bölmasa, yoziş yoki ötkaziş javobi obyektga kirişni bergan amal rollari böyiça maskalanadi.
+  taqiqi - `write` bergan rollarniki (`lockedSet`). `read` umuman bölmasa, biror rol yaşirgan hamma maydon maskalanadi.
 - **Körinadi, lekin yozilmaydi** holati paydo böldi: `/metadata` maydonga `locked: true` qöyadi, forma uni öçirib körsatadi va yubormaydi. Belgisiz
   forma hamma maydonni yuborar va har saqlaş 403 bölardi.
 - **Yoziladi, lekin körinmaydi** holati ham bor: faqat yozadigan rol API orqali yoza oladi, javobda qiymat qaytmaydi. Formada maydon yöq.
 - **Maʼlumot registri** hamma maydonni birga yozadi, şuning uçun yoza olmaydigan maydoni bor foydalanuvçi unga umuman yozolmaydi (avval ham şunday edi).
+- **Formaga skript qöygan qiymat** (`on_open`, `on_change`, nusxa, asosida kiritiş): yaşirin maydonniki javobda qaytmaydi; körinadigan, lekin
+  yozilmaydigan maydon esa formada faqat saqlangan qiymatni körsatadi. Aks holda forma saqlanmaydigan sonni va undan hisoblangan yig'indini körsatardi.
+- **Majburiy, lekin foydalanuvçi yoza olmaydigan** maʼlumotnoma maydonini `before_write` töldira oladi: u skriptdan keyin tekşiriladi.
+- **Skript va dataset muallifi oçgan qiymat** (O119) hozirça uning tanlovi: skript töliq yozuvni köradi, çunki hisob-kitob unga tayanadi.

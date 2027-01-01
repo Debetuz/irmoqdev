@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -148,12 +149,89 @@ func runHiddenPerAction(t *testing.T, ts *httptest.Server) {
 		})
 	}
 
-	// Öqiş huquqi umuman yöq bölsa yoziş javobi yozadigan rol böyiça.
-	for roles, sees := range map[string]bool{"Writer": true, "MaskedWriter": false} {
-		call("POST", "users", admin, map[string]any{"name": "only" + roles, "password": pw, "roles": []string{roles}}, http.StatusCreated)
-		m := call("POST", item+"/deletion-mark", rbacLogin(t, ts.URL, "only"+roles, pw), map[string]any{"deleted": false}, http.StatusOK)
+	// Öqiş huquqi umuman yöq bölsa biror rol yaşirgan maydon ham qaytmaydi.
+	for roles, sees := range map[string]bool{"Writer": true, "MaskedWriter": false, "MaskedWriter,Writer": false} {
+		name := "only" + strings.ReplaceAll(roles, ",", "")
+		call("POST", "users", admin, map[string]any{"name": name, "password": pw, "roles": strings.Split(roles, ",")}, http.StatusCreated)
+		m := call("POST", item+"/deletion-mark", rbacLogin(t, ts.URL, name, pw), map[string]any{"deleted": false}, http.StatusOK)
 		if _, ok := m["cost"]; ok != sees {
 			t.Errorf("%s: %v", roles, m)
 		}
 	}
+}
+
+func lockedDraftReg(t *testing.T) *metadata.SchemaRegistry {
+	t.Helper()
+	f := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	role := func(name, actions, hidden string) *fstest.MapFile {
+		return f("kind: role\nname: " + name + "\npermissions:\n  catalogs: {Goods: " + actions + ", Plain: " + actions + "}\n  documents: {Deal: " + actions + "}\n" + hidden)
+	}
+	const attrs = "attributes:\n  - {name: title, type: string, length: 50}\n  - {name: cost, type: int64}\n"
+	reg, err := metadata.LoadFS(fstest.MapFS{
+		"catalogs/goods.yaml": f("kind: catalog\nname: Goods\n" + attrs + "before_write: |\n  if object.title != \"böş\" { set({cost: 100}) }\n"),
+		"catalogs/plain.yaml": f("kind: catalog\nname: Plain\n" + attrs),
+		"documents/deal.yaml": f("kind: document\nname: Deal\nheader:\n  - {name: title, type: string, length: 50}\n  - {name: cost, type: int64, optional: true}\n" +
+			"on_open: |\n  set_header({title: \"ochildi\", cost: 5})\non_change:\n  title: |\n    set_header({cost: 6})\n" +
+			"based_on:\n  - source: Deal\n    script_inline: |\n      fill.header.set({title: source.title, cost: 7})\n"),
+		"roles/masked.yaml": role("Masked", "[read, write]", "hidden_fields:\n  catalogs: {Goods: [cost], Plain: [cost]}\n  documents: {Deal: [cost]}\n"),
+		"roles/reader.yaml": role("Reader", "[read]", ""),
+	}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reg
+}
+
+// Yaşirin maydonga skript qöygan qiymat qoralama javobida qaytmaydi; foydalanuvçi yoza olmaydigan majburiy maydonni esa
+// before_write töldira oladi (O115, Codex).
+func TestSQLite_LockedFieldScripts(t *testing.T) {
+	path := filepath.Join(testutil.TempDir(t), "auth.json")
+	runLockedScripts(t, testServerSQLiteReg(t, lockedDraftReg(t), nil, func(s *Server) { s.AuthPath = path }))
+}
+
+func TestIntegration_LockedFieldScripts(t *testing.T) {
+	path := filepath.Join(testutil.TempDir(t), "auth.json")
+	runLockedScripts(t, testServerPostgresReg(t, lockedDraftReg(t), nil, func(s *Server) { s.AuthPath = path }))
+}
+
+func runLockedScripts(t *testing.T, ts *httptest.Server) {
+	base := ts.URL + "/api/v1/"
+	const pw = "correct-horse-1"
+	call := func(p, token string, body any, want int) map[string]any {
+		t.Helper()
+		code, m := rbacCall(t, "POST", base+p, token, body)
+		if code != want {
+			t.Fatalf("%s: %d %v, kutilgan %d", p, code, m, want)
+		}
+		return m
+	}
+	call("users", "", map[string]any{"name": "boss", "password": pw}, http.StatusCreated)
+	admin := rbacLogin(t, ts.URL, "boss", pw)
+	deal := call("documents/Deal", admin, map[string]any{"header": map[string]any{"title": "a", "cost": 1}}, http.StatusCreated)["id"]
+	for name, c := range map[string]struct {
+		roles []string
+		sees  bool
+	}{"masked": {[]string{"Masked"}, false}, "mixed": {[]string{"Masked", "Reader"}, true}} {
+		call("users", admin, map[string]any{"name": name, "password": pw, "roles": c.roles}, http.StatusCreated)
+		tok := rbacLogin(t, ts.URL, name, pw)
+		for p, body := range map[string]map[string]any{
+			"on-open":   {"header": map[string]any{}, "sections": map[string]any{}},
+			"on-change": {"field": "title", "header": map[string]any{"title": "b"}, "sections": map[string]any{}},
+			"based-on":  {"source": "Deal", "source_id": deal},
+		} {
+			head := call("documents/Deal/"+p, tok, body, http.StatusOK)["header"].(map[string]any)
+			if _, ok := head["cost"]; ok != c.sees {
+				t.Errorf("%s, %s: %v", name, p, head)
+			}
+		}
+		if m := call("catalogs/Goods", tok, map[string]any{"title": "a"}, http.StatusCreated); c.sees != (fmt.Sprint(m["cost"]) == "100") {
+			t.Errorf("%s: %v", name, m)
+		}
+		for p, title := range map[string]string{"catalogs/Goods": "böş", "catalogs/Plain": "a"} { // skript töldirmadi
+			if m := call(p, tok, map[string]any{"title": title}, http.StatusBadRequest); !strings.Contains(fmt.Sprint(m), "reason:required") || strings.Contains(fmt.Sprint(m), "cost") != c.sees {
+				t.Errorf("%s, %s: %v", name, p, m)
+			}
+		}
+	}
+	call("catalogs/Goods", admin, map[string]any{"title": "a"}, http.StatusBadRequest) // özi yoza oladi: avvalgidek
 }

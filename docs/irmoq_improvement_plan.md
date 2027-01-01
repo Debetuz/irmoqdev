@@ -410,6 +410,10 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   tillari ham bittalab yoziladi (`api/configurator_help.go`). Yeçim: qatlam fayllari bitta tranzaksiyada, qaytariş xatosi javobda (Codex, O114 tekşiruvi).
 - [ ] O118. Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
   qabul qilgan bazada hujjatlar bor, tuzilma daraxti esa böş (Codex, 0.68.0 tekşiruvi).
+- [ ] O119. Örtaça. `[Opus 5.6, high]` Yaşirin maydon (`hidden_fields`) skript va dataset orqali körinişi mumkin: «asosida kiritiş» skripti manbadagi yaşirin
+  qiymatni oçiq maydonga köçiradi; `post_question`, `reject` va `user_message` matni uni aytadi; `row_access.datasets` qoidasi bor datasetda yaşirin ustun
+  ham öqiladi; `before_write` foydalanuvçi bergan qiymatni yopiq maydonga yozadi. Hozir bu konfiguratsiya muallifining tanlovi deb olinadi. Oldin loyiha
+  egasidan: skriptga maskalangan maʼlumot berilsinmi (hisob-kitobli skriptlar buziladi) yoki `irmoq check` ogohlantirsinmi (Codex, O115 tekşiruvi).
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi

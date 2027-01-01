@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -17,8 +18,9 @@ func TestUI_LockedField(t *testing.T) {
 `
 	a := startAppWith(t, func(dir string) {
 		for name, text := range map[string]string{
-			"catalogs/locked.yaml":     "kind: catalog\nname: LockCat\nattributes:\n" + fields,
-			"documents/lockdoc.yaml":   "kind: document\nname: LockDoc\nheader:\n" + fields + "form:\n  layout:\n    - group: main\n      items: [{field: title}, {field: cost}, {field: kind, view: radio}, {field: about}]\n",
+			"catalogs/locked.yaml": "kind: catalog\nname: LockCat\nattributes:\n" + fields,
+			"documents/lockdoc.yaml": "kind: document\nname: LockDoc\nheader:\n" + strings.ReplaceAll(fields, "cost, type: int64", "cost, type: int64, optional: true") + "  - {name: total, type: int64, formula: \"cost * 2\", optional: true}\n" + "form:\n  layout:\n    - group: main\n      items: [{field: title}, {field: cost}, {field: kind, view: radio}, {field: about}, {field: total}]\n" +
+				"on_open: |\n  if is_new { set_header({cost: 7}) }\non_change:\n  title: |\n    set_header({cost: 8})\n",
 			"roles/lockreader.yaml":    "kind: role\nname: LockReader\npermissions:\n  catalogs: {LockCat: [read]}\n  documents: {LockDoc: [read]}\n",
 			"roles/lockmaskclerk.yaml": "kind: role\nname: LockClerk\npermissions:\n  catalogs: {LockCat: [read, write]}\n  documents: {LockDoc: [read, write]}\nhidden_fields:\n  catalogs: {LockCat: [cost, kind, about]}\n  documents: {LockDoc: [cost, kind, about]}\n",
 		} {
@@ -56,6 +58,17 @@ func TestUI_LockedField(t *testing.T) {
 		p.do(`(document.querySelector("#toast").textContent = "")`)
 		p.click("saqlaş", `[...document.querySelectorAll("main button")].find((b) => b.offsetParent && b.textContent.trim().startsWith(t("common.save")))`)
 		p.until(c.obj+" saqlandi", `document.querySelector("#toast").textContent.includes(t("common.saved"))`)
+	}
+	// Yangi hujjat va nusxa: skript qöygan qiymat yuborilmaydi, şuning uçun formada ham körinmaydi va formulaga kirmaydi.
+	cost, total := "String("+field("documents", "LockDoc", "cost")+"?.value)", "String("+field("documents", "LockDoc", "total")+"?.value)"
+	p.open("/#/document/LockDoc/new")
+	p.until("yangi forma", field("documents", "LockDoc", "title"))
+	p.fill("nomi", field("documents", "LockDoc", "title"), "a")
+	p.tab()
+	p.settle()
+	p.settle()
+	if c, s := p.str(cost), p.str(total); c != "" || s != "" && s != "0" {
+		t.Errorf("yangi hujjat: cost=%q total=%q", c, s)
 	}
 	var m map[string]any
 	a.as(tokens["boss"], cat, &m)

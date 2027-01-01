@@ -115,7 +115,7 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{
-		"header":   res.Header,
+		"header":   maskMap(res.Header, s.hiddenFor(r, metadata.PermDocuments, target.Name)),
 		"sections": res.Sections,
 		"based_on": map[string]any{"source": srcDef.Name, "source_id": req.SourceID},
 	}

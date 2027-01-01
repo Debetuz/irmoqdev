@@ -334,7 +334,7 @@ func (s *Server) debugWrite(r *http.Request, o debugObject, req debugStartReques
 	isNew := req.ID == ""
 	if o.cat != nil {
 		if isNew {
-			if err := catalogCreateDefaults(o.cat, req.Input.Header); err != nil {
+			if err := catalogCreateDefaults(o.cat, req.Input.Header, nil); err != nil {
 				return nil, err
 			}
 		}

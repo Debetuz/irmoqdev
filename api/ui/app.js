@@ -1558,7 +1558,7 @@ function pickDialog(pick) {
 function quickCreate(catalog, init = {}) {
   const cat = refMeta("catalogs", catalog);
   return new Promise((resolve) => {
-    const inputs = cat.fields.map((f) => [f, input(f, init[f.name])]);
+    const inputs = cat.fields.map((f) => [f, input(f, f.locked ? undefined : init[f.name])]);
     const slot = h("div");
     slot.locate = locateIn("catalogs", catalog, inputs);
     const save = h("button", { type: "submit", class: "btn primary" }, t("common.save"));
@@ -3668,6 +3668,7 @@ async function catalogForm(name, id) {
   const constVals = !id && cat.fields.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
   const initOf = (f) => {
     if (id) return rec[f.name];
+    if (f.locked) return undefined; // yuborilmaydi
     // Ierarxik (2026-12-01): ro'yxatda tanlangan guruh ichida yaratilsa — shu guruh.
     if (cat.hierarchical && f.name === "parent") return state.catGroup.get(`catalog/${name}`) || undefined;
     // B70: ega elementi sahifasidan "qo'shish" - egasi to'ldirilgan.
@@ -5361,7 +5362,7 @@ function fieldViewRadio(f, inp, el) {
 }
 
 function setInputValue(f, inp, v) {
-  if (!inp) return;
+  if (!inp || f.locked && !f.formula) return; // yozilmaydigan maydon saqlangan qiymatini körsatadi: boşqasi saqlanmas edi
   const el = inp.input || inp.el;
   if (inp.put) {
     inp.put(v);
@@ -7497,6 +7498,7 @@ async function documentForm(name, id) {
   const onecInfo = prefill && prefill.onec;
   if (onecInfo) for (const p of onecInfo.pending || []) state.refLbl.set(`${p.catalog}/${p.id}`, "+ " + (p.title || p.guid));
 
+  if (!id) for (const f of doc.header) if (f.locked) delete data.header[f.name]; // yuborilmaydi: nusxa va standart qiymat aldamasin
   const headerInputs = doc.header.map((f) => {
     const inp = input(f, data.header[f.name], { disabled: locked || !!f.formula });
     if (f.formula) { inp.el.dataset.formula = "1"; inp.el.title = "= " + f.formula; }

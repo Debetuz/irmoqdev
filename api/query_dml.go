@@ -292,7 +292,7 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 				return nil, nil, errDMLTooMany
 			}
 			for i, raw := range raws {
-				if err := catalogCreateDefaults(cat, raw); err != nil {
+				if err := catalogCreateDefaults(cat, raw, nil); err != nil {
 					return nil, nil, fmt.Errorf("%d-qator: %w", i+1, err)
 				}
 				if err := dmlCheckScale(known, raw); err != nil {

@@ -250,6 +250,7 @@ func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *meta
 	if !fc.Open { // on_open xabarlarini forma javob tanasidan oladi: boşqa hujjatga ötilganda yopiladi
 		addUserMessages(r.Context(), res.Messages)
 	}
+	maskMap(res.Header, s.hiddenFor(r, metadata.PermDocuments, doc.Name)) // formada bu maydon yöq, qiymati ham kerak emas
 	rest := *res
 	rest.Row = nil
 	s.grantRowImages(r, docImageNames(doc), rest, fc.Section, res.Row, header, sections, fc.Row)

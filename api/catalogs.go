@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -66,7 +67,12 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.writeHiddenOK(w, r, metadata.PermCatalogs, cat.Name, raw) {
 		return
 	}
-	if err := catalogCreateDefaults(cat, raw); err != nil {
+	// Foydalanuvçi yoza olmaydigan majburiy maydonni before_write töldirişi mumkin: u skriptdan keyin tekşiriladi.
+	later := map[string]bool{}
+	if cat.BeforeWrite != "" {
+		later = principalOf(r).lockedSet(metadata.PermCatalogs, cat.Name)
+	}
+	if err := catalogCreateDefaults(cat, raw, later); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -98,6 +104,12 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 	if err := s.catalogBeforeWrite(r, cat, "", true, fields); err != nil {
 		writeError(w, err)
 		return
+	}
+	if len(later) > 0 { // skript töldirmagan bölsa
+		if err := catalogCreateDefaults(cat, maps.Clone(fields), nil); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
 	resp := maskMap(expandChars(recordJSON(rec), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name))
@@ -380,7 +392,7 @@ func catalogRequiredWhen(cat *metadata.CatalogDef, values map[string]any) error 
 
 // catalogCreateDefaults — yangi element maydonlari: ierarxiyada is_group, guruhda ixtiyoriy maydonlar, `optional`
 // maydonlar bo'sh qiymat bilan to'ldiriladi; boshqa berilmagan maydon - xato (REST va so'rov tilidagi INSERT uchun umumiy).
-func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any) error {
+func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any, later map[string]bool) error {
 	isGroup, _ := raw[metadata.HierarchyIsGroup].(bool)
 	for _, f := range cat.Attributes {
 		if _, ok := raw[f.Name]; !ok && cat.Hierarchical && f.Name == metadata.HierarchyIsGroup {
@@ -388,6 +400,9 @@ func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any) error {
 			continue
 		}
 		if v, ok := raw[f.Name]; f.GroupOptional && (!ok || metadata.BlankValue(v)) {
+			if !isGroup && later[f.Name] {
+				continue
+			}
 			if !isGroup {
 				return missingField(metadata.PermCatalogs, cat.Name, f.Name)
 			}
@@ -406,7 +421,7 @@ func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any) error {
 			}
 			continue
 		}
-		if _, ok := raw[f.Name]; !ok && len(charFieldNames([]metadata.FieldDef{f})) == 0 { // ПВХ maydoni ixtiyoriy
+		if _, ok := raw[f.Name]; !ok && !later[f.Name] && len(charFieldNames([]metadata.FieldDef{f})) == 0 { // ПВХ maydoni ixtiyoriy
 			return missingField(metadata.PermCatalogs, cat.Name, f.Name)
 		}
 	}
