@@ -83,6 +83,9 @@ func TestServer_IndexAndAsset(t *testing.T) {
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /: %v, %v", err, resp)
 	}
+	if resp.Header.Get("Content-Security-Policy") != "frame-ancestors 'self'" || resp.Header.Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("boşqa sayt içiga joylaştiriladi: %v", resp.Header)
+	}
 	resp, err = http.Get(ts.URL + "/ui/app.js")
 	if err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /ui/app.js: %v, %v", err, resp)

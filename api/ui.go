@@ -120,7 +120,15 @@ func serveUIFile(w http.ResponseWriter, name, ctype string) {
 	// Dastur qayta yig'ilganda brauzer eski skriptni keshdan olmasligi uchun.
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	noFraming(w)
 	_, _ = w.Write(data)
+}
+
+// noFraming - sahifani boşqa sayt öz içiga joylaştirolmaydi (O166): aks holda u kirgan foydalanuvçiga körinmaydigan oynada tugma
+// bostira olardi. Konfigurator özining jonli körinişini (şu manzildagi iframe) oçaveradi.
+func noFraming(w http.ResponseWriter) {
+	w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 }
 
 // sameOriginMiddleware (2026-09-14) — interfeys qo'shilgach dastur brauzerda

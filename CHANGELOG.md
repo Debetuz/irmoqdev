@@ -84,6 +84,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   orqali boşqa xodimning xato matnini öqiy olardi. Endi uni faqat xatoni olgan foydalanuvçi va administrator köradi.
 - **Havola orqali begona hisobga kiritib qöyiş yopildi (O165).** `#oidc_token=...` li havolani oçgan odam sezdirmay boşqa hisobga ötib qolardi, SSO
   sozlanmagan bölsa ham. Endi SSO kirişi faqat uni boşlagan brauzerda tugaydi, token manzilda körinmaydi. `oidc.json` ni özgartiriş kerak emas.
+- **Dastur sahifasi boşqa sayt içiga joylaştirilmaydi (O166).** Begona sayt dasturni körinmaydigan oynada oçib, kirgan foydalanuvçiga bilmagan
+  tugmasini bostira olardi. Konfiguratordagi jonli köriniş avvalgidek işlaydi.
 
 ## 0.69.0 (2027-01-02)
 

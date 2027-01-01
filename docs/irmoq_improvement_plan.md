@@ -474,6 +474,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   (`api/support.go`). Kod qisqaligiça qoldi: u telefonda aytiladi, taxmin qilişdan esa endi foyda yöq.
 - [x] O165 (2027-01-02). SSO kirişi uni boşlagan brauzerga cookie bilan bog'langan, token manzilda uzatilmaydi: begona havola boşqa hisobga kiritib qöymaydi
   (`api/oidc.go`, `POST /auth/oidc/session`).
+- [x] O166 (2027-01-02). Asosiy sahifa, Konfigurator va Launcher boşqa sayt içiga joylaştirilmaydi (`frame-ancestors 'self'`, `api/ui.go`,
+  `launcher/server.go`).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

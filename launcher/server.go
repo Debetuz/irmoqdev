@@ -98,6 +98,9 @@ func serveFile(w http.ResponseWriter, name, ctype string) {
 	}
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "no-cache")
+	// Boşqa sayt Launcher'ni öz içiga joylaştirib, tugma bostirolmaydi (api/ui.go, noFraming kabi, O166).
+	w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	_, _ = w.Write(data)
 }
 
