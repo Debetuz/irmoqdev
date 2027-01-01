@@ -1444,6 +1444,7 @@
   "cfg.sc_locked": "Belongs to the closed base configuration: it cannot be changed here.",
   "cfg.sc_moved": "This place has moved or is no longer in the file. Copy your text to the right place, then remove this draft (✕).",
   "cfg.file_conflict": "{path} was changed after you opened it. Nothing is saved: copy your text, close the tab and open the file again.",
+  "cfg.dz_conflict": "“{name}” was changed elsewhere after you opened it. Nothing was saved: close it, open it again and repeat your change.",
   "cfg.obj_conflict": "These properties were changed in {path} after you opened them. Nothing is saved: open another tab of the object, come back and repeat the change.",
   "cfg.sc_conflict": "The scripts were changed in {path} after you opened them. Nothing is saved: copy your text, close the object and open it again.",
   "cfg.sc_text_dirty": "{path} has unsaved text in its own tab. Save or close that tab first.",

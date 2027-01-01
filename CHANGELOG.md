@@ -91,6 +91,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Konfigurator eskirgan nusxani saqlamaydi.** Fayl matni yoki obyekt xossalari boşqa oynada özgargan bölsa, saqlaş uni jimgina öçirardi;
   endi bu aytiladi va heç narsa yozilmaydi (solişturiladigani - faqat siz özgartirgan xossalar). Saqlaş javobi kelguniça yozilgan özgariş ham yöqolmaydi. Sekin tarmoqda bir hujjatdan
   boşqasiga tez ötilganda birinçisining bosma şakllari ikkinçisiga yozilib ketişi mumkin edi - tuzatildi.
+  Maydonlar, rol, hisobot, forma, röyxat, jurnal va buyruqlar paneli muharrirlari, sinonim va yordam matni ham şunday (O114).
 - **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.
   Endi röyxat, hisobot va Excel blankida bunday son matn bölib çiqadi: raqamlari töliq, lekin Excel formulasida qatnaşmaydi.
 - **Excel katagiga siğmaydigan matn.** 32 767 belgidan uzun matnli fayl xatosiz yuklanardi, Excel esa uni buzilgan deb oçardi.

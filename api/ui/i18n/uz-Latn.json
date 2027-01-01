@@ -1444,6 +1444,7 @@
   "cfg.sc_locked": "Yopiq asos konfigurasiyaga tegişli: bu yerda özgartirilmaydi.",
   "cfg.sc_moved": "Bu joy faylda siljigan yoki öçirilgan. Matnni kerakli joyga nusxalab, bu qoralamani olib taşlang (✕).",
   "cfg.file_conflict": "{path} fayli siz oçganingizdan keyin özgargan. Heç narsa saqlanmadi: matningizni nusxalab oling, vkladkani yopib faylni qayta oçing.",
+  "cfg.dz_conflict": "«{name}» siz oçganingizdan keyin boşqa joyda özgargan. Heç narsa saqlanmadi: uni yopib qayta oçing va özgarişni takrorlang.",
   "cfg.obj_conflict": "Bu xossalar {path} faylida siz oçganingizdan keyin özgargan. Heç narsa saqlanmadi: obyektning boşqa vkladkasiga ötib qayting va özgarişni takrorlang.",
   "cfg.sc_conflict": "{path} faylidagi skript siz oçganingizdan keyin özgargan. Heç narsa saqlanmadi: matningizni nusxalab oling, obyektni yopib qayta oçing.",
   "cfg.sc_text_dirty": "{path} faylining matn vkladkasida saqlanmagan özgariş bor. Avval uni saqlang yoki yoping.",

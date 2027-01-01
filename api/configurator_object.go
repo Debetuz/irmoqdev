@@ -142,7 +142,7 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 	var body struct {
 		Synonyms map[string]string `json:"synonyms"` // nil - o'zgarmaydi
 		Set      map[string]any    `json:"set"`      // kalit -> qiymat (null, "", false, bo'sh ro'yxat - kalit olib tashlanadi)
-		// Old - Set kalitlarining tahrir boşlangan qiymatlari: faylda boşqaça bölsa saqlanmaydi. Yöq bölsa tekşirilmaydi.
+		// Old - Set kalitlarining (va `synonyms` ning) tahrir boşlangan qiymatlari: faylda boşqaça bölsa saqlanmaydi. Yöq bölsa tekşirilmaydi.
 		Old map[string]any `json:"old"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
@@ -152,6 +152,10 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 	if body.Synonyms != nil {
 		if synonymsUnsupported[kind] {
 			writeError(w, fmt.Errorf("bu turdagi obyektda sinonimlar (synonyms:) yo'q"))
+			return
+		}
+		if was, ok := body.Old["synonyms"]; ok && !sameProp("synonyms", yamlTopValue(doc, "synonyms"), was) {
+			writeError(w, fmt.Errorf("%w: %s faylidagi synonyms siz oçganingizdan keyin özgargan", storage.ErrStaleState, full))
 			return
 		}
 		syn := map[string]any{}

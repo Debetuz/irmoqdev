@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Konfiguratorda yordam matnlari (B80, 2026-12-07): obyekt oynasidagi "Справка" vkladkasi va umumiy qo'llanma.
@@ -15,7 +16,8 @@ import (
 // schemaFiles orqali). Kuchga kirishi - "▶" (qayta yuklash) bilan, boshqa sxema o'zgarishlari kabi.
 //
 //	GET /api/v1/configurator/help?key=documents/Sale  -> {key, texts: {til: matn}, langs: [...]}
-//	PUT /api/v1/configurator/help?key=...  {texts: {til: matn}} - bo'sh matn shu til faylini o'chiradi
+//	PUT /api/v1/configurator/help?key=...  {texts: {til: matn}, old?: {til: matn}} - bo'sh matn shu til faylini o'chiradi;
+//	old - tahrir boşlangan matn, faylda boşqaça bölsa heç narsa yozilmaydi (409 stale_state)
 
 var helpEditLangs = []string{"ru", "uz-Cyrl", "uz-Latn", "en"}
 
@@ -73,6 +75,7 @@ func (s *Server) handleConfiguratorHelpPut(w http.ResponseWriter, r *http.Reques
 	}
 	var req struct {
 		Texts map[string]string `json:"texts"`
+		Old   map[string]string `json:"old"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
@@ -86,6 +89,17 @@ func (s *Server) handleConfiguratorHelpPut(w http.ResponseWriter, r *http.Reques
 		if len(text) > metadata.HelpMaxSize {
 			writeError(w, fmt.Errorf("%s: matn juda katta (%d bayt, chegara %d)", lang, len(text), metadata.HelpMaxSize))
 			return
+		}
+		if was, ok := req.Old[lang]; ok {
+			cur, err := files.Read(metadata.HelpPath(key, lang))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				writeError(w, err)
+				return
+			}
+			if !sameText(string(cur), was) {
+				writeError(w, fmt.Errorf("%w: %s siz oçganingizdan keyin özgargan", storage.ErrStaleState, metadata.HelpPath(key, lang)))
+				return
+			}
 		}
 	}
 	for lang, text := range req.Texts {

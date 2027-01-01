@@ -393,8 +393,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O109. (2027-01-01) Past, O108 dan keyin. `[Opus 5.6, high]` Excel blankni Konfiguratordan yuklaş (hozir faqat faylni qölda qöyib, YAML'da `template:` yozib ulanadi) va tayyor
   blankdan maket yasaş: matn, birlaştiriş, çegara, ustun kengligi köçadi, köçmagani röyxat bölib körsatiladi. Blank özi ham saqlanadi.
 - [ ] O113. Past. `[Opus 5.6, medium]` `GET /images/{id}` faqat kirgan foydalanuvçini tekşiradi: rasm idʼsini bilgan kişi yozuvga yoki yaşirin rasm maydoniga huquqi bölmasa ham rasmni oladi (Codex, O108 tekşiruvi). Id tasodifiy UUID, şuning uçun taxmin qilib bölmaydi. Yeçim: rasm qaysi yozuv va maydonda turganini topib, öşa huquqni tekşiriş yoki imzolangan qisqa muddatli manzil.
-- [ ] O114. Past. `[Sonnet 5.6, high]` Maydonlar, rol, hisobot, forma va jurnal dizaynerlari saqlaşda tahrir boşlangan holatni yubormaydi: şu obyekt
+- [x] O114. (2027-01-01) Past. `[Sonnet 5.6, high]` Maydonlar, rol, hisobot, forma va jurnal dizaynerlari saqlaşda tahrir boşlangan holatni yubormaydi: şu obyekt
   boşqa oynada özgargan bölsa, uning özgarişi öçadi. Fayl matni va obyekt xossalarida bu tuzatilgan (`old`, 409 `stale_state`) - şu qolip bilan.
+  Bajarildi: `api/configurator_rev.go` (`rev`), UI'da `designerSend`. Testlar: `TestConfigurator_StaleDesigners`, `TestUI_ConfigDesignersStale`.
 - [x] O110. (2027-01-01) Past. `[Opus 5.6, medium]` Maʼlumotnoma uçun bosma şakl (narxnoma, kartoçka): hozir `print_forms:` faqat hujjatda va `document_extension` da. Yangi `kind` yöq,
   maʼlumotnomaning ixtiyoriy bölimi böladi.
 

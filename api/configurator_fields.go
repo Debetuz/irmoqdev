@@ -89,6 +89,19 @@ func fieldEditFile(s *Server, r *http.Request, create bool) (full, key string, m
 	return full, key, m, doc, raw, sf, nil
 }
 
+// fieldRevs - maydonlar röyxati (sarlavha yoki ?section= qismi), sinonimlar va işlov skripti belgilari.
+func fieldRevs(doc, m *yaml.Node, key string) partRevs {
+	out := topRevs(doc, "synonyms", "script_inline")
+	out["fields"] = ""
+	if i := mapKey(m, key); i >= 0 {
+		var v any
+		if m.Content[i+1].Decode(&v) == nil {
+			out["fields"] = partRev(v)
+		}
+	}
+	return out
+}
+
 // identLike - YAML kalit sifatida xavfsiz nom (harf bilan boshlanadi; harf, raqam, _).
 func identLike(s string) bool {
 	if s == "" || len(s) > 63 {
@@ -173,7 +186,7 @@ func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Requ
 	if r.PathValue("kind") == "processor" {
 		types = append(types, "file") // 2026-12-08: faqat ishlov parametri
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"key": key, "fields": out, "refs": refs, "sections": sections,
+	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(doc, m, key), "key": key, "fields": out, "refs": refs, "sections": sections,
 		"synonyms": yamlTopValue(doc, "synonyms"), "script_inline": yamlTopValue(doc, "script_inline"), "script": yamlTopValue(doc, "script"),
 		"types": types})
 }
@@ -190,8 +203,20 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		Fields   []fieldEditPayload `json:"fields"`
 		Synonyms map[string]any     `json:"synonyms"`      // nil — o'zgarmaydi; bo'sh — olib tashlanadi
 		Script   *string            `json:"script_inline"` // faqat ishlov; nil — o'zgarmaydi
+		Rev      partRevs           `json:"rev"`           // tahrir boşlangan holat (configurator_rev.go)
 	}
 	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	writes := []string{"fields"}
+	if body.Synonyms != nil {
+		writes = append(writes, "synonyms")
+	}
+	if body.Script != nil && r.PathValue("kind") == "processor" {
+		writes = append(writes, "script_inline")
+	}
+	if err := fieldRevs(doc, m, key).check(body.Rev, full, writes...); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -293,7 +318,7 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		writeError(w, fmt.Errorf("maydonlar sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"note": "Maydonlar yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(doc, m, key), "note": "Maydonlar yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
 }
 
 // typeOnlyKeys - faqat bitta turda maʼnosi bor kalitlar (metadata/loader.go tekşiradi). Muharrir ularni körsatmaydi,

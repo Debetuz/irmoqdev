@@ -22,7 +22,11 @@ type rolePayload struct {
 	// RowAccess / HiddenFields: kalit yuborilmasa (nil) — fayldagi qiymat o'zgarmaydi; bo'sh obyekt — kalit olib tashlanadi.
 	RowAccess    map[string]any `json:"row_access"`
 	HiddenFields map[string]any `json:"hidden_fields"`
+	Rev          partRevs       `json:"rev"` // tahrir boşlangan holat (configurator_rev.go)
 }
+
+// roleRevKeys - rol dizayneri yozadigan kalitlar.
+var roleRevKeys = []string{"permissions", "row_access", "hidden_fields"}
 
 // setTopKey — YAML xaritasida kalitni almashtiradi; value bo'sh (nil, bo'sh map/slice) bo'lsa kalit olib tashlanadi.
 func setTopKey(m *yaml.Node, key string, value any) error {
@@ -172,12 +176,24 @@ func (s *Server) handleConfiguratorRoleGet(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
+	// Fayl sxemadan OLDIN öqiladi: orada saqlansa belgi eskisi bölib qoladi va ustidan yozilmaydi.
+	name := r.PathValue("name")
+	var rowAccess, hidden any
+	var rev partRevs
+	if rel, err := findFile(sf, "roles", name); err == nil {
+		if raw, err := sf.Read(rel); err == nil {
+			var doc yaml.Node
+			if yaml.Unmarshal(raw, &doc) == nil && len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
+				rowAccess, hidden = yamlTopValue(&doc, "row_access"), yamlTopValue(&doc, "hidden_fields")
+				rev = topRevs(&doc, roleRevKeys...)
+			}
+		}
+	}
 	reg, err := sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
 	}
-	name := r.PathValue("name")
 	role, ok := reg.Roles[name]
 	if !ok {
 		writeError(w, fmt.Errorf("%w: Role %s", storage.ErrNotFound, name))
@@ -196,16 +212,7 @@ func (s *Server) handleConfiguratorRoleGet(w http.ResponseWriter, r *http.Reques
 	if system == nil {
 		system = []string{}
 	}
-	var rowAccess, hidden any
-	if rel, err := findFile(sf, "roles", name); err == nil {
-		if raw, err := sf.Read(rel); err == nil {
-			var doc yaml.Node
-			if yaml.Unmarshal(raw, &doc) == nil && len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
-				rowAccess, hidden = yamlTopValue(&doc, "row_access"), yamlTopValue(&doc, "hidden_fields")
-			}
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"name": role.Name, "groups": groups, "system": system,
+	writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "name": role.Name, "groups": groups, "system": system,
 		"row_access": rowAccess, "hidden_fields": hidden, "fields": roleFieldNames(reg), "ledgers": roleLedgerInfo(reg)})
 }
 
@@ -234,6 +241,17 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 	var doc yaml.Node
 	if err := yaml.Unmarshal(old, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 		writeError(w, fmt.Errorf("mavjud YAML tahlil qilinmadi"))
+		return
+	}
+	writes := []string{"permissions"}
+	if p.RowAccess != nil {
+		writes = append(writes, "row_access")
+	}
+	if p.HiddenFields != nil {
+		writes = append(writes, "hidden_fields")
+	}
+	if err := topRevs(&doc, roleRevKeys...).check(p.Rev, full, writes...); err != nil {
+		writeError(w, err)
 		return
 	}
 	// Bo'sh ro'yxatli yozuvlar tashlanadi; kalitlar tartiblanadi (yaml.v3 map'ni kalit bo'yicha yozadi).
@@ -290,7 +308,7 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, fmt.Errorf("rol sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, map[string]any{"rev": topRevs(&doc, roleRevKeys...), "note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
 }
 
 // roleLedgerInfo — buxgalteriya registri -> sxemadagi hisoblar (kod/nom) va subkonto turlari (qoida tanlovlari uchun).

@@ -39,11 +39,21 @@ type formPayload struct {
 	// Layout — 0.31 elementlar daraxti (metadata/formlayout.go); bo'lsa groups/sections yozilmaydi.
 	Layout []formItemPayload `json:"layout,omitempty" yaml:"layout,omitempty"`
 	Gap    *int              `json:"gap,omitempty" yaml:"gap,omitempty"` // bloklar orasi, px (metadata.AppFormGaps)
+	Rev    partRevs          `json:"rev,omitempty" yaml:"-"`             // tahrir boşlangan holat (configurator_rev.go)
 }
 
 // gapOnly - sörovda tuzilma (groups, sections, layout) yuborilmagan: faqat oraliq yoziladi, `form` ning qolgani tegilmaydi.
 func (p *formPayload) gapOnly() bool {
 	return p != nil && p.Groups == nil && p.Sections == nil && p.Layout == nil
+}
+
+// formRevs - `form` ning dizayner yozadigan qismlari: tuzilma (HTML bloklarsiz) va oraliq.
+func formRevs(doc *yaml.Node) partRevs {
+	form, _ := yamlTopValue(doc, "form").(map[string]any)
+	gap := form["gap"]
+	delete(form, "gap")
+	delete(form, "html")
+	return partRevs{"form": partRev(form), "gap": partRev(gap)}
 }
 
 // setYAMLFormGap - `form` tuguni içida `gap` ni yozadi yoki (gap nil) olib taşlaydi; böş qolgan `form` öçadi.
@@ -273,22 +283,30 @@ func findFile(sf schemaFiles, folder, name string) (string, error) {
 // kalitini (mavjud bo'lsa) yangi qiymatga almashtiradi yoki (mavjud
 // bo'lmasa) oxiriga qo'shadi. `payload == nil` — kalit BUTUNLAY o'chiriladi
 // (Forma dizayneridan "Formani tozalash"). Tuzilmasi yuborilmagan payload (gapOnly) faqat `form.gap` ni özgartiradi.
-func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) error {
+// rev - mijoz körgan holat (nil - tekşirilmaydi); yozilgandan keyingi belgilar qaytadi.
+func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload, rev partRevs) (partRevs, error) {
 	full, err := findFile(sf, folder, name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	old, err := sf.Read(full)
 	if err != nil {
-		return fmt.Errorf("fayl o'qilmadi: %w", err)
+		return nil, fmt.Errorf("fayl o'qilmadi: %w", err)
 	}
 
 	var doc yaml.Node
 	if err := yaml.Unmarshal(old, &doc); err != nil {
-		return fmt.Errorf("mavjud YAML tahlil qilinmadi: %w", err)
+		return nil, fmt.Errorf("mavjud YAML tahlil qilinmadi: %w", err)
 	}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return fmt.Errorf("kutilmagan YAML tuzilishi: %s", full)
+		return nil, fmt.Errorf("kutilmagan YAML tuzilishi: %s", full)
+	}
+	writes := []string{"form", "gap"}
+	if payload.gapOnly() {
+		writes = writes[1:]
+	}
+	if err := formRevs(&doc).check(rev, full, writes...); err != nil {
+		return nil, err
 	}
 	mapping := doc.Content[0]
 
@@ -315,7 +333,7 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) erro
 	switch {
 	case payload.gapOnly():
 		if err := setYAMLFormGap(mapping, payload.Gap); err != nil {
-			return err
+			return nil, err
 		}
 	case payload == nil && idx >= 0:
 		mapping.Content = append(mapping.Content[:idx], mapping.Content[idx+2:]...)
@@ -324,7 +342,7 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) erro
 	default:
 		valueNode := &yaml.Node{}
 		if err := valueNode.Encode(payload); err != nil {
-			return fmt.Errorf("forma kodlanmadi: %w", err)
+			return nil, fmt.Errorf("forma kodlanmadi: %w", err)
 		}
 		if htmlKey != nil {
 			valueNode.Content = append(valueNode.Content, htmlKey, htmlVal)
@@ -343,19 +361,19 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) erro
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(&doc); err != nil {
-		return fmt.Errorf("YAML yig'ilmadi: %w", err)
+		return nil, fmt.Errorf("YAML yig'ilmadi: %w", err)
 	}
 	if err := enc.Close(); err != nil {
-		return fmt.Errorf("YAML yig'ilmadi: %w", err)
+		return nil, fmt.Errorf("YAML yig'ilmadi: %w", err)
 	}
 	if err := sf.Write(full, buf.Bytes()); err != nil {
-		return fmt.Errorf("fayl yozilmadi: %w", err)
+		return nil, fmt.Errorf("fayl yozilmadi: %w", err)
 	}
 	if _, err := sf.Load(); err != nil {
 		_ = sf.Write(full, old)
-		return fmt.Errorf("forma sxemaga mos emas (o'zgarish bekor qilindi): %w", err)
+		return nil, fmt.Errorf("forma sxemaga mos emas (o'zgarish bekor qilindi): %w", err)
 	}
-	return nil
+	return formRevs(&doc), nil
 }
 
 func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, folder string) {
@@ -367,6 +385,7 @@ func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, 
 	name := r.PathValue("name")
 
 	var payload *formPayload
+	var rev partRevs
 	if r.Method == http.MethodPut {
 		var p formPayload
 		if err := decodeJSON(r, &p); err != nil {
@@ -374,13 +393,19 @@ func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 		payload = &p
+		rev = p.Rev
+	} else if rev, err = bodyRevs(r); err != nil {
+		writeError(w, err)
+		return
 	}
 
-	if err := setYAMLForm(sf, folder, name, payload); err != nil {
+	rev, err = setYAMLForm(sf, folder, name, payload, rev)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"rev":  rev,
 		"note": "Forma yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing.",
 	})
 }
@@ -396,12 +421,22 @@ func (s *Server) handleConfiguratorFormGet(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
+	// Fayl sxemadan OLDIN öqiladi: orada saqlansa belgi eskisi bölib qoladi va ustidan yozilmaydi.
+	name := r.PathValue("name")
+	var rev partRevs
+	if rel, err := findObject(sf, kind, name); err == nil {
+		if raw, err := sf.Read(rel); err == nil {
+			var doc yaml.Node
+			if yaml.Unmarshal(raw, &doc) == nil && len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
+				rev = formRevs(&doc)
+			}
+		}
+	}
 	reg, err := sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
 	}
-	name := r.PathValue("name")
 	switch kind {
 	case "catalog":
 		c, ok := reg.Catalogs[name]
@@ -409,7 +444,7 @@ func (s *Server) handleConfiguratorFormGet(w http.ResponseWriter, r *http.Reques
 			writeError(w, fmt.Errorf("%w: Catalog %s", storage.ErrNotFound, name))
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"fields": fieldsJSON(c.Attributes), "sections": []any{}, "form": formJSON(c.Form)})
+		writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "fields": fieldsJSON(c.Attributes), "sections": []any{}, "form": formJSON(c.Form)})
 	default:
 		d, ok := reg.Documents[name]
 		if !ok {
@@ -421,7 +456,7 @@ func (s *Server) handleConfiguratorFormGet(w http.ResponseWriter, r *http.Reques
 			sections[i] = map[string]any{"name": sec, "synonyms": synJSON(d.SectionSynonyms[sec]), "fields": fieldsJSON(d.TabularSections[sec])}
 		}
 		// system_fields (2026-12-20): Дата va Номер formada joylanadigan tizim maydonlari (metadata.FormSystemFields).
-		writeJSON(w, http.StatusOK, map[string]any{"fields": fieldsJSON(d.HeaderFields), "system_fields": fieldsJSON(metadata.FormSystemFields(d.Numbering != nil)),
+		writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "fields": fieldsJSON(d.HeaderFields), "system_fields": fieldsJSON(metadata.FormSystemFields(d.Numbering != nil)),
 			"sections": sections, "form": formJSON(d.Form)})
 	}
 }

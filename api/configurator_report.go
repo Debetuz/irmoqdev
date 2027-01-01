@@ -48,6 +48,7 @@ type reportPayload struct {
 	Pivot      *reportPivotPayload `json:"pivot,omitempty" yaml:"pivot,omitempty"`
 	// FilterForm — "Отбор" formasi (0.35): ustunlar, filtrlar tartibi va yaşirinlari.
 	FilterForm *reportFilterFormPayload `json:"filter_form,omitempty" yaml:"filter_form,omitempty"`
+	Rev        partRevs                 `json:"rev,omitempty" yaml:"-"` // tahrir boşlangan holat (configurator_rev.go)
 }
 
 type reportFilterFormPayload struct {
@@ -109,11 +110,33 @@ type reportFile struct {
 	reportPayload `yaml:",inline"`
 }
 
+// reportRev - hisobot faylining belgisi: dizayner uni töliq qayta yozadi. Fayl yöq - "".
+func reportRev(sf schemaFiles, name string) (partRevs, error) {
+	rel, err := findFile(sf, "reports", name)
+	if err != nil {
+		return partRevs{"report": ""}, nil
+	}
+	raw, err := sf.Read(rel)
+	if err != nil {
+		return nil, err
+	}
+	var v any
+	if err := yaml.Unmarshal(raw, &v); err != nil {
+		return partRevs{"report": partRev(string(raw))}, nil
+	}
+	return partRevs{"report": partRev(v)}, nil
+}
+
 // GET /api/v1/configurator/reports/{name} — diskdagi joriy hisobot (yo'q
 // bo'lsa null: yangi hisobot) va konstruktor uchun barcha manbalar/maydonlar
 // (butun sxema qayta yuklanadi — ishlayotgan reyestr eskirgan bo'lishi mumkin).
 func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Request) {
 	sf, err := s.schemaFiles()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	rev, err := reportRev(sf, r.PathValue("name")) // sxemadan OLDIN: orada saqlansa belgi eskisi bölib qoladi
 	if err != nil {
 		writeError(w, err)
 		return
@@ -153,7 +176,7 @@ func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Requ
 		}
 		current = p
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"report": current, "sources": reportSources(reg)})
+	writeJSON(w, http.StatusOK, map[string]any{"rev": rev, "report": current, "sources": reportSources(reg)})
 }
 
 // reportSources — hisobot manbalari: "Tur.Nom" va maydonlari (metadata.
@@ -226,6 +249,14 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	cur, err := reportRev(sf, name)
+	if err == nil {
+		err = cur.check(p.Rev, "reports/"+name, "report")
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	rel, ferr := findFile(sf, "reports", name)
 	isNew := ferr != nil
 	if isNew {
@@ -262,7 +293,8 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 	if isNew {
 		code = http.StatusCreated
 	}
-	writeJSON(w, code, map[string]any{"path": rel, "note": "Hisobot yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing."})
+	cur, _ = reportRev(sf, name)
+	writeJSON(w, code, map[string]any{"rev": cur, "path": rel, "note": "Hisobot yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing."})
 }
 
 func (s *Server) handleConfiguratorReportDelete(w http.ResponseWriter, r *http.Request) {
@@ -274,6 +306,17 @@ func (s *Server) handleConfiguratorReportDelete(w http.ResponseWriter, r *http.R
 	rel, err := findFile(sf, "reports", r.PathValue("name"))
 	if err != nil {
 		writeError(w, fmt.Errorf("%w: hisobot %q", storage.ErrNotFound, r.PathValue("name")))
+		return
+	}
+	got, err := bodyRevs(r)
+	if err == nil {
+		var cur partRevs
+		if cur, err = reportRev(sf, r.PathValue("name")); err == nil {
+			err = cur.check(got, rel, "report")
+		}
+	}
+	if err != nil {
+		writeError(w, err)
 		return
 	}
 	old, err := sf.Read(rel)

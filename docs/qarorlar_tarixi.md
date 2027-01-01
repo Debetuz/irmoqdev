@@ -7244,3 +7244,16 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
   ustunlar ham şunday çiqadi.
 - Şunday ustun 8 ta va undan köp bölsa qator raqami va birinçi ustun (xodim) gorizontal suriganda joyida qoladi.
 - `list_format` ning `ok` va `muted` uslubi endi kiritiş katagidagi matnga ham taʼsir qiladi (avval faqat `danger`).
+
+## Dizaynerlar eskirgan nusxani saqlamaydi (O114, 2027-01-01)
+
+- **Hodisa.** Rol dizayneri oçiq turganda boşqa oynada rolga huquq qöşilsa, «Saqlaş» uni jimgina öçirardi. Fayl matni va obyekt xossalarida
+  bu tuzatilgan edi, dizaynerlarda yöq.
+- **Qaror: `rev` - tahrirlanadigan qismlarning xeşi** (`api/configurator_rev.go`). GET har qism uçun belgi beradi (`permissions`, `row_access`,
+  `hidden_fields`; `fields`, `synonyms`, `script_inline`; `form`, `gap`; `report`), PUT va DELETE uni qaytaradi, farq bölsa 409 `stale_state`.
+  Faqat yoziladigan qismlar solişturiladi: boşqa vkladkada saqlangan skript yoki izoh xalaqit bermaydi.
+- **Nega `old` emas.** Xossalarda eski qiymatning özi yuboriladi, chunki u mijozda bor. Dizaynerlar esa sxemadan hisoblangan şaklni oladi
+  (`formJSON`, `reportPayload`): uni fayldagi YAML bilan solişturiş soxta ziddiyat berardi.
+- **Belgi sxemadan oldin öqiladi**: ikkalasi orasida saqlansa belgi eskisi bölib qoladi, yaʼni ortiqça rad etiş bölişi mumkin, jim yöqoliş yöq.
+- **`rev` yuborilmasa tekşirilmaydi** (skriptlar va eski mijozlar uçun).
+- UI'da hammasi `designerSend` orqali: ikki marta bosiş ikkinçi sörovni yubormaydi, javob kutilayotgandagi özgariş saqlanmagan bölib qoladi.
