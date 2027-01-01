@@ -137,7 +137,7 @@ func geminiSetup(cfg LiveConfig, lang string) map[string]any {
 	}
 	var decl []obj
 	for _, t := range cfg.Tools {
-		decl = append(decl, obj{"name": t.Name, "description": t.Description, "parameters": t.Schema})
+		decl = append(decl, obj{"name": t.Name, "description": t.Description, "parameters": t.Schema, "behavior": "BLOCKING"})
 	}
 	if len(decl) > 0 {
 		s["tools"] = []obj{{"functionDeclarations": decl}}

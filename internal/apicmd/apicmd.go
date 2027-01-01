@@ -330,6 +330,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		srv.StartTelegram(ctx)
 		log.Printf("telegram: %d ta bot", n)
 	}
+	// Telefon roboti (O148): sxemada phone_lines bölsa - administrator yoqqan liniyalar.
+	if n := len(reg.PhoneLines()); n > 0 {
+		srv.StartPhone(ctx)
+		log.Printf("telefon: %d ta liniya", n)
+	}
 	log.Printf("IRMOQ API (%s): %s manzilida tinglanmoqda (konfigurator: http://%s/configurator)", backend, addr, addr)
 	hs := &http.Server{Addr: addr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	srv.TrackConns(hs)

@@ -98,6 +98,10 @@ type Server struct {
 	TelegramHTTP *http.Client
 	tgInit       sync.Once
 	tgSt         *tgState
+	// SecretFile - bazadagi sirlar şifrlanadigan kalit fayli (O148, internal/vault); böş - foydalanuvçi papkasidagisi.
+	SecretFile string
+	phoneInit  sync.Once
+	phoneSt    *phoneState // telefon roboti (phone.go)
 	// aiActionMu - SI amallarini tasdiqlash ketma-ketligi (2026-12-08, ai_actions.go): bitta amal ikki marta bajarilmasin.
 	aiActionMu sync.Mutex
 

@@ -39,13 +39,14 @@ func (p ScriptPlace) Globals() []string {
 var whenText = map[string]string{
 	WhenExtension: "faqat hujjat kengaytmasi (kind: document_extension) skriptida",
 	WhenBot:       "faqat Telegram bot işlovçisida (app.yaml, telegram_bots: handler: Processor.<nom>)",
+	WhenPhone:     "faqat telefon liniyasi işlovida (app.yaml, phone_lines: handler yoki tools)",
 	WhenResult:    "faqat `result:` bölimi bor işlovda",
 	WhenPrepare:   "faqat post_external.prepare skriptida",
 	WhenFinish:    "faqat post_external.finish skriptida",
 }
 
 // whenMark - maslahatda kontekst yonidagi YAML kaliti: usiz "posting da bor" degan gap ikkinçi xatoga olib boradi.
-var whenMark = map[string]string{WhenExtension: "document_extension", WhenBot: "telegram_bots", WhenResult: "result:",
+var whenMark = map[string]string{WhenExtension: "document_extension", WhenBot: "telegram_bots", WhenPhone: "phone_lines", WhenResult: "result:",
 	WhenPrepare: "prepare", WhenFinish: "finish"}
 
 // CheckScriptAt - CheckScript, lekin nomlar place böyiça. Boşqa joyda bor nom - xato (bajarilişda aniq yiqiladi) va qayerda

@@ -286,7 +286,7 @@ func TestSchemaKeys_RoleActions(t *testing.T) {
 			}
 		}
 	}
-	for _, a := range []string{SystemQuery, SystemAI, SystemBIAuthor} {
+	for _, a := range []string{SystemQuery, SystemAI, SystemBIAuthor, SystemPhoneCalls} {
 		if schemaKeys()["rawRolePerms.system="+a] == "" {
 			t.Errorf("metadata/schema_keys.txt da yöq: rawRolePerms.system=%s", a)
 		}

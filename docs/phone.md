@@ -1,0 +1,146 @@
+# Telefon roboti (`phone_lines:`)
+
+Dastur mijozning telefon qönğirogiga özi javob beradi: ovozli SI gaplaşadi, tovar va narxni bazadan oladi, mijoz rozi bölsa
+buyurtma **qoralamasini** yozadi. Xodim uni tekşirib ötkazadi. Dastur özi heç kimga qönğiroq qilmaydi.
+
+```
+mijoz -> telefon operatori (SIP) -> IRMOQ -> ovozli SI (Gemini Live)
+                                      |
+                                      +-> işlovlar (Tengo) -> baza
+```
+
+Uç xil odam uç joyda işlaydi:
+
+| Kim | Qayerda | Nimani belgilaydi |
+|---|---|---|
+| Konfiguratsiya muallifi | `app.yaml`, `processors/`, `roles/` | robot nima sotadi, nimani körsatadi, buyurtmani qayerga yozadi |
+| Administrator | «Настройки -> Телефонный робот» | operator va SI login-kalitlari, çeklovlar, narx, kimga xabar boradi |
+| Xodim | buyurtmalar röyxati, qönğiroqlar jurnali | qoralamani tekşiradi, mijozga qayta qönğiroq qiladi |
+
+`phone_lines:` yozilmagan yoki liniya öçiq bölsa: port ham, jadval ham, fon işi ham yöq.
+
+## 1. Eʼlon
+
+```yaml
+# app.yaml
+phone_lines:
+  - name: sales
+    synonyms: {ru: "Продажи", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sales"}
+    handler: Processor.PhoneCall      # qönğiroq boşi va oxiri
+    role: PhoneRobot                  # robotning huquqi
+    languages: [uz-Cyrl, ru]          # birinçisi - asosiy til
+    speech_language: uz-UZ            # ixtiyoriy: SI ovozining nutq kodi
+    prices: {audio_in: "3", text_in: "0.75", audio_out: "12", text_out: "4.5"}   # 1 mln token, $
+    tools:
+      - processor: PhoneFind
+        description: "Finds products by name."
+      - processor: PhoneQuote
+        description: "Counts price and total for the whole order."
+        rows:
+          - {name: item, type: ref, ref: Catalog.Items}
+          - {name: quantity, type: decimal, precision: 15, scale: 3}
+        offer: true
+      - processor: PhoneOrder
+        description: "Saves the order."
+        needs_offer: true
+```
+
+| Kalit | Maʼnosi |
+|---|---|
+| `handler` | Parametrsiz işlov: `call.event` `"start"` da körsatma beradi, `"end"` da yakunni oladi |
+| `role` | Majburiy. Asboblar faqat şu rol **öqiy** oladigan maʼlumotni köradi (`row_access` bilan birga) va faqat u **yoza** oladigan obyektga qoralama qöşadi. `hidden_fields` bor rol qabul qilinmaydi |
+| `languages` | Skriptga `call.languages` bölib boradi |
+| `prices` | Sarf hisobi uçun: `audio_in`, `text_in`, `audio_out`, `text_out`. Sozlama oynasida almaştirsa böladi; böş bölsa summa hisoblanmaydi |
+| `tools` | SI çaqira oladigan işlovlar, 20 tagaça. SI ularni `description` böyiça tanlaydi - uni aniq va inglizça yozgan maʼqul |
+| `tools[].rows` | Qatorli argument: skriptda `call.rows`. Turlari: string, int, decimal, bool, enum va `Catalog` havolasi |
+| `offer` | Natijasi mijozga aytiladigan taklif (`call.offer`) |
+| `needs_offer` | Yozadigan asbob: faqat taklif töliq aytilib, mijoz javob bergandan keyin bajariladi |
+
+Bu işlovlar menyuda körinmaydi, qöl bilan işga tuşmaydi.
+
+## 2. Skript: `call`
+
+| `call.event` | Qaysi işlov | Nima qilinadi |
+|---|---|---|
+| `"start"` | handler | `call.start({instructions: "...", begin: "..."})` yoki `call.refuse("sabab")`. Ikkalasi ham bölmasa göşak kötarilmaydi |
+| `"tool"` | asbob | `params` va `call.rows` dan `call.reply({...})`; taklif bölsa `call.offer({...})` |
+| `"end"` | handler | `call.reason`, `call.duration` (soniya), `call.transcript`, `call.orders` - xabar yoki eslatma uçun |
+
+Har hodisada: `call.line`, `call.id`, `call.phone`, `call.phone_trust`, `call.languages`, `call.test`.
+
+```
+// processors/phone_find.yaml
+out := []
+for r in query.run("SELECT i.id AS id, i.title AS title FROM Catalog.Items AS i WHERE i.title LIKE &t", {t: "%" + params.text + "%"}) {
+  out = append(out, {item: call.ref("Catalog.Items", r.id), name: r.title})
+}
+call.reply({items: out})
+```
+
+- **`call.ref("Catalog.Items", id)`** - element örniga qisqa raqam (101, 102, ...). SI bazadagi id ni körmaydi; asbobga qaytgan raqam
+  skriptda yana id böladi. Şu suhbatda berilmagan raqam rad etiladi.
+- **`call.reply`** - mijozga aytiş mumkin bölgan narsagina. Robot bilan kim gaplaşayotgani nomaʼlum: qarz, tannarx, boşqa mijoz
+  maʼlumoti bu yerga tuşmasin. Skriptdan `log` yoki qaytgan boşqa qiymat SI ga bormaydi.
+- **`call.offer`** - taklifning özi (qatorlar, narx, summa). Uni platforma saqlaydi, SI özgartira olmaydi: yozadigan asbob
+  `call.offered` da aynan şuni oladi. Yozişdan oldin narxni qayta hisoblang; özgargan bölsa yana `call.offer` çaqiring - hujjat
+  yozilmaydi, robot yangi summani aytib qaytadan söraydi.
+- **`call.answer`** - mijozning taklifdan keyingi gapi. Uni hujjat izohiga yozib qöying.
+- **`call.phone`** - operator bergan raqam, `call.phone_trust` `"network"`. Yaşirin raqamda `""` va `"none"`. Mijoz **oğzaki aytgan**
+  raqam faqat `params` da keladi: unga qarab mijozni tanib olmang, hujjatga faqat "qayta qönğiroq uçun" deb yozing.
+- Qoralamani `documents.X.add({header: ..., sections: ...})` bilan qöşing. `post: true`, mavjud yozuvni özgartiriş, Telegram va
+  taşqi HTTP sörovi telefon işlovida rad etiladi.
+- `call.test` - administrator sozlama oynasidan mikrofon bilan sinayapti. Qoralama baribir haqiqiy: izohiga belgi qöying.
+
+Töliq namuna - `configs/savdo`: `processors/phone_*.yaml`, `modules/phone.yaml`, `roles/phone_robot.yaml`.
+
+## 3. Platforma nimani kafolatlaydi
+
+SI ham, mijoz ham özgartira olmaydigan qoidalar:
+
+1. Taklif tayyorlanmagan, mijozga töliq eşittirilmagan yoki u javob bermagan bölsa, yozadigan asbob bajarilmaydi. Mijoz gapni
+   bölsa, robot summani qaytadan aytadi.
+2. Bitta qönğiroqda köpi bilan 2 ta buyurtma; bir buyurtma ikki marta yozilmaydi.
+3. Sörov ham, yoziş ham liniya roli bilan. Skript rol öqiy olmaydigan obyektni sörasa - xato (`query.privileged` ham).
+4. Raqam, narx va qoldiq faqat asbob natijasidan. SI hisoblagan son bazaga tuşmaydi.
+5. Robotdagi xato dasturni yiqitmaydi; uç marta ketma-ket xato bölsa liniya töxtaydi va masʼul xodimga xabar boradi.
+
+## 4. Çeklovlar
+
+Oxirgi 24 soat böyiça hisoblanadi, dastur qayta oçilsa nolga tuşmaydi. Odatdagi qiymatlar:
+
+| Çeklov | Qiymat |
+|---|---|
+| Bitta suhbat | 10 daqiqa |
+| Hamma suhbatlar, sutkada | 60 daqiqa |
+| Bitta raqam, sutkada | 15 daqiqa va 5 ta qönğiroq |
+| Yaşirin raqamlar, jami | 20 daqiqa |
+| Summa, sutkada | qöyilmagan ($ da beriladi, `prices` kerak) |
+| Suhbat matni saqlanadi | 90 kun (qönğiroq vaqti va sarfi qoladi) |
+
+Çeklov tugasa göşak kötarilmaydi: operator kabinetida "javob bermasa boşqa raqamga yönaltiriş" yoqilgan bölsa, mijoz sotuvçiga
+tuşadi. Şuni albatta yoqing - dastur yopiq turganida ham yagona yöl şu.
+
+Bir vaqtda bitta suhbat; ikkinçi mijoz "band" eşitadi.
+
+## 5. Sirlar
+
+SIP paroli va SI kaliti bazada **şifrlangan** holda turadi. Kalit bazadan taşqarida: Windows'da `%AppData%\IRMOQ\secret.key`,
+Linux'da `~/.config/IRMOQ/secret.key`, yoki `IRMOQ_SECRET_KEY` muhit özgaruvçisi (kamida 32 belgi). Oqibatlari:
+
+- bazani boşqa kompyuterga köçirsangiz, parol va kalitni qayta kiritasiz;
+- baza nusxasini oçsangiz (şu kompyuterda ham), liniya özi yoqilmaydi: mijozlarga eski nusxa javob bermaydi;
+- bitta bazaga ikki server ulansa, ikkalasiga bir xil `IRMOQ_SECRET_KEY` bering; telefonni ulardan bittasi yuritadi.
+
+## 6. Operator
+
+Kerak: SIP login va parol, server manzili, UDP. Kodek - G.711 (A-law yoki u-law). Şifrlangan aloqa (TLS, SRTP) va faksni dastur qöllamaydi:
+SIP serveri internet orqali bölsa, suhbat operatorgaça oçiq ketadi - iloji bölsa operatorning VPN'idan foydalaning.
+
+Kompyuterda port oçiş kerak emas: dastur özi operatorga ulanadi.
+
+## 7. Huquqlar
+
+- Sozlama - faqat administrator.
+- Qönğiroqlar jurnali - administrator yoki `permissions: {system: [phone_calls]}` bor rol: unda mijozlar raqami va suhbat matni bor.
+- Suhbat ovozi yozib olinmaydi; matn taşqi SI xizmati orqali ötadi. Mijozga bu haqda aytiş kerakmi - mamlakat qonuniga bog'liq,
+  matnini `call.start` körsatmasiga yozasiz.

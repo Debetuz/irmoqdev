@@ -1,0 +1,354 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/internal/sip"
+	"github.com/Debetuz/irmoqdev/internal/voice"
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Liniya sikli: haqiqiy SIP va RTP paketlari, soxta operator (UDP) va soxta Gemini.
+
+type phoneOperator struct {
+	t     *testing.T
+	c     *net.UDPConn
+	mu    sync.Mutex
+	robot *net.UDPAddr
+	regs  []string // Expires qiymatlari
+	uri   string
+	heard int // robotdan kelgan baland ovoz namunalari
+	resp  chan *sip.Message
+	byes  chan *sip.Message
+	n     int
+}
+
+func newPhoneOperator(t *testing.T) *phoneOperator {
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &phoneOperator{t: t, c: c, resp: make(chan *sip.Message, 50), byes: make(chan *sip.Message, 10)}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		b := make([]byte, 65535)
+		for {
+			n, from, err := c.ReadFromUDP(b)
+			if err != nil {
+				if strings.Contains(err.Error(), "closed") {
+					return
+				}
+				continue
+			}
+			if n > 12 && b[0] == 0x80 { // RTP ham şu portga keladi
+				o.mu.Lock()
+				for _, x := range b[12:n] {
+					if s := voice.ALawDecode(x); s > 3000 || s < -3000 {
+						o.heard++
+					}
+				}
+				o.mu.Unlock()
+				continue
+			}
+			m, err := sip.Parse(b[:n])
+			if err != nil {
+				continue
+			}
+			switch m.Method {
+			case "":
+				o.resp <- m
+				continue
+			case "REGISTER":
+				o.mu.Lock()
+				o.robot, o.uri = from, sip.URIOf(m.Get("contact"))
+				o.regs = append(o.regs, m.Get("expires"))
+				o.mu.Unlock()
+			case "BYE":
+				o.byes <- m
+			}
+			c.WriteToUDP(fmt.Appendf(nil, "SIP/2.0 200 OK\r\nVia: %s\r\nFrom: %s\r\nTo: %s;tag=op\r\nCall-ID: %s\r\nCSeq: %s\r\nContact: %s;expires=120\r\nContent-Length: 0\r\n\r\n",
+				m.Get("via"), m.Get("from"), m.Get("to"), m.Get("call-id"), m.Get("cseq"), m.Get("contact")), from)
+		}
+	}()
+	t.Cleanup(func() { c.Close(); <-done })
+	return o
+}
+
+func (o *phoneOperator) host() string { return o.c.LocalAddr().String() }
+
+func (o *phoneOperator) send(method, id string, cseq int, phone, toTag, body string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if toTag != "" {
+		toTag = ";tag=" + toTag
+	}
+	ct := ""
+	if body != "" {
+		ct = "Content-Type: application/sdp\r\n"
+	}
+	o.n++
+	o.c.WriteToUDP(fmt.Appendf(nil, "%s %s SIP/2.0\r\nVia: SIP/2.0/UDP %s;branch=z9hG4bK%d\r\nFrom: <sip:%s@op.uz>;tag=m1\r\nTo: <sip:712000000@op.uz>%s\r\nCall-ID: %s\r\nCSeq: %d %s\r\nContact: <sip:gw@%s>\r\n%sContent-Length: %d\r\n\r\n%s",
+		method, o.uri, o.host(), o.n, phone, toTag, id, cseq, method, o.host(), ct, len(body), body), o.robot)
+}
+
+// call - mijoz qönğirogi; 200 bölmasa nil qaytadi.
+func (o *phoneOperator) call(id, phone string) (rtp *net.UDPAddr, status int) {
+	o.t.Helper()
+	port := o.c.LocalAddr().(*net.UDPAddr).Port
+	o.send("INVITE", id, 1, phone, "", fmt.Sprintf("v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio %d RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n", port))
+	for end := time.After(10 * time.Second); ; {
+		select {
+		case m := <-o.resp:
+			if m.Status < 200 || m.Get("call-id") != id {
+				continue
+			}
+			o.send("ACK", id, 1, phone, sip.Param(m.Get("to"), "tag"), "")
+			if m.Status == 200 {
+				var p int
+				fmt.Sscanf(m.Body[strings.Index(m.Body, "m=audio ")+8:], "%d", &p)
+				rtp = &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: p}
+			}
+			return rtp, m.Status
+		case <-end:
+			o.t.Fatal("robot javob bermadi")
+		}
+	}
+}
+
+// talk - mijoz ovozi stop yopilguniça (50 paket/s).
+func (o *phoneOperator) talk(to *net.UDPAddr, stop <-chan struct{}) {
+	pkt := make([]byte, 12+voice.Frame)
+	pkt[0], pkt[1] = 0x80, 8
+	for i := 0; ; i++ {
+		pkt[2], pkt[3] = byte(i>>8), byte(i)
+		for k := range voice.Frame {
+			pkt[12+k] = voice.ALawEncode(int16(9000 * math.Sin(float64(i*voice.Frame+k)*0.4)))
+		}
+		select {
+		case <-stop:
+			return
+		case <-time.After(20 * time.Millisecond):
+		}
+		o.c.WriteToUDP(pkt, to)
+	}
+}
+
+func (b *phoneBench) startLine(o *phoneOperator, change func(*phoneConfig)) {
+	b.t.Helper()
+	b.srv.phone().times.retry = 50 * time.Millisecond
+	b.srv.phone().times.renew = 50 * time.Millisecond
+	b.config(func(c *phoneConfig) {
+		c.Host = o.host()
+		if change != nil {
+			change(c)
+		}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	b.srv.StartPhone(ctx)
+	b.t.Cleanup(func() { cancel(); <-b.srv.stopPhone() })
+}
+
+func waitLine(t *testing.T, s *Server, want string) {
+	t.Helper()
+	got := ""
+	for range 400 {
+		if l := s.phoneLine("sales"); l != nil {
+			if got, _, _ = l.state(); got == want {
+				return
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("liniya holati %q, kutilgan %q", got, want)
+}
+
+const lineOnline = sip.StateOK
+
+// TestPhoneLine_Call - töliq zanjir: operator, SIP, ovoz, SI, asboblar, hujjat, jurnal; sözlaşuv paytida öçiriş göşakni qöyadi.
+func TestPhoneLine_Call(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	o := newPhoneOperator(t)
+	b.startLine(o, nil)
+	waitLine(t, b.srv, lineOnline)
+
+	got := make(chan *phoneCall, 1)
+	go func() {
+		c := &phoneCall{phoneBench: b}
+		c.ai = b.ai.Accept(t)
+		got <- c
+	}()
+	rtp, status := o.call("k1", "+998901112233")
+	if status != 200 {
+		t.Fatalf("javob: %d", status)
+	}
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() { o.talk(rtp, stop) })
+	defer wg.Wait()
+	defer close(stop)
+	c := <-got
+	c.ai.Next(t)
+	c.quote("3")
+	loud := make([]int16, 24000*12/10)
+	for i := range loud {
+		loud[i] = int16(9000 * math.Sin(float64(i)*0.2))
+	}
+	c.ai.Say("jami 4501.50", loud)
+	c.ai.Done()
+	time.Sleep(1700 * time.Millisecond) // haqiqiy vaqt: telefon ovozni tezlatmaydi
+	c.ai.Hear("ha, yozing")
+	if r := c.ai.Tool(t, "PhoneOrder", map[string]any{}); r["status"] == nil {
+		t.Fatalf("buyurtma: %v", r)
+	}
+	if n := len(c.ai.Heard()); n < 16000 {
+		t.Errorf("SI mijoz ovozini eşitmadi: %d namuna", n)
+	}
+	o.mu.Lock()
+	heard := o.heard
+	o.mu.Unlock()
+	if heard < 4000 {
+		t.Errorf("mijoz robot ovozini eşitmadi: %d namuna", heard)
+	}
+	if os := b.orders(); len(os) != 1 || fmt.Sprint(os[0]["phone"]) != "+998901112233" {
+		t.Fatalf("hujjat: %v", os)
+	}
+	// Ikkinçi qönğiroq band: bitta suhbat.
+	if _, status := o.call("k2", "+998907778899"); status != 486 {
+		t.Errorf("ikkinçi qönğiroq: %d", status)
+	}
+	b.config(func(c *phoneConfig) { c.Enabled = false })
+	b.srv.phoneRestart("sales")
+	select {
+	case <-o.byes:
+	case <-time.After(5 * time.Second):
+		t.Fatal("öçirilgan liniya göşakni qöymadi")
+	}
+	waitLine(t, b.srv, phoneOff)
+	rec, _ := b.journal()
+	if rec.EndReason != sip.EndShutdown || rec.Orders != 1 || rec.Seconds < 2 {
+		t.Fatalf("jurnal: %+v", rec)
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.regs[len(o.regs)-1] != "0" {
+		t.Error("operator röyxatidan öçmadi")
+	}
+}
+
+// TestPhoneLine_States - yoqilmagan liniya bazaga ham, diskka ham tegmaydi; baza nusxasi va boşqa kalit javob bermaydi.
+func TestPhoneLine_States(t *testing.T) {
+	reg := phoneReg(t, nil)
+	key := filepath.Join(t.TempDir(), "k", "secret.key")
+	var srv *Server
+	testServerSQLiteReg(t, reg, nil, func(s *Server) { srv = s; s.SecretFile = key })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	srv.StartPhone(ctx)
+	waitLine(t, srv, phoneOff)
+	<-srv.phoneLine("sales").done
+	if _, err := os.Stat(key); err == nil {
+		t.Error("liniya öçiq, lekin kalit fayli tuzildi")
+	}
+	if n, err := srv.Store.Count(ctx, storage.Query{Table: "irmoq_calls"}); err == nil {
+		t.Errorf("liniya öçiq, lekin jadval oçildi: %d", n)
+	}
+	<-srv.stopPhone()
+
+	b := newPhoneBench(t, false, nil)
+	o := newPhoneOperator(t)
+	b.startLine(o, nil)
+	waitLine(t, b.srv, lineOnline)
+	for _, x := range []struct {
+		want   string
+		change func(*phoneConfig)
+	}{
+		{phoneNoLogin, func(c *phoneConfig) { c.Key = "" }},
+		{phoneNoLogin, func(c *phoneConfig) { c.User = "" }},
+		{phoneOtherPlace, func(c *phoneConfig) { c.Place = "boşqa|C:/nusxa.db" }},
+		{phoneOtherPlace, func(c *phoneConfig) { c.Place = "" }},
+		{phoneOtherKey, func(c *phoneConfig) { c.Key = strings.Replace(c.Key, "enc:v1:", "enc:v1:00", 1) }},
+		{phoneOtherKey, func(c *phoneConfig) { c.Password = "oçiq-parol" }},
+		{lineOnline, nil},
+	} {
+		b.config(func(c *phoneConfig) {
+			c.Host = o.host()
+			if x.change != nil {
+				x.change(c)
+			}
+		})
+		b.srv.phoneRestart("sales")
+		waitLine(t, b.srv, x.want)
+	}
+}
+
+// TestPhoneLine_Lease - bitta bazaga ikki server: liniyani bittasi yuritadi, u yopilsa ikkinçisi oladi.
+func TestPhoneLine_Lease(t *testing.T) {
+	forBothBases(t, func(t *testing.T, pg bool) {
+		b := newPhoneBench(t, pg, nil)
+		o := newPhoneOperator(t)
+		b.startLine(o, nil)
+		waitLine(t, b.srv, lineOnline)
+		second := NewServer(b.srv.reg(), b.srv.Store)
+		second.SecretFile = b.srv.SecretFile
+		second.phone().times = b.srv.phone().times
+		second.phone().listen = "127.0.0.1:0"
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		second.StartPhone(ctx)
+		waitLine(t, second, phoneLeased)
+		// Baza yozuvi boşqasiga ötdi (masalan tarmoq uzilib qaytdi): birinçisi telefonni darhol boşatadi.
+		cs, now := b.srv.Store.(storage.CallStore), time.Now()
+		if err := cs.ReleaseLine(ctx, "sales", b.srv.phone().holder); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := cs.LeaseLine(ctx, "sales", "begona", now, now.Add(700*time.Millisecond)); err != nil {
+			t.Fatal(err)
+		} else if ok {
+			waitLine(t, b.srv, phoneLeased)
+			waitLine(t, second, phoneLeased)
+		}
+		<-b.srv.stopPhone()
+		waitLine(t, second, lineOnline)
+		<-second.stopPhone()
+	})
+}
+
+// TestPhoneLine_Broken - ketma-ket 3 ta kod xatosi: liniya töxtaydi, dastur esa işlayveradi.
+func TestPhoneLine_Broken(t *testing.T) {
+	var bad atomic.Bool
+	b := newPhoneBench(t, false, nil)
+	b.srv.Now = func() time.Time {
+		if bad.Load() {
+			panic("sinov")
+		}
+		return time.Now()
+	}
+	o := newPhoneOperator(t)
+	b.startLine(o, nil)
+	waitLine(t, b.srv, lineOnline)
+	bad.Store(true)
+	for i := range phoneMaxPanics {
+		if _, status := o.call(fmt.Sprint("p", i), "+998901112233"); status < 400 {
+			t.Fatalf("xatoli qönğiroq olindi: %d", status)
+		}
+		if i < phoneMaxPanics-1 {
+			waitLine(t, b.srv, lineOnline)
+			time.Sleep(100 * time.Millisecond) // oldingi qönğiroq yopiladi
+		}
+	}
+	waitLine(t, b.srv, phoneBroken)
+	bad.Store(false)
+	b.srv.phoneRestart("sales")
+	waitLine(t, b.srv, lineOnline)
+}
