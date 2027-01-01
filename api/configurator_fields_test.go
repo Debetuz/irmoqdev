@@ -13,7 +13,7 @@ func TestConfiguratorFields_RoundTrip(t *testing.T) {
 	ts, dir := testConfiguratorServer(t)
 	file := filepath.Join(dir, "processors", "bulk_items.yaml")
 	if _, err := os.Stat(file); err != nil {
-		t.Skip("demo sxemada BulkItems fayli yo'q")
+		t.Fatal(err)
 	}
 	url := ts.URL + "/api/v1/configurator/fields/processor/BulkItems"
 	resp, body := doJSON(t, http.MethodGet, url, nil)
