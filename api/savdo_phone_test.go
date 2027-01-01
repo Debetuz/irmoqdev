@@ -39,8 +39,7 @@ func newSavdoPhone(t *testing.T, pg bool) *savdoPhone {
 	mod := func(s *Server) {
 		b.srv = s
 		s.SecretFile = t.TempDir() + "/secret.key"
-		s.phone().liveURL = b.ai.WS()
-		s.phone().listen = "127.0.0.1:0"
+		b.setup()
 	}
 	if pg {
 		b.ts = testServerPostgresSavdoWith(t, mod)
@@ -195,7 +194,7 @@ func (s *savdoPhone) dial(number string, test bool) (*phoneCall, string) {
 	case <-c.ch:
 		_, d := s.journal()
 		s.t.Fatalf("göşak kötarilmadi: %s %s", c.m.why, d.Error)
-	case <-time.After(15 * time.Second):
+	case <-time.After(livetest.Wait):
 		s.t.Fatal("modelga ulanmadi")
 	}
 	c.ai.Next(s.t) // "mijoz liniyada"

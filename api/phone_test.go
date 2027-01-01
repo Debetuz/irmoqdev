@@ -180,8 +180,7 @@ func newPhoneBench(t *testing.T, pg bool, change func(fstest.MapFS)) *phoneBench
 	mod := func(s *Server) {
 		b.srv = s
 		s.SecretFile = filepath.Join(t.TempDir(), "secret.key")
-		s.phone().liveURL = b.ai.WS()
-		s.phone().listen = "127.0.0.1:0"
+		b.setup()
 	}
 	if reg := phoneReg(t, change); pg {
 		b.ts = testServerPostgresReg(t, reg, nil, mod)
@@ -194,6 +193,13 @@ func newPhoneBench(t *testing.T, pg bool, change func(fstest.MapFS)) *phoneBench
 		t.Fatal(err)
 	}
 	return b
+}
+
+// setup - soxta SI va testga mos vaqtlar: yuklangan kompyuterda sekin bajarilgan asbob "dastur javob bermadi" ga aylanmaydi.
+func (b *phoneBench) setup() {
+	p := b.srv.phone()
+	p.liveURL, p.listen = b.ai.WS(), "127.0.0.1:0"
+	p.times.tool, p.times.toolWait = time.Minute, time.Minute
 }
 
 func (b *phoneBench) create(path string, body map[string]any) string {
@@ -231,6 +237,7 @@ type fakeMedia struct {
 	answered chan struct{}
 	in       chan []int16
 	onRead   func()
+	q        atomic.Pointer[voice.Queue] // robot gapi; göşak kötarilgaç bor
 }
 
 const mediaSpeed = 20
@@ -269,6 +276,7 @@ func (m *fakeMedia) Read(out func([]int16)) {
 	}
 }
 func (m *fakeMedia) Write(q *voice.Queue) {
+	m.q.Store(q)
 	last := time.Now()
 	for {
 		select {
@@ -326,18 +334,31 @@ func (c *phoneCall) wait() {
 	c.t.Helper()
 	select {
 	case <-c.ch:
-	case <-time.After(15 * time.Second):
+	case <-time.After(livetest.Wait):
 		c.t.Fatal("qönğiroq tugamadi")
 	}
 }
 
-// say - robot sec soniya gapiradi; heard - mijoz uni oxirigaça eşitadi.
+// say - robot sec soniya gapiradi; heard - mijoz uni oxirigaça eşitadi (vaqtga emas, ketgan ovozga qaraladi).
 func (c *phoneCall) say(text string, sec float64, heard bool) {
 	c.t.Helper()
+	limit := time.Now().Add(livetest.Wait)
+	wait := func(ok func() bool) {
+		c.t.Helper()
+		for !ok() {
+			if time.Now().After(limit) {
+				c.t.Fatal("robotning gapi telefonga ketmadi")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	wait(func() bool { return c.m.q.Load() != nil })
+	q := c.m.q.Load()
+	said := q.End() + int64(sec*voice.Rate*0.98) // namunalaş filtri bir neça namunani uşlab qoladi
 	c.ai.Say(text, make([]int16, int(sec*24000)))
 	c.ai.Done()
 	if heard {
-		time.Sleep(time.Duration(sec*1000/mediaSpeed)*time.Millisecond + 250*time.Millisecond)
+		wait(func() bool { return q.Len() == 0 && q.Played() >= said })
 	}
 }
 

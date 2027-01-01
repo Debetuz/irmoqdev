@@ -16,6 +16,9 @@ import (
 	"github.com/Debetuz/irmoqdev/internal/ws"
 )
 
+// Wait - kutişning eng uzoq vaqti: faqat yiqilgan testda sezilgani uçun yuklangan kompyuterga yetadigan qilib olingan.
+const Wait = 30 * time.Second
+
 // Server - soxta model serveri. NoLang - nutq kodini qabul qilmaydi (1007); Status - ulanişga şu HTTP kod qaytadi.
 type Server struct {
 	*httptest.Server
@@ -106,7 +109,7 @@ func (f *Server) Accept(t testing.TB) *Session {
 	select {
 	case s := <-f.Conn:
 		return s
-	case <-time.After(10 * time.Second):
+	case <-time.After(Wait):
 		t.Fatal("modelga ulanmadi")
 		return nil
 	}
@@ -160,7 +163,7 @@ func (s *Session) Next(t testing.TB) map[string]any {
 			t.Fatal("ulaniş yopildi")
 		}
 		return m
-	case <-time.After(10 * time.Second):
+	case <-time.After(Wait):
 		t.Fatal("robotdan xabar kelmadi")
 	}
 	return nil
@@ -169,7 +172,7 @@ func (s *Session) Next(t testing.TB) map[string]any {
 // Closed - ulaniş yopilişini kutadi.
 func (s *Session) Closed(t testing.TB) {
 	t.Helper()
-	limit := time.After(10 * time.Second)
+	limit := time.After(Wait)
 	for {
 		select {
 		case _, ok := <-s.in:
