@@ -197,7 +197,7 @@ func TestUI_CommandPanelDesignerSave(t *testing.T) {
 	p.until("dizayner", `(openCmdPanelDesigner("document", "Receipt"), true)`)
 	p.until("jonli forma", `!!(cp && cp.frame && cp.frame.contentDocument?.querySelector('main [data-cmd="moves"]'))`)
 	p.until("nomlar", `cp.cmds.every((c) => c.label && !c.label.startsWith("cfg.")) && cp.cmds.some((c) => c.key === "moves") && cp.cmds.some((c) => c.key === "post_close")`)
-	p.until("yaşiriş va saqlaş", `(async () => { cp.hidden.add("moves"); await cpSave(); return !cp.dirty; })()`)
+	p.until("yaşiriş va saqlaş", `(async () => { cp.hidden.add("moves"); cpChanged(); await cpSave(); return !cp.dirty; })()`)
 	a.fileHas("documents/receipt.yaml", "hidden:\n    - moves\n")
 	if len(p.dialog) > 0 {
 		t.Fatalf("saqlaş rad etildi: %v", p.dialog)
