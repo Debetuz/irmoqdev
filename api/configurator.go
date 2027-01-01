@@ -345,7 +345,7 @@ func (s *Server) handleConfiguratorFilePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	old, readErr := sf.Read(rel) // Bo'lmasa ham xato emas — bu YANGI fayl bo'lishi mumkin.
+	old, readErr := sf.Read(rel) // Bölmasa ham xato emas - bu YANGI fayl bölişi mumkin.
 	if req.Old != nil && (readErr == nil || errors.Is(readErr, fs.ErrNotExist)) && !sameText(string(old), *req.Old) {
 		writeError(w, fmt.Errorf("%w: %s siz oçganingizdan keyin özgargan", storage.ErrStaleState, rel))
 		return
