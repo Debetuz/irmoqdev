@@ -462,6 +462,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   bitta jami kerak bölsa ham hamma resursni hamma ölçov kesimida hisoblar edi. Endi qisqa qiymatlar butun son bilan qöşiladi (uzun yoki boşqa şkaladagi qiymat
   avvalgi aniq yöldan), `sqlgen.prune` keraksiz resurs va ölçovni taşlaydi (ikkala backend). Ölçov: 300 000 harakatli partiya registrida ombor qiymati 843 ->
   181-409 ms, davr qoldiği 1744 -> 355 ms.
+- [x] O160 (2027-01-02). SQLite'da obyekt versiyalari siqib yoziladi (loyiha qarori): 5 qatorli hujjatda 523 -> 265 bayt, maydoni köp hujjatda farq kattaroq.
+  Eski yozuvlar öqiladi, heç narsa öçirilmaydi. Saqlaş formati 5: eski dastur yangi bazani oçmaydi.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

@@ -392,10 +392,11 @@ const maxStringLength = 10485760
 //	"2" — accumulation registrda movement_kind (2026-09-19)
 //	"3" — registr va ledger jadvallarida recorder_id indeksi (2026-10-01)
 //	"4" — hujjat jadvallarida `date` (hujjat sanasi, 1C "Дата документа") va uning indeksi (2026-12-06)
+//	"5" - versiya maʼlumoti siqilgan (SQLite, 2027-01-02): eski dastur uni öqiy olmaydi
 //
 // Tartibli butun son: standalone baza fayliga yozadi va o'zidan YANGIROQ formatdagi bazani
 // ochishdan bosh tortadi (eski dastur yangi bazani "migratsiya qilib" buzib qo'ymasin).
-const StorageFormat = "4"
+const StorageFormat = "5"
 
 // DocumentDateColumn — hujjat sanasi (2026-12-06, 1C "Дата документа"): har hujjat jadvalidagi tizim ustuni
 // ("devor soati", registr `period`i bilan bir xil yozuv). Yaratishda beriladi (berilmasa - joriy vaqt),

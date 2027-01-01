@@ -7698,3 +7698,17 @@ O132-O140.
   Şuning uçun hodisa bosqiçning amaldagi ötişidan, hududi esa yozilgan qatordan olinadi; HTTP javobini qayta öqiş kerak emas.
 - **Obyekt qatoriga tegmaydigan hodisalar** (kelişuv, fayl, taşqi tizim javobi) avvalgidek amaldan keyin yoziladi.
 - Farqi: ötkaziş hodisasining izohida endi doim hujjat davri turadi; özgariş bölmagan belgilaş hodisa yozmaydi.
+
+## Versiya maʼlumoti siqib saqlanadi (2027-01-02)
+
+Savol (loyiha qarori söraldi): `history: true` obyektining har saqlanişi töliq nusxa yozadi, 1,09 GB Savdo bazasida
+`sys_object_versions` faylning 22 foizi edi. Variantlar: siqiş, faqat özgargan qismini yoziş, saqlaş muddati qöyib eskisini öçiriş.
+
+Qaror: SIQIŞ. Maʼlumot yöqolmaydi, tarix töliq qoladi, heç narsa öçirilmaydi, saqlaş muddati yöq.
+
+- Faqat SQLite: PostgreSQL uzun matnni özi siqadi (TOAST). Har yozuv alohida deflate oqimi, oldida `1` bayti; JSON `{` bilan
+  boşlangani uçun ikki şakl adaşmaydi. Siqilgani kiçik bölmasa matn qoladi (`storage/sqlite/versiondata.go`).
+- Oldingi versiyaga nisbatan farq (delta) yozilmadi: bitta yozuv buzilsa, undan keyingi hammasi öqilmay qolardi.
+- Eski yozuvlar qayta yozilmaydi va avvalgidek öqiladi. Saqlaş formati baribir 5 ga oşdi: eski dastur siqilgan yozuvni buzuq deb
+  körsatardi, endi u yangi bazani oçmaydi (format qoidasi, AGENTS 18).
+- Oxirgi versiya oçilmasa, hujjatni saqlaş töxtamaydi - yangi versiya yoziladi.

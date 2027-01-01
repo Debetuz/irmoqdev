@@ -68,6 +68,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   identifikatori nomidan özi tuziladi («Цвет товара» - `tsvet_tovara`).
 - Hisobotlar va boş sahifa körsatkiçlari tezroq: SQLite bazasida pul va miqdor yiğindisi bir neça marta tez hisoblanadi, qoldiq va aylanma
   jadvallarida faqat sörovga kerakli ustunlar hisoblanadi. Natija özgarmaydi (O159).
+- SQLite bazasi sekinroq kattalaşadi: özgarişlar tarixidagi nusxalar siqib yoziladi. Tarix töliq qoladi, eski yozuvlar avvalgidek öqiladi. Baza
+  birinçi oçilişda 5-formatga ötadi (oldin özi nusxa oladi), şundan keyin uni oldingi versiyadagi dastur oçmaydi (O160).
 
 ## 0.69.0 (2027-01-02)
 
