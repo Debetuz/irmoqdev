@@ -44,6 +44,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Butun sonli resurs çiqimda manfiy.** `Register.X` manbali hisobotda `int` resursning çiqimi musbat turardi va jamida kirimga qöşilardi
   (`decimal` töğri edi). Bunday hisobotlarning jamisi özgaradi.
 - **Hisobot özini boşqa tanlov bilan oçadi.** Bosganda öşa hisobotning özi oçiladigan bölsa, sahifa yangilanmasdi.
+- **Böş qiymatli qator bosilsa ham tanlov qoladi.** Masalan birligi yöq tovar bosilsa, manbali hisobot hamma tovarni körsatardi. Endi «böş» şarti
+  bilan oçiladi.
 - **Opsiya yaşirgan maʼlumotlar registri maydoni** (`InformationRegister.X.maydon`) hisobotda ham yaşiriladi.
 - **`column_synonyms` va `param_synonyms` maydonning öz nomini öçirmaydi.** Faqat bitta tilda nom berilsa, qolgan tillarda maydon sinonimi
   va platformaning sana nomlari yöqolib, texnik nom chiqardi. Endi berilgan tillar öz nomi ustiga qöyiladi.

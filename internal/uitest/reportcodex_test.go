@@ -112,9 +112,13 @@ func TestUI_ReportFilterLinkConditions(t *testing.T) {
 // almaşganda qoidalar qoladi, ustma-ust ustunlarda har öqning öz ustuni bor, çala sana taʼrif yangilanganda ham çala qoladi.
 func TestUI_ReportDrillReview(t *testing.T) {
 	a := errAppWith(t, nil)
+	wares := "kind: catalog\nname: Wares\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: price, type: decimal, precision: 15, scale: 2}\n  - {name: unit, type: ref, ref: Catalog.Units, optional: true}\n"
+	if err := os.WriteFile(filepath.Join(a.schema, "catalogs", "wares.yaml"), []byte(wares), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for name, src := range map[string]string{
-		"own.yaml": "kind: report\nname: Own\nsource: Catalog.Items\ncolumns: [title, price, unit]\ndrill:\n  - {column: title, open: Report.Own, filter: {unit: unit}}\n",
-		"two.yaml": "kind: report\nname: Two\nquery: |\n  SELECT i.title AS title, i.price AS a, i.price AS b, i.price AS c FROM Catalog.Items AS i ORDER BY title\n" +
+		"own.yaml": "kind: report\nname: Own\nsource: Catalog.Wares\ncolumns: [title, price, unit]\ndrill:\n  - {column: title, open: Report.Own, filter: {unit: unit}}\n",
+		"two.yaml": "kind: report\nname: Two\nquery: |\n  SELECT i.title AS title, i.price AS a, i.price AS b, i.price AS c FROM Catalog.Wares AS i ORDER BY title\n" +
 			"chart: {type: bar, label: title, stacked: true, series: [{value: a}, {value: b}, {value: c, axis: right}]}\n",
 		"per.yaml": "kind: report\nname: Per\nquery: SELECT s.number AS n FROM Document.Sale AS s WHERE s.date >= &From AND s.date < &To\n",
 	} {
@@ -125,7 +129,7 @@ func TestUI_ReportDrillReview(t *testing.T) {
 	a.call("POST", "/configurator/reload", map[string]any{}, nil)
 	kg, dona := a.create("/catalogs/Units", map[string]any{"title": "kg"}), a.create("/catalogs/Units", map[string]any{"title": "dona"})
 	for i, u := range []string{kg, dona, kg} {
-		a.create("/catalogs/Items", map[string]any{"title": fmt.Sprintf("T%d", i), "price": fmt.Sprintf("%d.00", i+1), "unit": u})
+		a.create("/catalogs/Wares", map[string]any{"title": fmt.Sprintf("T%d", i), "price": fmt.Sprintf("%d.00", i+1), "unit": u})
 	}
 	p := newPage(t, a.url)
 	rows := `[...document.querySelectorAll("main section.flush table tbody tr")].map((r) => r.cells[0].textContent).sort().join()`
@@ -134,12 +138,24 @@ func TestUI_ReportDrillReview(t *testing.T) {
 	p.click("qator", `[...document.querySelectorAll("main section.flush table tbody tr")].find((r) => r.cells[0].textContent === "T0").cells[0]`)
 	p.until("özi, endi bitta birlik", rows+` === "T0,T2" && location.hash === "#/report/Own"`)
 
+	// Birligi yöq tovar bosilsa ham tanlov qoladi: avval nişon hamma tovarni körsatardi.
+	p.open("/#/report/SalesByCustomer")
+	a.create("/catalogs/Wares", map[string]any{"title": "T3", "price": "4.00"})
+	p.open("/#/report/Own")
+	p.until("tört tovar", rows+` === "T0,T1,T2,T3"`)
+	p.click("birliksiz qator", `[...document.querySelectorAll("main section.flush table tbody tr")].find((r) => r.cells[0].textContent === "T3").cells[0]`)
+	p.until("faqat birliksizi", rows+` === "T3"`)
+	// Körişdagi izoh: joriy tanlovdan ötgan havola ham nomi bilan yoziladi, ID bilan emas.
+	p.do(`(window.note = document.createElement("p"), drillPreview({ columns: [{ name: "title", type: "string" }], drill: [{ column: "title", kind: "report", name: "Own", filter: { title: "title" } }] },
+	  new Map(), window.note, { unit__eq: ` + js(kg) + `, unit__empty: "true" }, state.meta.reports.find((r) => r.name === "Own"))({ cells: { title: "T0" } }))`)
+	p.until("nomi bilan", `window.note.textContent.includes("unit__eq = kg") && window.note.textContent.includes("title = T0")`)
+
 	p.open("/#/report/Two")
 	p.click("körsatiş", byText("main button", `t("common.show")`))
-	p.until("diagramma", `document.querySelectorAll("main svg.chart rect").length >= 9`)
+	p.until("diagramma", `document.querySelectorAll("main svg.chart rect").length >= 12`)
 	// Har yorliqda ikkita ustun: çap öqning ikki qatori ustma-ust, öng öqniki yonida.
-	if got := p.str(`(() => { const r = [...document.querySelectorAll("main svg.chart rect")].filter((x) => x.querySelector("title")); return r.length + "/" + new Set(r.map((x) => x.getAttribute("x"))).size; })()`); got != "9/6" {
-		t.Errorf("ustunlar/joylar: %s, kutilgan 9/6", got)
+	if got := p.str(`(() => { const r = [...document.querySelectorAll("main svg.chart rect")].filter((x) => x.querySelector("title")); return r.length + "/" + new Set(r.map((x) => x.getAttribute("x"))).size; })()`); got != "12/8" {
+		t.Errorf("ustunlar/joylar: %s, kutilgan 12/8", got)
 	}
 	p.screenshot("stack")
 
@@ -151,10 +167,10 @@ func TestUI_ReportDrillReview(t *testing.T) {
 	p.do(`openReportDesigner("Own")`)
 	p.until("taʼrif", `rd?.name === "Own" && !!rd.def`)
 	p.click("köriş", `document.querySelector("[data-rd-pv]")`)
-	p.until("natija", frame(`d?.querySelectorAll("table.report tbody tr").length === 3 && ![...d.querySelectorAll("button.primary")].some((b) => b.disabled)`))
+	p.until("natija", frame(`d?.querySelectorAll("table.report tbody tr").length === 4 && ![...d.querySelectorAll("button.primary")].some((b) => b.disabled)`))
 	p.do(frame(`((c) => { const s = c.querySelector(".cond-op"), i = c.querySelector(".cond-value input"); s.value = "gt"; s.dispatchEvent(new Event("change", { bubbles: true })); i.value = "1.5"; i.dispatchEvent(new Event("input", { bubbles: true })); })(d.querySelector('[data-cond="price"]'))`))
 	p.do(frame(`[...d.querySelectorAll("button")].find((b) => b.textContent === d.defaultView.eval('t("common.show")')).click()`))
-	p.until("ikkitasi", frame(`d.querySelectorAll("table.report tbody tr").length === 2`))
+	p.until("uçtasi", frame(`d.querySelectorAll("table.report tbody tr").length === 3`))
 	p.do(frame(`d.querySelectorAll("table.report tbody tr")[0].click()`))
 	p.until("joriy tanlov ham aytildi", frame(`/unit = (kg|dona)/.test(d.querySelector("[data-drill-note]").textContent) && /price__gt = 1[.,]5/.test(d.querySelector("[data-drill-note]").textContent)`))
 	p.screenshot("note")
@@ -163,7 +179,7 @@ func TestUI_ReportDrillReview(t *testing.T) {
 	if got := p.str(`((old) => { rd.p.group_by = ["title", "unit"]; rd.p.pivot = { field: "unit" }; const c = rdDrillColumns().join(); rd.p.group_by = old; delete rd.p.pivot; return c; })(rd.p.group_by)`); got != "title" {
 		t.Errorf("svodda bosiladigan ustunlar: %s", got)
 	}
-	p.do(`((s) => { s.value = "Catalog.Units"; s.dispatchEvent(new Event("change")); })([...document.querySelectorAll(".fd-body select")].find((s) => s.value === "Catalog.Items"))`)
+	p.do(`((s) => { s.value = "Catalog.Units"; s.dispatchEvent(new Event("change")); })([...document.querySelectorAll(".fd-body select")].find((s) => s.value === "Catalog.Wares"))`)
 	p.until("yangi manba, qoida joyida", `rd.p.source === "Catalog.Units" && rd.p.drill.length === 1 && !!document.querySelector('[data-drill="0"]')`)
 	p.do(`closeReportDesigner()`)
 

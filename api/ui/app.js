@@ -9841,17 +9841,25 @@ const drillRule = (res, row) => res.drill.find((x) => row.cells[x.column] != nul
 // davrdan ötadigani ham (haqiqiy ötişdagi drillCall).
 function drillPreview(res, refs, note, current, rep) {
   if (!(res.drill || []).length) return null;
-  const own = new Map([...(rep.filters || []), ...(rep.numbers || [])].map((f) => [f.name, f]));
+  const own = new Map([...(rep.filters || []), ...(rep.numbers || [])].map((f) => [f.name, f])), names = new Set(own.keys());
+  let last = 0;
   return (row) => {
     const d = drillRule(res, row), { filters, range } = drillCall(d, row, current);
     const target = d.kind === "report" && state.meta.reports.find((r) => r.name === d.name);
-    const values = Object.entries({ ...(target ? reportPeriodFilters(target, range) : {}), ...filters }).map(([k, v]) => {
-      const col = (d.filter || {})[k], f = col ? res.columns.find((c) => c.name === col) : own.get(k);
-      const date = !f && /^\d{4}-\d\d-\d\dT/.test(v);
-      return `${k} = ${date ? wall(v) : f ? plainText(fmt(f, v, refs)) : v ?? ""}`;
+    const list = Object.entries({ ...(target ? reportPeriodFilters(target, range) : {}), ...filters }).map(([k, v]) => {
+      const col = (d.filter || {})[k], [base, op] = condKey(k, names);
+      const f = col ? res.columns.find((c) => c.name === col) : op === "empty" || op === "filled" ? null : own.get(base);
+      return { k, f, col, vals: op === "in" && f && f.type !== "string" ? String(v).split(",") : [v] };
     });
-    if (range && !target) values.push(rangeLabel(range));
-    note.textContent = t("report.drill_preview", { target: `${d.kind === "report" ? "Report" : "Journal"}.${d.name}`, values: values.join(", ") || "-" });
+    const draw = (got) => {
+      const values = list.map(({ k, f, col, vals }) => `${k} = ${vals.map((v) => (f ? plainText(fmt(f, v, col ? refs : got)) : /^\d{4}-\d\d-\d\dT/.test(v) ? wall(v) : v ?? "")).join("; ")}`);
+      if (range && !target) values.push(rangeLabel(range));
+      note.textContent = t("report.drill_preview", { target: `${d.kind === "report" ? "Report" : "Journal"}.${d.name}`, values: values.join(", ") || "-" });
+    };
+    draw(refs);
+    // Joriy tanlovdagi havolaning nomi natijada bölmasligi mumkin.
+    const at = ++last, more = list.filter((x) => !x.col && x.f && x.f.type === "ref");
+    if (more.length) preloadRefs(more.map((x) => x.f), more.flatMap((x) => x.vals.map((v) => ({ [x.f.name]: v })))).then((got) => { if (at === last) draw(got); }).catch(() => {});
   };
 }
 
@@ -9862,9 +9870,14 @@ function drillCall(d, row, current) {
   const target = d.kind === "report" && state.meta.reports.find((r) => r.name === d.name);
   if (target) {
     const names = condNames(target), mapped = new Set(Object.keys(filters));
+    const fields = new Map([...(target.filters || []), ...(target.numbers || [])].map((f) => [f.name, f]));
+    if (!target.query) for (const k of mapped) { // böş qiymat ham tanlov: aks holda nişon hammasini körsatardi
+      const f = fields.get(k);
+      if ((filters[k] === null || filters[k] === "") && f && condOps(f)) { delete filters[k]; filters[condParam(k, "empty", names)] = "true"; }
+    }
     for (const [k, v] of Object.entries(current || {})) {
       const [base, op] = condKey(k, names);
-      if (!names.has(base) || mapped.has(base)) continue;
+      if (!names.has(base) || mapped.has(base) || fields.get(base).computed) continue;
       if (!target.query) filters[k] = v;
       else if (op === "" || op === "eq") filters[base] = v; // sörov parametrida faqat tenglik bor
     }
