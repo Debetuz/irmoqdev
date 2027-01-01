@@ -24,13 +24,14 @@ type repo struct {
 }
 
 // run git'ni işga tuşiradi. Muhitdagi GIT_* olib taşlanadi: test git hook içida yursa, ular haqiqiy repozitoriyni körsatadi.
+// IRMOQ_CHECK_LOG ham: u bilan yurgan check.sh testlari tekşiruvning öz jurnallari ustidan yozardi.
 func (r repo) run(args ...string) (string, error) { return r.exec(nil, "git", args...) }
 
 func (r repo) exec(env []string, name string, args ...string) (string, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = r.dir
 	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "GIT_") {
+		if !strings.HasPrefix(e, "GIT_") && !strings.HasPrefix(e, "IRMOQ_CHECK_LOG=") {
 			cmd.Env = append(cmd.Env, e)
 		}
 	}
