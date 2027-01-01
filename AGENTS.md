@@ -692,7 +692,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     Automatic backups run this check after each copy; only a copy that
     passed goes to S3 (internal/s3put, SigV4 without an SDK). The S3 secret
     lives in `irmoq_settings` (or `${env:NAME}`) and is never returned by
-    the API.
+    the API. Old copies are deleted only after the new one passed, and the
+    users file travels with every copy (`autobackup.AuthFile`): a base
+    restored without it opens without a password (2027-01-02).
 45. **Configuration tests run against the real API on a fresh database
     (2026-12-07).** `irmoq test` (internal/conftest) runs every
     `<schema>/tests/*.tengo` in its own temporary SQLite database with an

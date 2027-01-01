@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/diskfree"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -65,7 +66,16 @@ func VerifyRestore(ctx context.Context, backupPath string, reg *metadata.SchemaR
 	if err := requireIRMOQ(ctx, backupPath); err != nil {
 		return fail(err)
 	}
-	dir, err := os.MkdirTemp("", "irmoq-restore-check-*")
+	// Sinov nusxasi vaqtinça papkaga yoziladi. Unda joy yetmasa (sistema diski tölgan) - zaxira yoniga, u yerda ham bölmasa - xato:
+	// sistema diski oxirigaça töldirilmaydi.
+	root := ""
+	if diskfree.Require(os.TempDir(), 2*rep.Size) != nil {
+		root = filepath.Dir(backupPath)
+		if err := diskfree.Require(root, rep.Size); err != nil {
+			return fail(err)
+		}
+	}
+	dir, err := os.MkdirTemp(root, "irmoq-restore-check-*")
 	if err != nil {
 		return fail(err)
 	}

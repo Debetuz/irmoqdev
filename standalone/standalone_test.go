@@ -16,6 +16,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/autobackup"
 	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
@@ -380,25 +381,25 @@ func TestBackupRestore_CarriesAuthFile(t *testing.T) {
 	if err := stop(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(authFilePath(dbPath), []byte(`{"users":{"boss":{"hash":"x","roles":["admin"]}}}`), 0o600); err != nil {
+	if err := os.WriteFile(autobackup.AuthFile(dbPath), []byte(`{"users":{"boss":{"hash":"x","roles":["admin"]}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := backupCommand(ctx, dbPath, filepath.Join(dir, "bk")+string(filepath.Separator), 0, ""); err != nil {
+	if err := autobackup.Command(ctx, dbPath, autobackup.AuthFile(dbPath), filepath.Join(dir, "bk")+string(filepath.Separator), 0, ""); err != nil {
 		t.Fatalf("backup: %v", err)
 	}
 	matches, _ := filepath.Glob(filepath.Join(dir, "bk", "*.db"))
 	if len(matches) != 1 {
 		t.Fatalf("nusxa topilmadi: %v", matches)
 	}
-	if _, err := os.Stat(authFilePath(matches[0])); err != nil {
+	if _, err := os.Stat(autobackup.AuthFile(matches[0])); err != nil {
 		t.Fatalf("zaxira yonida foydalanuvchilar fayli yo'q: %v", err)
 	}
 	// Joriy auth o'zgarib ketgan deb tasavvur qilamiz, tiklash uni zaxiradagisi bilan almashtiradi.
-	if err := os.WriteFile(authFilePath(dbPath), []byte(`{"users":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(autobackup.AuthFile(dbPath), []byte(`{"users":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := backupCommand(ctx, dbPath, "", 0, matches[0]); err != nil {
+	if err := autobackup.Command(ctx, dbPath, autobackup.AuthFile(dbPath), "", 0, matches[0]); err != nil {
 		t.Fatalf("restore: %v", err)
 	}
 	if e, err := sqlite.Open(dbPath); err != nil {
@@ -409,11 +410,11 @@ func TestBackupRestore_CarriesAuthFile(t *testing.T) {
 			t.Errorf("tiklangan baza belgisi: %q %v", v, err)
 		}
 	}
-	got, _ := os.ReadFile(authFilePath(dbPath))
+	got, _ := os.ReadFile(autobackup.AuthFile(dbPath))
 	if !strings.Contains(string(got), "boss") {
 		t.Errorf("foydalanuvchilar fayli tiklanmadi: %s", got)
 	}
-	if olds, _ := filepath.Glob(authFilePath(dbPath) + ".before-restore-*"); len(olds) != 1 {
+	if olds, _ := filepath.Glob(autobackup.AuthFile(dbPath) + ".before-restore-*"); len(olds) != 1 {
 		t.Errorf("eski auth fayli chetga surilmagan: %v", olds)
 	}
 }

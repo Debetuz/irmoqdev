@@ -9,6 +9,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Avtomatik zaxira butun nusxalarni saqlab qoladi (O144).** Eski nusxa endi faqat yangisi tekşiruvdan ötgaç öçiriladi: ilgari bir neça kunlik buzuq nusxa
+  hamma butunini siqib çiqarardi. Foydalanuvçilar fayli ham nusxa bilan birga olinadi va S3 ga yuklanadi (`irmoq run` va PostgreSQL'da ham):
+  usiz tiklangan baza parolsiz oçilardi. Diskda ikki nusxalik joy bölmasa nusxa boşlanmaydi; böş joy «Zaxira» sahifasida, xato esa
+  administratorning har sahifasi tepasida körinadi.
 - **SI asbobi taşqi tizimga sörovni tasdiqdan oldin yubormaydi (O143).** Yozadigan asbobni tayyorlaş paytidayoq `http.post` ketib qolardi, masalan bankka
   tölov. Endi sörov faqat «Tasdiqlaş» bosilgaç yuboriladi; faqat öqiydigan asbobda `http.get` dan boşqasi rad etiladi, `irmoq check` buni oldindan aytadi.
 - **Launcher'ni boşqa sayt boşqara olmaydi (O142).** Brauzerda oçilgan begona sahifa Launcher'ga yaşirinça sörov yuborib, baza qöşişi yoki parol qöyişi

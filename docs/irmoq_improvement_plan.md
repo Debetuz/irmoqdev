@@ -456,6 +456,8 @@ Global tahlil topilmalari (2027-01-01):
 - [x] O143 (2027-01-02). Muhim. `[Opus 5.6, high]` `ai_tool` taşqi sörovni tasdiqdan oldin yuborardi (global tahlil, X4). Yeçim:
   `businesslogic/aitool_external.go` (`ExternalRequestError`), `heldTool` (`api/ai_actions.go`). Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`,
   `TestCheck_AIToolReadExternal`.
+- [x] O144 (2027-01-02). Muhim. `[Opus 5.6, high]` Zaxira (global tahlil, M5, M6, T5): foydalanuvçilar fayli, tekşiruvdan keyin öçiriş, böş joy. Yeçim: `autobackup`
+  (`Auth`, `Need`, `rotate`, `Command`), `internal/diskfree`. Testlar: `autobackup/keep_test.go`, `TestUI_BackupProblem`.
 - [ ] O146. Örtaça. `[Opus 5.6, medium]` `http.post(url, {to: "Karimov"})` JSON emas, Tengo matnini (`{to: "Karimov"}`) yuboradi: `businesslogic/http_client.go`
   argumentni `tengo.ToString` qiladi. `http.call` da töğri. Map va massiv JSON bölib ketsin.
 

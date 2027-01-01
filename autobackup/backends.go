@@ -17,21 +17,17 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
-// ForSQLite — SQLite bazasi uchun Runner (VACUUM INTO, butunlik tekshiruvi bilan). after — ixtiyoriy:
-// zaxiradan keyin qo'shimcha fayl (masalan foydalanuvchilar fayli) nusxasi.
-func ForSQLite(dbPath string, def *metadata.BackupDef, after func(dbPath, backupPath string) error) *Runner {
+// ForSQLite - SQLite bazasi uchun Runner (VACUUM INTO, butunlik tekshiruvi bilan). auth - Runner.Auth.
+func ForSQLite(dbPath string, def *metadata.BackupDef, auth func() string) *Runner {
 	dir := def.Directory
 	if dir == "" {
 		dir = filepath.Join(filepath.Dir(dbPath), "backups")
 	}
 	base := strings.TrimSuffix(filepath.Base(dbPath), filepath.Ext(dbPath))
-	return &Runner{Dir: dir, Prefix: base + "-", Ext: ".db", Every: def.Every, KeepLast: def.KeepLast,
+	return &Runner{Dir: dir, Prefix: base + "-", Ext: ".db", Every: def.Every, KeepLast: def.KeepLast, Auth: auth,
+		Need: func() int64 { return sqlite.FileSize(dbPath) },
 		Do: func(ctx context.Context, d string, now time.Time) (string, error) {
-			path, err := sqlite.Backup(ctx, dbPath, d+string(os.PathSeparator), now)
-			if err == nil && after != nil {
-				err = after(dbPath, path)
-			}
-			return path, err
+			return sqlite.Backup(ctx, dbPath, d+string(os.PathSeparator), now)
 		}}
 }
 
@@ -60,14 +56,14 @@ func pgPrefix(dsn string) string {
 
 // ForPostgres — PostgreSQL uchun Runner: `pg_dump --format=custom` (PATH'da bo'lishi shart;
 // bo'lmasa har urinish aniq xato beradi va holatda ko'rinadi). Fayl vaqtinchalik nomga yozilib,
-// tugagach qayta nomlanadi (yarim fayl qolmaydi).
-func ForPostgres(dsn string, def *metadata.BackupDef) *Runner {
+// tugagach qayta nomlanadi (yarim fayl qolmaydi). auth - Runner.Auth. Kerakli joy - oxirgi nusxa hajmidan.
+func ForPostgres(dsn string, def *metadata.BackupDef, auth func() string) *Runner {
 	dir := def.Directory
 	if dir == "" {
 		dir = "backups"
 	}
 	prefix := pgPrefix(dsn)
-	return &Runner{Dir: dir, Prefix: prefix, Ext: ".dump", Every: def.Every, KeepLast: def.KeepLast,
+	r := &Runner{Dir: dir, Prefix: prefix, Ext: ".dump", Every: def.Every, KeepLast: def.KeepLast, Auth: auth,
 		Do: func(ctx context.Context, d string, now time.Time) (string, error) {
 			bin, err := exec.LookPath("pg_dump")
 			if err != nil {
@@ -82,6 +78,13 @@ func ForPostgres(dsn string, def *metadata.BackupDef) *Runner {
 			}
 			return final, os.Rename(tmp, final)
 		}}
+	r.Need = func() int64 {
+		if files, err := r.Files(); err == nil && len(files) > 0 {
+			return files[0].Size
+		}
+		return 0
+	}
+	return r
 }
 
 // pwdRe — xato matnida DSN paroli chiqib qolmasin (2026-12-01, B7).

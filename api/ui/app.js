@@ -5429,12 +5429,15 @@ async function backupsView() {
     h("pre", { class: "muted small" }, "backup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
   const now = h("button", { type: "button", class: "btn primary" }, t("backup.now"));
   now.addEventListener("click", () => act(slot, [now], async () => { await api("POST", "/api/v1/backups"); toast(t("common.saved")); render(); }));
-  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
+  const kb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
   const info = [
     [t("backup.dir"), st.dir], [t("backup.every"), st.every], [t("backup.keep"), String(st.keep_last || "∞")],
     [t("backup.last"), st.last_at && !st.last_at.startsWith("0001") ? localTime(st.last_at) + (st.last_error ? " — " + st.last_error : "") : "—"],
     [t("backup.next"), st.next_at && !st.next_at.startsWith("0001") ? localTime(st.next_at) : "—"],
   ];
+  if (st.free_bytes) info.push([t("backup.free"), kb(st.free_bytes) + (st.low_space ? " - " + t("backup.low_space", { need: kb(st.need_bytes) }) : "")]); // O144
+  if (state.meta) state.meta.backup_errors = [st.last_error, st.verify_error, st.upload_error].filter(Boolean);
+  showBackupNotice();
   // B77: oxirgi tiklash tekshiruvi va S3 ga yuklash natijasi.
   const when = (at) => (at && !at.startsWith("0001") ? localTime(at) + " — " : "");
   if (st.verify_enabled) info.push([t("backup.verified"), (st.verify_error ? when(st.verified_at) + t("backup.verify_failed") + ": " + st.verify_error : (st.verified ? when(st.verified_at) + verifyText(st.verified) : "—"))]);
@@ -13690,6 +13693,7 @@ async function init() {
   render();
   showLayerNotice();
   showIndexNotice();
+  showBackupNotice();
   showChartNotice();
   showNavNotice();
   showNamesNotice();
@@ -13725,6 +13729,16 @@ function showIndexNotice() {
   box.replaceChildren(h("span", null, t("index.problems", { n: list.length })));
   box.title = list.join("\n");
   box.hidden = false;
+}
+
+// Oxirgi zaxira nusxa olinmagan, tekşiruvdan ötmagan yoki S3 ga yuklanmagan (O144) - administratorga.
+function showBackupNotice() {
+  const box = document.getElementById("backup-notice");
+  const list = (state.meta && state.meta.backup_errors) || [];
+  if (!box) return;
+  box.replaceChildren(h("a", { href: "#/backups" }, t("backup.problems")));
+  box.title = list.join("\n");
+  box.hidden = !list.length;
 }
 
 // Sxemadagi balansdan taşqari belgilar bazaga yozilmagan: dastur bazadagi eski belgilar bilan işlayapti (2026-12-31).

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/diskfree"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -38,6 +39,9 @@ func Backup(ctx context.Context, src, dst string, now time.Time) (string, error)
 	if _, err := os.Stat(dst); err == nil {
 		return "", fmt.Errorf("backup: %s allaqachon mavjud (ustidan yozilmaydi)", dst)
 	}
+	if err := diskfree.Require(filepath.Dir(dst), FileSize(src)); err != nil {
+		return "", fmt.Errorf("backup: %w", err)
+	}
 
 	eng, err := Open(src)
 	if err != nil {
@@ -53,6 +57,17 @@ func Backup(ctx context.Context, src, dst string, now time.Time) (string, error)
 		return "", err
 	}
 	return dst, nil
+}
+
+// FileSize - baza faylining hajmi, hali bazaga köçirilmagan -wal yozuvlari bilan: nusxa bundan katta bölmaydi.
+func FileSize(path string) int64 {
+	var n int64
+	for _, f := range []string{path, path + "-wal"} {
+		if st, err := os.Stat(f); err == nil {
+			n += st.Size()
+		}
+	}
+	return n
 }
 
 // BackupStamp — zaxira fayli nomidagi vaqt şakli (`<prefix><vaqt><ext>`).

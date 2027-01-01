@@ -26,7 +26,15 @@ func (s *Server) handleBackupsGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "dir": st.Dir, "every": st.Every, "keep_last": st.KeepLast,
 		"last_at": st.LastAt, "last_error": st.LastError, "last_file": st.LastFile, "next_at": st.NextAt, "files": st.Files,
 		"verify_enabled": st.VerifyEnabled, "verified_at": st.VerifiedAt, "verified": st.Verified, "verify_error": st.VerifyError,
-		"uploaded_at": st.UploadedAt, "uploaded": st.Uploaded, "upload_error": st.UploadError})
+		"free_bytes": st.Free, "need_bytes": st.Need, "low_space": st.LowSpace, "uploaded_at": st.UploadedAt, "uploaded": st.Uploaded, "upload_error": st.UploadError})
+}
+
+// backupProblems - oxirgi nusxa olinmagan, tekşiruvdan ötmagan yoki S3 ga yuklanmagan: administratorga har sahifada körsatiladi.
+func (s *Server) backupProblems(p *principal) []string {
+	if s.Backups == nil || (p != nil && !p.Admin) {
+		return nil
+	}
+	return s.Backups.Problems()
 }
 
 func (s *Server) handleBackupsPost(w http.ResponseWriter, r *http.Request) {

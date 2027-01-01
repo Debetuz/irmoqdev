@@ -50,8 +50,12 @@ func TestSQLite_BackupVerifyAndS3(t *testing.T) {
 	}))
 	t.Cleanup(s3.Close)
 
+	users := filepath.Join(dir, "auth.json")
+	if err := os.WriteFile(users, []byte(`{"users":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	srv := NewServer(reg, eng)
-	srv.Backups = autobackup.ForSQLite(dbPath, &metadata.BackupDef{Every: 24 * time.Hour, KeepLast: 3}, nil)
+	srv.Backups = autobackup.ForSQLite(dbPath, &metadata.BackupDef{Every: 24 * time.Hour, KeepLast: 3}, func() string { return users })
 	srv.WireBackupChecks()
 	ts := httptest.NewServer(srv.Routes())
 	t.Cleanup(ts.Close)
@@ -106,6 +110,9 @@ func TestSQLite_BackupVerifyAndS3(t *testing.T) {
 	mu.Lock()
 	if _, ok := objects["/zaxira/savdo2/"+name]; !ok {
 		t.Errorf("S3 da obyekt yo'q: %v", objects)
+	}
+	if got := objects["/zaxira/savdo2/"+autobackup.AuthFile(name)]; got != `{"users":{}}` {
+		t.Errorf("S3 da foydalanuvçilar fayli yöq: %q", got) // usiz S3 dan tiklangan baza parolsiz oçilardi (O144)
 	}
 	for _, a := range auths {
 		if strings.Contains(a, "SECRET") {

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/diskfree"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
@@ -26,8 +27,14 @@ type Runner struct {
 	KeepLast int           // eng yangi N ta qoladi (0 — o'chirilmaydi)
 	// Do — bitta zaxira: dir papkaga yozadi, yaratilgan fayl yo'lini qaytaradi.
 	Do func(ctx context.Context, dir string, now time.Time) (string, error)
+	// Auth - ixtiyoriy: işlayotgan foydalanuvçilar fayli ("" - yöq), nusxa yoniga yoziladi (AuthFile).
+	Auth func() string
+	// Need - ixtiyoriy: kutilayotgan nusxa hajmi, bayt (0 - nomaʼlum). Diskda ikki barobar joy bölmasa nusxa boşlanmaydi: disk
+	// tölsa bazaning özi ham yozolmay qoladi (O144).
+	Need func() int64
+	free func(dir string) (int64, error) // testda almaştiriladi; nil - diskfree.At
 	// Verify - ixtiyoriy (B77): yangi nusxani tiklab tekshiradi, qisqa natija qaytaradi. Xato bo'lsa nusxa
-	// o'chirilmaydi, lekin S3 ga yuklanmaydi va holatda ko'rinadi.
+	// o'chirilmaydi, lekin S3 ga yuklanmaydi, eski nusxalar ham öçirilmaydi va holatda ko'rinadi.
 	Verify func(ctx context.Context, path string) (string, error)
 	// Upload - ixtiyoriy (B77): nusxani ofisdan tashqariga (S3) yuklaydi; "" va nil - sozlanmagan (o'tkaziladi).
 	Upload func(ctx context.Context, path string) (string, error)
@@ -40,6 +47,7 @@ type Runner struct {
 	upMsg   string
 	upErr   string
 	running bool
+	bad     map[string]bool // tekşiruvdan ötmagan nusxalar: rotatsiyada birinçi bölib öçadi
 	lastAt  time.Time
 	lastErr string
 	lastOut string
@@ -71,6 +79,10 @@ type Status struct {
 	UploadedAt    time.Time `json:"uploaded_at,omitempty"`
 	Uploaded      string    `json:"uploaded,omitempty"`
 	UploadError   string    `json:"upload_error,omitempty"`
+	// O144: diskdagi böş joy va nusxa boşlanişi uçun keragi (0 - nomaʼlum).
+	Free     int64 `json:"free_bytes,omitempty"`
+	Need     int64 `json:"need_bytes,omitempty"`
+	LowSpace bool  `json:"low_space,omitempty"`
 }
 
 // Files — papkadagi zaxiralar, eng yangisi birinchi.
@@ -98,7 +110,21 @@ func (r *Runner) Files() ([]File, error) {
 	return out, nil
 }
 
-// Now — darhol zaxira (bir vaqtda ikkitasi ishlamaydi), so'ng rotatsiya.
+// space - diskdagi böş joy va keragi; 0 - nomaʼlum.
+func (r *Runner) space() (free, need int64) {
+	at := r.free
+	if at == nil {
+		at = diskfree.At
+	}
+	free, err := at(r.Dir)
+	if err != nil || r.Need == nil {
+		return max(free, 0), 0
+	}
+	return free, 2 * r.Need()
+}
+
+// Now - darhol zaxira (bir vaqtda ikkitasi ishlamaydi), so'ng tekşiruv va rotatsiya. Eski nusxalar faqat yangisi tekşiruvdan
+// ötgaç öçadi: aks holda buzuq nusxalar keep_last kunda hamma butunini siqib çiqarardi (O144).
 func (r *Runner) Now(ctx context.Context) (string, error) {
 	r.mu.Lock()
 	if r.running {
@@ -112,32 +138,50 @@ func (r *Runner) Now(ctx context.Context) (string, error) {
 		r.finish("", err)
 		return "", err
 	}
+	if free, need := r.space(); free < need {
+		err := fmt.Errorf("diskda joy yetmaydi (%s): %s kerak, %s böş. Joy oçing yoki app.yaml backup.directory da boşqa diskni körsating", r.Dir, diskfree.Size(need), diskfree.Size(free))
+		r.finish("", err)
+		return "", err
+	}
 	path, err := r.Do(ctx, r.Dir, time.Now())
-	if err == nil {
-		err = r.rotate()
+	if err == nil && r.Auth != nil {
+		err = backupAuth(r.Auth(), path)
+	}
+	good := err == nil && r.check(ctx, path)
+	if good {
+		err = r.rotate(path)
 	}
 	r.finish(path, err)
-	if err == nil {
-		r.afterBackup(ctx, path)
+	if good && err == nil {
+		r.upload(ctx, path)
 	}
 	return path, err
 }
 
-// afterBackup - tekshiruv, so'ng (muvaffaqiyatli bo'lsa) S3 ga yuklash. Xatolar holatda va jurnalda.
-func (r *Runner) afterBackup(ctx context.Context, path string) {
-	if r.Verify != nil {
-		msg, err := r.Verify(ctx, path)
-		r.mu.Lock()
-		r.verAt, r.verMsg, r.verErr = time.Now(), filepath.Base(path)+": "+msg, ""
-		if err != nil {
-			r.verMsg, r.verErr = filepath.Base(path), err.Error()
-		}
-		r.mu.Unlock()
-		if err != nil {
-			log.Printf("autobackup: tiklash tekshiruvi XATO (%s): %v", filepath.Base(path), err)
-			return
-		}
+// check - yangi nusxani tiklab tekşiradi. Xato holatda va jurnalda.
+func (r *Runner) check(ctx context.Context, path string) bool {
+	if r.Verify == nil {
+		return true
 	}
+	name := filepath.Base(path)
+	msg, err := r.Verify(ctx, path)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.verAt, r.verMsg, r.verErr = time.Now(), name+": "+msg, ""
+	if err == nil {
+		return true
+	}
+	r.verMsg, r.verErr = name, err.Error()
+	if r.bad == nil {
+		r.bad = map[string]bool{}
+	}
+	r.bad[name] = true
+	log.Printf("autobackup: tiklash tekshiruvi XATO (%s): %v", name, err)
+	return false
+}
+
+// upload - tekşirilgan nusxani S3 ga yuklaydi. Xato holatda va jurnalda.
+func (r *Runner) upload(ctx context.Context, path string) {
 	if r.Upload != nil {
 		target, err := r.Upload(ctx, path)
 		if err == nil && target == "" {
@@ -182,7 +226,9 @@ func (r *Runner) finish(path string, err error) {
 	}
 }
 
-func (r *Runner) rotate() error {
+// rotate - eng yangi KeepLast nusxa qoladi, made (hozirgina olingani) doim şular içida: kompyuter soati orqaga surilgan bölsa u
+// "eng eski" bölib körinadi.
+func (r *Runner) rotate(made string) error {
 	if r.KeepLast <= 0 {
 		return nil
 	}
@@ -190,9 +236,25 @@ func (r *Runner) rotate() error {
 	if err != nil {
 		return err
 	}
+	r.mu.Lock()
+	rank := func(f File) int {
+		switch {
+		case made != "" && f.Name == filepath.Base(made):
+			return 0
+		case r.bad[f.Name]:
+			return 2
+		}
+		return 1
+	}
+	sort.SliceStable(files, func(i, j int) bool { return rank(files[i]) < rank(files[j]) })
+	r.mu.Unlock()
 	for _, f := range files[min(len(files), r.KeepLast):] {
-		if err := os.Remove(filepath.Join(r.Dir, f.Name)); err != nil {
+		p := filepath.Join(r.Dir, f.Name)
+		if err := os.Remove(p); err != nil {
 			return fmt.Errorf("eski zaxirani o'chirib bo'lmadi: %w", err)
+		}
+		if err := os.Remove(AuthFile(p)); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("eski zaxiraning foydalanuvçilar faylini öçirib bölmadi: %w", err)
 		}
 	}
 	return nil
@@ -201,11 +263,25 @@ func (r *Runner) rotate() error {
 // Status — joriy holat va fayllar.
 func (r *Runner) Status() (Status, error) {
 	files, err := r.Files()
+	free, need := r.space()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return Status{Dir: r.Dir, Every: shortDuration(r.Every), KeepLast: r.KeepLast, LastAt: r.lastAt, LastError: r.lastErr,
+	return Status{Free: free, Need: need, LowSpace: free < need, Dir: r.Dir, Every: shortDuration(r.Every), KeepLast: r.KeepLast, LastAt: r.lastAt, LastError: r.lastErr,
 		LastFile: r.lastOut, NextAt: r.nextAt, Files: files, VerifyEnabled: r.Verify != nil,
 		VerifiedAt: r.verAt, Verified: r.verMsg, VerifyError: r.verErr, UploadedAt: r.upAt, Uploaded: r.upMsg, UploadError: r.upErr}, err
+}
+
+// Problems - oxirgi nusxadagi xatolar, administrator ogohlantirişi uçun (diskka murojaat qilmaydi).
+func (r *Runner) Problems() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, e := range []string{r.lastErr, r.verErr, r.upErr} {
+		if e != "" {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // Start — fon ishi: eng yangi zaxira Every'dan eski bo'lsa (yoki yo'q bo'lsa) firstDelay'dan keyin,

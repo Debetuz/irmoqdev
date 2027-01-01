@@ -91,7 +91,7 @@ func MainContext(ctx context.Context, args []string) int {
 		return 0
 	}
 	if *backupTo != "" || *restoreFrom != "" {
-		if err := backupCommand(*backend, *dsn, *backupTo, *backupKeep, *restoreFrom); err != nil {
+		if err := backupCommand(ctx, *backend, *dsn, *schemaDir, *backupTo, *backupKeep, *restoreFrom); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			return 1
 		}
@@ -302,9 +302,9 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup.
 	if reg.App != nil && reg.App.Backup != nil {
 		if backend == "sqlite" {
-			srv.Backups = autobackup.ForSQLite(dsn, reg.App.Backup, nil)
+			srv.Backups = autobackup.ForSQLite(dsn, reg.App.Backup, srv.AuthFile)
 		} else {
-			srv.Backups = autobackup.ForPostgres(dsn, reg.App.Backup)
+			srv.Backups = autobackup.ForPostgres(dsn, reg.App.Backup, srv.AuthFile)
 		}
 		srv.WireBackupChecks() // B77: tiklash tekshiruvi va S3
 		srv.Backups.Start(ctx, time.Minute)
@@ -393,38 +393,19 @@ func runTotalsCmd(ctx context.Context, reg *metadata.SchemaRegistry, admin total
 	}
 }
 
-// backupCommand — `-backup` / `-restore` (faqat SQLite; storage/sqlite/backup.go).
-func backupCommand(backend, dbPath, backupTo string, keep int, restoreFrom string) error {
+// backupCommand - `-backup` / `-restore` (faqat SQLite; autobackup.Command). schemaDir - eski joydagi auth.json uçun, böş bölişi mumkin.
+func backupCommand(ctx context.Context, backend, dbPath, schemaDir, backupTo string, keep int, restoreFrom string) error {
 	if backend != "sqlite" {
 		return fmt.Errorf("-backup/-restore faqat -backend sqlite uchun (PostgreSQL: pg_dump/pg_restore)")
 	}
 	if dbPath == "" {
 		return fmt.Errorf("-db majburiy (SQLite fayl yo'li)")
 	}
-	if backupTo != "" && restoreFrom != "" {
-		return fmt.Errorf("-backup va -restore birga berilmaydi")
+	auth := sqliteAuthPath(dbPath, schemaDir)
+	if auth == "" {
+		auth = filepath.Join(schemaDir, "auth.json")
 	}
-	ctx := context.Background()
-	if restoreFrom != "" {
-		moved, err := sqlite.RestoreMarked(ctx, restoreFrom, dbPath, time.Now())
-		if err != nil {
-			return err
-		}
-		if moved != "" {
-			log.Printf("eski baza saqlandi: %s", moved)
-		}
-		log.Printf("baza tiklandi: %s <- %s", dbPath, restoreFrom)
-		return nil
-	}
-	path, removed, err := sqlite.BackupAndRotate(ctx, dbPath, backupTo, keep, time.Now())
-	if err != nil {
-		return err
-	}
-	log.Printf("zaxira nusxa tayyor: %s", path)
-	for _, r := range removed {
-		log.Printf("eski nusxa o'chirildi: %s", r)
-	}
-	return nil
+	return autobackup.Command(ctx, dbPath, auth, backupTo, keep, restoreFrom)
 }
 
 // RunConfigTest - Konfiguratordagi "Testlar": bitta `tests/<name>.tengo` vaqtinçalik SQLite bazada (`irmoq test` bilan bir xil).
@@ -474,7 +455,7 @@ func sqliteAuthPath(dbPath, schemaDir string) string {
 	if _, err := os.Stat(dbAuth); err == nil {
 		return dbAuth
 	}
-	if _, err := os.Stat(filepath.Join(schemaDir, "auth.json")); err == nil {
+	if _, err := os.Stat(filepath.Join(schemaDir, "auth.json")); schemaDir != "" && err == nil {
 		return ""
 	}
 	return dbAuth

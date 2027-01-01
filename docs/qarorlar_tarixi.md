@@ -7569,3 +7569,10 @@ Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiq
 - **Bitta umumiy tranzaksiya qilinmadi:** jadvallar va indekslar undan taşqarida yaratiladi. Örniga yiqilganda köçirişdan oldin yöq bölgan öz jadvallari
   öçiriladi, begona jadvalga tegilmaydi.
 - **Matndagi notöğri bayt almaştiriladi** (taşqi tizim javobi): PostgreSQL uni qabul qilmaydi va butun köçiriş yiqilardi.
+
+## Zaxira: avval tekşiruv, keyin öçiriş (O144, 2027-01-02)
+
+- **Eski nusxa faqat yangisi tekşiruvdan ötgaç öçadi**, öçirişda birinçi bölib tekşiruvdan ötmaganlari ketadi, hozirgina olingani esa heç qaçon (kompyuter
+  soati orqaga surilgan bölişi mumkin). Buzuq nusxa darhol öçirilmaydi: boşqasi bölmasa undan ham nimadir tiklanadi.
+- **Ikki nusxalik joy kerak**, bir nusxalik emas: nusxadan keyin bazaning özi ham yozişda davom etadi. Böş joyni bilib bölmasa nusxa olinaveradi.
+- **Foydalanuvçilar fayli nusxa yonida turadi** (`<nusxa>.auth.json`), içida emas: nusxa oddiy SQLite yoki pg_dump fayli bölib qoladi.

@@ -236,7 +236,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	apiSrv.Backend = "sqlite"
 	apiSrv.DBPath = opts.DBPath
 	// Foydalanuvchilar va rollar biriktirilishi baza fayli yonida (2026-10-01, RBAC). Fayl yo'q bo'lsa — ochiq rejim.
-	apiSrv.AuthPath = authFilePath(opts.DBPath)
+	apiSrv.AuthPath = autobackup.AuthFile(opts.DBPath)
 	// Konfigurator bazadagi qatlamga yozadi (B64); "▶" dan keyin bazadagi sxema versiyasi yangilanadi.
 	apiSrv.SetIndexProblems(indexProblems)
 	apiSrv.SetChartProblems(chartProblems)
@@ -275,7 +275,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	}
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup; foydalanuvchilar fayli ham nusxalanadi.
 	if reg.App != nil && reg.App.Backup != nil {
-		apiSrv.Backups = autobackup.ForSQLite(opts.DBPath, reg.App.Backup, backupAuth)
+		apiSrv.Backups = autobackup.ForSQLite(opts.DBPath, reg.App.Backup, apiSrv.AuthFile)
 		apiSrv.WireBackupChecks() // B77: har nusxa tiklab tekshiriladi, sozlangan bo'lsa S3 ga yuklanadi
 		apiSrv.Backups.Start(ctx, time.Minute)
 		logf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, apiSrv.Backups.Dir, reg.App.Backup.KeepLast)
@@ -853,7 +853,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 
 	if *backupTo != "" || *restoreFrom != "" {
-		if err := backupCommand(ctx, *db, *backupTo, *backupKeep, *restoreFrom); err != nil {
+		if err := autobackup.Command(ctx, *db, autobackup.AuthFile(*db), *backupTo, *backupKeep, *restoreFrom); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1
@@ -1046,75 +1046,6 @@ func transferData(ctx context.Context, schema fs.FS, dbPath, pgDSN string) error
 		reg = layered
 	}
 	return transfer.FromFile(ctx, reg, dbPath, pgDSN, log.Printf)
-}
-
-// backupCommand — `-backup` / `-restore` (storage/sqlite/backup.go).
-func backupCommand(ctx context.Context, dbPath, backupTo string, keep int, restoreFrom string) error {
-	if backupTo != "" && restoreFrom != "" {
-		return fmt.Errorf("-backup va -restore birga berilmaydi")
-	}
-	if restoreFrom != "" {
-		moved, err := sqlite.RestoreMarked(ctx, restoreFrom, dbPath, time.Now())
-		if err != nil {
-			return err
-		}
-		if moved != "" {
-			log.Printf("eski baza saqlandi: %s", moved)
-		}
-		if err := restoreAuth(restoreFrom, dbPath); err != nil {
-			return err
-		}
-		log.Printf("baza tiklandi: %s <- %s", dbPath, restoreFrom)
-		return nil
-	}
-	path, removed, err := sqlite.BackupAndRotate(ctx, dbPath, backupTo, keep, time.Now())
-	if err != nil {
-		return err
-	}
-	log.Printf("zaxira nusxa tayyor: %s", path)
-	if err := backupAuth(dbPath, path); err != nil {
-		return err
-	}
-	for _, r := range removed {
-		log.Printf("eski nusxa o'chirildi: %s", r)
-		_ = os.Remove(authFilePath(r)) // nusxa bilan birga uning foydalanuvchilar fayli ham
-	}
-	return nil
-}
-
-// authFilePath — baza fayli yonidagi foydalanuvchilar fayli (qarang api.Server.AuthPath).
-func authFilePath(dbPath string) string { return dbPath + ".auth.json" }
-
-// backupAuth — zaxira nusxa bilan birga foydalanuvchilar/rollar faylini ham saqlaydi (bo'lsa): usiz
-// boshqa kompyuterda tiklangan baza ochiq rejimda qolib, hamma kirib ketardi.
-func backupAuth(dbPath, backupPath string) error {
-	data, err := os.ReadFile(authFilePath(dbPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("foydalanuvchilar fayli o'qilmadi: %w", err)
-	}
-	return os.WriteFile(authFilePath(backupPath), data, 0o600)
-}
-
-// restoreAuth — zaxira yonida foydalanuvchilar fayli bo'lsa uni tiklaydi (joriysi .before-restore nomiga suriladi).
-func restoreAuth(backupPath, dbPath string) error {
-	data, err := os.ReadFile(authFilePath(backupPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("zaxiradagi foydalanuvchilar fayli o'qilmadi: %w", err)
-	}
-	dst := authFilePath(dbPath)
-	if _, err := os.Stat(dst); err == nil {
-		if err := os.Rename(dst, dst+".before-restore-"+time.Now().Format("20060102-150405")); err != nil {
-			return err
-		}
-	}
-	log.Printf("foydalanuvchilar fayli tiklandi: %s", dst)
-	return os.WriteFile(dst, data, 0o600)
 }
 
 // ErrSchemaIncompatible — baza fayli mos kelmaydigan (migratsiya qamrovidan tashqari) sxema

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -72,6 +73,13 @@ func (s *Server) s3Upload(ctx context.Context, c s3put.Config, path string) (str
 	key := c.Key(filepath.Base(path))
 	if err := s3put.PutFile(ctx, s.S3HTTP, c, key, path); err != nil {
 		return "", err
+	}
+	// Foydalanuvçilar fayli ham: S3 dan tiklangan baza parolsiz oçilmasin (O144).
+	auth := autobackup.AuthFile(path)
+	if _, err := os.Stat(auth); err == nil {
+		if err := s3put.PutFile(ctx, s.S3HTTP, c, c.Key(filepath.Base(auth)), auth); err != nil {
+			return "", fmt.Errorf("foydalanuvçilar fayli: %w", err)
+		}
 	}
 	return "s3://" + c.Bucket + "/" + key, nil
 }
