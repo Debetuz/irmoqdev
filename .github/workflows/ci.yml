@@ -37,10 +37,13 @@ jobs:
         run: |
           go build ./...
           go vet ./...
-          test -z "$(gofmt -l api businesslogic cmd document launcher metadata posting standalone storage query transfer internal)"
-      - name: Pure Go tekshiruvi (CGO yo'q, Windows)
+          fmt=$(gofmt -l .); test -z "$fmt" || { echo "gofmt: $fmt"; exit 1; }
+      # Reliz yig'adigan boşqa tizimlar: Windows va Linux arm64 (scripts/release.ps1).
+      - name: Pure Go tekshiruvi (CGO yo'q, Windows va Linux arm64)
         if: matrix.part == 'ui'
-        run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
+        run: |
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...
       # Bir nechta paket bitta test bazasini ulashadi: -p 1 (AGENTS.md "Build, test, verify").
       - name: testlar
         if: matrix.part != 'ui'
@@ -59,3 +62,20 @@ jobs:
           name: uitest
           path: ${{ runner.temp }}/uitest
           if-no-files-found: ignore
+
+  # irmoq-gui.exe (-tags webview, CGO) faqat Windows'da yig'iladi: usiz xato reliz kuni çiqardi.
+  webview:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: |
+          export CGO_ENABLED=1
+          go build -tags webview -o "$RUNNER_TEMP/irmoq-gui.exe" ./cmd/irmoq
+          go vet -tags webview ./cmd/irmoq ./launcher ./standalone ./internal/webview2
+          go test -count=1 -tags webview ./internal/webview2
