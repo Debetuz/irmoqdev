@@ -252,7 +252,10 @@ qila olmaydi (aylanma bog'liqlik). Shuning uchun: `metadata.ReportQueryFields` h
 (`resolveQueryReports`) — natija ustunlari hisobot maydonlariga aylanadi, xato bo'lsa sxema YUKLANMAYDI (fail-fast, joyi bilan). Sxemani yuklaydigan
 dastur `query` paketini import qilishi shart (`api` qiladi; `cmd/irmoq-build`, `cmd/irmoqdemo` — blank import), aks holda aniq xato.
 
-Javob manbali hisobot bilan bir xil (`columns`, `rows`, `chart`), TOTALS bo'lsa qo'shimcha `query_totals` daraxti. UI: parametrlar to'ldirilmaguncha
+Javob manbali hisobot bilan bir xil (`columns`, `rows`, `chart`), TOTALS bo'lsa qo'shimcha `query_totals` daraxti. Undagi `totals_fields` (0.67) - har
+jamlanma turadigan ustun va uning turi: avval öz nomidagi ustun (`SUM(qty) AS qty`), bölmasa u hisoblangan ustun, u band yoki guruh ustuni bölsa, yoxud
+`COUNT(*)` bölsa - jadval oxiridagi öz ustuni; `totals_levels` - BY darajalari; `totals_groups` - şu darajalarning maydonlari (ustuni yaşirilgan bölsa ham guruh
+nomini çiqariş uçun). Ekran, CSV va Excel bir xil çizadi. UI: parametrlar to'ldirilmaguncha
 so'rov ishga tushmaydi; TOTALS daraxti jadval ostida (detal qatorlarsiz). Demo: `cmd/irmoqdemo/schema/reports/sales_by_customer.yaml` — hujjat qatoridan
 sarlavhaga, undan xaridorga havola bo'yicha o'tish, hisoblangan `SUM(quantity * price)` va OVERALL jami.
 
