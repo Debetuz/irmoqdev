@@ -58,8 +58,10 @@ var (
 	errExchangeConfig = errors.New("almashuv sozlanmagan")
 	errExchangeReset  = errors.New("o'zgarishlar jurnali qayta boshlangan")
 	errExchangeBusy   = errors.New("hujjat hozir qabul qilinmoqda, özgarişlar yuborilmadi - 10-15 daqiqadan keyin qayta sinxronlang")
-	exchangeCodeRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
-	exchangeIDRe      = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
+	// Xabar yetib bordi, lekin narigi baza uni eskirgan deb ötkazib yubordi (exchangeSync).
+	errExchangeUndelivered = errors.New("narigi baza özgarişlarni qabul qilmadi, ular navbatda qoldi - qayta sinxronlang")
+	exchangeCodeRe         = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	exchangeIDRe           = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
 )
 
 // exchangeBusyError - errExchangeBusy sababçisi bölgan hujjat.
@@ -1775,7 +1777,7 @@ func (o exObject) canon() string {
 // HTTP orqali sinxronlash (boshqa IRMOQ bazasi bilan)
 // ---------------------------------------------------------------------------
 
-// exchangeLateRetries - eskirgan xabar neça marta qayta tuziladi; undan keyin özgarişlar keyingi sinxronlaşda ketadi.
+// exchangeLateRetries - eskirgan xabar neça marta qayta tuziladi; undan keyin yuboriş töxtaydi (errExchangeUndelivered).
 const exchangeLateRetries = 3
 
 var exchangeHTTP = &http.Client{
@@ -1823,8 +1825,9 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// exchangeSync - yuboradi, keyin oladi. Band hujjat (errExchangeBusy) faqat öz yönalişini töxtatadi: natija xato bilan BIRGA
-// qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati (post_errors) yöqolardi. Boşqa xatoda natija nil.
+// exchangeSync - yuboradi, keyin oladi. Band hujjat (errExchangeBusy) yoki qabul qilinmagan xabar (errExchangeUndelivered) faqat öz
+// yönalişini töxtatadi: natija xato bilan BIRGA qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati (post_errors)
+// yöqolardi. Boşqa xatoda natija nil.
 //
 // exchangeMu ostida çaqiriladi, lekin narigi baza javobini kutganda qulf boşatiladi (O84): şu payt narigi bazaning öz xabari
 // qabul qilinişi mumkin. Şuning uçun tugun holati har qadamda bazadan qayta öqiladi.
@@ -1864,7 +1867,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
 	sent := []any{}
 	var busy error
-	late := 0
+	tries := 0
 	for i := 0; i < 50; i++ {
 		msg, err := s.exchangeBuild(ctx, plan, code, false)
 		if errors.Is(err, errExchangeBusy) {
@@ -1884,7 +1887,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		}
 		sent = append(sent, res)
 		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
-		_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
+		node, err := s.updateNode(ctx, plan.Name, code, func(n *exNode) {
 			n.ack(res.Received, res.ReceivedFull)
 			n.ackMet(res.MetReceived)
 		})
@@ -1892,9 +1895,18 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 			return nil, err
 		}
 		// Xabar yölda ekan narigi baza bizga öz xabarini yetkazdi va bizniki eskirdi: yangisi tuziladi.
-		if res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull) && late < exchangeLateRetries {
-			late++
+		late := res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull)
+		if late && tries < exchangeLateRetries {
+			tries++
 			continue
+		}
+		// Narigi baza biz yuborganimizdan köprog'ini olgan: bu baza eski nusxadan tiklangan, yangi raqamlar u yerda "eski".
+		ahead := res.Skipped && node != nil && res.Received > node.SentUpto
+		if late || ahead {
+			if len(msg.Objects) > 0 || msg.More {
+				busy = fmt.Errorf("%s: %w", n.Code, errExchangeUndelivered)
+			}
+			break
 		}
 		if !msg.More {
 			break

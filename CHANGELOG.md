@@ -13,6 +13,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
   havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
   ikki yozuv: `s + a` (`s` - matnli özgaruvçi) va xarita kaliti `m[a]`.
+- **Narigi baza özgarişlarni qabul qilmasa, sinxronlaş buni aytadi.** Bazalardan biri eski nusxadan tiklangan bölsa, avval
+  sinxronlaş muvaffaqiyatli körinardi, özgarişlar esa navbatda qolardi. Endi sababi va nima qiliş kerakligi çiqadi (API'da
+  `busy.code` = `exchange_undelivered`), narigi bazaning özgarişlari baribir olinadi.
 
 ## 0.70.0 (2027-01-02)
 

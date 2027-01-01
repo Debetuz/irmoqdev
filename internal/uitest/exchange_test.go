@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Sinxronlaş natijasi: band hujjat ham, ötmagan hujjatlar ham körinadi.
+// Sinxronlaş natijasi: band hujjat ham, ötmagan hujjatlar ham, narigi baza qabul qilmagani ham körinadi.
 func TestUI_ExchangeSyncBusy(t *testing.T) {
 	a := startAppWith(t, func(schema string) {
 		if err := os.WriteFile(filepath.Join(schema, "zz_exchange.yaml"), []byte("kind: exchange_plan\nname: Branches\ncontent: [Document.Sale]\n"), 0o644); err != nil {
@@ -34,6 +34,13 @@ func TestUI_ExchangeSyncBusy(t *testing.T) {
 		want := p.str(`t("errmsg.exchange_busy", { doc: docRefText({ name: "Sale", id: "1", number: "5" }) })`)
 		if len(lines) != 2 || lines[0] != want || !strings.Contains(lines[0], "5") || !strings.Contains(lines[1], "7: davr yopiq") {
 			t.Errorf("%s: %q", lang, lines)
+		}
+		p.do(`(() => { const real = window.fetch; window.shown = ""; window.fetch = async (u, o) => String(u).endsWith("/sync")
+		  ? new Response(JSON.stringify({ sent: [], received: [], busy: { code: "exchange_undelivered", error: "x", info: {} } }), { status: 200, headers: { "Content-Type": "application/json" } }) : real(u, o); })()`)
+		p.click("sinxronlaş", byText("main button:not([disabled])", `t("exchange.sync")`))
+		p.until("qabul qilinmadi", `window.shown`)
+		if got := p.str(`window.shown`); got != p.str(`t("err.exchange_undelivered")`) || strings.HasPrefix(got, "err.") {
+			t.Errorf("%s: %q", lang, got)
 		}
 	}
 }

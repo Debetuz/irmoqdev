@@ -7383,6 +7383,10 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   qoladi, bölmasa farq keyingi uçraşmagan almaşuvda yöqoladi («Uç baza almaşuvi», «Almaşuvda markaz baza»).
 - **Eskirgan xabar öşa sinxronlaşning özida qayta tuziladi** (`exchangeLateRetries`, 3 marta): aks holda narigi baza uni ötkazib yuborar,
   sinxronlaş esa muvaffaqiyatli körinardi. Özgarişlar yöqolmasdi, lekin faqat keyingi safar yetib borardi.
+- **Urinişlar tugasa yuboriş töxtaydi va sabab aytiladi** (`exchange_undelivered`, Codex tekşiruvi), oliş esa davom etadi. Ikki holat bor,
+  ikkalasi ham baza eski nusxadan tiklanganda: qabul raqami orqada (narigi bazaning xabari olingaç, keyingi sinxronlaş yetkazadi) va
+  jurnal orqada (narigi baza `SentUpto` dan köprog'ini olgan: qayta yuboriş foydasiz, darhol aytiladi). Avtomatik qayta boşlaş
+  qilinmadi: töliq yuboriş narigi bazadagi yangiroq tahrirni bosib ketişi mumkin, buni odam hal qiladi.
 - **Rad etilgan**: bandda darhol rad etiş (409) - jadval böyiça bir vaqtda boşlanadigan ikki baza har safar bir-birini rad etardi.
 - Test: `api/exchange_sync_both_test.go`.
 
