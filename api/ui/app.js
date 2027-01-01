@@ -2192,11 +2192,13 @@ function formGrid(rows, columns) {
 // fitColumns - eʼlon qilingan ustunlar sig'masa (maydon minField dan tor), ularni kamaytiradi; joy çiqsa qaytaradi. Media sörov bunga
 // yetmaydi: joy oynadan taşqari yorliqlar uzunligi, çap menyu va masştabga ham bog'liq.
 function fitColumns(grid, max) {
-  // Eng tor maydon: sana kesilmasin, havolada tugmadan taşqari nomga ham joy qolsin. Davr (.filter-range) butun qatorda - hisobga kirmaydi.
-  const has = (sel) => [...grid.querySelectorAll(sel)].some((e) => !e.closest(".filter-range"));
-  const minField = has("input[type=datetime-local]") ? 195 : has(".ref-field") ? 160 : has("input[type=date]") ? 130 : 100;
+  // Hisobga kirmaydi: davr (.filter-range) - butun qatorda, yaşirin maydon (visible_when) - joy olmaydi. Otbor şartida (O127) esa yaşirin
+  // qiymat ham hisobda: «böş» tanlansa ustunlar sakramasin.
+  const has = (sel) => [...grid.querySelectorAll(sel)].some((e) => !e.closest(".filter-range") && (e.closest(".cond-value") || !e.closest("[hidden]")));
   const fit = () => {
     if (!grid.clientWidth) return; // hali sahifada emas yoki yopiq sahifada
+    // Eng tor maydon: sana kesilmasin, havolada tugmadan taşqari nomga ham joy qolsin; şartli otborda yonida şart tanlovi (.cond-op) ham bor.
+    const minField = (has("input[type=datetime-local]") ? 195 : has(".ref-field") ? 160 : has("input[type=date]") ? 130 : 100) + (has(".filter-cond") ? 134 : 0);
     for (let n = max; n >= 1; n--) {
       for (let i = 2; i <= max; i++) grid.classList.toggle(`cols-${i}`, i === n);
       const w = getComputedStyle(grid).gridTemplateColumns.split(" ").map(parseFloat); // yorliq, maydon, yorliq, maydon...
@@ -2207,7 +2209,9 @@ function fitColumns(grid, max) {
   const ruler = h("span", { class: "fit-ruler" });
   grid.append(ruler);
   new ResizeObserver(fit).observe(ruler);
-  new MutationObserver(fit).observe(grid, { subtree: true, attributes: true, attributeFilter: ["hidden"] }); // visible_when
+  // visible_when - hidden, required_when - yorliqda "*" (class). fit gridning öz class'ini özgartiradi: u hisobga olinmaydi, aks holda takror çaqirilardi.
+  new MutationObserver((ms) => ms.some((m) => m.attributeName === "hidden" || m.target.tagName === "LABEL") && fit())
+    .observe(grid, { subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
 }
 
 // headerGroups — schema.form (metadata.FormDef, 2026-09-18, "Forma

@@ -45,6 +45,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   oxirgi kuni bilan körinadi; API'da `&To` avvalgidek keyingi kun boşi.
 - Köp ustunli guruh (`form.groups[].columns: 2..4`, hisobot filtri): joy yetmasa ustunlar soni özi kamayadi, oyna kengaysa qaytadi.
   Ilgari uzun nomli maydonlar oddiy 1366 px ekranda ham 53 px ga, 800 px da 18 px ga siqilib, kartadan çiqib ketardi.
+  Hisobot otborida şart tanlovi (teng, katta, röyxatda) yonidagi qiymat ham hisobga olinadi: 800 px da unga 47 px qolardi. Yaşirin maydon
+  (`visible_when`) ustunlarni kamaytirmaydi, `required_when` yulduzçasi çiqqanda ustunlar qayta hisoblanadi.
 - **Özini özi qöşgan langar dasturni yiqitmaydi (O60).** Nusxa (`kind: dataset`) faylida `measures: &a {<<: *a, ...}` kabi yozuv bölsa, platforma
   faylni öqiyotganda xotira tugab butunlay yopilardi. Endi fayl nomi va kaliti bilan oddiy sxema xatosi çiqadi.
 - **Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni ham hisobga oladi (O60).** `<<: {view: input}` yozilgan konfiguratsiya uçun eski

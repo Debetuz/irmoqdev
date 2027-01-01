@@ -72,6 +72,69 @@ form:
 	}
 }
 
+// Ustunlar soni faqat körinib turgan maydonlardan hisoblanadi: yaşirin sana boşqa maydonlarni bitta ustunga tuşirmaydi, körinsa esa hisobga
+// kiradi. required_when yorliqqa "*" qöşganda ham qayta hisoblanadi. Çegara şriftga bog'liq, şuning uçun testda özi topiladi.
+func TestUI_NarrowColumnsLive(t *testing.T) {
+	a := watchApp(t, `header:
+  - {name: a1, type: string, length: 20, optional: true, `+wname("Поле")+`}
+  - {name: a2, type: string, length: 20, optional: true, `+wname("Имя")+`}
+  - {name: a3, type: string, length: 20, optional: true, `+wname("Вид")+`}
+  - {name: b1, type: string, length: 20, optional: true, `+wname("Поле 1")+`}
+  - {name: b2, type: string, length: 20, optional: true, `+wname("Имя 1")+`}
+  - {name: b3, type: string, length: 20, optional: true, `+wname("Вид 1")+`}
+  - {name: b4, type: timestamp, optional: true, visible_when: [{field: a1, equals: z}], `+wname("Дата")+`}
+  - {name: c1, type: string, length: 20, optional: true, `+wname("Поле 2")+`}
+  - {name: c2, type: string, length: 20, optional: true, `+wname("Имя 2")+`}
+  - {name: c3, type: string, length: 20, optional: true, required_when: [{field: a2, equals: z}], `+wname("Вид 2")+`}
+form:
+  groups:
+    - {title: A, columns: 3, fields: [a1, a2, a3]}
+    - {title: B, columns: 3, fields: [b1, b2, b3, b4]}
+    - {title: C, columns: 3, fields: [c1, c2, c3]}
+`)
+	p := newPage(t, a.url)
+	p.size(1366, 900)
+	p.open("/#/document/Watch/new")
+	p.until("forma", `document.querySelectorAll("main .card .form-grid").length === 3`)
+	// edge(n) - n-guruhda 3 ustun sig'adigan eng kiçik kenglik: kengligi ikkiga bölib qidiriladi.
+	p.do(`(() => { const grids = [...document.querySelectorAll("main .card .form-grid")];
+	  window.cols = (n) => getComputedStyle(grids[n]).gridTemplateColumns.split(" ").length / 2;
+	  window.wide = async (n, w) => { grids[n].style.width = w + "px"; for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); return cols(n); };
+	  window.thin = (n) => Math.round(Math.min(...[...grids[n].querySelectorAll("input")].map((i) => i.offsetWidth).filter(Boolean)));
+	  window.edge = async (n) => { let lo = 200, hi = 1500; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (await wide(n, mid) === 3) hi = mid; else lo = mid; } return hi; }; })()`)
+	edge := func(n int) int {
+		t.Helper()
+		var v int
+		if err := p.eval(fmt.Sprintf(`edge(%d)`, n), &v); err != nil || v > 1400 {
+			t.Fatalf("%d-guruh: 3 ustun çegarasi topilmadi: %d %v", n, v, err)
+		}
+		return v
+	}
+	plain, hidden := edge(0), edge(1)
+	if d := hidden - plain; d < 0 || d > 120 { // yorliqlar " 1" ga uzunroq, xolos
+		t.Errorf("yaşirin sana ustunlarni kamaytirdi: 3 ustun %d px dan, sanasiz guruhda %d px dan", hidden, plain)
+	}
+	p.fill("a1", wfield("a1"), "z")
+	p.tab()
+	p.until("sana körindi", `!!`+wfield("b4")+`?.offsetWidth`)
+	if shown := edge(1); shown < hidden+200 {
+		t.Errorf("körinib turgan sana hisobga kirmadi: çegara %d px, yaşirinligida %d px", shown, hidden)
+	}
+
+	c := edge(2)
+	p.do(fmt.Sprintf(`wide(2, %d)`, c))
+	if got := p.str(`[cols(2), thin(2) >= 99].join()`); got != "3,true" {
+		t.Fatalf("çegarada: %s", got)
+	}
+	p.fill("a2", wfield("a2"), "z")
+	p.tab()
+	p.until("yulduzça", `!!document.querySelectorAll("main .card .form-grid")[2].querySelector("label.req")`)
+	p.settle()
+	if got := p.str(`[cols(2), thin(2) >= 99].join()`); got != "2,true" {
+		t.Errorf("yulduzça yorliqni kengaytirdi, ustunlar qayta hisoblanmadi: %s (ustunlar, maydon sig'adi)", got)
+	}
+}
+
 // Hisobot filtri: davr butun qatorni egallaydi, uning sanalari qolgan maydonlarning ustunlarini kamaytirmaydi.
 func TestUI_NarrowReportFilter(t *testing.T) {
 	a := startAppWith(t, func(dir string) {
@@ -93,5 +156,47 @@ func TestUI_NarrowReportFilter(t *testing.T) {
 			t.Errorf("%d px: ustunlar %s, kutilgan %s", w, got, want)
 		}
 		p.screenshot(fmt.Sprint(w))
+	}
+}
+
+// Şartli otbor (O127): katakda şart tanlovi ham turadi, qiymatga qolgan joy oddiy maydondagidan tor bölmaydi.
+func TestUI_NarrowConditions(t *testing.T) {
+	a := startAppWith(t, func(dir string) {
+		for f, s := range map[string]string{
+			"catalogs/goods.yaml": "kind: catalog\nname: Goods\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: price, type: decimal, precision: 15, scale: 2, optional: true}\n" +
+				"  - {name: owner, type: ref, ref: Catalog.Counterparties, optional: true}\n  - {name: kind, type: enum, values: [a, b], optional: true}\n",
+			"reports/goods_list.yaml": "kind: report\nname: GoodsList\nsource: Catalog.Goods\ncolumns: [title, price, kind]\nfilter_form: {columns: 3}\n",
+		} {
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(f)), []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	p := newPage(t, a.url)
+	p.size(1366, 900)
+	p.open("/#/report/GoodsList")
+	p.until("filtr", `document.querySelectorAll("main .report-filter .filter-cond").length >= 4`)
+	cols := `getComputedStyle(document.querySelector("main .report-filter .form-grid")).gridTemplateColumns.split(" ").length / 2`
+	for _, w := range []int{1900, 1366, 1200, 1024, 900, 800, 761, 360} {
+		p.size(w, 900)
+		p.settle()
+		got := p.str(`(() => { const g = document.querySelector("main .report-filter .form-grid"), bad = [], tracks = getComputedStyle(g).gridTemplateColumns.split(" ").length; // telefonda yorliq tepada: bitta ustun
+		  for (const v of g.querySelectorAll(".cond-value")) { const r = v.getBoundingClientRect();
+		    if (r.width < (v.querySelector(".ref-field") && tracks > 1 ? 159 : 99)) bad.push(v.parentElement.dataset.cond + " " + Math.round(r.width) + " px");
+		    if (r.right > g.getBoundingClientRect().right + 1) bad.push(v.parentElement.dataset.cond + " çiqib ketdi"); }
+		  return ` + cols + ` + " ustun" + (bad.length ? ", XATO " + bad.join("; ") : ""); })()`)
+		if strings.Contains(got, "XATO") {
+			t.Errorf("%d px: %s", w, got)
+		}
+		p.screenshot(fmt.Sprint(w))
+	}
+	// Şart özgarganda (qiymat yaşirinadi) ustunlar sakramaydi.
+	p.size(1366, 900)
+	p.settle()
+	before := p.str(cols)
+	p.do(`for (const s of document.querySelectorAll("main .report-filter .cond-op")) { s.value = "empty"; s.dispatchEvent(new Event("change", { bubbles: true })); }`)
+	p.settle()
+	if got := p.str(cols); got != before {
+		t.Errorf("«böş» şartida ustunlar %s dan %s ga özgardi", before, got)
 	}
 }
