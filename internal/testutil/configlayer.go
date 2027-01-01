@@ -47,6 +47,14 @@ func RunConfigLayerContract(t *testing.T, s storage.ConfigLayerStore) {
 		t.Fatalf("ikkilik fayl: %+v", fs[1])
 	}
 
+	// Bir neça fayl birga (O117): yöq faylni öçiriş xato emas.
+	if err := s.ChangeConfigLayerFiles(ctx, []storage.ConfigLayerFile{{Path: "catalogs/a.yaml", Content: []byte("v3")}, {Path: "d.yaml", Content: []byte("c")}}, []string{"img/logo.ico", "yoq.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	if fs, _ := s.ConfigLayerFiles(ctx); len(fs) != 2 || string(fs[0].Content) != "v3" || fs[0].BaseHash != "" || fs[1].Path != "d.yaml" {
+		t.Fatalf("birga özgariş: %+v", fs)
+	}
+
 	// B64e: to'liq almashtirish va versiyalar.
 	if err := s.ReplaceConfigLayerFiles(ctx, []storage.ConfigLayerFile{{Path: "x.yaml", Content: []byte("x"), BaseHash: "h"}}); err != nil {
 		t.Fatal(err)

@@ -7479,3 +7479,13 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   u yig'ilgan holda turadi; kengligi böyiça bölingan qatorlar biriktiriladi, çunki GitHub reliz matnida har qator oxirini yangi qator qiladi.
 - **`docs/news/` bugungi kunga bog'liq emas**: sanasi oxirgi relizdan keyingi post unga keyingi relizda tuşadi. Aks holda sahifa testi kun almaşişi bilan yiqilardi.
 - Sahifada va relizda loyiha nomi - IrmoqDev. Buyruq va fayl nomlari (`irmoq.exe`, `IRMOQ_...`) özgarmaydi.
+
+## Bazadagi qatlam: bir neça fayl bitta tranzaksiyada (O117, 2027-01-01)
+
+- **Ikki rejim - ikki yöl.** Papkada tranzaksiya yöq, şuning uçun u yerda reja fayli (`pending.json`) qoladi. Bazadagi qatlamda esa baza tranzaksiyasi
+  yetarli: `ConfigLayerStore.ChangeConfigLayerFiles`. Umumiy oqim (`swapSchemaFiles`) farqni bilmaydi, uni `schemaFiles.prepare` yaşiradi.
+- **Bekor qiliş mazmunni emas, qatorni tiklaydi.** Mazmundan qayta yozilsa `base_hash` hozirgi asosdan hisoblanar va yetkazuvçi yangilanişi bilan
+  ziddiyat körinmay qolardi.
+- **Qaytariş xatosi asosiy xatoga qöşiladi**, örnini bosmaydi: foydalanuvçi avval nima uçun rad etilganini, keyin holat tiklanmaganini köradi.
+- **Yordam matni sxema tekşiruvidan ötmaydi**: u sxemaga kirmaydi, tekşiruv esa boşqa fayldagi xato tufayli uni saqlaşga yöl qöymasdi.
+- «Yetkazuvçi variantini oliş» avval sxemani tekşiradi, keyin nusxani öçiradi: öçirib, xatoda qaytarişning hojati yöq.

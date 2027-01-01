@@ -102,25 +102,25 @@ func (s *Server) handleConfiguratorHelpPut(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
+	writes := map[string][]byte{}
+	var removes []string
 	for lang, text := range req.Texts {
 		rel := metadata.HelpPath(key, lang)
 		if strings.TrimSpace(text) == "" {
-			if _, err := files.Read(rel); errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if err := files.Remove(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				writeError(w, err)
-				return
+			if _, err := files.Read(rel); !errors.Is(err, fs.ErrNotExist) {
+				removes = append(removes, rel)
 			}
 			continue
 		}
 		if !strings.HasSuffix(text, "\n") {
 			text += "\n"
 		}
-		if err := files.Write(rel, []byte(text)); err != nil {
-			writeError(w, err)
-			return
-		}
+		writes[rel] = []byte(text)
+	}
+	// Hamma til birga: bittasi yozilmasa qolgani ham yozilmaydi (O117). Yordam sxemaga kirmaydi, şuning uçun u tekşirilmaydi.
+	if _, err := swapSchemaFiles(files, writes, removes, nil, nil); err != nil {
+		writeError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"key": key, "note": "▶ (qayta yuklash) dan keyin dasturda ko'rinadi"})
 }

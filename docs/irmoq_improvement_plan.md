@@ -406,9 +406,11 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   maydonlar alohida hisoblanişi kerak (Codex, O113 tekşiruvi).
 - [ ] O116. Past. `[Opus 5.6, medium]` `row_access` SQL va Go'da (`rowScope.matches`, `api/rls.go`) bir xil solişturmaydi: maydon nomi katta harf bilan yozilsa SQL topadi, Go topmaydi;
   maydon böş va foydalanuvçi belgisi aynan `<nil>` matni bölsa Go mos deydi. Bitta umumiy solişturiş va nom tekşiruvi sxema yuklaşda (Codex, O113 tekşiruvi).
-- [ ] O117. Örtaça. `[Opus 5.6, high]` Bir neça faylli sxema yozuvi bazadagi qatlam rejimida (`layerFiles`) bitta amal emas: örtada uzilsa bir qismi yozilgan
+- [x] O117 (2027-01-01). Örtaça. `[Opus 5.6, high]` Bir neça faylli sxema yozuvi bazadagi qatlam rejimida (`layerFiles`) bitta amal emas: örtada uzilsa bir qismi yozilgan
   qoladi, orqaga qaytariş (`undo`, `api/schemawrite.go`) xato bersa bu aytilmaydi. Papka rejimida bu hol `pending.json` bilan yopilgan. Yordam matnining
   tillari ham bittalab yoziladi (`api/configurator_help.go`). Yeçim: qatlam fayllari bitta tranzaksiyada, qaytariş xatosi javobda (Codex, O114 tekşiruvi).
+  **Tuzatildi:** `ChangeConfigLayerFiles` (ikkala baza) bir neça faylni bitta tranzaksiyada yozadi; `schemaFiles.prepare` avvalgi qatorlarni aynan
+  tiklaydi, qaytariş xatosi javobga qöşiladi; yordam matni ham şu yöldan. Testlar: `api/schemawrite_layer_test.go` (ikkala bazada), `internal/testutil/configlayer.go`.
 - [ ] O118. Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
   qabul qilgan bazada hujjatlar bor, tuzilma daraxti esa böş (Codex, 0.68.0 tekşiruvi).
 - [ ] O119. Örtaça. `[Opus 5.6, high]` Yaşirin maydon (`hidden_fields`) skript va dataset orqali körinişi mumkin: «asosida kiritiş» skripti manbadagi yaşirin

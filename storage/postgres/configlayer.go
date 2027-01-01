@@ -78,6 +78,29 @@ func (e *Engine) DeleteConfigLayerFile(ctx context.Context, path string) error {
 	return translateError(err)
 }
 
+// ChangeConfigLayerFiles - storage.ConfigLayerStore.
+func (e *Engine) ChangeConfigLayerFiles(ctx context.Context, puts []storage.ConfigLayerFile, removes []string) error {
+	if err := e.ensureConfigLayer(ctx); err != nil {
+		return err
+	}
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return translateError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, p := range removes {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+storage.ConfigLayerTable+" WHERE path = $1", p); err != nil {
+			return fmt.Errorf("%s: %w", p, translateError(err))
+		}
+	}
+	for _, f := range puts {
+		if err := putConfigLayer(ctx, tx, f); err != nil {
+			return fmt.Errorf("%s: %w", f.Path, err)
+		}
+	}
+	return translateError(tx.Commit())
+}
+
 // ReplaceConfigLayerFiles — storage.ConfigLayerStore: eski qatlam o'chiriladi va yangisi yoziladi, bitta tranzaksiyada.
 func (e *Engine) ReplaceConfigLayerFiles(ctx context.Context, files []storage.ConfigLayerFile) error {
 	if err := e.ensureConfigLayer(ctx); err != nil {

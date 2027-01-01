@@ -5,6 +5,16 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Konfigurator: bazadagi qatlamda bir neça fayl birga saqlanadi (O117).** Konfiguratsiya `.exe` içida, mijoz özgarişlari bazada turganda qayta nomlaş,
+  hisobot naşri yoki şakl importi örtada uzilsa, fayllarning bir qismi yozilib qolardi. Endi hammasi bitta tranzaksiyada yoziladi.
+- Obyekt yordamining hamma tili birga saqlanadi: bittasi yozilmasa, qolgani ham yozilmaydi (papka rejimida ham).
+- Özgariş bekor qilinganda avvalgi holat tiklanmasa, xato matni buni aytadi: ilgari bu yaşirin qolardi.
+- Bekor qilingan özgariş mijoz nusxasi yetkazuvçining qaysi versiyasidan olinganini endi yöqotmaydi: ilgari keyingi yangilanişda ziddiyat körinmay qolişi mumkin edi.
+
 ## 0.68.0 (2027-01-01)
 
 **Yangi**

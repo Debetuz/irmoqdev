@@ -537,8 +537,7 @@ func (s *Server) handleBIObjectPublish(w http.ResponseWriter, r *http.Request) {
 	out, err := s.reloadSchema(r, loadOrNil(sf), false)
 	unfinished := errors.Is(err, errReloadUnfinished) // obyektlar endi sxemada: naşr oxirigaça boradi, qolgan qadamlar aytiladi
 	if err != nil && !unfinished {
-		revert()
-		writeError(w, fmt.Errorf("naşr: sxema qayta yuklanmadi (bekor qilindi): %w", err))
+		writeError(w, revert(fmt.Errorf("naşr: sxema qayta yuklanmadi (bekor qilindi): %w", err)))
 		return
 	}
 	for _, x := range objs {
