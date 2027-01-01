@@ -41,14 +41,16 @@ const (
 // yuborilmaydi, şu xabarlar tuzatiladi.
 type post struct {
 	name, date, image, imageLat, cyr, lat string
+	version                               string // reliz posti: rasmga yoziladigan raqam
 	ids                                   []int
 }
 
 // message - Telegram'ga ketadigan bitta xabar.
 type message struct {
 	text, image string
-	silent      bool // bildirişnomasiz
-	id          int  // 0 - yangi xabar, aks holda tuzatiladigan xabar raqami
+	version     string // böş bölmasa rasmga yoziladi (cover)
+	silent      bool   // bildirişnomasiz
+	id          int    // 0 - yangi xabar, aks holda tuzatiladigan xabar raqami
 }
 
 // messages - rasmsiz post bitta xabar. Rasmli post ikkita: kirill matni kirill interfeys rasmi bilan, keyin lotin matni
@@ -56,7 +58,7 @@ type message struct {
 func (p post) messages() []message {
 	out := []message{{text: p.cyr + "\n\n➖➖➖\n\n" + p.lat}}
 	if p.image != "" {
-		out = []message{{text: p.cyr, image: p.image}, {text: p.lat, image: p.imageLat, silent: true}}
+		out = []message{{text: p.cyr, image: p.image, version: p.version}, {text: p.lat, image: p.imageLat, version: p.version, silent: true}}
 	}
 	for i := range min(len(out), len(p.ids)) {
 		out[i].id = p.ids[i]
@@ -109,13 +111,19 @@ func parsePost(name, src string) (post, error) {
 	if (p.image == "") != (p.imageLat == "") {
 		return p, fmt.Errorf("%s: rasm (kirill interfeys) va rasm_lotin (lotin interfeys) birga beriladi", name)
 	}
-	if n := len(p.messages()); len(p.ids) > 0 && len(p.ids) != n {
-		return p, fmt.Errorf("%s: xabar qatorida %d ta raqam kerak", name, n)
-	}
 	cyr, lat, _ := strings.Cut(body, "\n===\n")
 	p.cyr, p.lat = strings.TrimSpace(cyr), strings.TrimSpace(lat)
 	if !hasCyrillic(p.cyr) || p.lat == "" || hasCyrillic(p.lat) {
 		return p, fmt.Errorf("%s: avval kirill, === qatoridan keyin yangi lotin matn kerak", name)
+	}
+	p.addCover()
+	return p, p.check()
+}
+
+// check - xabarlar soni va uzunligi Telegram çegarasida.
+func (p post) check() error {
+	if n := len(p.messages()); len(p.ids) > 0 && len(p.ids) != n {
+		return fmt.Errorf("%s: xabar qatorida %d ta raqam kerak", p.name, n)
 	}
 	for _, m := range p.messages() {
 		limit := maxText
@@ -123,10 +131,10 @@ func parsePost(name, src string) (post, error) {
 			limit = maxCaption
 		}
 		if n := len(utf16.Encode([]rune(m.text))); n > limit {
-			return p, fmt.Errorf("%s: xabar uzunligi %d, ruxsat %d", name, n, limit)
+			return fmt.Errorf("%s: xabar uzunligi %d, ruxsat %d", p.name, n, limit)
 		}
 	}
-	return p, nil
+	return nil
 }
 
 func readPost(dir, name string) (post, error) {
@@ -207,11 +215,19 @@ func (s sender) sendMessage(p message) error {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	if p.image != "" {
-		b, err := os.ReadFile(filepath.Join(s.root, filepath.FromSlash(p.image)))
+		var b []byte
+		var err error
+		name := filepath.Base(p.image)
+		if p.version != "" {
+			b, err = cover(s.root, p.image, p.version)
+			name = strings.TrimSuffix(name, filepath.Ext(name)) + ".png"
+		} else {
+			b, err = os.ReadFile(filepath.Join(s.root, filepath.FromSlash(p.image)))
+		}
 		if err != nil {
 			return err
 		}
-		f, err := w.CreateFormFile("photo", filepath.Base(p.image))
+		f, err := w.CreateFormFile("photo", name)
 		if err != nil {
 			return err
 		}
@@ -267,6 +283,7 @@ func pick(dir, date, file, release string) ([]post, error) {
 			p, err = post{name: release,
 				cyr: fmt.Sprintf("**IrmoqDev %s чиқди**\n\nЎзгаришлар рўйхати ва юклаб олиш: %s", ver, link),
 				lat: fmt.Sprintf("**IrmoqDev %s çiqdi**\n\nÖzgarişlar röyxati va yuklab oliş: %s", ver, link)}, nil
+			p.addCover()
 		}
 		return []post{p}, err
 	case date != "":
