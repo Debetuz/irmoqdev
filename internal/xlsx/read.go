@@ -19,8 +19,11 @@ import (
 // Read — .xlsx kitobning BIRINCHI varag'ini matn jadvali sifatida o'qiydi (2026-12-01, Excel import).
 // Qiymatlar o'zgartirilmaydi: son — XML'dagi matni (decimal aniqligi saqlanadi), mantiqiy — "true"/"false",
 // sana formatidagi son — "YYYY-MM-DD" (vaqti bo'lsa "YYYY-MM-DDTHH:MM:SS"). Bo'sh qatorlar tashlanadi,
-// qatorlar bir xil uzunlikka keltiriladi. maxRows — qatorlar chegarasi (oshsa xato).
-func Read(data []byte, maxRows int) ([][]string, error) {
+// qatorlar bir xil uzunlikka keltiriladi. maxRows - qatorlar chegarasi (oshsa xato); kataklar çegarasi - MaxCells.
+func Read(data []byte, maxRows int) ([][]string, error) { return ReadLimit(data, maxRows, MaxCells) }
+
+// ReadLimit - Read, kataklar çegarasi bilan (TooLargeError).
+func ReadLimit(data []byte, maxRows, maxCells int) ([][]string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, fmt.Errorf("xlsx fayl emas: %w", err)
@@ -48,7 +51,7 @@ func Read(data []byte, maxRows int) ([][]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	shared, err := sharedStrings(read)
+	shared, err := sharedStrings(read, maxCells)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +66,7 @@ func Read(data []byte, maxRows int) ([][]string, error) {
 	if raw == nil {
 		return nil, fmt.Errorf("varaq topilmadi (%s)", sheetPath)
 	}
-	return parseSheet(raw, shared, dateStyles, maxRows)
+	return parseSheet(raw, shared, dateStyles, maxRows, maxCells)
 }
 
 func firstSheet(read func(string) ([]byte, error)) (string, error) {
@@ -102,35 +105,49 @@ func firstSheet(read func(string) ([]byte, error)) (string, error) {
 	return "xl/worksheets/sheet1.xml", nil
 }
 
-func sharedStrings(read func(string) ([]byte, error)) ([]string, error) {
+// sharedStrings - umumiy satrlar jadvali. Element-element öqiladi: birdan yoyilsa, siqilgan kiçik fayldagi millionlab böş satr
+// xotirani töldirardi.
+func sharedStrings(read func(string) ([]byte, error), maxCells int) ([]string, error) {
 	raw, err := read("xl/sharedStrings.xml")
 	if err != nil || raw == nil {
 		return nil, err
 	}
-	var sst struct {
-		SI []struct {
+	var out []string
+	dec := xml.NewDecoder(bytes.NewReader(raw))
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("sharedStrings: %w", err)
+		}
+		start, ok := tok.(xml.StartElement)
+		if !ok || start.Name.Local != "si" {
+			continue
+		}
+		if len(out) >= maxCells {
+			return nil, &TooLargeError{Rows: 0, Cells: maxCells}
+		}
+		var si struct {
 			T string `xml:"t"`
 			R []struct {
 				T string `xml:"t"`
 			} `xml:"r"`
-		} `xml:"si"`
-	}
-	if err := xml.Unmarshal(raw, &sst); err != nil {
-		return nil, fmt.Errorf("sharedStrings: %w", err)
-	}
-	out := make([]string, len(sst.SI))
-	for i, si := range sst.SI {
+		}
+		if err := dec.DecodeElement(&si, &start); err != nil {
+			return nil, fmt.Errorf("sharedStrings: %w", err)
+		}
+		text := si.T
 		if len(si.R) > 0 {
 			var b strings.Builder
 			for _, r := range si.R {
 				b.WriteString(r.T)
 			}
-			out[i] = b.String()
-		} else {
-			out[i] = si.T
+			text = b.String()
 		}
+		out = append(out, text)
 	}
-	return out, nil
 }
 
 // dateStyleSet — sana formatidagi uslub (cellXfs) indekslari: o'rnatilgan formatlar 14-22, 45-47 va
@@ -185,95 +202,101 @@ func dateStyleSet(read func(string) ([]byte, error)) (map[int]bool, error) {
 	return out, nil
 }
 
-func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, maxRows int) ([][]string, error) {
-	var ws struct {
-		Rows []struct {
-			Cells []struct {
-				Ref   string `xml:"r,attr"`
-				Type  string `xml:"t,attr"`
-				Style int    `xml:"s,attr"`
-				V     string `xml:"v"`
-				IS    struct {
-					T string `xml:"t"`
-					R []struct {
-						T string `xml:"t"`
-					} `xml:"r"`
-				} `xml:"is"`
-			} `xml:"c"`
-		} `xml:"sheetData>row"`
+// sheetCell - varaqdagi katak (<c>).
+type sheetCell struct {
+	Ref   string `xml:"r,attr"`
+	Type  string `xml:"t,attr"`
+	Style int    `xml:"s,attr"`
+	V     string `xml:"v"`
+	IS    struct {
+		T string `xml:"t"`
+		R []struct {
+			T string `xml:"t"`
+		} `xml:"r"`
+	} `xml:"is"`
+}
+
+func (c *sheetCell) text(shared []string, dateStyles map[int]bool) string {
+	switch c.Type {
+	case "s":
+		if i, err := strconv.Atoi(strings.TrimSpace(c.V)); err == nil && i >= 0 && i < len(shared) {
+			return shared[i]
+		}
+		return ""
+	case "inlineStr":
+		if len(c.IS.R) == 0 {
+			return c.IS.T
+		}
+		var b strings.Builder
+		for _, r := range c.IS.R {
+			b.WriteString(r.T)
+		}
+		return b.String()
+	case "b":
+		return map[bool]string{true: "true", false: "false"}[strings.TrimSpace(c.V) == "1"]
+	case "e":
+		return ""
 	}
-	if err := xml.Unmarshal(raw, &ws); err != nil {
-		return nil, fmt.Errorf("varaq: %w", err)
+	if (c.Type == "" || c.Type == "n") && dateStyles[c.Style] { // n, str, d
+		if f, err := strconv.ParseFloat(c.V, 64); err == nil {
+			return excelDate(f)
+		}
 	}
-	var out [][]string
-	width := 0
-	for _, row := range ws.Rows {
-		var cells []string
-		next := 0
-		for _, c := range row.Cells {
+	return c.V
+}
+
+// parseSheet - varaq kataklari, bittalab öqiladi (sharedStrings bilan bir sabab).
+func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, maxRows, maxCells int) ([][]string, error) {
+	g := grid{maxRows: maxRows, maxCells: maxCells}
+	dec := xml.NewDecoder(bytes.NewReader(raw))
+	var cells []string
+	inRow, next, seen := false, 0, 0
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return g.done(), nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("varaq: %w", err)
+		}
+		switch t := tok.(type) {
+		case xml.EndElement:
+			if t.Name.Local == "row" && inRow {
+				inRow = false
+				if err := g.add(cells); err != nil {
+					return nil, err
+				}
+			}
+		case xml.StartElement:
+			if t.Name.Local == "row" {
+				inRow, next, cells = true, 0, nil
+				continue
+			}
+			if t.Name.Local != "c" || !inRow {
+				continue
+			}
+			if seen++; seen > maxCells {
+				return nil, &TooLargeError{Cells: maxCells}
+			}
+			var c sheetCell
+			if err := dec.DecodeElement(&c, &t); err != nil {
+				return nil, fmt.Errorf("varaq: %w", err)
+			}
 			col := next
-			if c.Ref != "" {
-				if n, ok := colIndex(c.Ref); ok {
-					col = n
-				}
+			if n, ok := colIndex(c.Ref); ok {
+				col = n
 			}
-			var v string
-			switch c.Type {
-			case "s":
-				i, err := strconv.Atoi(strings.TrimSpace(c.V))
-				if err == nil && i >= 0 && i < len(shared) {
-					v = shared[i]
-				}
-			case "inlineStr":
-				if len(c.IS.R) > 0 {
-					for _, r := range c.IS.R {
-						v += r.T
-					}
-				} else {
-					v = c.IS.T
-				}
-			case "b":
-				v = map[bool]string{true: "true", false: "false"}[strings.TrimSpace(c.V) == "1"]
-			case "e":
-				v = ""
-			default: // n, str, d
-				v = c.V
-				if (c.Type == "" || c.Type == "n") && dateStyles[c.Style] {
-					if f, err := strconv.ParseFloat(v, 64); err == nil {
-						v = excelDate(f)
-					}
-				}
+			next = col + 1
+			v := strings.TrimSpace(c.text(shared, dateStyles))
+			if v == "" {
+				continue // formatlangan böş katak: qator oxirida bölsa jadvalni kengaytirmaydi
 			}
-			for len(cells) < col {
+			for len(cells) <= col {
 				cells = append(cells, "")
 			}
-			cells = append(cells, strings.TrimSpace(v))
-			next = col + 1
-		}
-		empty := true
-		for _, c := range cells {
-			if c != "" {
-				empty = false
-				break
-			}
-		}
-		if empty {
-			continue
-		}
-		if maxRows > 0 && len(out) >= maxRows {
-			return nil, fmt.Errorf("varaqda %d dan ortiq qator", maxRows)
-		}
-		out = append(out, cells)
-		if len(cells) > width {
-			width = len(cells)
+			cells[col] = v
 		}
 	}
-	for i := range out {
-		for len(out[i]) < width {
-			out[i] = append(out[i], "")
-		}
-	}
-	return out, nil
 }
 
 // colIndex — "BC12" -> 54 (0'dan).
@@ -309,6 +332,11 @@ func excelDate(f float64) string {
 
 // ReadCSV — CSV (UTF-8, BOM ixtiyoriy; ajratgich ";" yoki "," — birinchi qatordan aniqlanadi).
 func ReadCSV(data []byte, maxRows int) ([][]string, error) {
+	return ReadCSVLimit(data, maxRows, MaxCells)
+}
+
+// ReadCSVLimit - ReadCSV, kataklar çegarasi bilan (TooLargeError).
+func ReadCSVLimit(data []byte, maxRows, maxCells int) ([][]string, error) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	if !utf8.Valid(data) {
 		return nil, errors.New("CSV UTF-8 kodlashda emas (Excel'da \"CSV UTF-8\" sifatida saqlang)")
@@ -323,38 +351,20 @@ func ReadCSV(data []byte, maxRows int) ([][]string, error) {
 	if bytes.Count(first, []byte(";")) > bytes.Count(first, []byte(",")) {
 		r.Comma = ';'
 	}
-	var out [][]string
-	width := 0
+	g := grid{maxRows: maxRows, maxCells: maxCells}
 	for {
 		rec, err := r.Read()
 		if errors.Is(err, io.EOF) {
-			break
+			return g.done(), nil
 		}
 		if err != nil {
 			return nil, fmt.Errorf("CSV: %w", err)
 		}
-		empty := true
 		for i := range rec {
 			rec[i] = strings.TrimSpace(rec[i])
-			if rec[i] != "" {
-				empty = false
-			}
 		}
-		if empty {
-			continue
-		}
-		if maxRows > 0 && len(out) >= maxRows {
-			return nil, fmt.Errorf("faylda %d dan ortiq qator", maxRows)
-		}
-		out = append(out, rec)
-		if len(rec) > width {
-			width = len(rec)
+		if err := g.add(rec); err != nil {
+			return nil, err
 		}
 	}
-	for i := range out {
-		for len(out[i]) < width {
-			out[i] = append(out[i], "")
-		}
-	}
-	return out, nil
 }

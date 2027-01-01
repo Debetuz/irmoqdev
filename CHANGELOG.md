@@ -9,6 +9,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Kiçik fayl serverni töxtatmaydi (O130).** Excel yoki CSV fayl importga tayyorlanganda har qator eng kengi bilan tenglaştirilardi: bir neça KB li fayl
+  gigabaytlab xotira olib, serverni hamma uçun öçirişi mumkin edi. Endi jadval 2 mln katakdan (qator x ustun) oşsa fayl rad etiladi va sababi aytiladi;
+  qator oxiridagi böş (faqat formatlangan) kataklar hisobga olinmaydi. BI dataset uçun çegara 10 mln katak.
 - **Zaxiradan tiklangan baza almaşuvda maʼlumot yöqotmaydi (O128).** Filial yoki markaz eski nusxadan tiklansa, orada almaşilgan hujjatlar unga heç qaçon
   qaytmasdi, yangi hujjatlari esa narigi bazada «eski xabar» deb taşlanardi: ikkala tomonda ham «yuborilmagan: 0», xato yöq, kassa va qoldiq har xil.
   Endi baza buni özi sezadi (`-restore` belgisi yoki narigi bazaning xabaridan), avval töliq xabar oladi, keyin öz yangi hujjatlarini yuboradi. Almaşuv

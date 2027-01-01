@@ -107,7 +107,7 @@ func openTemplate(tpl []byte) (*tplBook, error) {
 	if b.files[b.sheetPath] == nil {
 		return nil, fmt.Errorf("xlsx shablon: varaq topilmadi (%s)", b.sheetPath)
 	}
-	if b.shared, err = sharedStrings(read); err != nil {
+	if b.shared, err = sharedStrings(read, MaxCells); err != nil {
 		return nil, err
 	}
 	return b, nil

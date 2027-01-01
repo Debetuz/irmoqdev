@@ -441,6 +441,9 @@ Global tahlil topilmalari (2027-01-01):
 - [x] O129 (2027-01-01). Muhim. `[Opus 5.6, medium]` `-restore`: `.db` bölmasa qolib ketgan `-wal` tiklangan nusxa ustiga yozilardi (global tahlil, M1). Endi yöldoş
   fayllar har doim çetga suriladi (`moveAside`, `storage/sqlite/backup.go`), nusxaning öz `-wal` i esa hisobga olinadi (`settle`). Testlar:
   `TestRestore_StaleWAL`, `TestRestore_BackupWithWAL`.
+- [x] O130 (2027-01-01). Muhim. `[Opus 5.6, medium]` Importga berilgan kiçik fayl server xotirasini töldirardi (global tahlil, X2). Endi fayl element-element öqiladi,
+  kataklar, satrlar va matn hajmi çegaralangan (`grid`, `TooLargeError`, `internal/xlsx/limits.go`), 413 `file_too_large`. Testlar: `TestRead_TooLarge`,
+  `TestRead_LargeButFine`, `TestSQLite_ImportParse_TooLarge`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
