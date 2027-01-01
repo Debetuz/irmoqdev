@@ -31,6 +31,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Konfigurator: qolib ketgan tiklaş rejasi yöqolmaydi (O117 tekşiruvi).** Fayl band bölib özgariş bekor qilinmay qolsa, keyingi saqlaş tiklaş rejasini
   öçirardi va fayllar yarim yangi qolardi. Endi keyingi saqlaş avval rejani tugatadi. Ikki serverda işlaganda esa bekor qiliş boşqa server şu orada
   saqlagan faylni bosib ketmaydi.
+- **Jurnal dizayneri yopilganda xato çiqmaydi.** Konfiguratorda jurnal körinişi serverdan kelguniça oyna yopilsa, brauzerda
+  xato çiqardi; boşqa jurnal oçilsa, avvalgisining xatosi yangi oynada körinardi. Keçikkan javob endi hisobga olinmaydi.
 
 ## 0.68.0 (2027-01-01)
 
