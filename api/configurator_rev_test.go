@@ -10,40 +10,7 @@ import (
 
 // Dizaynerlar eskirgan nusxani saqlamaydi: boşqa oynada shu qism özgargan bölsa 409, boşqa qism xalaqit bermaydi (O114).
 func TestConfigurator_StaleDesigners(t *testing.T) {
-	ts, dir := testConfiguratorServer(t)
-	base := ts.URL + "/api/v1/configurator/"
-	call := func(what, method, url string, want int, body map[string]any) map[string]any {
-		t.Helper()
-		resp, b := doJSON(t, method, base+url, body)
-		if resp.StatusCode != want {
-			t.Fatalf("%s: %d (kutilgan %d) %v", what, resp.StatusCode, want, b)
-		}
-		if want == http.StatusConflict && b["code"] != "stale_state" {
-			t.Errorf("%s: kod %v", what, b["code"])
-		}
-		return b
-	}
-	get := func(url string) map[string]any { t.Helper(); return call(url, http.MethodGet, url, http.StatusOK, nil) }
-	edit := func(rel, from, to string) {
-		t.Helper()
-		file := filepath.Join(dir, filepath.FromSlash(rel))
-		b, err := os.ReadFile(file)
-		if err != nil || !strings.Contains(string(b), from) {
-			t.Fatalf("%s da %q yöq (%v)", rel, from, err)
-		}
-		if err := os.WriteFile(file, []byte(strings.Replace(string(b), from, to, 1)), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write := func(rel, text string) {
-		t.Helper()
-		file := filepath.Join(dir, filepath.FromSlash(rel))
-		_ = os.MkdirAll(filepath.Dir(file), 0o755)
-		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
+	call, get, edit, write, dir := revHelpers(t)
 	// Rol: uç qism alohida.
 	write("roles/seller.yaml", "kind: role\nname: Seller\npermissions:\n  documents:\n    Sale: [read]\n")
 	perms := func(acts ...any) map[string]any {
@@ -55,8 +22,7 @@ func TestConfigurator_StaleDesigners(t *testing.T) {
 	edit("roles/seller.yaml", "name: Seller\n", "name: Seller\nhidden_fields:\n  documents:\n    Sale: [customer]\n")
 	r = call("faqat ruxsatlar: yaşirin maydonlar özgargani xalaqit bermaydi", http.MethodPut, "roles/Seller", 200, map[string]any{"permissions": perms("read"), "rev": r["rev"]})
 	call("rol, asossiz (eski mijoz)", http.MethodPut, "roles/Seller", 200, map[string]any{"permissions": perms("read")})
-	edit("roles/seller.yaml", "hidden_fields:\n  documents:\n    Sale: [customer]\n", "")
-	call("yaşirin maydonlar eskirgan", http.MethodPut, "roles/Seller", 409, map[string]any{"permissions": perms("read"), "hidden_fields": map[string]any{}, "rev": r["rev"]})
+	call("yaşirin maydonlar eskirgan", http.MethodPut, "roles/Seller", 409, map[string]any{"hidden_fields": map[string]any{}, "rev": rev})
 
 	// Maydonlar.
 	f := get("fields/document/Sale")
@@ -79,7 +45,8 @@ func TestConfigurator_StaleDesigners(t *testing.T) {
 	edit("documents/sale.yaml", "label: A", "label: C")
 	g := call("faqat oraliq", http.MethodPut, "documents/Sale/form", 200, map[string]any{"gap": 6, "rev": r["rev"]})
 	call("oraliq, eskirgan", http.MethodPut, "documents/Sale/form", 409, map[string]any{"gap": 10, "rev": r["rev"]})
-	call("tozalaş", http.MethodDelete, "documents/Sale/form", 200, map[string]any{"rev": g["rev"]})
+	call("tozalaş: oraliq javobi tuzilma belgisini yangilamaydi", http.MethodDelete, "documents/Sale/form", 409, map[string]any{"rev": g["rev"]})
+	call("tozalaş", http.MethodDelete, "documents/Sale/form", 200, map[string]any{"rev": get("documents/Sale/form")["rev"]})
 	call("tozalaş, tanasiz", http.MethodDelete, "documents/Sale/form", 200, nil)
 
 	// Hisobot: fayl töliq qayta yoziladi.
@@ -115,4 +82,144 @@ func TestConfigurator_StaleDesigners(t *testing.T) {
 	if got := get(help)["texts"].(map[string]any); got["en"] != nil || got["ru"] != "ikki\n" {
 		t.Errorf("yordam yarim yozildi: %v", got)
 	}
+}
+
+// Saqlaş javobi faqat yozilgan qismning belgisini beradi: tegilmagan qism boşqa oynada özgargan bölsa, keyingi saqlaş uni
+// öçirmaydi. Teginilmagan qism yuborilmasa saqlanadi (Codex, O114).
+func TestConfigurator_PartialSaveKeepsOldRev(t *testing.T) {
+	call, get, edit, write, dir := revHelpers(t)
+	read := func(rel string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		return string(b)
+	}
+	keys := func(what string, b map[string]any, want ...string) {
+		t.Helper()
+		rev, _ := b["rev"].(map[string]any)
+		if len(rev) != len(want) {
+			t.Errorf("%s: belgilar %v, kutilgani %v", what, rev, want)
+		}
+		for _, k := range want {
+			if _, ok := rev[k]; !ok {
+				t.Errorf("%s: %s belgisi yöq: %v", what, k, rev)
+			}
+		}
+	}
+
+	write("roles/seller.yaml", "kind: role\nname: Seller\npermissions:\n  documents:\n    Sale: [read]\n")
+	rev := get("roles/Seller")["rev"]
+	keys("ruxsat", call("ruxsat", http.MethodPut, "roles/Seller", 200, map[string]any{"permissions": map[string]any{"documents": map[string]any{"Sale": []any{"read", "create"}}}, "rev": rev}), "permissions")
+	keys("yaşirin", call("faqat yaşirin maydon", http.MethodPut, "roles/Seller", 200, map[string]any{"hidden_fields": map[string]any{"documents": map[string]any{"Sale": []any{"customer"}}}, "rev": rev}), "hidden_fields")
+	if got := read("roles/seller.yaml"); !strings.Contains(got, "- create") || !strings.Contains(got, "- customer") {
+		t.Errorf("yuborilmagan ruxsatlar yöqoldi:\n%s", got)
+	}
+
+	// Forma: tuzilma saqlansa oraliq qoladi, oraliq saqlansa tuzilma belgisi berilmaydi.
+	fm := get("documents/Sale/form")
+	name := get("fields/document/Sale")["fields"].([]any)[0].(map[string]any)["name"]
+	layout := []any{map[string]any{"kind": "label", "text": "A"}, map[string]any{"kind": "field", "name": name}}
+	keys("oraliq", call("oraliq", http.MethodPut, "documents/Sale/form", 200, map[string]any{"gap": 6, "rev": fm["rev"]}), "gap")
+	keys("tuzilma", call("tuzilma", http.MethodPut, "documents/Sale/form", 200, map[string]any{"layout": layout, "keep_gap": true, "rev": fm["rev"]}), "form")
+	if got := read("documents/sale.yaml"); !strings.Contains(got, "gap: 6") || !strings.Contains(got, "label: A") {
+		t.Errorf("oraliq yöqoldi:\n%s", got)
+	}
+	call("eski mijoz: gap siz tuzilma oraliqni oladi", http.MethodPut, "documents/Sale/form", 200, map[string]any{"layout": layout})
+	if strings.Contains(read("documents/sale.yaml"), "gap: 6") {
+		t.Error("yuborilmagan oraliq qolib ketdi")
+	}
+
+	// Maydonlar: faqat sinonim; nomi almaşgan maydon id va boşqa sozlamalarini saqlaydi.
+	f := get("fields/document/Sale")
+	keys("sinonim", call("faqat sinonim", http.MethodPut, "fields/document/Sale", 200, map[string]any{"synonyms": map[string]any{"ru": "П"}, "rev": f["rev"]}), "synonyms")
+	if n := len(get("fields/document/Sale")["fields"].([]any)); n != len(f["fields"].([]any)) {
+		t.Errorf("maydonlar yöqoldi: %d", n)
+	}
+	write("catalogs/things.yaml", "kind: catalog\nname: Things\nattributes:\n  - name: title\n    type: string\n    length: 20\n  - {name: note, id: n1, type: string, length: 30, synonyms: {ru: Заметка}} # izoh\n")
+	tf := get("fields/catalog/Things")
+	list := tf["fields"].([]any)
+	note := list[1].(map[string]any)
+	note["was"], note["name"] = "note", "remark"
+	keys("nom", call("maydon nomi", http.MethodPut, "fields/catalog/Things", 200, map[string]any{"fields": list, "rev": tf["rev"]}), "fields")
+	if got := read("catalogs/things.yaml"); !strings.Contains(got, "name: remark") || !strings.Contains(got, "id: n1") || !strings.Contains(got, "Заметка") || strings.Contains(got, "name: note") {
+		t.Errorf("maydon nomi almaşganda id yoki sinonim yöqoldi:\n%s", got)
+	}
+
+	// Meros (`<<`) bilan kelgan qiymat ham belgiga kiradi.
+	write("roles/heir.yaml", "<<:\n  permissions:\n    documents:\n      Sale: [read]\nkind: role\nname: Heir\n")
+	h := get("roles/Heir")["rev"]
+	edit("roles/heir.yaml", "[read]", "[read, create]")
+	call("meros eskirgan", http.MethodPut, "roles/Heir", 409, map[string]any{"permissions": map[string]any{"documents": map[string]any{"Sale": []any{"read"}}}, "rev": h})
+}
+
+// Hisobot konstruktori fayldagi özi bilmaydigan kalit va izohlarni saqlaydi, faqat harfi boşqa nom esa ustidan yozmaydi.
+func TestConfigurator_ReportKeepsRest(t *testing.T) {
+	call, get, _, write, dir := revHelpers(t)
+	write("reports/Sales.yaml", "kind: report\nname: Sales\n# izoh\ntitle: A\nquery: SELECT s.number AS n FROM Document.Sale AS s WHERE s.number = &No\nparam_synonyms:\n  No: {ru: Номер}\n")
+	g := get("reports/Sales")
+	rep := g["report"].(map[string]any)
+	rep["title"], rep["rev"] = "B", g["rev"]
+	call("sarlavha", http.MethodPut, "reports/Sales", 200, rep)
+	b, _ := os.ReadFile(filepath.Join(dir, "reports", "Sales.yaml"))
+	if got := string(b); !strings.Contains(got, "title: B") || !strings.Contains(got, "Номер") || !strings.Contains(got, "# izoh") {
+		t.Errorf("hisobot fayli:\n%s", got)
+	}
+	call("boşqa harfli nom, oçiş", http.MethodGet, "reports/sales", 400, nil)
+	call("boşqa harfli nom, yoziş", http.MethodPut, "reports/sales", 400, rep)
+	if now, _ := os.ReadFile(filepath.Join(dir, "reports", "Sales.yaml")); string(now) != string(b) {
+		t.Errorf("Sales ustidan yozildi:\n%s", now)
+	}
+}
+
+// Daraxtdan öçiriş va umumiy interfeys sozlamalari ham eskirgan holatni yozmaydi.
+func TestConfigurator_StaleDeleteAndAppUI(t *testing.T) {
+	call, get, edit, write, _ := revHelpers(t)
+	write("reports/Sales.yaml", "kind: report\nname: Sales\ntitle: A\nquery: SELECT s.number AS n FROM Document.Sale AS s\n")
+	rev := get("objects/report/Sales/usages")["rev"]
+	edit("reports/Sales.yaml", "title: A", "title: B")
+	call("öçiriş, eskirgan", http.MethodDelete, "objects/report/Sales", 409, map[string]any{"rev": rev})
+	call("öçiriş", http.MethodDelete, "objects/report/Sales", 204, map[string]any{"rev": get("objects/report/Sales/usages")["rev"]})
+
+	call("sozlama", http.MethodPut, "app-ui", 200, map[string]any{"form_gap": "6", "old": map[string]any{"form_gap": ""}})
+	call("sozlama, eskirgan", http.MethodPut, "app-ui", 409, map[string]any{"form_gap": "10", "old": map[string]any{"form_gap": ""}})
+	call("sozlama, ketma-ket", http.MethodPut, "app-ui", 200, map[string]any{"form_gap": "10", "old": map[string]any{"form_gap": "6"}})
+	call("sozlama, eski mijoz", http.MethodPut, "app-ui", 200, map[string]any{"form_gap": "6"})
+}
+
+type revCall func(what, method, url string, want int, body map[string]any) map[string]any
+
+// revHelpers - Konfigurator serveri va sxema papkasi bilan işlaydigan yordamçilar.
+func revHelpers(t *testing.T) (call revCall, get func(url string) map[string]any, edit func(rel, from, to string), write func(rel, text string), dir string) {
+	ts, dir := testConfiguratorServer(t)
+	base := ts.URL + "/api/v1/configurator/"
+	call = func(what, method, url string, want int, body map[string]any) map[string]any {
+		t.Helper()
+		resp, b := doJSON(t, method, base+url, body)
+		if resp.StatusCode != want {
+			t.Fatalf("%s: %d (kutilgan %d) %v", what, resp.StatusCode, want, b)
+		}
+		if want == http.StatusConflict && b["code"] != "stale_state" {
+			t.Errorf("%s: kod %v", what, b["code"])
+		}
+		return b
+	}
+	get = func(url string) map[string]any { t.Helper(); return call(url, http.MethodGet, url, http.StatusOK, nil) }
+	edit = func(rel, from, to string) {
+		t.Helper()
+		file := filepath.Join(dir, filepath.FromSlash(rel))
+		b, err := os.ReadFile(file)
+		if err != nil || !strings.Contains(string(b), from) {
+			t.Fatalf("%s da %q yöq (%v)", rel, from, err)
+		}
+		if err := os.WriteFile(file, []byte(strings.Replace(string(b), from, to, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write = func(rel, text string) {
+		t.Helper()
+		file := filepath.Join(dir, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(file), 0o755)
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return call, get, edit, write, dir
 }

@@ -53,6 +53,16 @@ func (cur partRevs) check(got partRevs, file string, keys ...string) error {
 	return nil
 }
 
+// only - saqlaş javobi uçun faqat yozilgan qismlar. Qolganining yangi belgisi berilmaydi: muharrir ularning eskisini körsatib
+// turibdi, yangi belgi bilan keyingi saqlaş boşqa oynadagi özgarişni 409 siz öçirardi.
+func (cur partRevs) only(keys ...string) partRevs {
+	out := partRevs{}
+	for _, k := range keys {
+		out[k] = cur[k]
+	}
+	return out
+}
+
 // bodyRevs - DELETE tanasidagi ixtiyoriy {"rev": {...}}.
 func bodyRevs(r *http.Request) (partRevs, error) {
 	if r.Body == nil {

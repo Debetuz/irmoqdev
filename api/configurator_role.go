@@ -17,6 +17,7 @@ import (
 // sxemani tekshiradi; xato bo'lsa fayl eski holatiga qaytadi (forma dizayneri bilan bir xil naqsh).
 
 type rolePayload struct {
+	// Permissions va System birga yoziladi; ikkalasi ham yuborilmasa fayldagi ruxsatlar özgarmaydi.
 	Permissions map[string]map[string][]string `json:"permissions"`
 	System      []string                       `json:"system"`
 	// RowAccess / HiddenFields: kalit yuborilmasa (nil) — fayldagi qiymat o'zgarmaydi; bo'sh obyekt — kalit olib tashlanadi.
@@ -60,12 +61,13 @@ func setTopKey(m *yaml.Node, key string, value any) error {
 
 // yamlTopValue — YAML xaritasidagi kalit qiymati (yo'q bo'lsa nil).
 func yamlTopValue(doc *yaml.Node, key string) any {
-	m := doc.Content[0]
-	if i := mapKey(m, key); i >= 0 {
-		var v any
-		if m.Content[i+1].Decode(&v) == nil {
-			return v
-		}
+	var whole map[string]any // butun xarita: `<<` bilan meros olingan kalit ham, özini öz içiga olgan langar esa xato böladi
+	if doc.Content[0].Decode(&whole) == nil {
+		return whole[key]
+	}
+	var v any
+	if i := mapKey(doc.Content[0], key); i >= 0 && doc.Content[0].Content[i+1].Decode(&v) == nil {
+		return v
 	}
 	return nil
 }
@@ -243,7 +245,10 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, fmt.Errorf("mavjud YAML tahlil qilinmadi"))
 		return
 	}
-	writes := []string{"permissions"}
+	var writes []string
+	if p.Permissions != nil || p.System != nil {
+		writes = append(writes, "permissions")
+	}
 	if p.RowAccess != nil {
 		writes = append(writes, "row_access")
 	}
@@ -275,9 +280,11 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 	if len(perms) == 0 {
 		permsVal = nil
 	}
-	if err := setTopKey(mapping, "permissions", permsVal); err != nil {
-		writeError(w, err)
-		return
+	if p.Permissions != nil || p.System != nil {
+		if err := setTopKey(mapping, "permissions", permsVal); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	if p.RowAccess != nil {
 		if err := setTopKey(mapping, "row_access", p.RowAccess); err != nil {
@@ -303,7 +310,7 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": topRevs(&doc, roleRevKeys...), "note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, map[string]any{"rev": topRevs(&doc, roleRevKeys...).only(writes...), "note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
 }
 
 // roleLedgerInfo — buxgalteriya registri -> sxemadagi hisoblar (kod/nom) va subkonto turlari (qoida tanlovlari uchun).

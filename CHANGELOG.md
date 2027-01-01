@@ -71,7 +71,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Konfigurator eskirgan nusxani saqlamaydi.** Fayl matni yoki obyekt xossalari boşqa oynada özgargan bölsa, saqlaş uni jimgina öçirardi;
   endi bu aytiladi va heç narsa yozilmaydi (solişturiladigani - faqat siz özgartirgan xossalar). Saqlaş javobi kelguniça yozilgan özgariş ham yöqolmaydi. Sekin tarmoqda bir hujjatdan
   boşqasiga tez ötilganda birinçisining bosma şakllari ikkinçisiga yozilib ketişi mumkin edi - tuzatildi.
-  Maydonlar, rol, hisobot, forma, röyxat, jurnal va buyruqlar paneli muharrirlari, sinonim va yordam matni ham şunday (O114).
+  Maydonlar, rol, hisobot, forma, röyxat, jurnal va buyruqlar paneli muharrirlari, sinonim, yordam matni, umumiy sozlama va obyektni
+  öçiriş ham şunday. Faqat siz özgartirgan qism yoziladi: boşqa oynada saqlangan qoşni qism joyida qoladi (O114).
+- **Dizaynerda saqlaş YAML'dagi boşqa narsani öçirmaydi.** Hisobot dizayneri özi bilmaydigan kalitlarni (`param_synonyms`) va izohlarni,
+  nomi almaştirilgan maydon esa `id` va sinonimlarini yöqotardi. Nomi faqat harf kattaligi bilan farq qiladigan hisobot boşqasining
+  ustidan yozilardi - endi xato çiqadi.
 - **Bosma şakl PDF'i emoji bor nomda yiqilmaydi.** Tovar nomida 😀 kabi belgi bölsa, maketli şaklning PDF'i xato berardi. Endi örnida □ çiqadi.
 - **Excel blankda yarimta qoralamaning jami nol bölib çiqmaydi.** Summalari hali kiritilmagan hujjatda jami katagi böş qoladi, ekrandagi
   şakldagidek.

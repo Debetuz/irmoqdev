@@ -37,6 +37,7 @@ type fieldEditPayload struct {
 	Scale     int      `json:"scale,omitempty"`
 	Ref       string   `json:"ref,omitempty"`
 	Values    []string `json:"values,omitempty"`
+	Was       string   `json:"was,omitempty"` // PUT: fayldagi nomi. Nomi almaşgan maydon öz tugunida qoladi: id, sinonim va boşqa sozlamalari bilan
 
 	broken error // diskdagi qiymatlardan biri öqilmadi (fieldPayloads)
 }
@@ -226,7 +227,10 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	writes := []string{"fields"}
+	var writes []string
+	if body.Fields != nil {
+		writes = append(writes, "fields")
+	}
 	if body.Synonyms != nil {
 		writes = append(writes, "synonyms")
 	}
@@ -247,7 +251,7 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var retyped []*retypedField
-	if bogus || !slices.EqualFunc(body.Fields, current, fieldEditPayload.same) {
+	if body.Fields != nil && (bogus || !slices.EqualFunc(body.Fields, current, fieldEditPayload.same)) {
 		seq := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		var items []*yaml.Node
 		if e.list != nil {
@@ -256,7 +260,7 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		}
 		for _, f := range body.Fields {
 			n, old := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, fieldEditPayload{}
-			if i := slices.IndexFunc(current, func(c fieldEditPayload) bool { return c.Name == f.Name }); i >= 0 {
+			if i := slices.IndexFunc(current, func(c fieldEditPayload) bool { return c.Name == cmp.Or(f.Was, f.Name) }); i >= 0 {
 				n, old = items[i], current[i]
 			} else {
 				setYAMLKey(n, "name", yamlScalar("!!str", f.Name))
@@ -307,7 +311,7 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 	if len(dropped) > 0 {
 		note += " Yangi turga töğri kelmagan sozlamalar olib taşlandi: " + strings.Join(dropped, "; ") + "."
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(e), "note": note})
+	writeJSON(w, http.StatusOK, map[string]any{"rev": fieldRevs(e).only(writes...), "note": note})
 }
 
 // yamlText - tahrirlangan hujjat matni. doc özgarmaydi: matn bir necha marta sinab olinadi (dropStaleKeys).
@@ -396,6 +400,7 @@ func editFieldNode(n *yaml.Node, old, f fieldEditPayload) *yaml.Node {
 			setYAMLKey(n, k, nil)
 		}
 	}
+	set("name", f.Name == old.Name || old.Name == "", false, f.Name)
 	set("type", canonicalType(f.Type) == old.Type, f.Type == "", f.Type)
 	set("length", f.Length == old.Length, f.Length == 0, f.Length)
 	set("precision", f.Precision == old.Precision, f.Precision == 0, f.Precision)

@@ -301,8 +301,8 @@ async function designerSend(me, live, method, url, make, pack) {
     try { res = await api(method, url, body); } catch (err) { designerFailed(err, me.name); return null; } finally { me.busy = false; }
   }
   res = res || {};
-  if (res.rev) me.rev = res.rev;
-  if (res.props) me.was = res.props;
+  if (res.rev) me.rev = { ...me.rev, ...res.rev }; // faqat yozilgan qismlar: qolgani ekranda eski, belgisi ham eski qolişi şart
+  if (res.props && body.set) for (const k of Object.keys(body.set)) { me.was = { ...me.was, [k]: res.props[k] }; if (me.base) me.base[k] = JSON.parse(sent)[k]; }
   if (res.note) setStatus(res.note, "ok");
   if (!live()) return null;
   me.dirty = JSON.stringify(make()) !== sent;
@@ -315,17 +315,40 @@ function designerFailed(err, name) {
   alert(msg);
 }
 
+// partsSend - bir neça qismli dizayner (rol, maydonlar): make() {qism: qiymat} beradi, faqat oçilgandan beri özgargan qismlar
+// yuboriladi (teginilmagani boşqa oynada özgargan bölişi mumkin). me.base - qismlarning oxirgi saqlangan holati, body() - sörov tanasi.
+const partsBase = (v) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, canon(x)]));
+async function partsSend(me, live, url, make, body) {
+  let sent = {};
+  const res = await designerSend(me, live, "PUT", url, make, (v) => {
+    sent = Object.fromEntries(Object.entries(partsBase(v)).filter(([k, x]) => x !== me.base[k]));
+    const parts = Object.fromEntries(Object.keys(sent).map((k) => [k, v[k]]));
+    return Object.keys(sent).length ? { ...(body ? body(parts) : parts), rev: me.rev } : null;
+  });
+  if (res) Object.assign(me.base, sent);
+  return res;
+}
+
+// canon - solişturiş uçun JSON: kalitlar tartibi ahamiyatsiz.
+const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
+// designerWipe - tozalaş va öçiriş: javob kelguniça dizayner qulflanadi, aks holda orada kiritilgan tahrir jimgina yöqolardi.
+async function designerWipe(send) {
+  $formDesigner.inert = true;
+  try { return await send(); } finally { $formDesigner.inert = false; }
+}
+
 // propDiff - obyekt xossalaridan faqat özgarganlari: {set, old}, özgariş yöq bölsa null. Teginilmagan kalit yuborilmaydi: u boşqa
-// oynada özgargan bölişi mumkin.
-function propDiff(was, all) {
+// oynada özgargan bölişi mumkin. base - muharrirning oçilgandagi qiymatlari (fayldagidan faqat yozilişi farq qilsa özgariş emas).
+function propDiff(was, all, base) {
   const set = {}, old = {};
   for (const k of Object.keys(all)) {
     const v = (was || {})[k];
-    if (JSON.stringify(propNorm(all[k])) !== JSON.stringify(propNorm(v))) { set[k] = all[k]; old[k] = v === undefined ? null : v; }
+    if (canon(propNorm(all[k], k)) !== canon(propNorm(base ? base[k] : v, k))) { set[k] = all[k]; old[k] = v === undefined ? null : v; }
   }
   return Object.keys(set).length ? { set, old } : null;
 }
-const objectSend = (me, live, kind, make) => designerSend(me, live, "PUT", `/api/v1/configurator/object/${enc(kind)}/${enc(me.name)}`, make, (v) => propDiff(me.was, v));
+const objectSend = (me, live, kind, make) => designerSend(me, live, "PUT", `/api/v1/configurator/object/${enc(kind)}/${enc(me.name)}`, make, (v) => propDiff(me.was, v, me.base));
 
 // "Play" (2026-09-24) — Konfigurator ichidan ishga tushirish: server sxemani
 // diskdan QAYTA YUKLAYDI (jarayon qayta ishga tushmaydi) va foydalanuvchi rejimi
@@ -2126,6 +2149,7 @@ function rdBody() {
 
 async function saveReportDesigner() {
   const me = rd;
+  if (!me.dirty && !me.isNew) return;
   if (!(await designerSend(me, () => rd === me, "PUT", `/api/v1/configurator/reports/${enc(me.name)}`, rdBody))) return;
   me.isNew = false;
   renderReportDesigner();
@@ -2134,7 +2158,7 @@ async function saveReportDesigner() {
 async function deleteReportDesigner() {
   if (!confirm(t("cfg.rd.confirm_delete", { name: rd.name }))) return;
   const me = rd;
-  if (!(await designerSend(me, () => rd === me, "DELETE", `/api/v1/configurator/reports/${enc(me.name)}`, () => ({})))) return;
+  if (!(await designerWipe(() => designerSend(me, () => rd === me, "DELETE", `/api/v1/configurator/reports/${enc(me.name)}`, () => ({}))))) return;
   setStatus(t("cfg.rd.deleted"), "ok");
   closeReportDesigner();
 }
@@ -2156,6 +2180,7 @@ async function openRoleDesigner(name) {
     return;
   }
   roled = { name, rev: res.rev, groups: res.groups, system: res.system || [], dirty: false, rows: res.row_access || {}, hidden: res.hidden_fields || {}, fields: res.fields || {}, ledgers: res.ledgers || {} };
+  roled.base = partsBase(roleParts(roled));
   $editorHost.hidden = true;
   document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
   $formDesigner.hidden = false;
@@ -2330,9 +2355,11 @@ async function saveRoleDesigner() {
   roleCleanup(roled.rows);
   roleCleanup(roled.hidden);
   const me = roled;
-  if (await designerSend(me, () => roled === me, "PUT", `/api/v1/configurator/roles/${enc(me.name)}`,
-    () => ({ ...rolePerms(me), row_access: me.rows, hidden_fields: me.hidden }))) renderRoleDesigner();
+  if (await partsSend(me, () => roled === me, `/api/v1/configurator/roles/${enc(me.name)}`, () => roleParts(me), roleBody)) renderRoleDesigner();
 }
+
+const roleParts = (r) => ({ perms: rolePerms(r), row_access: r.rows, hidden_fields: r.hidden });
+const roleBody = ({ perms, ...rest }) => ({ ...perms, ...rest });
 
 // rolePerms - rolning saqlanadigan ruxsatlari ("Права" vkladkasi bilan umumiy).
 function rolePerms(r) {
@@ -2362,8 +2389,9 @@ async function openFieldsEditor(kind, name, section, inWin) {
     return;
   }
   fe = { kind, name, rev: isNew ? { ...res.rev, fields: "" } : res.rev, section: sec, inWin: !!inWin, key: res.key, fields: res.fields, refs: res.refs, types: res.types, dirty: isNew, synonyms: res.synonyms || {}, script: res.script_inline == null ? null : res.script_inline, scriptFile: res.script || "" };
-  fe.synWas = JSON.stringify(feSynonyms());
-  fe.scriptWas = fe.script;
+  fe.was = new Map(fe.fields.map((f) => [f, f.name]));
+  fe.base = partsBase(feParts(fe));
+  if (isNew) delete fe.base.fields; // yangi qism böş bölsa ham yoziladi
   $editorHost.hidden = true;
   document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
   $formDesigner.hidden = false;
@@ -2421,19 +2449,18 @@ function renderFieldsEditor() {
 const FE_TYPE_KEYS = { length: "string", precision: "decimal", scale: "decimal", ref: "ref", values: "enum" };
 const feSaved = (f) => Object.fromEntries(Object.entries(f).filter(([k]) => !FE_TYPE_KEYS[k] || FE_TYPE_KEYS[k] === f.type));
 
-const feSynonyms = () => Object.fromEntries(Object.entries(fe.synonyms).filter(([, v]) => v));
+const feSynonyms = (m) => Object.fromEntries(Object.entries(m.synonyms).filter(([, v]) => v));
+
+// feParts - alohida saqlanadigan qismlar: fields, synonyms, script_inline (şu muharrirda tahrirlanadiganlari).
+const feParts = (m) => ({ fields: m.fields.map(feSaved), ...(m.inWin || m.section ? {} : { synonyms: feSynonyms(m) }),
+  ...(m.kind === "processor" && !m.scriptFile && m.script != null ? { script_inline: m.script } : {}) });
 
 async function saveFieldsEditor() {
-  const me = fe;
-  const all = () => ({ fields: fe.fields.map(feSaved), synonyms: feSynonyms(), script_inline: fe.script });
+  const me = fe, named = me.fields.map((f) => [f, f.name]);
   const url = `/api/v1/configurator/fields/${enc(me.kind)}/${enc(me.name)}` + (me.section ? `?section=${enc(me.section)}` : "");
-  const sent = all();
-  if (!(await designerSend(me, () => fe === me, "PUT", url, all, (v) => ({ rev: me.rev, fields: v.fields,
-    // Sinonim va skript faqat shu yerda özgartirilgan bölsa: aks holda boşqa oynadagi tahrir ziddiyat bölib körinardi.
-    ...(me.inWin || me.section || JSON.stringify(v.synonyms) === me.synWas ? {} : { synonyms: v.synonyms }),
-    ...(me.kind === "processor" && !me.scriptFile && v.script_inline !== me.scriptWas ? { script_inline: v.script_inline } : {}) })))) return;
-  me.synWas = JSON.stringify(sent.synonyms);
-  me.scriptWas = sent.script_inline;
+  // was - fayldagi nomi: nomi almaşgan maydon id va boşqa sozlamalarini yöqotmaydi.
+  if (!(await partsSend(me, () => fe === me, url, () => feParts(me), (v) => (v.fields ? { ...v, fields: v.fields.map((f, i) => ({ ...f, was: me.was.get(me.fields[i]) })) } : v)))) return;
+  me.was = new Map(named);
   renderFieldsEditor();
 }
 
@@ -2887,8 +2914,9 @@ function helpEditor(key) {
       onclick: () => { cur = l; area.value = texts[l] || ""; drawTabs(); } }, HELP_LANG_NAMES[l] || l)));
     area.value = texts[cur] || "";
     area.addEventListener("input", () => { texts[cur] = area.value; ow.mainDirty = true; save.disabled = false; drawTabs(); });
+    const text = (l) => ((texts[l] || "").trim() ? texts[l] : ""); // faqat böşliqdan iborat matn - yöq matn (server ham uni öçiradi)
     save.addEventListener("click", async () => {
-      const make = () => Object.fromEntries(langs.filter((l) => (texts[l] || "") !== (base[l] || "")).map((l) => [l, texts[l] || ""]));
+      const make = () => Object.fromEntries(langs.filter((l) => text(l) !== (base[l] || "")).map((l) => [l, text(l)]));
       const sent = make(), old = Object.fromEntries(Object.keys(sent).map((l) => [l, base[l] || ""]));
       if (!(await designerSend(me, () => save.isConnected, "PUT", `/api/v1/configurator/help?key=${encodeURIComponent(key)}`, make, (v) => ({ texts: v, old })))) return;
       Object.assign(base, sent);
@@ -3030,20 +3058,19 @@ async function openCommonSettings() {
   $formDesigner.replaceChildren(el("p", { class: "muted pad" }, t("cfg.loading")));
   let res;
   try { res = await api("GET", "/api/v1/configurator/app-ui"); } catch (err) { $formDesigner.replaceChildren(el("p", { class: "err pad" }, err.message)); return; }
-  const vals = Object.assign({}, res.values || {}), base = Object.assign({}, vals);
+  const vals = Object.assign({}, res.values || {}), base = Object.assign({}, vals), me = { name: res.path || "app.yaml" };
   const save = el("button", { type: "button", class: "ow-save", disabled: "disabled" }, t("cfg.save"));
   const rows = Object.entries(APP_UI_LABELS).map(([k, [lk, valLbl]]) => el("div", { class: "ow-row" }, el("label", null, t(lk)),
     el("select", { onchange: (ev) => { vals[k] = ev.target.value; ow.mainDirty = true; save.disabled = false; } },
       el("option", { value: "", selected: !vals[k] }, t("cfg.default_value")),
       ((res.options || {})[k] || []).map((v) => el("option", { value: v, selected: vals[k] === v }, valLbl(v))))));
   save.addEventListener("click", async () => {
-    const body = {}; // faqat özgartirilganlari: qolgani boşqa oynada özgargan bölişi mumkin
-    for (const k of Object.keys(APP_UI_LABELS)) if ((vals[k] || "") !== (base[k] || "")) body[k] = vals[k] || "";
-    try {
-      const r = await api("PUT", "/api/v1/configurator/app-ui", body);
-      Object.assign(base, body);
-      ow.mainDirty = false; save.disabled = true; setStatus(r.note, "ok");
-    } catch (err) { setStatus(err.message, "err"); alert(err.message); }
+    // Faqat özgartirilganlari: qolgani boşqa oynada özgargan bölişi mumkin.
+    const make = () => Object.fromEntries(Object.keys(APP_UI_LABELS).filter((k) => (vals[k] || "") !== (base[k] || "")).map((k) => [k, vals[k] || ""]));
+    const sent = make(), old = Object.fromEntries(Object.keys(sent).map((k) => [k, base[k] || ""]));
+    if (!(await designerSend(me, () => save.isConnected, "PUT", "/api/v1/configurator/app-ui", make, (v) => (Object.keys(v).length ? { ...v, old } : null)))) return;
+    Object.assign(base, sent);
+    ow.mainDirty = Object.keys(make()).length > 0; save.disabled = !ow.mainDirty;
   });
   $formDesigner.replaceChildren(el("div", { class: "pad" },
     el("div", { class: "fd-head" }, el("h3", null, t("cfg.common_title")),
@@ -3157,7 +3184,9 @@ async function owRights(pane) {
     try {
       for (const rn of roleNames) {
         const res = await api("GET", `/api/v1/configurator/roles/${enc(rn)}`);
-        roles.push({ name: rn, rev: res.rev, groups: res.groups, system: res.system || [], dirty: false });
+        const r = { name: rn, rev: res.rev, groups: res.groups, system: res.system || [], dirty: false };
+        r.base = partsBase({ perms: rolePerms(r) });
+        roles.push(r);
       }
     } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
     if (ow.kind !== kind || ow.name !== name) return;
@@ -3202,7 +3231,7 @@ function renderRights(pane, group, name) {
 async function saveRights() {
   const R = ow.rights;
   for (const r of R.roles.filter((x) => x.dirty)) {
-    if (!(await designerSend(r, () => ow.rights === R, "PUT", `/api/v1/configurator/roles/${enc(r.name)}`, () => rolePerms(r)))) return;
+    if (!(await partsSend(r, () => ow.rights === R, `/api/v1/configurator/roles/${enc(r.name)}`, () => ({ perms: rolePerms(r) }), roleBody))) return;
   }
   R.dirty = R.roles.some((r) => r.dirty);
   if (ow.tab === "rights") owShowTab("rights");
@@ -3263,8 +3292,11 @@ async function owLoadProps(pane) {
 
 function owDirty(btn) { ow.mainDirty = true; if (btn && !btn.dataset.busy) btn.disabled = false; }
 
-// propNorm - böş qiymat va yöq kalit bir xil (server ham şunday qaraydi); false alohida: interactive_create uçun u maʼnoli.
-function propNorm(v) { return v === undefined || v === "" || (Array.isArray(v) && !v.length) ? null : v; }
+// propNorm - böş qiymat va yöq kalit bir xil (server ham şunday qaraydi, propEmpty); interactive_create da esa false maʼnoli.
+function propNorm(v, key) {
+  const empty = v === undefined || v === "" || (v === false && key !== "interactive_create") || (v && typeof v === "object" && !Object.keys(v).length);
+  return empty ? null : v;
+}
 
 // owSaveClick - "Saqlaş": collect() yuboriladigan kalitlarni yiğadi. old - tahrir boşlangan qiymatlar: boşqa joyda özgargan
 // kalit ustidan yozilmaydi (409). Javob kutilayotganda qilingan özgariş saqlanmagan bölib qoladi.
@@ -3283,7 +3315,7 @@ function owSaveClick(btn, collect, done) {
     delete btn.dataset.busy;
     if (r) setStatus(r.note, "ok");
     if (ow.obj !== obj || !btn.isConnected) return; // boşqa obyekt yoki vkladka oçilgan
-    if (r) obj.props = r.props;
+    if (r) for (const k of Object.keys(diff.set)) obj.props = { ...obj.props, [k]: (r.props || {})[k] }; // qolgani ekranda eski: keyingi saqlaşda ham eski bilan solişturiladi
     if (!r || JSON.stringify(collect()) !== sent) { btn.disabled = false; return; }
     ow.mainDirty = false;
     if (done) done();
@@ -4724,9 +4756,12 @@ async function ftSaveNow(me) {
   const sent = ftState(me);
   try {
     // Tuzilma özgarmagan bölsa u yuborilmaydi: eski form.groups boşqa körinişga ötmaydi, faqat oraliq yoziladi.
-    const sameLayout = JSON.stringify(me.layout) === JSON.stringify(JSON.parse(me.saved)[0]);
-    const res = await api("PUT", endpoint, { ...(sameLayout ? {} : { layout: me.layout }), ...(me.gap == null ? {} : { gap: me.gap }), rev: me.rev });
-    me.rev = res.rev;
+    const [layout, gap] = JSON.parse(me.saved);
+    const sameLayout = JSON.stringify(me.layout) === JSON.stringify(layout), sameGap = me.gap === gap;
+    if (!sameLayout || !sameGap) {
+      const res = await api("PUT", endpoint, { ...(sameLayout ? {} : { layout: me.layout }), ...(sameGap ? { keep_gap: true } : me.gap == null ? {} : { gap: me.gap }), rev: me.rev });
+      me.rev = { ...me.rev, ...res.rev };
+    }
     me.saved = sent; // yuborilgani: şu orada qilingan özgariş saqlanmagan bölib qoladi
     setStatus(t("cfg.ft.saved"), "ok");
     if (ft !== me) return true;
@@ -4811,7 +4846,7 @@ function lfRender(first) {
     el("button", { type: "button", onclick: async () => {
       if (!confirm(t("cfg.lf.reset_q"))) return;
       const me = lf;
-      if (!(await objectSend(me, () => lf === me, me.kind, () => ({ list_form: null })))) return;
+      if (!(await designerWipe(() => objectSend(me, () => lf === me, me.kind, () => ({ list_form: null }))))) return;
       lf.order = []; lf.hidden = new Set(); setStatus(t("cfg.ft.saved"), "ok"); lfRender(false); lfSend();
     } }, t("cfg.lf.reset")),
     el("span", { class: "muted small" }, lf.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
@@ -4833,6 +4868,7 @@ function lfChanged() { lf.dirty = true; lfRender(false); lfSend(); }
 
 async function lfSave() {
   const me = lf;
+  if (!me.dirty) return; // ustunlar hali kelmagan bölsa ham: böş röyxat yozilmasin
   if (!(await objectSend(me, () => lf === me, me.kind, lfPatch))) return;
   setStatus(t("cfg.ft.saved"), "ok");
   lfRender(false);
@@ -4866,6 +4902,7 @@ async function openJournalDesigner(name) {
   const cpv = p.command_panel || {};
   p.command_panel = { order: (cpv.order || []).slice(), hidden: new Set(cpv.hidden || []), more: new Set(cpv.more || []), titles: JSON.parse(JSON.stringify(cpv.titles || {})) };
   jd = { name, was: obj.props, props: p, frame: null, dirty: false, err: "" };
+  jd.base = JSON.parse(JSON.stringify(jdProps()));
   $editorHost.hidden = true;
   $formDesigner.hidden = false;
   jdRender(true);
@@ -5093,10 +5130,10 @@ function cpKnown(kind, name) {
   return out;
 }
 
+// Fayldagi, lekin hali (yoki yaşirilgani uçun) formadan kelmagan tugma ham qoladi: aks holda saqlaşda uning sozlamasi yöqolardi.
 function cpOrder() {
-  const keys = cp.cmds.map((c) => c.key);
-  const out = cp.order.filter((k) => keys.includes(k));
-  for (const k of keys) if (!out.includes(k)) out.push(k);
+  const out = [...new Set([...cp.order, ...cp.hidden, ...cp.more, ...Object.keys(cp.titles)])];
+  for (const k of cp.cmds.map((c) => c.key)) if (!out.includes(k)) out.push(k);
   return out;
 }
 
@@ -5124,7 +5161,7 @@ function cpRender(first) {
     el("button", { type: "button", onclick: async () => {
       if (!confirm(t("cfg.cp.reset_q"))) return;
       const me = cp;
-      if (!(await objectSend(me, () => cp === me, me.kind, () => ({ command_panel: null })))) return;
+      if (!(await designerWipe(() => objectSend(me, () => cp === me, me.kind, () => ({ command_panel: null }))))) return;
       cp.order = []; cp.hidden = new Set(); cp.more = new Set(); cp.titles = {}; setStatus(t("cfg.ft.saved"), "ok"); cpRender(false); cpSend();
     } }, t("cfg.cp.reset")),
     el("span", { class: "muted small" }, cp.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
@@ -5151,6 +5188,7 @@ function cpChanged() { cp.dirty = true; cpRender(false); cpSend(); }
 
 async function cpSave() {
   const me = cp;
+  if (!me.dirty) return;
   if (!(await objectSend(me, () => cp === me, me.kind, () => ({ command_panel: cpValue() })))) return;
   setStatus(t("cfg.ft.saved"), "ok");
   cpRender(false);

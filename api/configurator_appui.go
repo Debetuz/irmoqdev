@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Konfigurator: "Общие" - dastur interfeysi standartlari (2026-12-07), `kind: app` faylidagi `ui:` bo'limi.
@@ -97,10 +98,21 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
-	var body map[string]string
-	if err := decodeJSON(r, &body); err != nil {
+	var req map[string]any // {kalit: qiymat, "old": {kalit: oçilgandagi qiymat}}; old ixtiyoriy
+	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
 		return
+	}
+	was, _ := req["old"].(map[string]any)
+	delete(req, "old")
+	body := map[string]string{}
+	for k, v := range req {
+		s, ok := v.(string)
+		if !ok {
+			writeError(w, fmt.Errorf("%s: qiymat matn bölişi kerak", k))
+			return
+		}
+		body[k] = s
 	}
 	for k, v := range body {
 		opts, ok := appUIKeys[k]
@@ -143,7 +155,12 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 			top.Content = append(top.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "ui"}, ui)
 		}
 	}
+	values, _ := yamlTopValue(doc, "ui").(map[string]any)
 	for _, k := range sortedMapKeys(toAnyMap(body)) {
+		if old, ok := was[k]; ok && appUIText(values[k]) != appUIText(old) {
+			writeError(w, fmt.Errorf("%w: %s faylidagi ui.%s siz oçganingizdan keyin özgargan", storage.ErrStaleState, p, k))
+			return
+		}
 		if err := setTopKey(ui, k, body[k]); err != nil {
 			writeError(w, err)
 			return
@@ -167,6 +184,13 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": p, "note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+}
+
+func appUIText(v any) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
 }
 
 func oneOfStr(v string, list []string) bool {

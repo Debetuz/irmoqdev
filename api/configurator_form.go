@@ -39,7 +39,9 @@ type formPayload struct {
 	// Layout — 0.31 elementlar daraxti (metadata/formlayout.go); bo'lsa groups/sections yozilmaydi.
 	Layout []formItemPayload `json:"layout,omitempty" yaml:"layout,omitempty"`
 	Gap    *int              `json:"gap,omitempty" yaml:"gap,omitempty"` // bloklar orasi, px (metadata.AppFormGaps)
-	Rev    partRevs          `json:"rev,omitempty" yaml:"-"`             // tahrir boşlangan holat (configurator_rev.go)
+	// KeepGap - oraliq bu saqlaşda özgarmagan: fayldagisi qoladi. Aks holda yuborilmagan gap olib taşlanadi.
+	KeepGap bool     `json:"keep_gap,omitempty" yaml:"-"`
+	Rev     partRevs `json:"rev,omitempty" yaml:"-"` // tahrir boşlangan holat (configurator_rev.go)
 }
 
 // gapOnly - sörovda tuzilma (groups, sections, layout) yuborilmagan: faqat oraliq yoziladi, `form` ning qolgani tegilmaydi.
@@ -302,8 +304,17 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload, rev 
 		return nil, fmt.Errorf("kutilmagan YAML tuzilishi: %s", full)
 	}
 	writes := []string{"form", "gap"}
-	if payload.gapOnly() {
+	switch {
+	case payload.gapOnly():
 		writes = writes[1:]
+	case payload != nil && payload.KeepGap:
+		writes = writes[:1]
+		payload.Gap = nil
+		if form, _ := yamlTopValue(&doc, "form").(map[string]any); form["gap"] != nil {
+			if gap, ok := form["gap"].(int); ok {
+				payload.Gap = &gap
+			}
+		}
 	}
 	if err := formRevs(&doc).check(rev, full, writes...); err != nil {
 		return nil, err
@@ -369,7 +380,7 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload, rev 
 	if err := writeSchemaFile(sf, full, buf.Bytes(), "forma sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
 		return nil, err
 	}
-	return formRevs(&doc), nil
+	return formRevs(&doc).only(writes...), nil
 }
 
 func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, folder string) {

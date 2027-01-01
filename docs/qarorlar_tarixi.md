@@ -7356,6 +7356,16 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
 - **Belgi sxemadan oldin öqiladi**: ikkalasi orasida saqlansa belgi eskisi bölib qoladi, yaʼni ortiqça rad etiş bölişi mumkin, jim yöqoliş yöq.
 - **`rev` yuborilmasa tekşirilmaydi** (skriptlar va eski mijozlar uçun).
 - UI'da hammasi `designerSend` orqali: ikki marta bosiş ikkinçi sörovni yubormaydi, javob kutilayotgandagi özgariş saqlanmagan bölib qoladi.
+- **Codex tekşiruvidan keyin:**
+  - javob faqat yozilgan qismning belgisini beradi (`partRevs.only`). Avval hammasini berardi: ekranda eski turgan qismning belgisi
+    yangilanib, keyingi saqlaş boşqa oynaning özgarişini ziddiyatsiz öçirardi;
+  - UI faqat özgargan qismni yuboradi (`partsSend`), server yuborilmagan qismga tegmaydi (`permissions` va `fields` ham ixtiyoriy);
+  - hisobot butunlay qayta yozilmaydi, faqat farqi (`mergeReport`): izoh va dizayner bilmaydigan kalitlar qoladi;
+  - maydon nomi almaşsa eski nomi `was` da keladi, şunda `id` va sinonimlar saqlanadi;
+  - tozalaş va öçiriş javobi kelguniça dizayner qulflanadi (`designerWipe`), obyektni öçiriş ham belgi bilan.
+- **Rad etilgani:** belgini majburiy qiliş (skript va eski mijozlar sinadi); belgini sxemadan keyin öqiş (jim yöqoliş qaytadi); ruxsatlar
+  röyxatining tartibi özgarganini ziddiyat demaslik (ortiqça rad etiş zararsiz); bitta papkani ikki server jarayoni yozişi (navbat bitta
+  jarayon uçun, bunday işlatiş qöllanmaydi).
 
 ## Rasm turgan yozuvning huquqi bilan beriladi (O113, 2027-01-01)
 

@@ -133,10 +133,10 @@ async function deleteObject(kind, name) {
   const del = el("button", { type: "button", class: "play danger", "data-delete": "1", onclick: async () => {
     del.disabled = true; errBox.textContent = "";
     try {
-      await api("DELETE", objectUrl(kind, name));
+      await api("DELETE", objectUrl(kind, name), { rev: info.rev });
       dlg.close();
       await afterObjectChange(t("cfg.deleted", { name }));
-    } catch (err) { errBox.textContent = err.message; del.disabled = false; }
+    } catch (err) { errBox.textContent = err.code === "stale_state" ? t("cfg.dz_conflict", { name }) : err.message; del.disabled = false; }
   } }, t("common.delete"));
   const open = (u) => { dlg.close(); openAt(u.path, u.line, u.column); };
   const body = el("div", { class: "pad" }, dataNote(info),

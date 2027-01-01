@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"net/http"
@@ -127,12 +126,67 @@ func reportRev(sf schemaFiles, name string) (partRevs, error) {
 	return partRevs{"report": partRev(v)}, nil
 }
 
+// reportTarget - hisobot fayli; fayl yöq bölsa rel böş. Fayl nomi harf kattaligini farqlamay topiladi: faqat harfi boşqa yoki
+// fayl nomi mos, özi boşqa hisobot ustidan yozilmaydi.
+func reportTarget(sf schemaFiles, name string) (rel string, old []byte, err error) {
+	if rel, err = findFile(sf, "reports", name); err != nil {
+		return "", nil, nil
+	}
+	if old, err = sf.Read(rel); err != nil {
+		return "", nil, err
+	}
+	var head struct {
+		Name string `yaml:"name"`
+	}
+	if yaml.Unmarshal(old, &head) == nil && head.Name != "" && head.Name != name {
+		return "", nil, fmt.Errorf("%q nomi band: %s faylida %q hisoboti bor, boşqa nom tanlang", name, rel, head.Name)
+	}
+	return rel, old, nil
+}
+
+// mergeReport - hisobotning yangi matni. Bor faylda faqat özgargan kalitlar almaşadi: izohlar, tartib va konstruktor bilmaydigan
+// kalitlar (param_synonyms) qoladi.
+func mergeReport(old []byte, next reportFile) ([]byte, error) {
+	var fresh, doc yaml.Node
+	if err := fresh.Encode(next); err != nil {
+		return nil, err
+	}
+	var whole map[string]any
+	if old == nil || yaml.Unmarshal(old, &whole) != nil || yaml.Unmarshal(old, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return yamlText(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{&fresh}})
+	}
+	keys := reportKeys
+	if next.Query == "" {
+		keys = append(slices.Clone(keys), "param_synonyms") // sörov parametrlari faqat sörovli hisobotda
+	}
+	top := doc.Content[0]
+	for _, k := range keys {
+		v := yamlValue(&fresh, k)
+		var nv any
+		if v != nil {
+			_ = v.Decode(&nv)
+		}
+		if partRev(nv) != partRev(whole[k]) {
+			setYAMLKey(top, k, v)
+		}
+	}
+	return yamlText(&doc)
+}
+
+// reportKeys - konstruktor yozadigan kalitlar (reportFile).
+var reportKeys = []string{"kind", "name", "title", "synonyms", "source", "query", "period", "balances", "fill_gaps", "columns", "group_by", "totals", "sort",
+	"column_synonyms", "format", "chart", "drill", "calculated", "pivot", "filter_form"}
+
 // GET /api/v1/configurator/reports/{name} — diskdagi joriy hisobot (yo'q
 // bo'lsa null: yangi hisobot) va konstruktor uchun barcha manbalar/maydonlar
 // (butun sxema qayta yuklanadi — ishlayotgan reyestr eskirgan bo'lishi mumkin).
 func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Request) {
 	sf, err := s.schemaFiles()
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if _, _, err := reportTarget(sf, r.PathValue("name")); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -249,6 +303,11 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	rel, old, err := reportTarget(sf, name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	cur, err := reportRev(sf, name)
 	if err == nil {
 		err = cur.check(p.Rev, "reports/"+name, "report")
@@ -257,20 +316,16 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	rel, ferr := findFile(sf, "reports", name)
-	isNew := ferr != nil
+	isNew := rel == ""
 	if isNew {
 		rel = "reports/" + name + ".yaml"
 	}
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(reportFile{Kind: "report", Name: name, reportPayload: p}); err != nil {
+	text, err := mergeReport(old, reportFile{Kind: "report", Name: name, reportPayload: p})
+	if err != nil {
 		writeError(w, fmt.Errorf("YAML yig'ilmadi: %w", err))
 		return
 	}
-	_ = enc.Close()
-	if err := writeSchemaFile(sf, rel, buf.Bytes(), "hisobot sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
+	if err := writeSchemaFile(sf, rel, text, "hisobot sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -288,8 +343,12 @@ func (s *Server) handleConfiguratorReportDelete(w http.ResponseWriter, r *http.R
 		writeError(w, err)
 		return
 	}
-	rel, err := findFile(sf, "reports", r.PathValue("name"))
+	rel, _, err := reportTarget(sf, r.PathValue("name"))
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if rel == "" {
 		writeError(w, fmt.Errorf("%w: hisobot %q", storage.ErrNotFound, r.PathValue("name")))
 		return
 	}

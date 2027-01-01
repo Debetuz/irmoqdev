@@ -241,7 +241,7 @@ func (s *Server) handleObjectUsages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": def, "usages": usages, "rows": rows, "users": users})
+	writeJSON(w, http.StatusOK, map[string]any{"path": def, "rev": fileRevs(sf, def), "usages": usages, "rows": rows, "users": users})
 }
 
 type objectNameRequest struct {
@@ -471,6 +471,14 @@ func (s *Server) handleObjectDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: %s %s", storage.ErrNotFound, kind, name))
 		return
 	}
+	rev, err := bodyRevs(r) // öçiriş oynasi oçilgandagi fayl: orada boşqa joyda özgargan bölsa qayta körib tasdiqlanadi
+	if err == nil {
+		err = fileRevs(sf, def).check(rev, def, "file")
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.snapshotBefore(r, "- "+name); err != nil {
 		writeError(w, fmt.Errorf("amaldan oldingi surat olinmadi, heç narsa özgarmadi: %w", err))
 		return
@@ -481,6 +489,15 @@ func (s *Server) handleObjectDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// fileRevs - butun faylning belgisi.
+func fileRevs(sf schemaFiles, rel string) partRevs {
+	raw, err := sf.Read(rel)
+	if err != nil {
+		return partRevs{"file": "?"}
+	}
+	return partRevs{"file": partRev(string(raw))}
 }
 
 // snapshotBefore - köp faylga tegadigan amaldan oldingi surat ("Versiyalar" oynasidan qaytariş uçun).
