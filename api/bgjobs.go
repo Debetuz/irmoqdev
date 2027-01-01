@@ -73,10 +73,16 @@ func (j *bgJob) progress(done, total int64, msg string) {
 	}
 }
 
-func (j *bgJob) setStage(st string) {
+// enterWrite - natijani yozişga ötiş. Bekor qilinganini tekşiriş ham şu qulf ostida: aks holda handleBgJobCancel "bekor
+// qilindi" deb javob berib, iş esa yozib yuborişi mumkin edi.
+func (j *bgJob) enterWrite(ctx context.Context) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.Stage, j.Updated = st, time.Now()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	j.Stage, j.Updated = "write", time.Now()
+	return nil
 }
 
 // snapshot — JSON uchun nusxa (qulf ostida).
@@ -324,7 +330,10 @@ func (s *Server) handleBgJobCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j.mu.Lock()
-	state, stage, cancel := j.State, j.Stage, j.cancel
+	state, stage := j.State, j.Stage
+	if state == "running" && stage != "write" {
+		j.cancel() // qulf ostida: enterWrite oraga kirmasin
+	}
 	j.mu.Unlock()
 	if state != "running" {
 		writeError(w, fmt.Errorf("%w: ish allaqachon tugagan (%s)", errJobState, state))
@@ -334,6 +343,5 @@ func (s *Server) handleBgJobCancel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: natija yozilmoqda, bekor qilib bo'lmaydi", errJobState))
 		return
 	}
-	cancel()
 	writeJSON(w, http.StatusAccepted, j.view(principalOf(r)))
 }

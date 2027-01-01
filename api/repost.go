@@ -418,6 +418,9 @@ func (s *Server) execRepost(ctx context.Context, req repostRequest) (map[string]
 		return nil, err
 	}
 	if !s.gate.begin() {
+		if !s.gate.busy() {
+			return nil, errJobsStopping // dastur yangilanmoqda
+		}
 		return nil, errRepostRunning
 	}
 	s.publishRepost(true)

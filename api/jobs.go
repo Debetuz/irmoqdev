@@ -53,6 +53,7 @@ type jobState struct {
 	mu       sync.Mutex
 	running  map[string]context.CancelCauseFunc // ketayotgan işlar; dataset yangilaş - "dataset:<Nom>", fon işi - "<tur>:<obyekt>#<id>"
 	stopping bool                               // dastur yopilmoqda (shutdown.go)
+	reserved bool                               // dastur yangilanmoqda (ReserveRestart)
 	mem      map[string]string                  // SettingsStore bo'lmaganda (test soxtalari)
 }
 
@@ -262,6 +263,9 @@ func (s *Server) tickJobs(ctx context.Context) *sync.WaitGroup {
 		}
 		if last, _ := s.jobSetting(ctx, "job_last:"+j.Name); last == minute {
 			continue
+		}
+		if ctx.Err() != nil { // yopiliş boşlandi: yuqoridagi sozlamalar öqilmagan bölişi ham mumkin (öçirilgan iş yoqilgan körinardi)
+			return wg
 		}
 		// Yopilişda ctx darhol bekor böladi, işning özini esa Server.Shutdown muddat berib töxtatadi.
 		jctx, end, berr := s.jobs().begin(context.WithoutCancel(ctx), j.Name)

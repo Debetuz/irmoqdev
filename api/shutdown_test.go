@@ -171,6 +171,7 @@ func TestShutdown_UnusedConnection(t *testing.T) {
 			close(seen)
 		}
 	}}
+	srv.TrackConns(hs)
 	go func() { _ = hs.Serve(ln) }()
 	c, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
@@ -183,15 +184,16 @@ func TestShutdown_UnusedConnection(t *testing.T) {
 	}
 }
 
-// jobStore - tarixni öqiş xatosi (failRuns) va nusxa yozilişi paytidagi hodisa (onReplace).
+// jobStore - tarixni (failRuns) va dataset nusxasi maʼlumotini (failMeta) öqiş xatosi, nusxa yozilişi paytidagi hodisa (onReplace).
 type jobStore struct {
 	*sqlite.Engine
 	failRuns  atomic.Bool
+	failMeta  atomic.Bool
 	onReplace func()
 }
 
 func (f *jobStore) Setting(ctx context.Context, key string) (string, bool, error) {
-	if f.failRuns.Load() && strings.HasPrefix(key, "job_runs:") {
+	if f.failRuns.Load() && strings.HasPrefix(key, "job_runs:") || f.failMeta.Load() && strings.HasPrefix(key, settingBISnapshot) {
 		return "", false, errors.New("disk xatosi")
 	}
 	return f.Engine.Setting(ctx, key)

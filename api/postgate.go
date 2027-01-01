@@ -18,6 +18,7 @@ type postGate struct {
 	mu      sync.Mutex
 	active  int             // hozir bajarilayotgan oddiy amallar
 	running bool            // qayta ötkaziş boşlangan (yoki boşlanişni kutmoqda)
+	closed  bool            // dastur yangilanmoqda: qayta ötkaziş boşlanmaydi (Server.ReserveRestart)
 	free    chan struct{}   // qayta ötkaziş tugaganda yopiladi
 	idle    chan struct{}   // qayta ötkaziş active == 0 ni kutmoqda
 	queued  map[string]bool // navbatdagi hujjatlar id'lari
@@ -75,10 +76,22 @@ func (g *postGate) leave() {
 	}
 }
 
-// begin - qayta ötkaziş boşlanişi: boşlangan amallar tugaşini kutadi. Boşqasi bajarilayotgan bölsa false.
+// reserve - qayta ötkazişni taqiqlaydi (on) yoki yana ruxsat beradi; u ketayotgan bölsa taqiqlamaydi, false.
+func (g *postGate) reserve(on bool) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if on && g.running {
+		return false
+	}
+	g.closed = on
+	return true
+}
+
+// begin - qayta ötkaziş boşlanişi: boşlangan amallar tugaşini kutadi. Boşqasi bajarilayotgan (yoki dastur yangilanayotgan)
+// bölsa false.
 func (g *postGate) begin() bool {
 	g.mu.Lock()
-	if g.running {
+	if g.running || g.closed {
 		g.mu.Unlock()
 		return false
 	}

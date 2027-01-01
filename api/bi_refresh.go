@@ -159,12 +159,19 @@ func (s *Server) refreshDatasetIn(ctx context.Context, store any, ds *metadata.D
 	}()
 
 	start := time.Now()
-	prev, _ := biMetaIn(ctx, store, ds)
+	prev, prevErr := biMetaIn(ctx, store, ds)
 	meta := &biSnapshotMeta{}
-	if prev != nil {
-		*meta = *prev
-	}
 	fail := func(err error) (*biSnapshotMeta, error) {
+		if prevErr != nil { // masalan bekor bölgan: bilmasdan yozilsa "yuklangan" belgisi öçardi, qatorlar esa joyida
+			prev, prevErr = biMetaIn(context.WithoutCancel(ctx), store, ds)
+		}
+		if prevErr != nil {
+			log.Printf("dataset %s: nusxa maʼlumotini öqib bölmadi, xato yozilmadi (%v): %v", ds.Name, err, prevErr)
+			return nil, err
+		}
+		if prev != nil {
+			*meta = *prev
+		}
 		now := s.now().UTC()
 		meta.Error, meta.ErrorAt = err.Error(), &now
 		_ = biSaveMeta(context.WithoutCancel(ctx), store, ds.Name, meta)
@@ -564,6 +571,9 @@ func (s *Server) tickDatasets(ctx context.Context, now time.Time, wg *sync.WaitG
 		}
 		if last, _ := s.jobSetting(ctx, "bi_last:"+ds.Name); last == minute {
 			continue
+		}
+		if ctx.Err() != nil { // yopiliş boşlandi (tickJobs dagi kabi)
+			return
 		}
 		jctx, end, berr := s.jobs().begin(context.WithoutCancel(ctx), "dataset:"+ds.Name) // yopilişda kutiladi (shutdown.go)
 		if errors.Is(berr, errJobsStopping) {

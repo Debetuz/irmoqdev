@@ -28,6 +28,8 @@ type Server struct {
 	lastSeen atomic.Int64
 	// inFlight - hozir bajarilayotgan HTTP sörovlar soni (yopiliş, shutdown.go).
 	inFlight atomic.Int64
+	// unused - sörov yuborilmagan ulanişlar (yopiliş, shutdown.go TrackConns).
+	unused sync.Map
 	// uiOpened - interfeys sahifasi (GET /) kamida bir marta so'ralgan (idle.go UIOpened).
 	uiOpened atomic.Bool
 	// gate - qayta ötkaziş va boşqa ötkazişlar bir vaqtda işlamasin (postgate.go).

@@ -4,6 +4,7 @@ package winsvc
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -103,5 +104,41 @@ func TestHandlerStopLimit(t *testing.T) {
 	h.waitStop(nil, st, nil, 30*time.Millisecond)
 	if d := time.Since(start); d < 30*time.Millisecond || d > 5*time.Second {
 		t.Errorf("kutildi: %v", d)
+	}
+}
+
+// fakeService - boşqaruv buyrug'ini rad etadigan xizmat; states - navbatdagi holatlar (oxirgisi takrorlanadi).
+type fakeService struct {
+	err    error
+	states []svc.State
+}
+
+func (f *fakeService) Control(svc.Cmd) (svc.Status, error) { return svc.Status{}, f.err }
+
+func (f *fakeService) Query() (svc.Status, error) {
+	st := f.states[0]
+	if len(f.states) > 1 {
+		f.states = f.states[1:]
+	}
+	return svc.Status{State: st}, nil
+}
+
+// Töxtatiş buyrug'i qabul qilinmasa xato darhol qaytadi, 12 daqiqa kutilmaydi; xizmat özi töxtayotgan bölsa xato emas.
+func TestStopService_ControlError(t *testing.T) {
+	denied := errors.New("ruxsat yöq")
+	done := make(chan error, 1)
+	go func() { done <- stopService(&fakeService{err: denied, states: []svc.State{svc.Running}}) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, denied) {
+			t.Errorf("xato: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("rad etilgan buyruqdan keyin kutib qoldi")
+	}
+	for _, st := range [][]svc.State{{svc.Stopped}, {svc.StopPending, svc.Stopped}} {
+		if err := stopService(&fakeService{err: denied, states: st}); err != nil {
+			t.Errorf("%v: %v", st, err)
+		}
 	}
 }

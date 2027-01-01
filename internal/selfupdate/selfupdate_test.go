@@ -201,6 +201,24 @@ func TestHostFetchDownloadInstall(t *testing.T) {
 	if b, _ := os.ReadFile(exe); string(b) != "OLD" {
 		t.Fatal("band holatda fayl o'zgardi")
 	}
+	// Band qiliş (Reserve) fayl almaşişidan oldin; yangilaş yiqilsa boşatiladi va keyingisi yana urinadi.
+	h.Busy = nil
+	held, released := 0, 0
+	h.Reserve = func() (func(), string) { held++; return func() { released++ }, "" }
+	broken := got
+	broken.SHA256 = strings.Repeat("0", 64)
+	for i := 1; i <= 2; i++ {
+		if err := h.Install(broken, file); err == nil || held != i || released != i {
+			t.Fatalf("yiqilgan yangilaş: %v, band qilindi %d, boşatildi %d", err, held, released)
+		}
+	}
+	h.Reserve = func() (func(), string) { return nil, "iş boşlandi" }
+	if err := h.Install(got, file); err == nil || !strings.Contains(err.Error(), "iş boşlandi") {
+		t.Fatalf("oxirgi lahzada boşlangan iş: %v", err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "OLD" {
+		t.Fatal("rad etilganda fayl özgardi")
+	}
 	// Kanalda eski versiya - newer=false.
 	h.Cur.Version = "3.0.0"
 	if _, newer, err := h.Fetch(context.Background()); err != nil || newer {

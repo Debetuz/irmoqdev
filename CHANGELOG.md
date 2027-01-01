@@ -33,6 +33,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   saqlagan faylni bosib ketmaydi.
 - **Jurnal dizayneri yopilganda xato çiqmaydi.** Konfiguratorda jurnal körinişi serverdan kelguniça oyna yopilsa, brauzerda
   xato çiqardi; boşqa jurnal oçilsa, avvalgisining xatosi yangi oynada körinardi. Keçikkan javob endi hisobga olinmaydi.
+- **Dastur yopilişi va yangilanişi aniqroq.** Muddat tugaganda javobi hali yozilayotgan sörov uzilmaydi (faqat işlatilmagan ulanişlar yopiladi) va
+  umumiy kutiş çegaradan oşmaydi. Yopila boşlagan dastur jadvaldagi işni boşlamaydi: öçirib qöyilgani ham işga tuşib ketişi mumkin edi.
+  Yangilaş fayl almaştirişni boşlagaç yangi fon işi va qayta ötkaziş qabul qilinmaydi: ilgari u qayta işga tuşirişda uzilardi.
+- **Fon işini bekor qiliş.** «Bekor qilindi» degan javobdan keyin iş natijasini yozib yubormaydi.
+- **Dataset.** Yangilaş bekor bölsa yoki uning maʼlumotini öqib bölmasa, avval yuklangan nusxa «yuklanmagan» bölib qolmaydi.
+- **1C bilan sinxronlaş.** Sinxronlaş töxtatilganda hujjat yozişdagi haqiqiy xato hisobotda qoladi, tekşiruv rejimi esa «töxtatildi» deb körsatadi.
+- **Windows xizmatini öçiriş.** Töxtatiş buyruği qabul qilinmasa, sababi darhol aytiladi: ilgari 12 daqiqa kutilardi.
 
 ## 0.68.0 (2027-01-01)
 

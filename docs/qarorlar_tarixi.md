@@ -7512,3 +7512,15 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **O71 ham şu qaror bilan yopildi:** `before_delete`, `before_unpost`, `before_write` dagi xabar aytiladi, `on_open` dagi sörov natijasi esa yöq.
 - **Çegara:** sörov natijasi, modul funksiyasi va qayta yozilgan özgaruvçi orqali kelgan qiymat aytilmaydi. Yolg'on ogohlantiriş ötkazib yuborilganidan
   yomonroq: odam hammasini öqimay qöyadi.
+## Yopiliş, yangilaş va kutayotgan on_change çegaralari (2027-01-01)
+
+0.68.0 dan keyingi Codex tekşiruvi topilmalari.
+
+- **Yopilişda hamma ulaniş birdan yopilmaydi** (`http.Server.Close`): `inFlight` nolga tuşgan bölsa ham javob hali yozilayotgan bölişi mumkin. Faqat
+  sörov yuborilmagan (`StateNew`) ulanişlar yopiladi; ularni `TrackConns` sanaydi, u `Serve` dan oldin çaqiriladi.
+- **Yangilaş oldidan tekşiriş va taqiqlaş bitta qadam** (`ReserveRestart`, `selfupdate.Host.Reserve`). `Busy` ning özi yetmasdi: tekşiruv bilan
+  fayl almaşişi orasida boşlangan iş uzilardi. Yangilaş yiqilsa taqiq olinadi. `Busy` qoldi: yuklab olişdan oldin va jarayon tugaşini kutişda kerak.
+- **Bekor bölgan ctx bilan öqilgan sozlama - maʼlumot emas.** `jobSetting` xatoda standart qiymatni beradi, şuning uçun jadval işni boşlaşdan oldin
+  `ctx.Err()` ni, dataset esa öqiş xatosini alohida tekşiradi.
+- **Bekor qiliş va yozişga ötiş bitta qulf ostida** (`enterWrite`): foydalanuvçiga «bekor qilindi» deyilgan iş yozmaydi.
+- **Sinxronlaş bekor bölgandan keyingi xato turiga qarab ajratiladi**, ctx holatiga qarab emas: boşlangan hujjat oxirigaça yoziladi va haqiqiy xato beradi.
