@@ -393,7 +393,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   jadval şapkasi, `{sum:rows.amount}` (hozir faqat Excel blankda bor). Brauzer va PDF körinişi bir xil qolsin.
 - [x] O109. (2027-01-01) Past, O108 dan keyin. `[Opus 5.6, high]` Excel blankni Konfiguratordan yuklaş (hozir faqat faylni qölda qöyib, YAML'da `template:` yozib ulanadi) va tayyor
   blankdan maket yasaş: matn, birlaştiriş, çegara, ustun kengligi köçadi, köçmagani röyxat bölib körsatiladi. Blank özi ham saqlanadi.
-- [ ] O113. Past. `[Opus 5.6, medium]` `GET /images/{id}` faqat kirgan foydalanuvçini tekşiradi: rasm idʼsini bilgan kişi yozuvga yoki yaşirin rasm maydoniga huquqi bölmasa ham rasmni oladi (Codex, O108 tekşiruvi). Id tasodifiy UUID, şuning uçun taxmin qilib bölmaydi. Yeçim: rasm qaysi yozuv va maydonda turganini topib, öşa huquqni tekşiriş yoki imzolangan qisqa muddatli manzil.
+- [x] O113. (2027-01-01) Past. `[Opus 5.6, medium]` `GET /images/{id}` faqat kirgan foydalanuvçini tekşiradi: rasm idʼsini bilgan kişi yozuvga yoki yaşirin rasm maydoniga huquqi bölmasa ham rasmni oladi (Codex, O108 tekşiruvi). Id tasodifiy UUID, şuning uçun taxmin qilib bölmaydi. Yeçim: rasm qaysi yozuv va maydonda turganini topib, öşa huquqni tekşiriş yoki imzolangan qisqa muddatli manzil.
+  Bajarildi: birinçi yöl, `api/image_access.go` (`imageAllowed`). Testlar: `TestSQLite_ImageAccess`, `TestIntegration_ImageAccess`.
 - [x] O114. (2027-01-01) Past. `[Sonnet 5.6, high]` Maydonlar, rol, hisobot, forma va jurnal dizaynerlari saqlaşda tahrir boşlangan holatni yubormaydi: şu obyekt
   boşqa oynada özgargan bölsa, uning özgarişi öçadi. Fayl matni va obyekt xossalarida bu tuzatilgan (`old`, 409 `stale_state`) - şu qolip bilan.
   Bajarildi: `api/configurator_rev.go` (`rev`), UI'da `designerSend`. Testlar: `TestConfigurator_StaleDesigners`, `TestUI_ConfigDesignersStale`.

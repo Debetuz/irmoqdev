@@ -7257,3 +7257,19 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
 - **Belgi sxemadan oldin öqiladi**: ikkalasi orasida saqlansa belgi eskisi bölib qoladi, yaʼni ortiqça rad etiş bölişi mumkin, jim yöqoliş yöq.
 - **`rev` yuborilmasa tekşirilmaydi** (skriptlar va eski mijozlar uçun).
 - UI'da hammasi `designerSend` orqali: ikki marta bosiş ikkinçi sörovni yubormaydi, javob kutilayotgandagi özgariş saqlanmagan bölib qoladi.
+
+## Rasm turgan yozuvning huquqi bilan beriladi (O113, 2027-01-01)
+
+- **Hodisa.** `GET /images/{id}` faqat kirgan foydalanuvçini tekşirardi. Id hisobot, tarix yoki eksportda matn bölib körinadi, şuning uçun uni
+  bilgan kişi yopiq yozuvning yoki yaşirin maydonning rasmini ham olardi.
+- **Qaror: joyni topib, öşa joyning huquqi** (`api/image_access.go`). Rasm bir neçta joyda tursa, bittasi yetadi. Ruxsat yöq bölsa javob yöq
+  rasmniki bilan bir xil (404). Hamma rasm maydonini çeklovsiz köradigan foydalanuvçi uçun baza qidirilmaydi.
+- **Nega imzolangan manzil emas.** U muddatli bölgani uçun brauzer keşini buzardi, imzoni esa rasm idʼsi qaytadigan har bir javobga qöşiş kerak edi.
+- **Nega indeks yöq.** 100 000 tovarda çeklangan foydalanuvçiga bitta rasm SQLite'da 31 ms, PostgreSQL'da 15 ms (çeklovsizga 1 ms) va brauzer uni bir
+  kun keşlaydi. Indeks esa har yozuvni sekinlaştirardi.
+- **Yuklagan kişi rasmini doim köradi**: forma hali saqlanmagan bölişi mumkin. Egasi endi login emas, hisob belgisi bilan yoziladi (`accountKey`):
+  öçirilgan login boşqa odamga berilsa, rasmlar unga ötmaydi.
+- **Konstantadagi rasm hammaga oçiq**, çunki `GET /constants` ham şunday. `Vary: Authorization` - bitta brauzerda foydalanuvçi almaşsa keşdagi rasm
+  berilmaydi.
+- **Ataylab qolgani:** idʼni bilgan va biror rasm maydoniga yoza oladigan kişi uni öz yozuviga qöyib, rasmni oçişi mumkin. Saqlaşda rad etiş skript yoki
+  «asosida kiritiş» töldirgan rasmni ham tösardi; qöyilgani tarixi yoqilgan (`history`) obyektda körinadi.

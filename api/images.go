@@ -59,7 +59,7 @@ func (s *Server) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := sha256.Sum256(data)
 	a := storage.Attachment{ID: uuid.Must(uuid.NewV7()).String(), Table: imagesTable, FileName: name, ContentType: ctype,
-		Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), CreatedAt: time.Now(), CreatedBy: principalName(r)}
+		Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), CreatedAt: time.Now(), CreatedBy: principalOf(r).accountKey()}
 	if err := as.AddAttachment(r.Context(), a, data); err != nil {
 		writeError(w, err)
 		return
@@ -68,6 +68,7 @@ func (s *Server) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/v1/images/{id} — rasm (faqat rasm maydonlari uchun yuklanganlari; boshqa ilova fayllar bu yo'l bilan berilmaydi).
+// Huquq - rasm turgan yozuv va maydonniki (image_access.go).
 func (s *Server) handleImageGet(w http.ResponseWriter, r *http.Request) {
 	as, ok := s.Store.(storage.AttachmentStore)
 	id := r.PathValue("id")
@@ -78,6 +79,12 @@ func (s *Server) handleImageGet(w http.ResponseWriter, r *http.Request) {
 	a, data, err := as.GetAttachment(r.Context(), id)
 	if err == nil && (a.Table != imagesTable || !allowedImageTypes[a.ContentType]) {
 		err = fmt.Errorf("%w: rasm %s", storage.ErrNotFound, id)
+	}
+	if err == nil {
+		var allowed bool
+		if allowed, err = s.imageAllowed(r, a); err == nil && !allowed { // yöq rasm bilan bir xil javob
+			err = fmt.Errorf("%w: rasm %s", storage.ErrNotFound, id)
+		}
 	}
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -90,6 +97,7 @@ func (s *Server) handleImageGet(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", a.ContentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=86400, immutable") // mazmuni o'zgarmaydi: yangi rasm - yangi id
+	w.Header().Set("Vary", "Authorization")                              // bitta brauzerda boşqa foydalanuvçi kirsa keşdagisi berilmaydi
 	_, _ = w.Write(data)
 }
 

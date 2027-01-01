@@ -44,7 +44,7 @@ func needFor(r *http.Request) routeNeed {
 		return routeNeed{}
 	case "help": // B80: qo'llanma - har kirgan foydalanuvchi; obyekt yordami handler'da obyekt ruxsati bilan
 		return routeNeed{open: true}
-	case "images": // B69: rasm maydonlari - har qanday kirgan foydalanuvchi (yozish huquqi maydonni saqlashda tekshiriladi)
+	case "images": // B69: rasm maydonlari - yuklash har kirgan foydalanuvchiga; ko'rish huquqi handler'da (image_access.go)
 		return routeNeed{open: true}
 	case "import": // faqat faylni jadvalga o'qiydi; yozish — catalogs/documents ruxsati bilan
 		return routeNeed{open: true}

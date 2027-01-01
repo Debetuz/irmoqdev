@@ -763,7 +763,8 @@ function imageURL(id) {
     const headers = {};
     const token = localStorage.getItem("irmoq_token");
     if (token) headers["Authorization"] = "Bearer " + token;
-    imageCache.set(id, fetch(`/api/v1/images/${enc(id)}`, { headers }).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null));
+    imageCache.set(id, fetch(`/api/v1/images/${enc(id)}`, { headers }).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null)
+      .then((u) => { if (!u) imageCache.delete(id); return u; })); // olinmagani eslab qolinmaydi: yozuv saqlangaç rasm oçilişi mumkin
   }
   return imageCache.get(id);
 }
@@ -9981,6 +9982,7 @@ function loginDialog() {
           throw await apiError(data, resp.status);
         }
         localStorage.setItem("irmoq_token", data.token);
+        imageCache.clear(); // boşqa foydalanuvçi kirgan bölişi mumkin: rasm huquqi qayta tekşirilsin (O113)
         overlay.remove();
         loginPromise = null;
         liveStart();

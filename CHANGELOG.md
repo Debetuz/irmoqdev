@@ -90,6 +90,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «saqlandi» derdi, lekin faylda bittasi qolardi. Endi sxemani yozadigan hamma amal, «▶» va BI naşri ham navbat bilan bajariladi.
 - **Konfiguratorga ikki bosqiçli kod bilan kiriladi (O112).** Kodi yoqilgan administrator Konfiguratorni töğridan-töğri oça olmasdi: avval
   dasturning öziga kirişi kerak edi. Endi öz kiriş oynasi bor: parol yaşirin yoziladi, kerak bölsa kod söraladi, xato şu oynada aytiladi.
+- **Rasm yozuvning öz huquqi bilan oçiladi (O113).** Rasm manzilini (idʼsini) bilgan har kirgan foydalanuvçi uni yuklab ola olardi: yozuv unga
+  yopiq yoki rasm maydoni yaşirin bölsa ham. Endi rasm turgan obyektni öqiş huquqi, yaşirin maydonlar va qator çeklovi tekşiriladi, mos kelmasa
+  javob «topilmadi». Yuklagan kişi rasmini forma saqlanmasdan ham köradi, konstantadagi logotip hammaga oçiq.
 - **Konfigurator eskirgan nusxani saqlamaydi.** Fayl matni yoki obyekt xossalari boşqa oynada özgargan bölsa, saqlaş uni jimgina öçirardi;
   endi bu aytiladi va heç narsa yozilmaydi (solişturiladigani - faqat siz özgartirgan xossalar). Saqlaş javobi kelguniça yozilgan özgariş ham yöqolmaydi. Sekin tarmoqda bir hujjatdan
   boşqasiga tez ötilganda birinçisining bosma şakllari ikkinçisiga yozilib ketişi mumkin edi - tuzatildi.

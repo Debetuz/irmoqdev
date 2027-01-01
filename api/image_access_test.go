@@ -1,0 +1,218 @@
+package api
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"testing/fstest"
+
+	"github.com/Debetuz/irmoqdev/internal/testutil"
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+func imageAccessReg(t *testing.T) *metadata.SchemaRegistry {
+	t.Helper()
+	f := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
+	const img = "type: string, format: image, optional: true}\n"
+	reg, err := metadata.LoadFS(fstest.MapFS{
+		"constants/main.yaml": f("kind: constants\nconstants:\n  - {name: logo, type: string, format: image}\n"),
+		"charts_of_characteristics/props.yaml": f("kind: chart_of_characteristics\nname: Props\ncharacteristics:\n  - {name: color, type: string, length: 20}\n" +
+			"  - {name: scan, type: string, format: image}\n"),
+		"catalogs/goods.yaml": f("kind: catalog\nname: Goods\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: region, type: string, length: 5}\n" +
+			"  - {name: kind, type: string, length: 5, optional: true}\n  - {name: photo, " + img + "  - {name: secret, " + img +
+			"  - {name: props, type: ref, ref: ChartOfCharacteristics.Props}\n"),
+		"documents/act.yaml": f("kind: document\nname: Act\nheader:\n  - {name: region, type: string, length: 5}\n  - {name: photo, " + img +
+			"tabular_sections:\n  rows:\n    - {name: note, type: string, length: 20}\n    - {name: photo, " + img),
+		"information_registers/shelf.yaml": f("kind: information_register\nname: Shelf\ndimensions:\n  - {name: region, type: string, length: 5}\nfields:\n  - {name: plan, " + img),
+		"tasks/check.yaml":                 f("kind: task\nname: Check\nheader:\n  - {name: title, type: string, length: 20}\n  - {name: photo, " + img),
+
+		"roles/reader.yaml": f("kind: role\nname: Reader\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n  tasks: {Check: [read]}\n"),
+		"roles/none.yaml":   f("kind: role\nname: Nobody\npermissions:\n  charts: {}\n"),
+		"roles/mask.yaml": f("kind: role\nname: Masked\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n" +
+			"hidden_fields:\n  catalogs: {Goods: [secret]}\n  documents: {Act: [photo]}\n  info_registers: {Shelf: [plan]}\n"),
+		"roles/north.yaml": f("kind: role\nname: North\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\nrow_access:\n" +
+			"  catalogs: {Goods: [{field: region, value: N}]}\n  documents: {Act: [{field: region, value: N}]}\n  info_registers: {Shelf: [{field: region, value: N}]}\n"),
+		// North bilan birga - ikki xil maydon böyiça YOKI: uni bitta SQL şartiga aylantirib bölmaydi.
+		"roles/kindk.yaml": f("kind: role\nname: KindK\npermissions:\n  catalogs: {Goods: [read]}\nrow_access:\n  catalogs: {Goods: [{field: kind, value: K}]}\n"),
+	}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reg
+}
+
+func TestSQLite_ImageAccess(t *testing.T) {
+	path := filepath.Join(testutil.TempDir(t), "auth.json")
+	runImageAccess(t, testServerSQLiteReg(t, imageAccessReg(t), nil, func(s *Server) { s.AuthPath = path }))
+}
+
+func TestIntegration_ImageAccess(t *testing.T) {
+	path := filepath.Join(testutil.TempDir(t), "auth.json")
+	runImageAccess(t, testServerPostgresReg(t, imageAccessReg(t), nil, func(s *Server) { s.AuthPath = path }))
+}
+
+// Rasm faqat u turgan yozuv va maydonni köra oladigan foydalanuvçiga beriladi (O113): idʼni bilişning özi yetmaydi.
+func runImageAccess(t *testing.T, ts *httptest.Server) {
+	base := ts.URL + "/api/v1/"
+	const pw = "correct-horse-1"
+	call := func(what, method, p, token string, body any) map[string]any {
+		t.Helper()
+		code, m := rbacCall(t, method, base+p, token, body)
+		if code >= 300 {
+			t.Fatalf("%s: %d %v", what, code, m)
+		}
+		return m
+	}
+	call("administrator", "POST", "users", "", map[string]any{"name": "imboss", "password": pw})
+	admin := rbacLogin(t, ts.URL, "imboss", pw)
+	user := func(name string, roles ...string) string {
+		t.Helper()
+		call(name, "POST", "users", admin, map[string]any{"name": name, "password": pw, "roles": roles})
+		return rbacLogin(t, ts.URL, name, pw)
+	}
+	tokens := map[string]string{"admin": admin, "reader": user("imreader", "Reader"), "nobody": user("imnobody", "Nobody"),
+		"masked": user("immasked", "Masked"), "north": user("imnorth", "North"), "mixed": user("immixed", "North", "KindK")}
+	png := pngBytes(t)
+	upload := func(token string) string {
+		t.Helper()
+		req, _ := http.NewRequest("POST", base+"images", bytes.NewReader(png))
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var m map[string]any
+		b, _ := io.ReadAll(resp.Body)
+		if _ = jsonUnmarshal(b, &m); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("yuklaş: %d %s", resp.StatusCode, b)
+		}
+		return m["id"].(string)
+	}
+	get := func(token, id string) *http.Response {
+		t.Helper()
+		req, _ := http.NewRequest("GET", base+"images/"+id, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	check := func(what, id string, allowed ...string) {
+		t.Helper()
+		ok := map[string]bool{"admin": true}
+		for _, a := range allowed {
+			ok[a] = true
+		}
+		for who, token := range tokens {
+			want := http.StatusNotFound
+			if ok[who] {
+				want = http.StatusOK
+			}
+			if got := get(token, id).StatusCode; got != want {
+				t.Errorf("%s, %s: %d, kutilgan %d", what, who, got, want)
+			}
+		}
+	}
+	good := func(region, kind, field, id string) {
+		t.Helper()
+		body := map[string]any{"title": "T", "region": region, "kind": kind}
+		if field == "scan" {
+			body["props"] = map[string]any{"scan": id}
+		} else {
+			body[field] = id
+		}
+		call("tovar", "POST", "catalogs/Goods", admin, body)
+	}
+	act := func(region, header, row string) {
+		t.Helper()
+		h := map[string]any{"region": region}
+		if header != "" {
+			h["photo"] = header
+		}
+		r := map[string]any{"note": "x"}
+		if row != "" {
+			r["photo"] = row
+		}
+		call("hujjat", "POST", "documents/Act", admin, map[string]any{"header": h, "sections": map[string]any{"rows": []any{r}}})
+	}
+
+	id := upload(admin)
+	check("heç qayerda turmagan rasm", id, "reader") // hamma joyni köra oladigan uçun qidirilmaydi
+	good("N", "", "photo", id)
+	check("öz hududidagi tovar", id, "reader", "masked", "north", "mixed")
+
+	id = upload(admin)
+	good("S", "", "photo", id)
+	check("begona hududdagi tovar", id, "reader", "masked")
+	good("N", "", "photo", id) // şu rasm öz hududidagi boşqa kartoçkada ham bor
+	check("ikki kartoçkadagi rasm", id, "reader", "masked", "north", "mixed")
+
+	id = upload(admin)
+	good("S", "K", "photo", id)
+	check("ikki rol, ikki xil maydon", id, "reader", "masked", "mixed")
+
+	id = upload(admin)
+	good("N", "", "secret", id)
+	check("yaşirin maydon", id, "reader", "north", "mixed")
+
+	id = upload(admin)
+	good("S", "", "scan", id)
+	check("xususiyatdagi rasm", id, "reader", "masked")
+
+	id = upload(admin)
+	act("N", id, "")
+	check("hujjat sarlavhasi", id, "reader", "north", "mixed")
+	id = upload(admin)
+	act("S", "", id)
+	check("begona hujjat qatori", id, "reader", "masked")
+	act("N", "", id)
+	check("öz hujjati qatori", id, "reader", "masked", "north", "mixed")
+
+	id = upload(admin)
+	call("registr", "POST", "info-registers/Shelf", admin, map[string]any{"region": "S", "period": "2026-12-01T00:00:00Z", "plan": id})
+	check("maʼlumot registri", id, "reader")
+
+	id = upload(admin)
+	call("vazifa", "POST", "tasks/Check", admin, map[string]any{"title": "a", "photo": id})
+	check("vazifa", id, "reader")
+
+	id = upload(admin)
+	call("konstanta", "PUT", "constants", admin, map[string]any{"values": map[string]any{"logo": id}, "version": 0})
+	check("konstanta hammaga oçiq", id, "reader", "nobody", "masked", "north", "mixed")
+
+	id = upload(tokens["nobody"]) // forma hali saqlanmagan: yuklagan kişi rasmni körişi kerak
+	check("yuklagan kişi", id, "reader", "nobody")
+	if v := get(tokens["nobody"], id).Header.Get("Vary"); v != "Authorization" {
+		t.Errorf("Vary: %q - brauzer keşi rasmni boşqa foydalanuvçiga bermasin", v)
+	}
+}
+
+// Rasm maydoni bölişi mumkin bölgan har bir obyekt turi hisobga olinadi: tuşib qolgani rasmni hammadan yaşiradi.
+func TestImageSites_EveryKind(t *testing.T) {
+	img := []metadata.FieldDef{{Name: "p", Type: metadata.TypeString, Format: metadata.FormatImage}}
+	reg := &metadata.SchemaRegistry{
+		Catalogs:             map[string]*metadata.CatalogDef{"A": {Name: "A", Attributes: img}},
+		Documents:            map[string]*metadata.DocumentDef{"A": {Name: "A", HeaderFields: img, TabularOrder: []string{"r"}, TabularSections: map[string][]metadata.FieldDef{"r": img}}},
+		InformationRegisters: map[string]*metadata.InformationRegisterDef{"A": {Name: "A", Dimensions: img, Fields: img}},
+		Tasks:                map[string]*metadata.TaskDef{"A": {Name: "A", HeaderFields: img}},
+		Registers:            map[string]*metadata.RegisterDef{"A": {Name: "A", Dimensions: img, Resources: img, Attributes: img}},
+		AccountingRegisters:  map[string]*metadata.AccountingRegisterDef{"A": {Name: "A", Resources: img, Attributes: img}},
+		CalculationRegisters: map[string]*metadata.CalculationRegisterDef{"A": {Name: "A", Resources: img, Attributes: img}},
+	}
+	got := map[string]int{}
+	for _, st := range imageSites(reg, "x") {
+		got[st.group]++
+	}
+	for group, want := range map[string]int{metadata.PermCatalogs: 1, metadata.PermDocuments: 2, metadata.PermInfoRegisters: 2, metadata.PermTasks: 1,
+		metadata.PermRegisters: 3, metadata.PermAccountingRegisters: 2, metadata.PermCalcRegisters: 2} {
+		if got[group] != want {
+			t.Errorf("%s: %d ta joy, kutilgan %d", group, got[group], want)
+		}
+	}
+}
