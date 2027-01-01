@@ -15,6 +15,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sahifasida «baza nusxadan tiklangan» belgisi turadi. HTTP orqali bitta «Sinxronlaş» yetarli; faylda ikki tomonga bittadan ortiqça fayl kerak.
 - Hujjat raqami hisoblagiçi ham tiklanadi: ilgari keyingi hujjat band raqam olib, saqlanmay qolardi. Tiklangandan keyin band raqam bilan yozib
   ulgurilgan hujjatga yangi raqam beriladi (tarixda va almaşuv natijasida körinadi), şuning uçun tiklagaç avval sinxronlang.
+- **Zaxiradan tiklaş eski maʼlumotni qaytarib qöymaydi (O129).** Buzilgan `.db` fayli qölda öçirilgan yoki nomi almaştirilgan, yonidagi `-wal` esa
+  qolgan bölsa, SQLite uni tiklangan nusxa ustiga yozardi: dastur «baza tiklandi» derdi, baza esa yomon holatda oçilardi. Endi `-wal`, `-shm` va
+  `-journal` har doim `.before-restore-...` nomiga suriladi; surib bölmasa tiklaş xato beradi va joriy baza joyida qoladi.
+- Tiklanayotgan nusxaning öz yonida `-wal` bölsa (masalan `.before-restore-...` dan qaytiş), undagi oxirgi yozuvlar ham tiklanadi.
 - `-restore` nusxani avval yonidagi vaqtinça papkada tayyorlaydi: disk tölsa joriy bazaga tegilmaydi.
 - Ikkala bazada ham yangi platforma bölişi kerak: eskisi bilan tiklangan baza almaşmaydi va buni aytadi.
 - **Fiskal tasdiqni qölda yozib bölmaydi (O125).** `post_external` natija maydonlari (fiskal belgi, QR) oddiy saqlaşda ham qabul qilinardi: kassir

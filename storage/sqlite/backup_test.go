@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,7 +89,7 @@ func TestRestoreMarked(t *testing.T) {
 	before, _ := os.ReadFile(dbPath)
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := markRestored(canceled, out, time.Now()); err == nil {
+	if err := settle(canceled, out, time.Now(), true); err == nil {
 		t.Error("bekor bölgan belgi xatosiz")
 	}
 	if _, err := RestoreMarked(canceled, out, dbPath, time.Now()); err == nil {
@@ -118,6 +119,120 @@ func TestRestoreMarked(t *testing.T) {
 	defer func() { _ = e2.Close() }()
 	if v, _, err := e2.Setting(ctx, storage.SettingRestored); v == "" || err != nil {
 		t.Errorf("belgi: %q %v", v, err)
+	}
+}
+
+// crashed - elektr öçgan kompyuterdagi baza: fayllari işlab turgan paytdagi holatda köçirilgan, yozuvlarning köpi hali -wal da.
+func crashed(t *testing.T, from, to string) {
+	t.Helper()
+	for _, suffix := range []string{"", "-wal"} {
+		b, err := os.ReadFile(from + suffix)
+		if err != nil || len(b) == 0 {
+			t.Fatalf("%s: %d bayt, %v", suffix, len(b), err)
+		}
+		if err := os.WriteFile(to+suffix, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func itemCount(t *testing.T, path string) (n int) {
+	t.Helper()
+	e, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = e.Close() }()
+	if err := e.DB().QueryRow("SELECT count(*) FROM catalog_items").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Buzilgan .db qölda öçirilgan yoki nomi almaştirilgan, -wal esa qolgan (O129): SQLite uni tiklangan nusxa ustiga yozib, yomon maʼlumotni
+// qaytarardi, butunlik tekşiruvi ham "ok" derdi. Eski fayllar öçirilmaydi, çetga suriladi.
+func TestRestore_StaleWAL(t *testing.T) {
+	dir, work, e, _ := backupFixture(t)
+	ctx, now := context.Background(), time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	out, err := Backup(ctx, work, filepath.Join(dir, "nusxa.db"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := itemCount(t, out)
+	for range 5 {
+		seedCatalogRow(t, ctx, e, "Items", newUUID(), map[string]any{"code": newUUID(), "title": "yomon"})
+	}
+	for _, left := range [][]string{{"-wal"}, {"-wal", "-shm"}, {"-journal"}, {"", "-wal"}} {
+		db := filepath.Join(dir, "crash"+strings.Join(left, "")+".db")
+		crashed(t, work, db)
+		if left[0] != "" {
+			if err := os.Remove(db); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, suffix := range left {
+			if suffix == "-shm" || suffix == "-journal" {
+				if err := os.WriteFile(db+suffix, []byte("eski"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		moved, err := Restore(ctx, out, db, now)
+		if err != nil {
+			t.Fatalf("%v: %v", left, err)
+		}
+		if (moved != "") != (left[0] == "") {
+			t.Errorf("%v: çetga surilgan baza %q", left, moved)
+		}
+		for _, suffix := range left {
+			if _, err := os.Stat(db + ".before-restore-20261001-120000" + suffix); err != nil {
+				t.Errorf("%v: eski %q saqlanmagan: %v", left, suffix, err)
+			}
+			if _, err := os.Stat(db + suffix); suffix != "" && err == nil {
+				t.Errorf("%v: eski %q tiklangan baza yonida qoldi", left, suffix)
+			}
+		}
+		if n := itemCount(t, db); n != good {
+			t.Errorf("%v: tiklangan bazada %d yozuv, nusxada %d", left, n, good)
+		}
+	}
+
+	// -wal ni surib bölmasa tiklaş ötmaydi va joriy baza joyiga qaytadi.
+	db := filepath.Join(dir, "band.db")
+	crashed(t, work, db)
+	before, _ := os.ReadFile(db)
+	busy := filepath.Join(db+".before-restore-20261001-120000-wal", "x")
+	if err := os.MkdirAll(busy, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Restore(ctx, out, db, now); err == nil {
+		t.Error("eski -wal surilmagan, tiklaş esa ötdi")
+	}
+	if after, err := os.ReadFile(db); err != nil || !bytes.Equal(before, after) {
+		t.Errorf("joriy baza joyiga qaytmadi: %v", err)
+	}
+	_ = e.Close()
+}
+
+// Nusxaning öz yonida -wal bor (masalan ".before-restore-..." dan qaytiş): undagi yozuvlar ham tiklanadi.
+func TestRestore_BackupWithWAL(t *testing.T) {
+	dir, work, e, _ := backupFixture(t)
+	for range 3 {
+		seedCatalogRow(t, context.Background(), e, "Items", newUUID(), map[string]any{"code": newUUID(), "title": "oxirgi"})
+	}
+	old := filepath.Join(dir, "eski.db")
+	crashed(t, work, old)
+	want := 4 // backupFixture dagi bitta va uçtasi
+	_ = e.Close()
+	db := filepath.Join(dir, "yangi.db")
+	if _, err := Restore(context.Background(), old, db, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if n := itemCount(t, db); n != want {
+		t.Errorf("tiklangan bazada %d yozuv, kutilgan %d", n, want)
+	}
+	if n := itemCount(t, old); n != want {
+		t.Errorf("nusxaning özi özgardi: %d yozuv", n)
 	}
 }
 

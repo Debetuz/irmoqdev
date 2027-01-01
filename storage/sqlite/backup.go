@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -102,8 +103,8 @@ func Rotate(dir, prefix string, keep int) ([]string, error) {
 }
 
 // Restore — zaxira faylni dbPath o'rniga qo'yadi. Avval zaxira tekshiriladi (butunlik + IRMOQ
-// bazasi ekani); mavjud baza o'chirilmaydi, `<db>.before-restore-<vaqt>` nomiga o'tkaziladi va
-// shu yo'l qaytariladi. Ilova to'xtatilgan bo'lishi kerak (Windows'da ochiq fayl ko'chirilmaydi).
+// bazasi ekani); mavjud baza o'chirilmaydi, `<db>.before-restore-<vaqt>` nomiga o'tkaziladi (yöldoş -wal, -shm,
+// -journal fayllari ham, bazaning özi bölmasa ham) va shu yo'l qaytariladi ("" - baza yöq edi). Ilova to'xtatilgan bo'lishi kerak (Windows'da ochiq fayl ko'chirilmaydi).
 func Restore(ctx context.Context, backupPath, dbPath string, now time.Time) (string, error) {
 	return restore(ctx, backupPath, dbPath, now, false)
 }
@@ -132,38 +133,68 @@ func restore(ctx context.Context, backupPath, dbPath string, now time.Time, mark
 	if err := copyFile(backupPath, staged); err != nil {
 		return "", fmt.Errorf("restore: nusxalash: %w", err)
 	}
-	if mark {
-		if err := markRestored(ctx, staged, now); err != nil {
+	// Nusxaning öz yonida tugallanmagan jurnal bor (".before-restore-..." yoki qölda köçirilgan baza): oxirgi yozuvlar öşanda.
+	pending := false
+	for _, suffix := range []string{"-wal", "-journal"} {
+		if st, err := os.Stat(backupPath + suffix); err != nil || st.Size() == 0 {
+			continue
+		}
+		if err := copyFile(backupPath+suffix, staged+suffix); err != nil {
+			return "", fmt.Errorf("restore: nusxalash: %w", err)
+		}
+		pending = true
+	}
+	if mark || pending {
+		if err := settle(ctx, staged, now, mark); err != nil {
 			return "", err
 		}
 	}
-	var moved string
-	if _, err := os.Stat(dbPath); err == nil {
-		moved = dbPath + ".before-restore-" + now.Format("20060102-150405")
-		if err := os.Rename(dbPath, moved); err != nil {
-			return "", fmt.Errorf("restore: joriy bazani chetga surib bo'lmadi (ilova ishlayotgan bo'lishi mumkin): %w", err)
-		}
-		for _, suffix := range []string{"-wal", "-shm"} {
-			_ = os.Rename(dbPath+suffix, moved+suffix)
-		}
+	old := dbPath + ".before-restore-" + now.Format("20060102-150405")
+	back, err := moveAside(dbPath, old)
+	if err != nil {
+		return "", fmt.Errorf("restore: joriy bazani chetga surib bo'lmadi (ilova ishlayotgan bo'lishi mumkin): %w", err)
 	}
 	if err := os.Rename(staged, dbPath); err != nil {
-		if moved != "" { // joyiga qaytarish
-			for _, suffix := range []string{"", "-wal", "-shm"} {
-				_ = os.Rename(moved+suffix, dbPath+suffix)
-			}
-		}
+		back()
 		return "", fmt.Errorf("restore: nusxani joyiga qöyiş: %w", err)
 	}
-	return moved, nil
+	if _, err := os.Stat(old); err != nil {
+		return "", nil // bazaning özi yöq edi
+	}
+	return old, nil
 }
 
-func markRestored(ctx context.Context, path string, now time.Time) error {
+// moveAside - baza va uning yöldoş fayllarini to nomiga suradi; back - joyiga qaytaradi. Yöldoşlar bazaning özi bölmasa ham suriladi:
+// qolgan -wal (yoki -journal) ni SQLite yangi faylniki deb biladi va ustiga yozadi, butunlik tekşiruvi esa buni sezmaydi (O129).
+func moveAside(from, to string) (back func(), err error) {
+	var done []string
+	back = func() {
+		for _, suffix := range done {
+			_ = os.Rename(to+suffix, from+suffix)
+		}
+	}
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		if err := os.Rename(from+suffix, to+suffix); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			back()
+			return nil, err
+		}
+		done = append(done, suffix)
+	}
+	return back, nil
+}
+
+// settle - tayyorlangan nusxa bitta faylga yiğiladi (jurnalidagi yozuvlar bilan); mark - almaşuv belgisi qöyiladi.
+func settle(ctx context.Context, path string, now time.Time, mark bool) error {
 	e, err := Open(path)
 	if err != nil {
-		return fmt.Errorf("restore: almaşuv belgisi: %w", err)
+		return fmt.Errorf("restore: nusxani tayyorlaş: %w", err)
 	}
-	if err = e.SetSetting(ctx, storage.SettingRestored, now.UTC().Format(time.RFC3339)); err == nil {
+	if mark {
+		err = e.SetSetting(ctx, storage.SettingRestored, now.UTC().Format(time.RFC3339))
+	}
+	if err == nil {
 		var busy, log, done int
 		if err = e.DB().QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &done); err == nil && busy != 0 {
 			err = fmt.Errorf("nusxa band")
@@ -173,7 +204,7 @@ func markRestored(ctx context.Context, path string, now time.Time) error {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("restore: almaşuv belgisi: %w", err)
+		return fmt.Errorf("restore: nusxani tayyorlaş: %w", err)
 	}
 	return nil
 }

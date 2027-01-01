@@ -438,6 +438,9 @@ Global tahlil topilmalari (2027-01-01):
   xabar (`api/exchange_restored.go`), hisoblagiç (`storage.NumberRaiser`), `sqlite.RestoreMarked`. Testlar: `TestExchange_Restored*`, `TestRestoreMarked`.
   Qolgani: 256 MB dan katta töliq xabar qabul qilinmaydi (O86 j) - şunday baza tiklansa almaşuv töxtab turadi; PostgreSQL `pg_restore` belgi
   qöymaydi, yangi raqamlar eskisiga aynan teng kelsa sezilmaydi; filialning özi sezgan uçraşuv yozuvi markazdan qaytmaydi.
+- [x] O129 (2027-01-01). Muhim. `[Opus 5.6, medium]` `-restore`: `.db` bölmasa qolib ketgan `-wal` tiklangan nusxa ustiga yozilardi (global tahlil, M1). Endi yöldoş
+  fayllar har doim çetga suriladi (`moveAside`, `storage/sqlite/backup.go`), nusxaning öz `-wal` i esa hisobga olinadi (`settle`). Testlar:
+  `TestRestore_StaleWAL`, `TestRestore_BackupWithWAL`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
