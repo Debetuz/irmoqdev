@@ -84,6 +84,10 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 		writeError(w, fmt.Errorf("query parametri \"ledger\" majburiy va sxemadagi buxgalteriya registri bo'lishi kerak, olingani: %q", ledgerName))
 		return
 	}
+	if !principalOf(r).can(metadata.PermAccountingRegisters, ar.Name, metadata.ActionRead) { // mappings: run registrni öqiş huquqi emas (O132)
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "bu amal uchun ruxsat yo'q", "code": "forbidden"})
+		return
+	}
 	src, tgt := m.SourceChart(), m.TargetChart()
 	if ar.Chart() != src {
 		writeError(w, fmt.Errorf("ledger %q hisoblar rejasi %q — mapping %q manbasi %q bilan mos emas", ar.Name, chartName(ar.Chart()), m.Name, chartName(src)))
@@ -107,7 +111,22 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 			conds = append(conds, storage.Condition{Column: "period", Op: op, Value: t})
 		}
 	}
-	recs, err := s.Store.Find(r.Context(), storage.Query{Table: postgres.LedgerTable(ar.Name), Where: conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
+	acc, err := s.ledgerAllowed(r.Context(), principalOf(r), ar) // qator çeklovi - /ledgers/{name} dagidek
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	deny := false
+	if !acc.Unrestricted {
+		var cond storage.Condition
+		if cond, deny = ledgerScopeCond(acc); !deny {
+			conds = append(conds, cond)
+		}
+	}
+	var recs []storage.Record
+	if !deny {
+		recs, err = s.Store.Find(r.Context(), storage.Query{Table: postgres.LedgerTable(ar.Name), Where: conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
+	}
 	if err != nil {
 		writeError(w, fmt.Errorf("ledger %q: o'qishda xato: %w", ar.Name, err))
 		return
