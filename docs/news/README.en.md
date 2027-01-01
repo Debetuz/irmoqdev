@@ -39,3 +39,206 @@ Orderly exchange between several databases, a fuller chart of accounts, safer sa
 - Data typed while saving is no longer lost, and Configurator files survive a power cut
 
 Update databases that exchange data together. If there are three or more, mark the center first: without it the exchange stops.
+
+## 0.66.0 (2026-12-31)
+
+See where a script slows down, and open an existing query in the query builder
+
+- The measure button shows how many times each line of a script ran and how long it took. Nothing is written to the database
+- An existing query from a report or a script opens in the query builder, can be changed and goes back to its place
+- Shift+Alt+F tidies up code indentation, and there are ready-made snippets for conditions, loops, movements and queries
+- If a date is only partly entered, the application says so: previously such a date silently disappeared
+- On exit the application waits for a running scheduled job, and if it does not finish in time, the reason is kept in the job history
+- On a slow connection the choice list no longer reopens by itself and covers the next field
+
+## 0.65.0 (2026-12-31)
+
+The application warns about errors in advance, and you set the rules
+
+- Before a document is deleted or unposted, the application checks a condition: for example, a customer with sales cannot be marked for deletion
+- When a new document is opened, a script fills in its fields
+- If a field name is misspelled in a script, the Configurator shows the line and the correct name
+- The debugger now works in every script: step line by line, go into modules, inspect variables
+- A new register is added right in the Configurator with one button
+- A month with an unposted document cannot be closed: the application names the exact document
+- When an employee with limited rights saves a document, the account and the source document are no longer lost
+
+**Read before updating**
+If closing a month is refused, post the document named in the message or mark it for deletion. Previously such a month was closed without that document
+
+## 0.64.1 (2026-12-30)
+
+This version fixes errors in access rights and scripts
+
+- If a website or a bot repeats the same request, the response no longer contains fields that are now hidden
+- If a record has been deleted completely or is now restricted, the website or bot gets a clear message and no second record is created
+- Division by zero in a script no longer passes silently in one more case, and the message shows the line
+- An excessively long number format in a script gives a clear error instead of a wrong result
+- Taking part of a text works the same way in SQLite and PostgreSQL
+
+**Read before updating**
+If a configuration has a fraction where a whole number is required and it is included through `<<`, the application no longer opens it and shows the line with the error. Previously the number was rounded without warning
+
+## 0.64.0 (2026-12-30)
+
+One button now shows which entries a document has made
+
+- The Dr/Cr button opens the accounting entries and register movements of a document in one window, both from the list and from the document itself
+- In an application without accounting the same button is called Movements
+- At the cash desk, pressing Enter while search is open over the payment window does not post the receipt
+- While any window is open, Ctrl+S and Ctrl+Enter do not touch the document behind it
+- If an Excel file has columns with the same name, they are told apart by number
+- If two servers work with one database, an exchange does not send a half-finished document
+
+We recommend this update to everyone who works at a cash desk
+
+## 0.63.6 (2026-12-30)
+
+This version fixes errors in access rights and Excel import
+
+- An employee with some fields hidden can now add a new customer or item
+- The value of a hidden field is not shown in error messages either
+- If an employee's login is deleted and another employee is created with the same name, the old settings are not passed on
+- During an Excel import the old file is no longer written while the new one is being read
+- All action names in the document history are in plain language
+
+**Read before updating**
+In Savdo a storekeeper can now post documents only with today's or a later date, and cannot unpost or change a posted document. Give this right to a trusted employee through a separate role
+
+## 0.63.5 (2026-12-30)
+
+This version fixes errors in month closing
+
+- If another employee posts, unposts or edits a document of the month while it is being closed, the application notices and repeats the calculation with the new data
+- Even if the month is closed at 10:00, documents from that evening are included
+- Undoing a month closing does not change a lock date that another user has just set
+- If two documents closed the same day, only the last one reopens the period
+
+**Please check**
+If the time of your month-closing document is earlier than 23:59, check that later documents of that day were included. The update does not recalculate months closed earlier
+
+## 0.63.4 (2026-12-29)
+
+- 50,000 pasted from an English Excel or loaded from CSV no longer becomes 50. The application works out the number format from the other numbers in the table, and asks you if it cannot: 50000 or 50
+- Calculation entries are neither written to nor removed from a closed period before the lock date: recalculation, unposting and edits are refused
+- PostgreSQL: while the month-closing document is being edited, other employees can post documents without waiting
+- The Configurator tree now also shows BI charts, datasets, exchange plans, scheduled jobs, update handlers and document extensions
+
+**Please check**
+If you pasted rows from an English Excel before, check their amounts: they may have been written 1,000 times smaller. The update does not fix old records
+
+## 0.63.3 (2026-12-29)
+
+- Savdo can now be downloaded ready to use: Savdo-windows-amd64.zip. Unpack the archive into a folder and run Savdo.exe, no server or internet needed. Free of charge
+- The archive contains short instructions (OQING.txt, in Uzbek): first steps and how to update
+- If you build a new application with an AI assistant, at the end it offers a short text for showing it in the group. Nothing is sent automatically: you read the text and post it yourself if you wish
+
+**When you open Savdo for the first time**
+First enter the document that sets the tax regime in the Settings section: without it receipts, sales and cashier receipts cannot be posted
+
+## 0.63.2 (2026-12-29)
+
+- If a receipt is moved to a later date, reduced or unposted, the application says from which day, what and how much is short
+- In the English interface amounts and quantities became 1,000 times smaller on saving (50 instead of 50,000). Fixed
+- Month closing, transfers between charts of accounts and payroll recalculation write the correct amount even if they coincide with another document
+- If the network goes silent with a PostgreSQL database, other people's work is not held up for long
+- Savdo 2.1: the tax regime is stored with a date, so reposting an old document does not recalculate it under the new regime
+- Savdo: if several items are short in a sale, all of them are listed in one message
+- Savdo: a receipt of the second organization uses its own VAT rate
+
+**Before updating**
+1. After moving to Savdo 2.1, first enter the document that sets the tax regime: without it receipts, sales and cashier receipts cannot be posted
+2. If you worked in the English interface, check documents with amounts from 1,000 to 999,999: the update does not fix what was saved incorrectly before
+
+## 0.63.1 (2026-12-29)
+
+- The chart of accounts now contains only the list of accounts, so the one you need is easier to find
+- The trial balance has moved to its own page, opened with the Trial balance button above the chart. Group totals and the balance date are there too
+
+You do not need to change your configuration. If you are updating from version 0.62.0 or earlier, first read the "Before updating" section for version 0.63.0.
+
+## 0.63.0 (2026-12-28)
+
+- Editing a posted document is now a single indivisible operation: either everything is written or nothing changes
+- If the edit is rejected, the connection drops or the application stops, the document, stock and cost stay as they were
+- While one person is saving a document, others do not see a half-finished state in lists and reports
+- Posted documents are saved faster: a 100-row document in a PostgreSQL database takes 45 milliseconds instead of 115
+- If saving fails, the message says what state the document is in and what to do next
+- If the cost of a sale recorded at the same moment as a receipt becomes outdated, the application now knows it and asks for reposting
+
+**Before updating**
+1. Very slow documents: if saving takes longer than 4 seconds in SQLite or 15 seconds in PostgreSQL, the edit is not written. Unpost such a document, change it and post it again
+2. If many people edit posted documents with exactly the same items at once in a PostgreSQL database, saving may be slower than before
+3. If a register in an SQLite database has a `type: uuid` dimension, do not update yet from version 0.60.3 or earlier. Savdo and Korxona have no such dimensions
+
+## 0.62.0 (2026-12-28)
+
+- An approval applies to exactly the version of the document that was reviewed: a document changed later cannot be posted under the old approval
+- If the connection drops or the application stops while a posted document is being edited, it does not stay a draft: the application restores it or puts it on a list with the reason
+- If reposting stops, everyone can see it and knows whom to contact
+- Even if someone edits a document while databases are exchanging data, the other database receives the correct state
+- Journals have the same menu as document lists: post, copy, print form, history, mark for deletion
+- Journals fit a laptop screen, and documents marked for deletion stay in place, crossed out
+- Document forms are more compact, and you can set the spacing between blocks
+
+**Before updating**
+1. If a document that requires approval has been approved or submitted but not yet posted, it must be submitted again after the update. Post such documents beforehand if you can
+2. If a register in an SQLite database has a `type: uuid` dimension, do not update yet from version 0.60.3 or earlier: an old balance written in capital letters may not be found. Savdo and Korxona have no such dimensions
+
+## 0.61.0 (2026-12-28)
+
+- Employees see only what they are allowed to: restricted names no longer appear in print forms, Excel, reports, history or error messages
+- When an employee is removed or disabled, their open window loses access immediately and Telegram messages stop
+- If stock is short, all the short rows are listed in one message
+- More accurate stock: documents posted at the same time cannot drive a balance negative
+- Savdo: printing of cash receipt and cash payment orders, and an invoice form in four languages
+- On the cashier screen an item whose price has not loaded yet can no longer be sold for zero
+- If setting up a new database is interrupted halfway, no half-finished database is left behind
+
+**Before updating**
+1. Application developers should run `irmoq check` and `irmoq test`: the check is stricter, and errors that went unnoticed will now show up
+2. Some employees need to reconnect their Telegram chat: chats connected before users and passwords were set up no longer work
+3. External programs connected to IrmoqDev must encode values in the address correctly (URL encoding), otherwise the request is rejected
+4. If a register in an SQLite database has a `type: uuid` dimension, do not update yet: an old balance written in capital letters may not be found. Savdo and Korxona have no such dimensions
+
+## 0.60.3 (2026-12-27)
+
+- The top bar works properly on tablets and in narrow windows: the System and Home buttons stay visible even if the application name is long
+- On the first start with a new empty database, the application clearly tells you what to do
+- For application developers: `irmoq check` now finds invalid values in report styling and choice filters, and modules that import each other in a circle. A configuration with such values no longer loads, so run `irmoq check` before updating
+- For application developers: `irmoq mcp` shows every object type of the configuration
+
+## 0.60.2 (2026-12-27)
+
+- Reducing a posted receipt no longer drives stock negative: if the goods are already sold, the change is refused
+- The application no longer freezes when many people post documents at the same time (PostgreSQL database)
+- Entering a number cell selects the old value, so the new number replaces it
+- Debt and reservation reports show the latest state every time they are opened
+- Documents cannot be written to a closed period, and changing a password ends old sessions
+- For application developers: a report grouped by a constant, such as `GROUP BY 'Total'`, now fails the check. Run `irmoq check` before updating
+
+## 0.60.1 (2026-12-27)
+
+- Mark for deletion now takes one click: if the document is posted, it is unposted automatically with no extra question
+- A marked document stays in the list, crossed out, and the mark can be removed. If you do not need such documents, hide them in the More menu
+- A receipt can be unposted even if the same batch received more goods later. It is refused only if goods from that batch have already been issued
+- Save and post is now the first button of a document, next to Save and Post and close
+
+## 0.60.0 (2026-12-27)
+
+- A document can be saved before it is complete: the rows you entered are kept and you fill in the rest later
+- Save tells you which fields are still empty, while Post requires all of them and highlights empty cells in red
+- Unfinished documents are marked as incomplete in lists and journals
+- An amount that was not entered is no longer printed as zero
+- Enabled separately for each document type: `incomplete_drafts: true`. If you do not enable it, nothing changes
+
+## 0.59.0 (2026-12-27)
+
+- Handier lists: the New button comes first on the left, Post is always visible, a filter applies as soon as you choose it
+- A page for posting many documents at once by period and type
+- If a backdated issue leaves stock short, the application warns you right away
+- Finer access rights: posting, unposting, editing posted documents and backdating are granted separately
+- You can see who is editing a document
+- The application names the exact document that prevents a marked record from being deleted
+- The time of a backdated document is set by a rule
+- Reposting touches only documents whose result depends on order, separately for each warehouse if you wish

@@ -59,7 +59,7 @@ func TestReleaseNotes(t *testing.T) {
 		}
 	}
 	write("CHANGELOG.md", "# X\r\n\r\n## 1.2.0 (2027-02-03)\r\n\r\n- **Bir.** boşi\r\n  davomi.\r\n- ikki\r\n\r\n```\r\na\r\nb\r\n```\r\nabzas\r\noxiri\r\n\r\n## 1.1.0 (2027-01-01)\r\n\r\n- eski\r\n")
-	write("telegram/v1.2.0.md", "---\n**IrmoqDev 1.2.0 чиқди**\n\n🔹 бир\n🔹 икки\n\nЮклаб олиш: "+repoURL+"/releases\n===\n**S**\n\nbir\n===\n**З**\n\nодин\n===\n**T**\n\none")
+	write("telegram/v1.2.0.md", "---\n**IrmoqDev 1.2.0 чиқди**\n\n🔹 бир\n🔹 икки\n\nЮклаб олиш: "+repoURL+"/releases\n===\n**S**\n\nbir\n===\n**З**\n\nодин\n\nРаньше [здесь](https://t.me/irmoqdev/46)\n===\n**T**\n\none")
 	got, err := releaseNotes(root, "v1.2.0")
 	if err != nil {
 		t.Fatal(err)
