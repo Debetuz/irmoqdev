@@ -244,7 +244,7 @@ func TestPostGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	began := make(chan bool, 1)
-	go func() { began <- g.begin() }()
+	go func() { began <- g.begin() == nil }()
 	for !g.busy() {
 		time.Sleep(time.Millisecond)
 	}
@@ -266,7 +266,7 @@ func TestPostGate(t *testing.T) {
 	if !<-began {
 		t.Error("begin false qaytardi")
 	}
-	if g.begin() {
+	if g.begin() == nil {
 		t.Error("ikkinçi qayta ötkaziş boşlandi")
 	}
 	g.end()

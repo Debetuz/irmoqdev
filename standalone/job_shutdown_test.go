@@ -91,8 +91,12 @@ func TestRun_ShutdownWaitsForJob(t *testing.T) {
 	jobGrace = time.Minute
 	defer func() { jobGrace = old }()
 	db := filepath.Join(testutil.TempDir(t), "app.db")
-	url, stop := startApp(t, everyMinute("for i := 0; i < 10000000; i++ {}\ncatalogs.Items.add({title: \"tungi\"})"), db)
+	gate, release := heldAnswer(t)
+	fs := everyMinute("http.get(\"" + gate + "\")\ncatalogs.Items.add({title: \"tungi\"})")
+	fs["app.yaml"] = &fstest.MapFile{Data: []byte("kind: app\nhttp_allowed_domains: [127.0.0.1]\n")}
+	url, stop := startApp(t, fs, db)
 	jobRunning(t, url, "Tick")
+	go releaseAtStop(url, release)
 	stopped := time.Now()
 	if err := stop(); err != nil {
 		t.Fatalf("yopiliş: %v", err)
@@ -261,20 +265,38 @@ func runBackground(t *testing.T, url string) {
 	}
 }
 
+// heldAnswer - javobi release gaça uşlab turiladigan manzil: işlov uni kutadi, şuning uçun iş protsessor tezligidan qatʼi nazar
+// yopiliş boşlangandan keyin tugaydi.
+func heldAnswer(t *testing.T) (url string, release func()) {
+	hold := make(chan struct{})
+	release = sync.OnceFunc(func() { close(hold) })
+	gate := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hold }))
+	t.Cleanup(gate.Close)
+	t.Cleanup(release) // Close javobni kutadi: test yarmida yiqilsa ham oçilsin
+	return gate.URL, release
+}
+
+// releaseAtStop - yangi ulaniş olinmay qolgaç (yopiliş boşlandi) release ni çaqiradi.
+func releaseAtStop(url string, release func()) {
+	defer release()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		resp, err := http.Get(url + "/api/v1/schema")
+		if err != nil {
+			return
+		}
+		_ = resp.Body.Close()
+	}
+}
+
 // O92: foydalanuvçi boşlagan fon işi ham baza yopilişidan oldin tugaydi. Avval u kutilmasdi, natijasi yöqolardi.
 func TestRun_ShutdownWaitsForBackground(t *testing.T) {
-	// "kutiladi": işlov şu sörov javobini kutib turadi, javob esa yopiliş boşlangandan keyin keladi.
-	hold := make(chan struct{})
-	release := sync.OnceFunc(func() { close(hold) })
-	gate := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hold }))
-	defer gate.Close()
-	defer release() // Close javobni kutadi: test yarmida yiqilsa ham oçilsin
+	gate, release := heldAnswer(t)
 	for _, c := range []struct {
 		name, script string
 		grace        time.Duration
 		items        int
 	}{
-		{"kutiladi", "http.get(\"" + gate.URL + "\")\ncatalogs.Items.add({title: \"fon\"})", time.Minute, 1},
+		{"kutiladi", "http.get(\"" + gate + "\")\ncatalogs.Items.add({title: \"fon\"})", time.Minute, 1},
 		{"ulgurmasa töxtatiladi", "catalogs.Items.add({title: \"fon\"})\nfor true {}", 50 * time.Millisecond, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -288,16 +310,7 @@ func TestRun_ShutdownWaitsForBackground(t *testing.T) {
 			url, stop := startApp(t, fs, db)
 			runBackground(t, url)
 			if c.items > 0 {
-				go func() {
-					defer release()
-					for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
-						resp, err := http.Get(url + "/api/v1/schema")
-						if err != nil { // yangi ulaniş olinmayapti: yopiliş boşlandi
-							return
-						}
-						_ = resp.Body.Close()
-					}
-				}()
+				go releaseAtStop(url, release)
 			}
 			if err := stop(); err != nil {
 				t.Fatalf("yopiliş: %v", err)

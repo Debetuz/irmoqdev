@@ -7480,6 +7480,58 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **`docs/news/` bugungi kunga bog'liq emas**: sanasi oxirgi relizdan keyingi post unga keyingi relizda tuşadi. Aks holda sahifa testi kun almaşişi bilan yiqilardi.
 - Sahifada va relizda loyiha nomi - IrmoqDev. Buyruq va fayl nomlari (`irmoq.exe`, `IRMOQ_...`) özgarmaydi.
 
+## Bazadagi qatlam: bir neça fayl bitta tranzaksiyada (O117, 2027-01-01)
+
+- **Ikki rejim - ikki yöl.** Papkada tranzaksiya yöq, şuning uçun u yerda reja fayli (`pending.json`) qoladi. Bazadagi qatlamda esa baza tranzaksiyasi
+  yetarli: `ConfigLayerStore.ChangeConfigLayerFiles`. Umumiy oqim (`swapSchemaFiles`) farqni bilmaydi, uni `schemaFiles.prepare` yaşiradi.
+- **Bekor qiliş mazmunni emas, qatorni tiklaydi.** Mazmundan qayta yozilsa `base_hash` hozirgi asosdan hisoblanar va yetkazuvçi yangilanişi bilan
+  ziddiyat körinmay qolardi.
+- **Qaytariş xatosi asosiy xatoga qöşiladi**, örnini bosmaydi: foydalanuvçi avval nima uçun rad etilganini, keyin holat tiklanmaganini köradi.
+- **Yordam matni sxema tekşiruvidan ötmaydi**: u sxemaga kirmaydi, tekşiruv esa boşqa fayldagi xato tufayli uni saqlaşga yöl qöymasdi.
+- «Yetkazuvçi variantini oliş» avval sxemani tekşiradi, keyin nusxani öçiradi: öçirib, xatoda qaytarişning hojati yöq.
+
+## Almaşinuvda hujjatlar bog'lanişi (O118, 2027-01-01)
+
+- **Bog'laniş mazmun emas.** U solişturişga kirmaydi (`canon`): eski bazalar yangilangaç hamma hujjat «özgargan» bölib körinmaydi va qayta ötkazilmaydi.
+- **Faqat qöşiladi.** «Şu hujjat undan yaratilgan» degan fakt özgarmaydi, şuning uçun xabarda yöqligi öçiriş degani emas, uçraşgan tahrirda esa
+  qaysi tomon tanlanişidan qatʼi nazar yoziladi.
+- **Rejaga kirmagan ota yuborilmaydi**: u hujjat narigi bazada heç qaçon bölmaydi.
+- **Format raqami oşirilmadi.** Eski platforma notaniş maydonni tuşirib qoldiradi, hujjatlar avvalgidek almaşinadi; keyin töliq almaşuv yetişmaganini qöşadi.
+
+## Yaşirin maydon skript va dataset orqali körinişi: ogohlantiriş (O119, 2027-01-01)
+
+**Loyiha qarori (2027-01-01): skript töliq yozuvni köraveradi, `irmoq check` esa qiymat rolga körinadigan joyga çiqsa ogohlantiradi.**
+
+- **Rad etilgan yöl:** skriptga maskalangan maʼlumot beriş. Tannarxga tayangan hisob-kitob rolga qarab boşqaça çiqardi yoki yiqilardi.
+- **Xato emas, ogohlantiriş:** baʼzan muallif buni ataylab qiladi (kassirga faqat yakuniy narx). Çiqiş kodi 0 qoladi.
+- **Faqat şu natijani köra oladigan rol aytiladi:** ötkazmaydigan rolga `post_question` matni, yangi hujjat yarata olmaydiganga «asosida» natijasi bormaydi.
+  Huquq serverdagidek hamma roldan yiğiladi, şuning uçun yaşirgan rol yana ikkita rol bilan birga qaraladi (`leaksTo`): biri yaşirib, boşqasi yozişga
+  yoki datasetga ruxsat bersa ham aytiladi. Maydonning özini oçadigan rol bilan birga esa yaşiradigan narsa qolmaydi.
+- **Nişon maydonini öşa rol ham yaşirsa - ogohlantiriş yöq.** Solişturiş (`cost > 5`) va `COUNT` ham qiymatni aytmaydi.
+- **Forma skriptlari va çop maketi tekşirilmaydi:** birinçisiga qiymatni forma beradi, ikkinçisiga yaşirin maydon olib taşlangan holda beriladi.
+- **O71 ham şu qaror bilan yopildi:** `before_delete`, `before_unpost`, `before_write` dagi xabar aytiladi, `on_open` dagi sörov natijasi esa yöq.
+- **Çegara:** sörov natijasi, modul funksiyasi va qayta yozilgan özgaruvçi orqali kelgan qiymat aytilmaydi. Yolg'on ogohlantiriş ötkazib yuborilganidan
+  yomonroq: odam hammasini öqimay qöyadi.
+
+## Yopiliş, yangilaş va kutayotgan on_change çegaralari (2027-01-01)
+
+0.68.0 dan keyingi Codex tekşiruvi topilmalari.
+
+- **Yopilişda hamma ulaniş birdan yopilmaydi** (`http.Server.Close`): `inFlight` nolga tuşgan bölsa ham javob hali yozilayotgan bölişi mumkin. Faqat
+  sörov yuborilmagan (`StateNew`) ulanişlar yopiladi; ularni `TrackConns` sanaydi, u `Serve` dan oldin çaqiriladi.
+- **Yangilaş oldidan tekşiriş va taqiqlaş bitta qadam** (`ReserveRestart`, `selfupdate.Host.Reserve`). `Busy` ning özi yetmasdi: tekşiruv bilan
+  fayl almaşişi orasida boşlangan iş uzilardi. Yangilaş yiqilsa taqiq olinadi. `Busy` qoldi: yuklab olişdan oldin va jarayon tugaşini kutişda kerak.
+- **Bekor bölgan ctx bilan öqilgan sozlama - maʼlumot emas.** `jobSetting` xatoda standart qiymatni beradi, şuning uçun jadval işni boşlaşdan oldin
+  `ctx.Err()` ni, dataset esa öqiş xatosini alohida tekşiradi.
+- **Bekor qiliş va yozişga ötiş bitta qulf ostida** (`enterWrite`): foydalanuvçiga «bekor qilindi» deyilgan iş yozmaydi.
+- **Sinxronlaş bekor bölgandan keyingi xato turiga qarab ajratiladi**, ctx holatiga qarab emas: boşlangan hujjat oxirigaça yoziladi va haqiqiy xato beradi.
+- **Kutayotgan on_change navbat boşida turadi** (`deferred`), alohida röyxatda emas: undan keyingilari ham kutadi. Aks holda keyingi maydonning hisobi
+  oldinga ötar, kutgani esa uning natijasini eski tartibda bosib ketardi.
+  Boşqa jadvaldagi çala sana ham kutiladi (skript uni öqişi mumkin, sörovda esa böş ketardi), qatori öçirilgan iş navbatdan tuşadi. Sanada fokus turganda ham kutiladi: yilning birinçi
+  raqamidan keyin sana "töliq" körinadi. Saqlaş fokusga qaramaydi. Fokus köçgaç tekşiriladi (hodisadan keyin): Ctrl+Delete uni qöşni qatorga qator öçgandan keyin ötkazadi.
+- **Jonli yangilaş rejalangan manziliga bog'langan**; tayyor körinişga körinib turgan panelni köçiriş esa faqat qöyiş paytida (`view.onCommit`):
+  köriniş taşlansa panel eski sahifada qoladi.
+
 ## Hisobot konstruktorida köriş (O120, 2027-01-01)
 
 - **Alohida çizuvçi ham, alohida hisoblagiç ham yöq.** `POST /configurator/reports/{nom}/preview` saqlaşdagi matnni yiğadi (`mergeReport`), sxema

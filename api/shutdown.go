@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"sort"
@@ -42,13 +43,15 @@ func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration,
 	s.jobs().cancelKind(bgKindExport, errJobShutdown)
 	stopJobs := time.AfterFunc(jobGrace, func() { s.jobs().cancelAll(errJobShutdown) })
 	defer stopJobs.Stop()
-	shut := func(grace time.Duration) error {
-		ctx, cancel := context.WithTimeout(context.Background(), grace)
+	wait := func(grace time.Duration) error {
+		ctx, cancel := context.WithTimeout(context.Background(), min(grace, time.Until(end))) // umumiy muddatdan oşmaydi
 		defer cancel()
-		err := hs.Shutdown(ctx)
-		if errors.Is(err, context.DeadlineExceeded) && s.inFlight.Load() == 0 {
-			// Faqat sörov yuborilmagan ulanişlar qoldi (brauzer ehtiyot uçun oçadi): http.Server ularni 5 soniyagaça band hisoblaydi.
-			return hs.Close()
+		return hs.Shutdown(ctx)
+	}
+	shut := func(grace time.Duration) error {
+		err := wait(grace)
+		if errors.Is(err, context.DeadlineExceeded) && s.closeUnused() > 0 {
+			err = wait(answerGrace)
 		}
 		return err
 	}
@@ -74,6 +77,33 @@ func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration,
 	return err
 }
 
+// TrackConns - sörov yuborilmagan ulanişlar hisobi (brauzer ularni ehtiyot uçun oçadi): http.Server ularni yopilişda 5
+// soniyagaça band hisoblaydi, biz esa ajratib yopamiz (closeUnused). Hamma ulanişni birdan yopiş mumkin emas: javobi hali
+// yozilayotgani ham uzilardi. hs.Serve dan OLDIN çaqiriladi.
+func (s *Server) TrackConns(hs *http.Server) {
+	next := hs.ConnState
+	hs.ConnState = func(c net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			s.unused.Store(c, true)
+		} else {
+			s.unused.Delete(c)
+		}
+		if next != nil {
+			next(c, st)
+		}
+	}
+}
+
+// closeUnused - sörov yuborilmagan ulanişlarni yopadi, neçtaligini qaytaradi.
+func (s *Server) closeUnused() (n int) {
+	s.unused.Range(func(c, _ any) bool {
+		_ = c.(net.Conn).Close()
+		n++
+		return true
+	})
+	return n
+}
+
 // unfinished - yopilişda kutiladigan işlar: reglament va fon işlari, dataset yangilaş, hujjatlarni qayta ötkaziş.
 func (s *Server) unfinished() []string {
 	out := s.jobs().names()
@@ -85,6 +115,39 @@ func (s *Server) unfinished() []string {
 
 // WorkRunning - reglament, dataset, qayta ötkaziş yoki fon işi ketmoqda: dasturni yangilaş (qayta işga tuşiriş) mumkin emas.
 func (s *Server) WorkRunning() bool { return len(s.unfinished()) > 0 }
+
+// ReserveRestart - dasturni yangilaş (qayta işga tuşiriş) oldidan: iş ketmayotgan bölsa yangisi ham boşlanmaydi, bitta qulf
+// ostida. Alohida tekşirilsa, tekşiruv bilan fayl almaşişi orasida iş boşlanib, yarmida uzilardi. Yangilaş yiqilsa release.
+func (s *Server) ReserveRestart() (release func(), err error) {
+	st := s.jobs()
+	if err := st.reserve(); err != nil {
+		return nil, err
+	}
+	if !s.gate.reserve(true) {
+		st.unreserve()
+		return nil, errRepostRunning
+	}
+	return func() { s.gate.reserve(false); st.unreserve() }, nil
+}
+
+func (st *jobState) reserve() error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.stopping || st.reserved {
+		return errJobsStopping
+	}
+	if len(st.running) > 0 {
+		return errWorkRunning
+	}
+	st.reserved = true
+	return nil
+}
+
+func (st *jobState) unreserve() {
+	st.mu.Lock()
+	st.reserved = false
+	st.mu.Unlock()
+}
 
 type jobCtxKey struct{}
 
@@ -101,7 +164,7 @@ func recoverJob(name string, err *error) {
 func (st *jobState) begin(ctx context.Context, name string) (_ context.Context, end func(), err error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if st.stopping {
+	if st.stopping || st.reserved {
 		return nil, nil, errJobsStopping
 	}
 	if st.running[name] != nil {

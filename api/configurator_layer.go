@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -187,13 +188,13 @@ func (s *Server) handleLayerResolve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "vendor":
-		if err := l.store.DeleteConfigLayerFile(ctx, rel); err != nil {
-			writeError(w, err)
+		delete(m, rel)
+		if _, err := metadata.LoadFS(metadata.NewOverlayFS(l.base, layerMapFS(m)), "."); err != nil {
+			writeError(w, fmt.Errorf("yetkazuvchi varianti bilan sxema yuklanmadi (heç narsa özgarmadi): %w", err))
 			return
 		}
-		if _, err := l.Load(); err != nil {
-			_ = l.store.PutConfigLayerFile(ctx, f)
-			writeError(w, fmt.Errorf("yetkazuvchi varianti bilan sxema yuklanmadi (o'zgarish bekor qilindi): %w", err))
+		if err := l.store.DeleteConfigLayerFile(ctx, rel); err != nil {
+			writeError(w, err)
 			return
 		}
 	default:

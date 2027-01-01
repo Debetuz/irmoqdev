@@ -183,15 +183,20 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 	var errs []onecDocSyncErr
 	nErr := 0
 	stopped := false // sinxronlaş bekor bölib, hujjatlar qoldi: ular xato emas, keyingi safar olinadi
+	// canceled - e sinxronlaş bekor bölganidan. Bekor bölgandan keyin ham haqiqiy xato çiqadi: boşlangan hujjat oxirigaça yoziladi.
+	canceled := func(e error) bool {
+		ctx := r.Context()
+		return ctx.Err() != nil && (errors.Is(e, ctx.Err()) || errors.Is(e, context.Cause(ctx)) || errors.Is(e, businesslogic.ErrCanceled))
+	}
 	addErr := func(row map[string]any, e error) {
-		if r.Context().Err() != nil {
+		if canceled(e) {
 			stopped = true
 			return
 		}
 		nErr++
 		if len(errs) < onecDocSyncErrMax {
 			errs = append(errs, onecDocSyncErr{Key: strings.ToLower(asString(row["Ref_Key"])), Number: asString(row["Number"]),
-				Date: onecWall(row["Date"]), Error: s.causeText(r.Context(), e)})
+				Date: onecWall(row["Date"]), Error: s.causeText(context.WithoutCancel(r.Context()), e)})
 		}
 	}
 	missingFields := map[string]int{}
@@ -284,8 +289,10 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		}
 		out["ready"], out["create_elements"] = ok, elements
 		if len(rv.pending) > 0 {
-			if _, _, err := s.onecPrepareCreate(r, rv.pending); err != nil {
-				out["elements_error"] = s.causeText(r.Context(), err)
+			if _, _, err := s.onecPrepareCreate(r, rv.pending); canceled(err) {
+				stopped = true
+			} else if err != nil {
+				out["elements_error"] = s.causeText(context.WithoutCancel(r.Context()), err)
 			}
 		}
 	} else {

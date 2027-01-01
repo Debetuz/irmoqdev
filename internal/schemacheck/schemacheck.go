@@ -59,6 +59,7 @@ func Check(fsys fs.FS, only ...string) []Problem {
 	modules := readModules(fsys)
 	out = append(out, roleWarnings(reg, tree, files)...)
 	fc := newFieldChecks(reg, modules)
+	out = append(out, fc.datasetWarnings(tree, files)...)
 	for _, rel := range files {
 		out = append(out, checkFile(fsys, rel, modules, ix, tree, fc)...)
 	}

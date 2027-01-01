@@ -69,12 +69,31 @@ func Uninstall(name string) error {
 	}
 	defer s.Close()
 	if st, err := s.Query(); err == nil && st.State != svc.Stopped {
-		_, _ = s.Control(svc.Stop)
-		if !waitStopped(s) {
-			return fmt.Errorf("xizmat %v ichida to'xtamadi", stopLimit)
+		if err := stopService(s); err != nil {
+			return err
 		}
 	}
 	return s.Delete()
+}
+
+// controller - xizmatning töxtatişga kerak qismi (mgr.Service).
+type controller interface {
+	Control(svc.Cmd) (svc.Status, error)
+	Query() (svc.Status, error)
+}
+
+// stopService - xizmatni töxtatadi va kutadi. Buyruq qabul qilinmasa xato darhol qaytadi (avval 12 daqiqa bekorga kutilardi);
+// orada özi töxtagan yoki töxtayotgan bölsa - xato emas.
+func stopService(s controller) error {
+	if _, err := s.Control(svc.Stop); err != nil {
+		if st, qerr := s.Query(); qerr != nil || (st.State != svc.Stopped && st.State != svc.StopPending) {
+			return fmt.Errorf("xizmatni töxtatib bölmadi: %w", err)
+		}
+	}
+	if !waitStopped(s) {
+		return fmt.Errorf("xizmat %v ichida to'xtamadi", stopLimit)
+	}
+	return nil
 }
 
 // Start — xizmatni ishga tushiradi.
@@ -160,7 +179,7 @@ func Status(name string) (string, error) {
 const stopLimit = 12 * time.Minute
 
 // waitStopped - xizmat töxtaşini kutadi; uzoq çözilsa sababini yozadi.
-func waitStopped(s *mgr.Service) bool {
+func waitStopped(s controller) bool {
 	if waitState(s, svc.Stopped, 15*time.Second) {
 		return true
 	}
@@ -168,7 +187,7 @@ func waitStopped(s *mgr.Service) bool {
 	return waitState(s, svc.Stopped, stopLimit)
 }
 
-func waitState(s *mgr.Service, want svc.State, limit time.Duration) bool {
+func waitState(s controller, want svc.State, limit time.Duration) bool {
 	deadline := time.Now().Add(limit)
 	for time.Now().Before(deadline) {
 		st, err := s.Query()

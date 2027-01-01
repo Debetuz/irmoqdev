@@ -84,6 +84,7 @@ form_commands:
 	// Rasm va xususiyat ham.
 	p.until("rasm", `(async () => { const c = document.createElement("canvas"); c.width = c.height = 2; const blob = await new Promise((r) => c.toBlob(r, "image/png"));
 		const dt = new DataTransfer(); dt.items.add(new File([blob], "a.png", { type: "image/png" })); const f = document.querySelector("main .img-input input[type=file]"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`)
+	p.until("rasm körindi", `document.querySelector("main .img-input img")?.naturalWidth === 2`) // kelgan rasm formani suradi: bosiş boşqa joyga tuşardi
 	p.fill("rang", color, "kök")
 	p.tab()
 	p.until("hammasi bordi", status+`.value === 'matnli rasmli {"color":"kök"}'`)

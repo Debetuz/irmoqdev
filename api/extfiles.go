@@ -145,7 +145,7 @@ func (s *Server) applyExtFiles(r *http.Request, sf schemaFiles, writes map[strin
 	}
 	_, err = s.reloadSchema(r, loadOrNil(sf), false)
 	if err != nil && !errors.Is(err, errReloadUnfinished) {
-		rollback()
+		return rollback(err)
 	}
 	return err
 }

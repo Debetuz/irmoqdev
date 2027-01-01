@@ -253,3 +253,44 @@ func TestNormalize_NoFloat(t *testing.T) {
 		t.Errorf("normalize = %s", b)
 	}
 }
+
+// cancelBody - birinçi öqişdayoq sörovni bekor qiladigan javob tanasi; err - transport qaytaradigan xato.
+type cancelBody struct {
+	cancel func()
+	err    error
+}
+
+func (b cancelBody) Read([]byte) (int, error) { b.cancel(); return 0, b.err }
+func (b cancelBody) Close() error             { return nil }
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Javob tanasi öqilayotganda bekor bölsa, bu 1C xatosi emas: çaqiruvçi uni bekor qilişdan ajrata olsin. Transport ctx xatosini
+// ham, bekor qiliş sababini ham qaytarişi mumkin; boşqa öqiş xatosi esa bekor bölgandan keyin ham 1C xatosi bölib qoladi.
+func TestList_CanceledWhileReadingBody(t *testing.T) {
+	stopping, broken := errors.New("server töxtayapti"), errors.New("uzilgan ulaniş")
+	for _, tc := range []struct {
+		name     string
+		read     error
+		canceled bool
+	}{{"ctx xatosi", context.Canceled, true}, {"bekor qiliş sababi", stopping, true}, {"boşqa xato", broken, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancelCause(t.Context())
+			defer cancel(nil)
+			hc := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: r, Body: cancelBody{func() { cancel(stopping) }, tc.read}}, nil
+			})}
+			c, err := New(Config{URL: "http://127.0.0.1/Baza"}, hc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = c.List(ctx, "Catalog_X", ListOptions{})
+			var e *Error
+			if errors.Is(err, context.Canceled) != tc.canceled || errors.As(err, &e) == tc.canceled {
+				t.Errorf("xato: %v", err)
+			}
+		})
+	}
+}

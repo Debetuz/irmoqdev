@@ -11,6 +11,21 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.68.1 (2027-01-01)
+
+Bu versiya maʼlumot yöqolişi va huquqlarga oid xatolarni tuzatadi
+
+- Kassa oçiq turganda röyxatning yangilanişi yiğilgan çekni öçirib yubormaydi
+- Hujjatda sana yozib turganingizda avtomatik hisob uni öçirmaydi
+- Dastur yangilanayotganda yangi iş boşlanmaydi: ilgari u örtada uzilib qolardi
+- «Bekor qilindi» deyilgan iş keyin bazaga yozmaydi
+- Bazalar almaşganda hujjatlar orasidagi «asosida kiritilgan» bog'laniş ham ötadi
+- Xodimga faqat ruxsat etilgan qatorlar körinişi aniqroq tekşiriladi
+- Konfiguratorda bir neça fayl birga saqlanadi: örtada uzilsa, yarmisi yangi bölib qolmaydi
+- `irmoq check` yaşirin maydon skript orqali körinib qolişidan ogohlantiradi
+
+Bazalar almaşayotgan bölsa, ikkalasini ham yangilang. Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.68.0 (2027-01-01)
 
 Bosma şakllar Konfiguratorda töliq tayyorlanadi, sörovlar tezlaşdi, huquqlar qattiqroq
@@ -39,3 +54,206 @@ Bir neça baza orasida almaşuv tartibli böldi, hisoblar rejasi töliqroq, saql
 - Saqlaş paytida yozilgan maʼlumot yöqolmaydi, Konfiguratorda esa tok öçsa ham fayl buzilmaydi
 
 Almaşadigan bazalarni birga yangilang. Uç va undan köp baza bölsa, avval markazni belgilang: usiz almaşuv töxtaydi.
+
+## 0.66.0 (2026-12-31)
+
+Skript qayerda sekinlaşayotgani körinadi, tayyor sörov esa konstruktorda oçiladi
+
+- «Ölçaş» tugmasi skriptning qaysi qatori neça marta işlagani va qança vaqt olganini körsatadi. Bazaga heç narsa yozilmaydi
+- Hisobot yoki skriptdagi mavjud sörov konstruktorda oçiladi, özgartiriladi va öz joyiga qaytadi
+- Shift+Alt+F kodni tekislaydi, şart, tsikl, harakat va sörov uçun tayyor namunalar bor
+- Sanani çala kiritsangiz, dastur buni aytadi: avval bunday sana jimgina yöqolib qolardi
+- Dastur yopilganda bajarilayotgan reglament işi kutiladi, ulgurmasa sababi iş tarixida qoladi
+- Internet sekin bölganda tanlov röyxati özi qayta oçilib, keyingi maydonni tösib qöymaydi
+
+## 0.65.0 (2026-12-31)
+
+Dastur xatoni oldindan aytadi, qoidani esa özingiz qöyasiz
+
+- Hujjatni öçiriş yoki bekor qilişdan oldin dastur şartni tekşiradi: masalan, sotuvi bor mijoz öçirişga belgilanmaydi
+- Yangi hujjat oçilganda maydonlarni skript özi töldirib beradi
+- Skriptda maydon nomi xato yozilsa, Konfigurator qatorini va töğri nomini aytadi
+- Debugger endi hamma skriptda işlaydi: qatorma-qator yurasiz, modul içiga kirasiz, özgaruvçilarni körasiz
+- Yangi registr Konfiguratorning özida, bitta tugma bilan tuziladi
+- Ötkazilmay qolgan hujjat bor oy yopilmaydi: dastur aynan qaysi hujjat ekanini aytadi
+- Huquqi çeklangan xodim hujjatni saqlaganda hisob va asos hujjat yöqolib qolmaydi
+
+**Yangilaşdan oldin öqing**
+Oyni yopiş rad etilsa, xabarda aytilgan hujjatni ötkazing yoki öçirişga belgilang. Avval bunday oy öşa hujjatsiz yopilib ketardi
+
+## 0.64.1 (2026-12-30)
+
+Bu versiya huquqlar va skriptlardagi xatolarni tuzatadi
+
+- Sayt yoki bot bitta sörovni qayta yuborsa, javobda hozir yaşirilgan maydonlar körinmaydi
+- Yozuv butunlay öçirilgan yoki endi yopiq bölsa, sayt yoki bot buni aniq xabardan biladi, ikkinçi yozuv oçilmaydi
+- Skriptda nolga böliş yana bir holatda xatosiz ötib ketmaydi, xabarda qatori körsatiladi
+- Skriptda haddan taşqari uzun son formati notöğri natija emas, aniq xato beradi
+- Matndan bölak oliş SQLite va PostgreSQL'da bir xil işlaydi
+
+**Yangilaşdan oldin öqing**
+Konfiguratsiyada butun son örniga kasr yozilib, `<<` orqali qöşilgan bölsa, dastur endi uni oçmaydi va xato qatorini körsatadi. Avval son xatosiz yaxlitlanardi
+
+## 0.64.0 (2026-12-30)
+
+Endi hujjat qanday yozuvlar qilganini bitta tugma bilan körasiz
+
+- «Dt/Kt» tugmasi hujjat provodkalarini va registr harakatlarini bitta oynada oçadi: röyxatdan ham, hujjatning özidan ham
+- Buxgalteriyasi yöq dasturda şu tugma «Harakatlar» deb yoziladi
+- Kassada tölov oynasi ustida qidiruv oçiq turganda bosilgan Enter çekni ötkazib yubormaydi
+- Biror oyna oçiq turganda Ctrl+S va Ctrl+Enter orqadagi hujjatga tegmaydi
+- Excel faylda bir xil nomli ustunlar bölsa, ular raqami bilan farqlanadi
+- Bitta bazada ikki server işlasa, almaşuvda hujjat çala holatda ketmaydi
+
+Kassada işlaydiganlarga yangilaşni tavsiya qilamiz
+
+## 0.63.6 (2026-12-30)
+
+Bu versiya huquqlar va Excel'dan yuklaşdagi xatolarni tuzatadi
+
+- Baʼzi maydonlar yaşirilgan xodim endi yangi mijoz yoki tovar qöşa oladi
+- Yaşirilgan maydondagi qiymat xato xabarida ham körinmaydi
+- Xodimning logini öçirilib, şu nom bilan boşqa xodim oçilsa, eskisining sozlamalari unga ötmaydi
+- Excel'dan yuklaşda yangi fayl öqilayotganda eskisi yozilib qolmaydi
+- Hujjat tarixida hamma amal nomi tuşunarli tilda
+
+**Yangilaşdan oldin öqing**
+Savdo dasturida omborçi endi hujjatni faqat bugungi yoki keyingi sana bilan ötkazadi. Ötkazilganini bekor qila olmaydi va özgartira olmaydi. Buni işonçli xodimga alohida rol bilan bering
+
+## 0.63.5 (2026-12-30)
+
+Bu versiya oyni yopişdagi xatolarni tuzatadi
+
+- Oy yopilayotgan paytda boşqa xodim şu oyga hujjat ötkazsa, bekor qilsa yoki tahrirlasa, dastur buni sezadi va hisobni yangi maʼlumot bilan qayta bajaradi
+- Oy soat 10:00 da yopilsa ham, şu kunning keçqurungi hujjatlari hisobga kiradi
+- Oy yopilişini bekor qiliş boşqa foydalanuvçi hozirgina qöygan taqiqlaş sanasini özgartirmaydi
+- Bir kunni ikki hujjat yopgan bölsa, davrni faqat oxirgisi oçadi
+
+**Tekşirib köring**
+Oyni yopuvçi hujjatning soati 23:59 dan erta bölsa, şu kunda undan keyin ötgan hujjatlar hisobga kirganini tekşiring. Yangilaş avval yopilgan oylarni qayta hisoblamaydi
+
+## 0.63.4 (2026-12-29)
+
+- Inglizça Excel'dan qöyilgan yoki CSV'dan yuklangan 50,000 endi 50 bölib qolmaydi. Dastur son formatini jadvaldagi boşqa sonlardan aniqlaydi, aniqlay olmasa, sizdan söraydi: 50000 yoki 50
+- Taqiqlaş sanasidan oldingi yopilgan davrga hisob-kitob yozuvi tuşmaydi va u yerdan öçmaydi: qayta hisoblaş, bekor qiliş va tahrir rad etiladi
+- PostgreSQL: oyni yopuvçi hujjat tahrirlanayotganda boşqa xodimlar hujjat ötkazişda kutib qolmaydi
+- Konfiguratorda BI diagrammasi, maʼlumotlar töplami, almaşuv rejasi, reglament işi, yangilaş işlovi va hujjat kengaytmasi ham daraxtda körinadi
+
+**Tekşirib köring**
+Avval inglizça Excel'dan nusxa köçirib qöygan bölsangiz, öşa qatorlarning summasini tekşiring: 1000 marta kam yozilgan bölişi mumkin. Yangilaş eski yozuvlarni tuzatmaydi
+
+## 0.63.3 (2026-12-29)
+
+- Savdo dasturi endi tayyor holda yuklab olinadi: Savdo-windows-amd64.zip. Arxivni papkaga oçib, Savdo.exe ni işga tuşirasiz, server va internet kerak emas. Bepul
+- Arxivda qisqa yöriqnoma bor (OQING.txt): birinçi qadamlar va yangilaş tartibi
+- SI yordamçi bilan yangi dastur yasasangiz, dastur tayyor bölgaç u guruhda körsatiş uçun qisqa matn taklif qiladi. Heç narsa özi yuborilmaydi: matnni öqiysiz va xohlasangiz özingiz joylaysiz
+
+**Savdoni birinçi marta oçganda**
+Avval Sozlamalar bölimida «Soliq rejimini belgilaş» hujjatini kiriting: usiz kirim, sotuv va kassa çeki ötmaydi
+
+## 0.63.2 (2026-12-29)
+
+- Kirim sanasi keyinga surilsa, miqdori kamaysa yoki kirim bekor qilinsa, dastur qaysi kundan boşlab nima va qança yetmasligini aytadi
+- Inglizça interfeysda summa va miqdor saqlaşda 1000 marta kamayib qolardi (50,000 örniga 50). Tuzatildi
+- Oyni yopiş, hisoblar rejalari orasidagi köçiriş va iş haqini qayta hisoblaş boşqa hujjat bilan bir vaqtga töğri kelsa ham töğri summa yoziladi
+- PostgreSQL bazada tarmoq jim qolsa, boşqalarning işi uzoq töxtab turmaydi
+- Savdo 2.1: soliq rejimi sanasi bilan saqlanadi, eski hujjat qayta ötkazilganda yangi rejimda hisoblanmaydi
+- Savdo: sotuvda bir neçta tovar yetmasa, hammasi bitta xabarda çiqadi
+- Savdo: ikkinçi taşkilotning kassa çekiga uning öz QQS stavkasi tuşadi
+
+**Yangilaşdan oldin**
+1. Savdo 2.1 ga ötgaç, avval «Soliq rejimini belgilaş» hujjatini kiriting: usiz kirim, sotuv va kassa çeki ötmaydi
+2. Inglizça interfeysda işlagan bölsangiz, 1 000 dan 999 999 gaça summali hujjatlarni tekşiring: ilgari notöğri saqlanganini yangilaş tuzatmaydi
+
+## 0.63.1 (2026-12-29)
+
+- Hisoblar rejasida endi faqat hisoblar röyxati turadi, kerakli hisobni topiş osonlaşdi
+- Aylanma-saldo öz sahifasiga köçdi: reja tepasidagi «Aylanma-saldo» tugmasi bilan oçiladi. Guruh hisoblar jami va qoldiq sanasini tanlaş öşa yerda
+
+Sozlamani özgartiriş kerak emas. 0.62.0 va undan eski versiyadan yangilayotgan bölsangiz, avval 0.63.0 xabaridagi «Yangilaşdan oldin» bölimini öqing.
+
+## 0.63.0 (2026-12-28)
+
+- Ötkazilgan hujjatni tahrirlaş endi bölinmas amal: yo hammasi yoziladi, yo heç narsa özgarmaydi
+- Tahrir rad etilsa, aloqa uzilsa yoki dastur öçib qolsa, hujjat, qoldiq va tannarx avvalgidek qoladi
+- Bir kişi hujjatni saqlayotganda boşqalar röyxat va hisobotda yarim holatni körmaydi
+- Ötkazilgan hujjat tezroq saqlanadi: 100 qatorli hujjat PostgreSQL bazada 115 örniga 45 millisekundda
+- Saqlab bölmasa, xabar hujjat qanday holatda qolganini va endi nima qilişni aytadi
+- Kirim bilan bir xil vaqtda yozilgan sotuvning tannarxi eskirsa, dastur buni endi biladi va qayta ötkazişni söraydi
+
+**Yangilaşdan oldin**
+1. Juda sekin hujjatlar: saqlaş SQLite bazada 4 soniyadan, PostgreSQL bazada 15 soniyadan oşsa, tahrir yozilmaydi. Bunday hujjatni ötkazişdan çiqarib, özgartirib, qayta ötkazing
+2. PostgreSQL bazada köp kişi bir vaqtda aynan bir xil tovarli ötkazilgan hujjatlarni tahrirlasa, saqlaş oldingidan sekinroq bölişi mumkin
+3. SQLite bazasida registrning `type: uuid` ölçovi bölsa, 0.60.3 va undan eski versiyadan hozirça yangilamang. Savdo va Korxonada bunday ölçov yöq
+
+## 0.62.0 (2026-12-28)
+
+- Kelişuv hujjatning aynan körilgan mazmuniga beriladi: keyin özgartirilgan hujjat eski kelişuv bilan ötmaydi
+- Ötkazilgan hujjatni tahrirlayotganda aloqa uzilsa yoki dastur öçsa, u qoralamada qolib ketmaydi: dastur uni özi tiklaydi yoki sababi bilan röyxatga qöyadi
+- Qayta ötkaziş töxtab qolsa, buni hamma köradi va kimga murojaat qilişni biladi
+- Bazalar orasida almaşuv ketayotganda hujjatni boşqa odam tahrirlasa ham, ikkinçi bazaga töğri holati boradi
+- Jurnalda ham hujjat röyxatidagi menyu: ötkaziş, nusxa, bosma şakl, tarix, öçirişga belgilaş
+- Jurnal noutbuk ekraniga siğadi, öçirişga belgilangan hujjat çizilgan holda joyida turadi
+- Hujjat formasi ixçamroq, bloklar orasini özingiz sozlaysiz
+
+**Yangilaşdan oldin**
+1. Kelişuvi şart hujjat kelişilgan yoki kelişuvga yuborilgan, lekin hali ötkazilmagan bölsa, yangilangandan keyin uni qayta yuboriş kerak. Imkoni bölsa, bunday hujjatlarni oldin ötkazib oling
+2. SQLite bazasida registrning `type: uuid` ölçovi bölsa, 0.60.3 va undan eski versiyadan hozirça yangilamang: katta harfda yozilgan eski qoldiq topilmasligi mumkin. Savdo va Korxonada bunday ölçov yöq
+
+## 0.61.0 (2026-12-28)
+
+- Xodim faqat öziga ruxsat berilganini köradi: yopiq nomlar endi bosma şakl, Excel, hisobot, tarix va xato xabarlarida ham çiqmaydi
+- Xodim öçirilsa yoki töxtatilsa, oçiq oynasi darhol uziladi va Telegram xabarlari bormaydi
+- Tovar yetmasa, hamma yetmagan qatorlar bitta xabarda körinadi
+- Qoldiq hisobi aniqroq: bir vaqtda ötkazilgan hujjatlar uni minusga tuşirmaydi
+- Savdo: kirim va çiqim kassa orderini bosib çiqariş, «Tölov uçun hisob» blanki tört tilda
+- Kassir ekranida narxi hali çiqmagan tovar nol sömga sotilib ketmaydi
+- Yangi bazani örnatiş yarim yölda uzilsa, çala baza qolmaydi
+
+**Yangilaşdan oldin**
+1. Dastur yasovçilar `irmoq check` va `irmoq test` ni yurgizsin: tekşiruv qattiqlaşdi, avval bilinmagan xatolar endi çiqadi
+2. Ayrim xodimlar Telegram çatini qayta ulaşi kerak: foydalanuvçilar va parollar qöyilmasdan oldin ulangan çatlar endi işlamaydi
+3. IrmoqDev'ga ulangan taşqi dasturlar manzildagi qiymatlarni töğri kodlab yuborsin (URL encoding), aks holda sörov rad etiladi
+4. SQLite bazasida registrning `type: uuid` ölçovi bölsa, hozirça yangilamang: katta harfda yozilgan eski qoldiq topilmasligi mumkin. Savdo va Korxonada bunday ölçov yöq
+
+## 0.60.3 (2026-12-27)
+
+- Planşet va tor oynada yuqori panel töğri işlaydi: dastur nomi uzun bölsa ham «Tizim» va «Boş sahifa» tugmalari körinib turadi
+- Yangi böş baza bilan birinçi marta işga tuşirganda nima qiliş kerakligi aniq aytiladi
+- Dastur yasovçilarga: `irmoq check` endi hisobot bezagi va tanlov filtridagi notöğri qiymatni, bir-birini aylana çaqiradigan modullarni topadi. Şunday qiymati bor sozlama endi yuklanmaydi, yangilaşdan oldin `irmoq check` ni yurgizing
+- Dastur yasovçilarga: `irmoq mcp` sozlamaning hamma obyekt turini körsatadi
+
+## 0.60.2 (2026-12-27)
+
+- Ötkazilgan kirim hujjatini kamaytirganda qoldiq minusga tuşib qolmaydi: tovar allaqaçon sotilgan bölsa, dastur ruxsat bermaydi
+- Köp kişi bir vaqtda hujjat ötkazganda dastur osilib qolmaydi (PostgreSQL bazasi)
+- Son katagiga kirsangiz, eski qiymat belgilanadi va yangi son uning örniga yoziladi
+- Qarzlar va rezervlar hisoboti har oçilganda eng oxirgi holatni körsatadi
+- Yopilgan davrga hujjat yozib bölmaydi, parol almaşganda eski seanslar yopiladi
+- Dastur yasovçilarga: `GROUP BY 'Jami'` kabi özgarmas qiymatli hisobot endi tekşiruvda xato beradi. Yangilaşdan oldin `irmoq check` ni yurgizing
+
+## 0.60.1 (2026-12-27)
+
+- «Öçirişga belgilaş» endi bitta bosişda: hujjat ötkazilgan bölsa, ötkaziş özi bekor qilinadi, qöşimça savol çiqmaydi
+- Belgilangan hujjat röyxatdan yöqolmaydi: ustiga çizilgan holda turadi va belgini qaytarib oliş mumkin. Kerak bölmasa, «Yana» menyusidan yaşirib qöyasiz
+- Bir partiyaga keyin yana kirim tuşgan bölsa ham, oldingi kirim hujjatini bekor qiliş mumkin. Faqat şu partiyadan tovar çiqib ketgan bölsa, dastur ruxsat bermaydi
+- Hujjatda «Saqlaş va ötkaziş» birinçi tugma böldi, yonida «Saqlaş» va «Ötkaziş va yopiş» turadi
+
+## 0.60.0 (2026-12-27)
+
+- Hujjatni oxirigaça töldirmasdan ham saqlaş mumkin: kiritgan qatorlaringiz yöqolmaydi, qolganini keyin töldirasiz
+- «Saqlaş» qaysi maydonlar böş qolganini aytadi, «Ötkaziş» esa hammasini talab qiladi va böş kataklarni qizil qilib körsatadi
+- Röyxat va jurnalda çala hujjat «Töliq emas» belgisi bilan körinadi
+- Çop şaklida kiritilmagan summa «nol söm» deb çiqmaydi
+- Har hujjat turida alohida yoqiladi: `incomplete_drafts: true`. Yoqilmasa, heç narsa özgarmaydi
+
+## 0.59.0 (2026-12-27)
+
+- Röyxatlar qulayroq: «Yangi» tugmasi çapda, birinçi, «Ötkaziş» doim körinadi, filtr tanlanişi bilan işlaydi
+- Hujjatlarni davr va tur böyiça birdaniga ötkaziş sahifasi
+- Orqa sana bilan kiritilgan çiqimda qoldiq yetmasa, dastur darhol ogohlantiradi
+- Huquqlar aniqroq: ötkaziş, bekor qiliş, ötkazilganni özgartiriş va orqa sana alohida beriladi
+- Hujjatni kim tahrirlayotgani körinadi
+- Öçirişga belgilangan yozuvni qaysi hujjat uşlab turgani aniq aytiladi
+- Orqa sana bilan kiritilgan hujjatning soati qoida bilan qöyiladi
+- Qayta ötkaziş faqat natijasi tartibga boğliq hujjatlarga tegadi, xohlasangiz har ombor böyiça alohida

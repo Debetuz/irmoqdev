@@ -302,9 +302,11 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
 - [ ] O70. Örtaça. Konfigurator, öqişda: (tuzatildi, 2026-12-31: maydon turi almaştirilganda eski turning xossalari ham ketardi); bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
   muharririda `on_open: |` kabi blok içida yordam skriptniki emas; til maʼlumotnomasida yangi hodisalar inglizça va lotinça yöq.
-- [ ] O71. Örtaça, qaror kerak. Skript matni yaşirilgan maydonni körsatib qöyişi mumkin: `before_delete`, `before_unpost` dagi `reject` va
+- [x] O71 (2027-01-01). Örtaça. Skript matni yaşirilgan maydonni körsatib qöyişi mumkin: `before_delete`, `before_unpost` dagi `reject` va
   `user_message`, `on_open` dagi `query.run` natijasi maydon taqiqidan ötmaydi (`before_write` da ham şunday). Variantlar: şunday
   qoldirib hujjatda yoziş yoki skriptga yaşirin maydonni bermaslik (unda tekşiruvlar buziladi).
+  **Loyiha qarori (2027-01-01):** O119 bilan bir xil - skript özgarişsiz, `irmoq check` ogohlantiradi. Çegara: `query.run` natijasi (jumladan `on_open` da)
+  aytilmaydi.
 - [ ] O72. Örtaça. Hodisalar (O66), öqişda: ikkita oxirgi omborni bitta `DELETE` yoki ikki parallel belgi öçiradi, çunki skript tranzaksiyadan
   oldin sanaydi; hujjat boşqa hududga ötayotganda skript eski sarlavha va yangi qatorlarni körişi mumkin; skript konteksti sörov
   uzilganini bilmaydi (öz muhlatigaça işlaydi); rad etiş davr qulfi xatosidan oldin çiqadi; yarimta qoralamada skript xatosi
@@ -404,17 +406,41 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O115 (2027-01-01). Örtaça. `[Opus 5.6, high]` Faqat yozişga (`write`) ruxsat bergan rol öqişdagi yaşirin maydonni oçib yuboradi: `hiddenSet` (`api/mask.go`) uni ham
   «oçiq rol» deb sanaydi. Bir foydalanuvçida ikki rol bölsa (biri öqiydi va maydonni yaşiradi, ikkinçisi faqat yozadi), maydon körinadi. Öqiş va yoziş uçun yaşirin
   maydonlar alohida hisoblanişi kerak (Codex, O113 tekşiruvi).
-- [ ] O116. Past. `[Opus 5.6, medium]` `row_access` SQL va Go'da (`rowScope.matches`, `api/rls.go`) bir xil solişturmaydi: maydon nomi katta harf bilan yozilsa SQL topadi, Go topmaydi;
+- [x] O116 (2027-01-01). Past. `[Opus 5.6, medium]` `row_access` SQL va Go'da (`rowScope.matches`, `api/rls.go`) bir xil solişturmaydi: maydon nomi katta harf bilan yozilsa SQL topadi, Go topmaydi;
   maydon böş va foydalanuvçi belgisi aynan `<nil>` matni bölsa Go mos deydi. Bitta umumiy solişturiş va nom tekşiruvi sxema yuklaşda (Codex, O113 tekşiruvi).
-- [ ] O117. Örtaça. `[Opus 5.6, high]` Bir neça faylli sxema yozuvi bazadagi qatlam rejimida (`layerFiles`) bitta amal emas: örtada uzilsa bir qismi yozilgan
+  **Tuzatildi:** `rowCond.holds` va `equal` (`api/rls.go`): nom harfga bog'liq emas, böş qiymat mos kelmaydi. Qoida nomi sxema yuklaşda allaqaçon aniq tekşiriladi. Test: `api/rls_match_test.go`.
+- [x] O117 (2027-01-01). Örtaça. `[Opus 5.6, high]` Bir neça faylli sxema yozuvi bazadagi qatlam rejimida (`layerFiles`) bitta amal emas: örtada uzilsa bir qismi yozilgan
   qoladi, orqaga qaytariş (`undo`, `api/schemawrite.go`) xato bersa bu aytilmaydi. Papka rejimida bu hol `pending.json` bilan yopilgan. Yordam matnining
   tillari ham bittalab yoziladi (`api/configurator_help.go`). Yeçim: qatlam fayllari bitta tranzaksiyada, qaytariş xatosi javobda (Codex, O114 tekşiruvi).
-- [ ] O118. Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
+  **Tuzatildi:** `ChangeConfigLayerFiles` (ikkala baza) bir neça faylni bitta tranzaksiyada yozadi; `schemaFiles.prepare` avvalgi qatorlarni aynan
+  tiklaydi, qaytariş xatosi javobga qöşiladi; yordam matni ham şu yöldan. Testlar: `api/schemawrite_layer_test.go` (ikkala bazada), `internal/testutil/configlayer.go`.
+- [x] O118 (2027-01-01). Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
   qabul qilgan bazada hujjatlar bor, tuzilma daraxti esa böş (Codex, 0.68.0 tekşiruvi).
-- [ ] O119. Örtaça. `[Opus 5.6, high]` Yaşirin maydon (`hidden_fields`) skript va dataset orqali körinişi mumkin: «asosida kiritiş» skripti manbadagi yaşirin
+  **Tuzatildi:** xabarda `based_on` (`exchangeLinks`, `saveLinks`), faqat rejadagi hujjatlar orasida. Test: `api/exchange_links_test.go`.
+- [x] O119 (2027-01-01). Örtaça. `[Opus 5.6, high]` Yaşirin maydon (`hidden_fields`) skript va dataset orqali körinişi mumkin: «asosida kiritiş» skripti manbadagi yaşirin
   qiymatni oçiq maydonga köçiradi; `post_question`, `reject` va `user_message` matni uni aytadi; `row_access.datasets` qoidasi bor datasetda yaşirin ustun
   ham öqiladi; `before_write` foydalanuvçi bergan qiymatni yopiq maydonga yozadi. Hozir bu konfiguratsiya muallifining tanlovi deb olinadi. Oldin loyiha
   egasidan: skriptga maskalangan maʼlumot berilsinmi (hisob-kitobli skriptlar buziladi) yoki `irmoq check` ogohlantirsinmi (Codex, O115 tekşiruvi).
+  **Loyiha qarori (2027-01-01):** skript avvalgidek işlaydi, `irmoq check` ogohlantiradi. `businesslogic/hiddencheck.go`, `internal/schemacheck/hidden.go`,
+  `storage.ColumnSources`. Aytilmaydi: sörov natijasi, modul funksiyasi yoki qayta yozilgan özgaruvçi orqali kelgan qiymat, yopiq maydonga yoziş.
+  Test: `internal/schemacheck/hidden_test.go`.
+- [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
+  orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
+  `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
+
+Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01):
+- [ ] O124. Muhim. `[Opus 5.6, high]` Ovozli buyurtma boti dasturda tayyor bölsin: mijoz botga ovoz yuboradi yoki yozadi, bot tovar va miqdorni
+  ajratadi, qoldiq va narxni bazadan aytadi, qoralama buyurtma tuzadi, sotuvçi ötkazgaç mijozga xabar ketadi. Foydalanuvçi faqat bot va SI
+  kalitini kiritadi. Namuna yiğildi: soxta Telegram va SI bilan 34 tekşiruv ötdi, haqiqiy bot va Gemini bilan dastlabki ovoz töğri tuşunildi.
+  - Namunani `configs/savdo` ga köçiriş: `VoiceRequests` jurnali, `client_bot.yaml`, `VoiceOrderNotice` va har daqiqalik iş, test `api/` da.
+  - Til: bot mijoz GAPIRGAN tilda (özbekça yoki rusça) javob beradi, tanlov saqlanadi va tasdiq xabari ham şu tilda ketadi. Hozir namunada skript
+    hal qiladi. Platformaning öz xabarlari (`tg.*`) esa `tgLang()` orqali butun dastur uçun bitta tilda: til har çat uçun saqlansin
+    (`tgLink`), skriptga `message.lang` berilsin. Mijoz tilni özi ham almaştira olsin.
+  - Özbekça javob yozuvi (kirill yoki lotin) sozlamada tanlansin.
+  - Sozlaş ustasi: bot kaliti, SI kaliti, asosiy ombor va narx turi bitta sahifada tekşiriladi, yetişmagani aytiladi.
+  - Işlov yozuvida kataloglar hujjatlardan oldin yoziladi, şuning uçun katalog şu işlovda tuzilgan hujjatga havola qila olmaydi
+    ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.
+  - Keyin, alohida qaror bilan: bot içida jonli suhbat (Mini App mikrofoni tekşirilmagan) va telefon raqamiga qönğiroq (ATS).
 
 Hisobot konstruktori (2027-01-01):
 - [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,

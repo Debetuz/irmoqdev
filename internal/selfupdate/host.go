@@ -30,6 +30,9 @@ type Host struct {
 	Disabled string
 	// Busy - yangilashdan oldin tekshiriladi (masalan Launcher'da ishlab turgan bazalar); bo'sh emas - rad.
 	Busy func() string
+	// Reserve - fayl almaştirilişidan oldin: band bölsa sababi, aks holda yangi iş ham boşlanmaydigan qilinadi. release -
+	// yangilaş yiqildi, dastur işlayveradi. Busy ning özi yetmaydi: tekşiruvdan keyin boşlangan iş qayta işga tuşirişda uzilardi.
+	Reserve func() (release func(), busy string)
 	// HTTP - yuklab olish mijozi (testlarda almashtiriladi).
 	HTTP *http.Client
 
@@ -181,11 +184,20 @@ func (h *Host) Install(m Manifest, file string) error {
 	}
 	h.running = true
 	h.mu.Unlock()
+	release := func() {}
 	fail := func(err error) error {
+		release()
 		h.mu.Lock()
 		h.running = false
 		h.mu.Unlock()
 		return err
+	}
+	if h.Reserve != nil {
+		free, busy := h.Reserve()
+		if busy != "" {
+			return fail(errors.New(busy))
+		}
+		release = free
 	}
 	if err := h.Cur.Stage(m, file); err != nil {
 		return fail(err)

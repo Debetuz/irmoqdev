@@ -35,6 +35,8 @@ type ConfigLayerStore interface {
 	PutConfigLayerFile(ctx context.Context, f ConfigLayerFile) error
 	// DeleteConfigLayerFile — faylni o'chiradi (yo'q bo'lsa xato emas).
 	DeleteConfigLayerFile(ctx context.Context, path string) error
+	// ChangeConfigLayerFiles - bir neça faylni BITTA tranzaksiyada yozadi va öçiradi (yöq faylni öçiriş xato emas).
+	ChangeConfigLayerFiles(ctx context.Context, puts []ConfigLayerFile, removes []string) error
 	// ReplaceConfigLayerFiles — butun qatlamni BITTA tranzaksiyada almashtiradi (versiyaga qaytarish, import).
 	ReplaceConfigLayerFiles(ctx context.Context, files []ConfigLayerFile) error
 

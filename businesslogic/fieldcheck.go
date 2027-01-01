@@ -22,6 +22,7 @@ type FieldSet struct {
 	Object string            // "Document.Sale", "Document.Sale.goods" - xabarda
 	Names  []string          // bor kalitlar
 	Absent map[string]string // sxemada bor, lekin bu skriptga berilmaydigan ustun -> örniga nima işlatiliş (böş bölişi mumkin)
+	Hidden map[string]bool   // biror rol yaşirgan maydonlar (hiddencheck.go)
 }
 
 func (s *FieldSet) has(name string) bool {
@@ -53,6 +54,11 @@ type FieldPlace struct {
 	Writers  bool                 // modul funksiyasi parametriga dinamik kalit yozadi (AssignedKeys)
 	// Query - sörov matnini sxema böyiça tekşiradi; xato matndagi joyi bilan (qator va ustun 1 dan). nil - tekşirilmaydi.
 	Query func(text string) *QueryTextError
+	// Set - before_write dagi `set`, Fill - asosida kiritişdagi `fill` yozadigan obyekt ("Document.Sale"); böş - bu joyda yöq.
+	Set, Fill string
+	// LeaksTo - yaşirin field qiymati skript natijasida kimga oçiladi: uni yaşirgan rollar. target - qiymat yozilgan maydon, böş - xabar yoki
+	// jadval qismi.
+	LeaksTo func(field, target string) []string
 }
 
 // QueryTextError - sörov matnidagi xato.
@@ -95,12 +101,7 @@ func CheckFields(src string, place FieldPlace) []ScriptProblem {
 	c := newFieldChecker(f, file, place)
 	maps.Copy(c.known, place.Known)
 	assignedKeys(f, c.known)
-	for n, s := range place.Rows {
-		c.define(n, &shape{fields: s, list: true})
-	}
-	for n, s := range place.Vars {
-		c.define(n, &shape{fields: s})
-	}
+	c.setPlace()
 	c.walk(f)
 	var out []ScriptProblem
 	for _, p := range c.fields {
@@ -109,6 +110,29 @@ func CheckFields(src string, place FieldPlace) []ScriptProblem {
 		}
 	}
 	return append(out, c.queries...)
+}
+
+// CheckHidden - yaşirin maydon qiymati rolga körinadigan joyga çiqadigan çaqiruvlar (hiddencheck.go).
+func CheckHidden(src string, place FieldPlace) []ScriptProblem {
+	f, file, err := parseTengo(src)
+	if err != nil {
+		return nil
+	}
+	c := newFieldChecker(f, file, place)
+	c.leaky = true
+	c.setPlace()
+	c.walk(f)
+	return c.leaks
+}
+
+// setPlace - skriptga tayyor beriladigan nomlar.
+func (c *fieldChecker) setPlace() {
+	for n, s := range c.place.Rows {
+		c.define(n, &shape{fields: s, list: true})
+	}
+	for n, s := range c.place.Vars {
+		c.define(n, &shape{fields: s})
+	}
 }
 
 func newFieldChecker(f *parser.File, file *parser.SourceFile, place FieldPlace) *fieldChecker {
@@ -137,9 +161,12 @@ func newFieldChecker(f *parser.File, file *parser.SourceFile, place FieldPlace) 
 type shape struct {
 	fields *FieldSet
 	list   bool
-	text   []*parser.StringLit // eʼlon paytida yiğiladi: içki `q := q + "..."` taşqi q ni öqiydi
-	param  bool                // funksiya parametri yoki uning qismi
-	own    bool                // skriptning öz map'i yoki ulagan moduli
+	text   []*parser.StringLit    // eʼlon paytida yiğiladi: içki `q := q + "..."` taşqi q ni öqiydi
+	param  bool                   // funksiya parametri yoki uning qismi
+	own    bool                   // skriptning öz map'i yoki ulagan moduli
+	hidden []hiddenUse            // qiymatiga kirgan yaşirin maydonlar
+	values map[string][]hiddenUse // skript map'ining kaliti -> qiymatidagi yaşirin maydonlar
+	module string                 // ulangan modul nomi
 }
 
 type fieldProblem struct {
@@ -158,6 +185,8 @@ type fieldChecker struct {
 	writers    bool               // şunday funksiya parametriga dinamik kalit yozadi
 	fields     []fieldProblem
 	queries    []ScriptProblem
+	leaky      bool // yaşirin maydonlar kuzatiladi (CheckHidden)
+	leaks      []ScriptProblem
 }
 
 func (c *fieldChecker) define(name string, s *shape) {
@@ -239,6 +268,7 @@ func (c *fieldChecker) walk(n parser.Node) {
 		case *parser.CallExpr:
 			c.query(x)
 			c.call(x)
+			c.leak(x)
 		}
 		return true
 	})
@@ -265,6 +295,9 @@ func (c *fieldChecker) assign(x *parser.AssignStmt) {
 					}
 				}
 			}
+			if x.Token == token.Assign && len(x.LHS) == len(x.RHS) {
+				c.carryKey(l, x.RHS[i])
+			}
 			c.walk(l)
 			continue
 		}
@@ -274,6 +307,7 @@ func (c *fieldChecker) assign(x *parser.AssignStmt) {
 		var s *shape
 		if len(x.LHS) == len(x.RHS) {
 			s = c.shapeOf(x.RHS[i])
+			s = c.carry(x.RHS[i], s)
 		}
 		c.define(id.Name, s)
 	}
@@ -345,8 +379,10 @@ func (c *fieldChecker) shapeOf(e parser.Expr) *shape {
 		if parts := c.textParts(e); len(parts) > 0 {
 			return &shape{text: parts}
 		}
-	case *parser.MapLit, *parser.ImportExpr:
+	case *parser.MapLit:
 		return &shape{own: true}
+	case *parser.ImportExpr:
+		return &shape{own: true, module: x.ModuleName}
 	case *parser.SelectorExpr:
 		if s := c.shapeOf(x.Expr); s != nil && s.param {
 			return s

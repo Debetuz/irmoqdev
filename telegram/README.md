@@ -17,6 +17,8 @@ CHANGELOG özi faqat yangi lotinda qoladi.
 | `v0.59.0.md`, sanasiz | şu versiya relizi tayyor bölgaç; fayl bölmasa qisqa xabar va havola ketadi |
 | `sana: hozir` | şu qator main'ga push qilingan zahoti, bir marta |
 | `xabar: 2, 3` bor fayl | özgarişi main'ga push qilinsa yangi post çiqmaydi, kanaldagi şu xabarlar tuzatiladi |
+| `xabar: 45, yangi` | birinçisi tuzatiladi, ikkinçisi yangi xabar böladi; çiqqaç `yangi` örniga raqami yoziladi, aks holda keyingi özgariş uni yana yuboradi |
+| `kanal: rus` bor fayl | kanalga faqat rusça bitta xabar: ostida bitta matn, rasmi `rasm_rus`; GitHub sahifalariga tuşmaydi |
 | `sana: qölda` | faqat qölda, jadvalda çiqmaydi |
 | istalgan fayl | GitHub -> Actions -> telegram -> Run workflow, fayl nomi bilan |
 
@@ -43,12 +45,13 @@ Text. A `command` works too.
 ```
 
 - Matnlar tartibi özgarmaydi, orasida `===` qatori: özbek kirill, yangi lotin, rus, ingliz. Bittasi yöq yoki joyi almaşgan bölsa xato.
-  Ikki tilli fayllar (`v0.66.0` gaça va `001`-`003`) - qoidadan oldin çiqqan postlar, ularga tegilmaydi.
+  Ikki tilli fayllar (`001`-`003`) - qoidadan oldin çiqqan postlar. `v0.59.0`-`v0.66.0` kanalda kirill va lotinda çiqqan,
+  rusça va inglizçasi GitHub sahifalari uçun keyin qöşilgan; ularning kanaldagi rusçasi - `008-rus-jamlanma`.
 - Kanalga kirill va rusçasi ketadi. Rasmsiz post bitta xabar (ikkala matn birga 4096 belgigaça). Rasmli post ikki xabar: kirill
   va rusça matn, har biri öz rasmi bilan (matn 1024 belgigaça); rusçasi bildirişnomasiz. Lotin va inglizçada çegara yöq.
 - Rusça matnda «ё» örniga «е», hamma tilda uzun tire örniga oddiy «-».
 - GitHub'da `🔹` va `✅` bilan boşlangan qatorlar röyxatga aylanadi, `.../releases` havolasi bilan tugagan qator tuşib qoladi
-  (u sahifaning özida bor).
+  (u sahifaning özida bor), kanaldagi xabarga havola (`[здесь](https://t.me/irmoqdev/46)`) bilan tugagani ham.
 - `docs/news/` ga reliz va sanali postlar tuşadi; sanasi oxirgi relizdan keyingi post keyingi reliz bilan qöşiladi. `sana: hozir`
   va `qölda` postda sana yöq, u sahifaga tuşmaydi.
 - **Reliz posti 0.68.0 dan boşlab rasmli:** `rasm` yozilmaydi, `reliz_kirill.jpg` va `reliz_rus.jpg` andozasiga reliz raqamini

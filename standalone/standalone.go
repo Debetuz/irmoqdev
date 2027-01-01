@@ -304,9 +304,17 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 				}
 				return ""
 			}
+			h.Reserve = func() (func(), string) {
+				release, err := apiSrv.ReserveRestart()
+				if err != nil {
+					return nil, err.Error()
+				}
+				return release, ""
+			}
 		}
 	}
 	srv := &http.Server{Handler: apiSrv.Routes(), ReadHeaderTimeout: 10 * time.Second}
+	apiSrv.TrackConns(srv)
 	srv.RegisterOnShutdown(apiSrv.StopLive) // B72: SSE ulanishlari Shutdown'ni kutib qolmasin
 	logf("IRMOQ ishga tushdi — brauzerda oching: http://%s/ (ma'lumotlar: %s)", ln.Addr(), opts.DBPath)
 	if opts.Ready != nil {

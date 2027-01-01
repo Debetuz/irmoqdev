@@ -43,11 +43,12 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 	if len(at) == 0 {
 		at = []Where{{}}
 	}
-	var common []businesslogic.ScriptProblem
+	var common, leaks []businesslogic.ScriptProblem
 	for i, w := range at {
 		pl := fc.place(w)
 		pl.Known, pl.Writers, pl.Query = fc.known, fc.writers, fc.query
 		ps := businesslogic.CheckFields(src, pl)
+		leaks = append(leaks, businesslogic.CheckHidden(src, pl)...) // bitta joyda çiqsa ham yetarli
 		if i == 0 {
 			common = ps
 			continue
@@ -56,7 +57,7 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 			return !slices.ContainsFunc(ps, func(q businesslogic.ScriptProblem) bool { return p.Line == q.Line && p.Column == q.Column })
 		})
 	}
-	return append(out, common...)
+	return slices.Concat(out, common, leaks)
 }
 
 func (fc *fieldChecks) query(text string) *businesslogic.QueryTextError {
@@ -87,7 +88,9 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 		pl.Vars = map[string]*businesslogic.FieldSet{name: s}
 	}
 	name := w.Name
+	var target *metadata.DocumentDef
 	if w.Kind == "document" && w.Parent == "based_on" {
+		target, _ = fc.reg.Document(w.Name)
 		name = w.Source // böş - `onec:`, manba şaklini 1C belgilaydi
 	}
 	doc, _ := fc.reg.Document(name)
@@ -134,6 +137,7 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 			vars("params", formFields("Processor."+p.Name+" params", p.Params, "", nil))
 		}
 	}
+	fc.hide(&pl, w, doc, target)
 	return pl
 }
 

@@ -15,6 +15,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing/fstest"
@@ -40,6 +42,8 @@ type schemaFiles interface {
 	Remove(rel string) error
 	FS() (fs.FS, error) // amaldagi sxema ko'rinishi
 	Load() (*metadata.SchemaRegistry, error)
+	// prepare - bir neça faylni birga yoziş va öçiriş (swapSchemaFiles). Hali heç narsa yozilmaydi; undo avvalgi holatni tiklaydi.
+	prepare(writes map[string][]byte, removes []string) (apply, undo func() error, err error)
 }
 
 var (
@@ -209,50 +213,136 @@ func contentHash(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (l layerFiles) Write(rel string, data []byte) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
+// change - özgariş qatlamda nimani yozib, nimani öçiradi (m - hozirgi qatorlari).
+func (l layerFiles) change(m map[string]storage.ConfigLayerFile, writes map[string][]byte, removes []string) (puts []storage.ConfigLayerFile, drop []string, err error) {
+	for _, rel := range removes {
+		if _, err := fs.Stat(l.base, rel); err == nil {
+			return nil, nil, fmt.Errorf("%s: %w", rel, errBaseFileDelete)
+		}
+		if _, ok := m[rel]; ok {
+			drop = append(drop, rel)
+		}
+	}
+	for _, rel := range slices.Sorted(maps.Keys(writes)) {
+		data := writes[rel]
+		old, have := m[rel]
+		baseData, baseErr := fs.ReadFile(l.base, rel)
+		if baseErr == nil && l.locked {
+			return nil, nil, fmt.Errorf("%s: %w", rel, errLockedBaseFile)
+		}
+		if baseErr == nil && bytes.Equal(baseData, data) {
+			// Asos bilan bir xil - nusxa keraksiz (yetkazuvchi variantiga qaytarish ham shu).
+			if have {
+				drop = append(drop, rel)
+			}
+			continue
+		}
+		f := storage.ConfigLayerFile{Path: rel, Content: data}
+		if have {
+			f.BaseHash = old.BaseHash // nusxa qaysi asos versiyasidan olingani o'zgarmaydi
+		} else if baseErr == nil {
+			f.BaseHash = contentHash(baseData)
+		}
+		puts = append(puts, f)
+	}
+	return puts, drop, nil
+}
+
+// prepare - hamma fayl bitta tranzaksiyada yoziladi. Bekor qiliş qatorlarni aynan tiklaydi: mazmundan qayta yozilsa, asosning
+// qaysi versiyasidan olingani (BaseHash) yöqolardi.
+func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, undo func() error, err error) {
 	m, err := l.files()
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, _, err := l.change(m, writes, removes); err != nil {
+		return nil, nil, err
+	}
+	var back []storage.ConfigLayerFile
+	var added []string
+	wrote := map[string][]byte{} // yozilgan mazmun; öçirilgani bu yerda yöq
+	apply = func() error {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		m, err := l.files()
+		if err != nil {
+			return err
+		}
+		puts, drop, err := l.change(m, writes, removes)
+		if err != nil || len(puts)+len(drop) == 0 {
+			return err
+		}
+		for _, f := range puts {
+			wrote[f.Path] = f.Content
+			if old, ok := m[f.Path]; ok {
+				back = append(back, old)
+			} else {
+				added = append(added, f.Path)
+			}
+		}
+		for _, rel := range drop {
+			back = append(back, m[rel])
+		}
+		return l.store.ChangeConfigLayerFiles(context.Background(), puts, drop)
+	}
+	undo = func() error {
+		if len(back)+len(added) == 0 {
+			return nil
+		}
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		m, err := l.files()
+		if err != nil {
+			return err
+		}
+		// Şu orada boşqa server özgartirgan fayl uniki: eski nusxa bilan bosilmaydi.
+		var others []string
+		ours := func(rel string) bool {
+			now, have := m[rel]
+			data, put := wrote[rel]
+			if have == put && bytes.Equal(now.Content, data) {
+				return true
+			}
+			others = append(others, rel)
+			return false
+		}
+		var puts []storage.ConfigLayerFile
+		for _, f := range back {
+			if ours(f.Path) {
+				puts = append(puts, f)
+			}
+		}
+		var drop []string
+		for _, rel := range added {
+			if ours(rel) {
+				drop = append(drop, rel)
+			}
+		}
+		if err := l.store.ChangeConfigLayerFiles(context.Background(), puts, drop); err != nil || len(others) == 0 {
+			return err
+		}
+		return fmt.Errorf("%w: boşqa serverda özgartirilgan: %s", storage.ErrStaleState, strings.Join(others, ", "))
+	}
+	return apply, undo, nil
+}
+
+func (l layerFiles) Write(rel string, data []byte) error {
+	apply, _, err := l.prepare(map[string][]byte{rel: data}, nil)
 	if err != nil {
 		return err
 	}
-	ctx := context.Background()
-	baseData, baseErr := fs.ReadFile(l.base, rel)
-	if baseErr == nil {
-		if l.locked {
-			return errLockedBaseFile
-		}
-		if bytes.Equal(baseData, data) {
-			// Asos bilan bir xil - nusxa keraksiz (yetkazuvchi variantiga qaytarish ham shu).
-			if _, ok := m[rel]; ok {
-				return l.store.DeleteConfigLayerFile(ctx, rel)
-			}
-			return nil
-		}
-	}
-	f := storage.ConfigLayerFile{Path: rel, Content: data}
-	if old, ok := m[rel]; ok {
-		f.BaseHash = old.BaseHash // nusxa qaysi asos versiyasidan olingani o'zgarmaydi
-	} else if baseErr == nil {
-		f.BaseHash = contentHash(baseData)
-	}
-	return l.store.PutConfigLayerFile(ctx, f)
+	return apply()
 }
 
 func (l layerFiles) Remove(rel string) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if _, err := fs.Stat(l.base, rel); err == nil {
-		return errBaseFileDelete
+	if _, err := l.Read(rel); errors.Is(err, fs.ErrNotExist) {
+		return fs.ErrNotExist
 	}
-	m, err := l.files()
+	apply, _, err := l.prepare(nil, []string{rel})
 	if err != nil {
 		return err
 	}
-	if _, ok := m[rel]; !ok {
-		return fs.ErrNotExist
-	}
-	return l.store.DeleteConfigLayerFile(context.Background(), rel)
+	return apply()
 }
 
 func (l layerFiles) FS() (fs.FS, error) {

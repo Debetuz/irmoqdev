@@ -5368,13 +5368,16 @@ let jdPreviewTimer = 0;
 function jdPreview() {
   clearTimeout(jdPreviewTimer);
   jdPreviewTimer = setTimeout(async () => {
-    if (!jd) return;
+    const me = jd;
+    if (!me) return;
     try {
-      const j = await api("POST", `/api/v1/configurator/journals/${enc(jd.name)}/preview`, jdProps());
-      jd.err = "";
-      if (jd.frame && jd.frame.contentWindow) jd.frame.contentWindow.postMessage({ type: "irmoq-form", group: "journals", name: jd.name, patch: j }, location.origin);
+      const j = await api("POST", `/api/v1/configurator/journals/${enc(me.name)}/preview`, jdProps());
+      if (jd !== me) return; // kutiş paytida dizayner yopildi yoki boşqa jurnal oçildi
+      me.err = "";
+      if (me.frame && me.frame.contentWindow) me.frame.contentWindow.postMessage({ type: "irmoq-form", group: "journals", name: me.name, patch: j }, location.origin);
     } catch (err) {
-      jd.err = err.message;
+      if (jd !== me) return;
+      me.err = err.message;
     }
     jdRenderBar();
   }, 300);

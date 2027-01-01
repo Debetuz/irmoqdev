@@ -39,6 +39,49 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qöyilgan bölsa, röyxat uning örniga birinçi maydonni körsatardi.
 - **Qoldiqning umumiy jamisi töliq.** Aylanma hisobotida boşlanğiç qoldiq faqat eng birinçi davrdan, oxirgisi faqat eng sönggisidan
   olinardi: birinçi davrda yoki oxirgisida harakati bölmagan tovarning qoldiği jamiga kirmasdi («Harakatsiz davrlarni töldiriş» yoqilmaganda).
+- Rasm maydoni: ✕ (rasmni olib taşlaş) endi doim "Rasm tanlaş" tugmasining yonida turadi, rasm esa ulardan keyin çiqadi. Ilgari ✕ aynan
+  rasm kelgan lahzada paydo bölib, keyingi maydon örniga tuşardi: şu payt uni bosgan odam rasmni bilmay öçirib qöyardi
+  (`TestUI_FormTimerRichInputs` şundan ahyon-ahyonda yiqilgan). Telefonda va tor ustunda rasm ham, tugmalar ham ekranga siğadi.
+
+## 0.68.1 (2027-01-01)
+
+**Yangi**
+
+- **`irmoq check` yaşirin maydon skript yoki dataset orqali körinib qolişidan ogohlantiradi (O119).** Rol maydonni yaşirsa (`hidden_fields`), skript
+  uni baribir köradi: hisob-kitobga kerak. Endi skript qiymatni xabarga (`reject`, `user_message`, `ask`) qöşsa yoki oçiq maydonga yozsa (`before_write`,
+  asosida kiritiş), tekşiruv qatorini va rolni aytadi. Dataset ustuni yaşirin maydondan olingan, dataset esa öşa rolga oçiq bölsa ham. Bu ogohlantiriş:
+  skript avvalgidek işlaydi.
+
+**Tuzatildi**
+
+- **Konfigurator: bazadagi qatlamda bir neça fayl birga saqlanadi (O117).** Konfiguratsiya `.exe` içida, mijoz özgarişlari bazada turganda qayta nomlaş,
+  hisobot naşri yoki şakl importi örtada uzilsa, fayllarning bir qismi yozilib qolardi. Endi hammasi bitta tranzaksiyada yoziladi.
+- Obyekt yordamining hamma tili birga saqlanadi: bittasi yozilmasa, qolgani ham yozilmaydi (papka rejimida ham).
+- Özgariş bekor qilinganda avvalgi holat tiklanmasa, xato matni buni aytadi: ilgari bu yaşirin qolardi.
+- Bekor qilingan özgariş mijoz nusxasi yetkazuvçining qaysi versiyasidan olinganini endi yöqotmaydi: ilgari keyingi yangilanişda ziddiyat körinmay qolişi mumkin edi.
+- **Qator çeklovi: nomida katta harf bor maydon (O116).** `row_access` qoidasi `Region` kabi maydonga qöyilsa, yozuv röyxatda körinib, oçilganda
+  «topilmadi» deyilardi. Endi röyxat va bitta yozuv bir xil tekşiriladi. Maydoni böş yozuv heç qanday foydalanuvçi belgisiga mos kelmaydi.
+- **Baza almaşinuvi «asosida kiritilgan» bog'lanişni ham olib ötadi (O118).** Ilgari qabul qilgan bazada ikkala hujjat bor, hujjatlar daraxti esa böş
+  edi. Avval almaşingan hujjatlarning bog'lanişi töliq almaşuvda ötadi. Ikkala bazada ham yangi platforma bölişi kerak: eskisi bog'lanişni tuşirib qoldiradi. Markaz orqali almaşilsa,
+  töliq almaşuvni har bir filial bilan alohida bajaring.
+- **Qator çeklovi: bitta maydonga ikki şart (O116 tekşiruvi).** Rolda bir registr ölçovi uçun ikki xil qiymat talab qilinsa, davr böyiça aylanma hisoboti
+  oxirgi şartnigina qöllab, qolgan qatorlarni körsatardi. Endi zid şartlarda natija böş.
+- **Konfigurator: qolib ketgan tiklaş rejasi yöqolmaydi (O117 tekşiruvi).** Fayl band bölib özgariş bekor qilinmay qolsa, keyingi saqlaş tiklaş rejasini
+  öçirardi va fayllar yarim yangi qolardi. Endi keyingi saqlaş avval rejani tugatadi. Ikki serverda işlaganda esa bekor qiliş boşqa server şu orada
+  saqlagan faylni bosib ketmaydi.
+- **Jurnal dizayneri yopilganda xato çiqmaydi.** Konfiguratorda jurnal körinişi serverdan kelguniça oyna yopilsa, brauzerda
+  xato çiqardi; boşqa jurnal oçilsa, avvalgisining xatosi yangi oynada körinardi. Keçikkan javob endi hisobga olinmaydi.
+- **Dastur yopilişi va yangilanişi aniqroq.** Muddat tugaganda javobi hali yozilayotgan sörov uzilmaydi (faqat işlatilmagan ulanişlar yopiladi) va
+  umumiy kutiş çegaradan oşmaydi. Yopila boşlagan dastur jadvaldagi işni boşlamaydi: öçirib qöyilgani ham işga tuşib ketişi mumkin edi.
+  Yangilaş fayl almaştirişni boşlagaç yangi fon işi va qayta ötkaziş qabul qilinmaydi: ilgari u qayta işga tuşirişda uzilardi.
+- **Fon işini bekor qiliş.** «Bekor qilindi» degan javobdan keyin iş natijasini yozib yubormaydi.
+- **Dataset.** Yangilaş bekor bölsa yoki uning maʼlumotini öqib bölmasa, avval yuklangan nusxa «yuklanmagan» bölib qolmaydi.
+- **1C bilan sinxronlaş.** Sinxronlaş töxtatilganda hujjat yozişdagi haqiqiy xato hisobotda qoladi, tekşiruv rejimi esa «töxtatildi» deb körsatadi.
+- **Windows xizmatini öçiriş.** Töxtatiş buyruği qabul qilinmasa, sababi darhol aytiladi: ilgari 12 daqiqa kutilardi.
+- **Hujjat formasi.** Jadvalda sana çala yozilib turganda kutayotgan hisob navbatdagi örnini saqlaydi va saqlaşdan oldin bajariladi: ilgari
+  keyingi maydonning hisobi oldinga ötib, natijani eskisi bosib ketişi mumkin edi.
+- **Röyxatning jonli yangilanişi** boşqa sahifaga ötilgaç uni qayta çizmaydi (kassada yiğilgan çek yöqolişi mumkin edi), foydalanuvçi sana yozayotgani
+  uçun kutib turganda esa guruhlab ötkaziş xabarlarini olib ketmaydi.
 
 ## 0.68.0 (2027-01-01)
 

@@ -362,9 +362,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	// Şu yerdan keyin sörov uzilsa ham oxirigaça boriladi: aks holda yaratilgan hujjat ötkazilmay, qoralamada qolardi. Fon işi
 	// ham şu yergaça (qayta ötkazişni kutayotganda ham) bekor böladi.
 	if j != nil {
-		j.setStage("write")
+		err = j.enterWrite(ctx)
+	} else {
+		err = ctx.Err()
 	}
-	if err := ctx.Err(); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)

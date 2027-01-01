@@ -406,7 +406,7 @@ func TestSQLite_Repost_SecondRunRejected(t *testing.T) {
 	if srv.IdleFor() < 30*time.Minute {
 		t.Fatal("harakatsiz server kutilgan")
 	}
-	srv.gate.begin()
+	_ = srv.gate.begin()
 	if d := srv.IdleFor(); d != 0 {
 		t.Errorf("qayta ötkaziş paytida IdleFor = %v", d)
 	}

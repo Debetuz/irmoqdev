@@ -35,6 +35,8 @@ const (
 	maxCaption = 1024
 	repoURL    = "https://github.com/Debetuz/irmoqdev"
 	manual     = "qölda" // sana örnida: jadval böyiça yuborilmaydi, faqat -file bilan
+	fresh      = "yangi" // xabar raqami örnida: şu xabar tuzatilmaydi, yangisi yuboriladi
+	onlyRus    = "rus"   // kanal: faqat rusça bitta xabar (jamlanma)
 	now        = "hozir" // sana örnida: şu qator main'ga push qilinganda yuboriladi (telegram.yml), keyin takrorlanmaydi
 )
 
@@ -47,6 +49,7 @@ type post struct {
 	cyr, lat, ru, en          string
 	version                   string // reliz posti: rasmga yoziladigan raqam
 	ids                       []int
+	rusOnly                   bool // kanal: rus - faqat ru matni, bitta xabar
 }
 
 // second - kanaldagi ikkinçi til.
@@ -66,11 +69,14 @@ type message struct {
 }
 
 // messages - rasmsiz post bitta xabar. Rasmli post ikkita: kirill matni kirill interfeys rasmi bilan, keyin ikkinçi til
-// öz interfeysi rasmi bilan (bildirişnomasiz).
+// öz interfeysi rasmi bilan (bildirişnomasiz). Faqat rusça post - bitta xabar.
 func (p post) messages() []message {
 	out := []message{{text: p.cyr + "\n\n➖➖➖\n\n" + p.second()}}
 	if p.image != "" {
 		out = []message{{text: p.cyr, image: p.image, version: p.version}, {text: p.second(), image: p.image2, version: p.version, silent: true}}
+	}
+	if p.rusOnly {
+		out = []message{{text: p.ru, image: p.image2, version: p.version}}
 	}
 	for i := range min(len(out), len(p.ids)) {
 		out[i].id = p.ids[i]
@@ -86,7 +92,7 @@ func hasCyrillic(s string) bool {
 func uzbekCyr(s string) bool { return strings.ContainsAny(s, "ўқғҳЎҚҒҲ") }
 
 // parsePost - "sana:", "rasm:", "rasm_rus:" va "xabar:" qatorlari, "---", keyin "===" bilan ajratilgan matnlar: özbek kirill,
-// yangi lotin, rus, ingliz. Ikki matnli (kirill, lotin) va "rasm_lotin:" li fayl - 2027-01-01 gaça çiqqan post.
+// yangi lotin, rus, ingliz. "kanal: rus" - bitta, rusça matn. Ikki matnli (kirill, lotin) va "rasm_lotin:" li fayl - 2027-01-01 gaça çiqqan post.
 func parsePost(name, src string) (post, error) {
 	p := post{name: name}
 	head, body, ok := strings.Cut("\n"+strings.ReplaceAll(src, "\r\n", "\n"), "\n---\n")
@@ -122,15 +128,31 @@ func parsePost(name, src string) (post, error) {
 			p.image2 = v
 		case "xabar":
 			for _, x := range strings.Split(v, ",") {
+				if strings.TrimSpace(x) == fresh {
+					p.ids = append(p.ids, 0)
+					continue
+				}
 				id, err := strconv.Atoi(strings.TrimSpace(x))
 				if err != nil || id <= 0 {
 					return p, fmt.Errorf("%s: xabar raqami notöğri: %q", name, v)
 				}
 				p.ids = append(p.ids, id)
 			}
+		case "kanal":
+			if v != onlyRus {
+				return p, fmt.Errorf("%s: kanal qatorida faqat %q bölişi mumkin: %q", name, onlyRus, v)
+			}
+			p.rusOnly = true
 		default:
-			return p, fmt.Errorf("%s: nomaʼlum qator %q (sana, rasm, %s, xabar)", name, line, second)
+			return p, fmt.Errorf("%s: nomaʼlum qator %q (sana, rasm, %s, xabar, kanal)", name, line, second)
 		}
+	}
+	if p.rusOnly {
+		p.ru = texts[0]
+		if len(texts) != 1 || p.image != "" || !hasCyrillic(p.ru) || uzbekCyr(p.ru) {
+			return p, fmt.Errorf("%s: kanal: rus postida bitta rusça matn va faqat rasm_rus böladi", name)
+		}
+		return p, p.check()
 	}
 	if (p.image == "") != (p.image2 == "") {
 		return p, fmt.Errorf("%s: rasm (kirill interfeys) va %s birga beriladi", name, second)

@@ -417,8 +417,8 @@ func (s *Server) execRepost(ctx context.Context, req repostRequest) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	if !s.gate.begin() {
-		return nil, errRepostRunning
+	if err := s.gate.begin(); err != nil {
+		return nil, err
 	}
 	s.publishRepost(true)
 	defer func() {

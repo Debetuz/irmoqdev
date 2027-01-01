@@ -51,7 +51,7 @@ func TestRestoreInBackground_Busy(t *testing.T) {
 			m := hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
 			down, began := flaky(br), make(chan bool, 1)
 			br.srv.editPause = func() {
-				go func() { began <- br.srv.gate.begin() }()
+				go func() { began <- br.srv.gate.begin() == nil }()
 				for !br.srv.gate.busy() {
 					time.Sleep(time.Millisecond)
 				}
@@ -77,7 +77,7 @@ func TestRestoreInBackground_Busy(t *testing.T) {
 			flaky(peer)()
 			peer.srv.sweepUnposted(context.Background(), 0, t.Logf)
 			restored(peer, out)
-			if !peer.srv.gate.begin() { // fondagi iş qulfni özi olgan va boşatgan
+			if peer.srv.gate.begin() != nil { // fondagi iş qulfni özi olgan va boşatgan
 				t.Fatal("qulf band qoldi")
 			}
 			peer.srv.gate.end()
@@ -93,7 +93,7 @@ func TestPostGate_Outside(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
-	if !g.begin() {
+	if g.begin() != nil {
 		t.Fatal("begin")
 	}
 	ctx, cancel := context.WithTimeout(outsideGate(held), 50*time.Millisecond)

@@ -130,7 +130,7 @@ func runJobsAtShutdown(t *testing.T, ts *httptest.Server, srv *Server, clock *at
 func TestShutdown_Unfinished(t *testing.T) {
 	var srv *Server
 	testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s })
-	srv.gate.begin()
+	_ = srv.gate.begin()
 	err := srv.shutdown(&http.Server{}, time.Second, time.Second, 50*time.Millisecond, t.Logf)
 	if err == nil || !strings.Contains(err.Error(), "qayta ötkaziş") {
 		t.Errorf("tugamagan iş: %v", err)
@@ -171,6 +171,7 @@ func TestShutdown_UnusedConnection(t *testing.T) {
 			close(seen)
 		}
 	}}
+	srv.TrackConns(hs)
 	go func() { _ = hs.Serve(ln) }()
 	c, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
@@ -183,15 +184,16 @@ func TestShutdown_UnusedConnection(t *testing.T) {
 	}
 }
 
-// jobStore - tarixni öqiş xatosi (failRuns) va nusxa yozilişi paytidagi hodisa (onReplace).
+// jobStore - tarixni (failRuns) va dataset nusxasi maʼlumotini (failMeta) öqiş xatosi, nusxa yozilişi paytidagi hodisa (onReplace).
 type jobStore struct {
 	*sqlite.Engine
 	failRuns  atomic.Bool
+	failMeta  atomic.Bool
 	onReplace func()
 }
 
 func (f *jobStore) Setting(ctx context.Context, key string) (string, bool, error) {
-	if f.failRuns.Load() && strings.HasPrefix(key, "job_runs:") {
+	if f.failRuns.Load() && strings.HasPrefix(key, "job_runs:") || f.failMeta.Load() && strings.HasPrefix(key, settingBISnapshot) {
 		return "", false, errors.New("disk xatosi")
 	}
 	return f.Engine.Setting(ctx, key)
@@ -431,7 +433,7 @@ func TestShutdown_ProcessorWaitingForRepost(t *testing.T) {
 	var srv *Server
 	ts := testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s; p, _ := s.reg().Processor("OpeningStock"); p.Background = true })
 	params := bgParams(t, ts)
-	if !srv.gate.begin() {
+	if srv.gate.begin() != nil {
 		t.Fatal("qayta ötkaziş boşlanmadi")
 	}
 	resp, out := doJSON(t, http.MethodPost, ts.URL+"/api/v1/processors/OpeningStock/run", params)

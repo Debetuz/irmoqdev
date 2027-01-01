@@ -29,35 +29,51 @@ func writeSchemaFile(sf schemaFiles, rel string, data []byte, bad string) error 
 	return err
 }
 
-// writeSchemaFilesUndo - writeSchemaFiles; qaytgan undo muvaffaqiyatdan keyin ham bekor qiliş uçun (masalan qayta yuklaş rad etilsa).
-func writeSchemaFilesUndo(sf schemaFiles, bad string, writes map[string][]byte, removes []string) (func(), error) {
-	old := map[string][]byte{}
-	var added []string
-	for _, rel := range append(slices.Sorted(maps.Keys(writes)), removes...) {
-		switch data, err := sf.Read(rel); {
-		case err == nil:
-			old[rel] = data
-		case errors.Is(err, fs.ErrNotExist):
-			added = append(added, rel)
-		default:
-			return nil, fmt.Errorf("fayl öqilmadi: %w", err)
+// writeSchemaFilesUndo - writeSchemaFiles; qaytgan undo muvaffaqiyatdan keyin ham bekor qiliş uçun (masalan qayta yuklaş rad
+// etilsa): u sababni (cause) qaytaradi, avvalgi holat tiklanmasa buni ham qöşib.
+func writeSchemaFilesUndo(sf schemaFiles, bad string, writes map[string][]byte, removes []string) (func(cause error) error, error) {
+	return swapSchemaFiles(sf, writes, removes, func() error {
+		fsys, err := draftFS(sf, writes, removes)
+		if err == nil {
+			_, err = metadata.LoadFS(fsys, ".")
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", bad, err)
+		}
+		return nil
+	}, func() error {
+		if _, err := sf.Load(); err != nil {
+			return fmt.Errorf("%s: %w", bad, err)
+		}
+		return nil
+	})
+}
+
+// swapSchemaFiles - fayllarni birga yozadi va öçiradi. before - yozişdan oldingi tekşiruv, after - keyingisi (nil - yöq).
+// Xatoda avvalgi holat tiklanadi, tiklanmasa bu ham aytiladi.
+func swapSchemaFiles(sf schemaFiles, writes map[string][]byte, removes []string, before, after func() error) (func(cause error) error, error) {
+	apply, back, err := sf.prepare(writes, removes)
+	if err != nil {
+		return nil, err
+	}
+	undo := func(cause error) error {
+		if err := back(); err != nil {
+			return fmt.Errorf("%w. Avvalgi holat ham tiklanmadi, fayllarning bir qismi yangi qolgan bölişi mumkin: %v", cause, err)
+		}
+		return cause
+	}
+	if before != nil {
+		if err := before(); err != nil {
+			return nil, err
 		}
 	}
-	fsys, err := draftFS(sf, writes, removes)
-	if err == nil {
-		_, err = metadata.LoadFS(fsys, ".")
+	if err := apply(); err != nil {
+		return nil, undo(fmt.Errorf("fayl yozilmadi: %w", err))
 	}
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", bad, err)
-	}
-	undo := func() { _ = applySchemaFiles(sf, old, added) }
-	if err := applySchemaFiles(sf, writes, removes); err != nil {
-		undo()
-		return nil, fmt.Errorf("fayl yozilmadi: %w", err)
-	}
-	if _, err := sf.Load(); err != nil {
-		undo()
-		return nil, fmt.Errorf("%s: %w", bad, err)
+	if after != nil {
+		if err := after(); err != nil {
+			return nil, undo(err)
+		}
 	}
 	return undo, nil
 }
@@ -85,16 +101,9 @@ func draftFS(sf schemaFiles, writes map[string][]byte, removes []string) (fs.FS,
 	return sf.FS()
 }
 
-func applySchemaFiles(sf schemaFiles, writes map[string][]byte, removes []string) error {
-	if d, ok := sf.(dirFiles); ok {
-		return d.apply(writes, removes)
-	}
-	return swapFiles(sf, writes, removes, func(string) bool { return false })
-}
-
 // swapFiles - avval yozadi, keyin öçiradi: orada uzilsa obyekt yöqolmaydi. Nomining faqat harfi özgargan fayl (Windows'da u bitta
 // fayl) esa yozişdan oldin öçiriladi.
-func swapFiles(sf schemaFiles, writes map[string][]byte, removes []string, done func(rel string) bool) error {
+func swapFiles(sf dirFiles, writes map[string][]byte, removes []string, done func(rel string) bool) error {
 	names := slices.Sorted(maps.Keys(writes))
 	remove := func(first bool) error {
 		for _, rel := range removes {
@@ -129,6 +138,30 @@ const pendingFile = historyDir + "/pending.json"
 type pendingWrite struct {
 	Writes  map[string][]byte `json:"writes,omitempty"`
 	Removes []string          `json:"removes,omitempty"`
+}
+
+func (d dirFiles) prepare(writes map[string][]byte, removes []string) (apply, undo func() error, err error) {
+	if len(writes)+len(removes) == 0 {
+		none := func() error { return nil }
+		return none, none, nil
+	}
+	// Avvalgi yozuvdan qolgan reja oldin tugatiladi: yangi yozuv uni öçirardi va fayllar yarim yangi qolardi.
+	if _, err := FinishSchemaWrite(d.root); err != nil {
+		return nil, nil, err
+	}
+	old := map[string][]byte{}
+	var added []string
+	for _, rel := range append(slices.Sorted(maps.Keys(writes)), removes...) {
+		switch data, err := d.Read(rel); {
+		case err == nil:
+			old[rel] = data
+		case errors.Is(err, fs.ErrNotExist):
+			added = append(added, rel)
+		default:
+			return nil, nil, fmt.Errorf("fayl öqilmadi: %w", err)
+		}
+	}
+	return func() error { return d.apply(writes, removes) }, func() error { return d.apply(old, added) }, nil
 }
 
 func (d dirFiles) apply(writes map[string][]byte, removes []string) error {

@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/Debetuz/irmoqdev/version"
 )
 
 // twoLang - tört tillik qoidadan (2027-01-01) oldin kanalga çiqqan postlar.
@@ -29,7 +27,7 @@ func TestRepoPosts(t *testing.T) {
 		if rel := strings.HasPrefix(p.name, "v"); rel == (p.date != "") {
 			t.Errorf("%s: sana = %q (reliz postida sana bölmaydi, boşqasida şart)", p.name, p.date)
 		}
-		if old := strings.HasPrefix(p.name, "v") && version.Compare(strings.TrimPrefix(p.name, "v"), "0.67.0") < 0; p.ru == "" && !old && !slices.Contains(twoLang, p.name) {
+		if p.ru == "" && !slices.Contains(twoLang, p.name) {
 			t.Errorf("%s: matn tört tilda kerak (özbek kirill, yangi lotin, rus, ingliz)", p.name)
 		}
 		if all := p.cyr + p.lat + p.ru + p.en; strings.ContainsAny(all, "\u2013\u2014") || strings.ContainsAny(p.ru, "ёЁ") {
@@ -91,11 +89,25 @@ func TestParsePost_Errors(t *testing.T) {
 		"lotin rasmi yöq": "rasm: a.png\n---\nа\n===\na", "xabar raqami": "xabar: ikki\n---\nа\n===\na",
 		"uç til": "---\nа\n===\na\n===\nб", "rusça örnida özbekça": "---\nа\n===\na\n===\nқ\n===\nb", "inglizçasi kirillda": "---\nа\n===\na\n===\nб\n===\nб",
 		"rus örniga lotin rasmi": "rasm: a.png\nrasm_lotin: b.png\n---\nа\n===\na\n===\nб\n===\nb",
-		"xabar soni":             "rasm: a.png\nrasm_lotin: b.png\nxabar: 2\n---\nа\n===\na",
+		"kanal nomaʼlum":         "kanal: lotin\n---\nб", "faqat rusçaga ikki matn": "kanal: rus\n---\nб\n===\nb", "faqat rusça örnida özbekça": "kanal: rus\n---\nқ",
+		"faqat rusçaga kirill rasmi": "kanal: rus\nrasm: a.png\nrasm_rus: b.png\n---\nб",
+		"xabar soni":                 "rasm: a.png\nrasm_lotin: b.png\nxabar: 2\n---\nа\n===\na",
 	} {
 		if _, err := parsePost("x", s); err == nil {
 			t.Errorf("%s: xato kutilgan edi", name)
 		}
+	}
+}
+
+// Kanalda: faqat rusça jamlanma bitta xabar, "yangi" belgili xabar tuzatilmay qaytadan yuboriladi.
+func TestParsePost_RusOnlyAndFresh(t *testing.T) {
+	p, err := parsePost("008-x", "sana: hozir\nkanal: rus\nrasm_rus: b.png\nxabar: 46\n---\nтекст")
+	if m := p.messages(); err != nil || len(m) != 1 || m[0] != (message{text: "текст", image: "b.png", id: 46}) {
+		t.Errorf("faqat rusça = %+v, %v", m, err)
+	}
+	p, err = parsePost("v0.68.0", "xabar: 45, yangi\n---\nа\n===\na\n===\nб\n===\nb")
+	if m := p.messages(); err != nil || len(m) != 2 || m[0].id != 45 || m[1].id != 0 || m[1].text != "б" {
+		t.Errorf("yangi = %+v, %v", m, err)
 	}
 }
 
