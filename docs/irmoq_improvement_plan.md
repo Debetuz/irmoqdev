@@ -453,6 +453,11 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   `cfg.note_*` da 4 tilda. Sxema xatolarining köp uçraydiganlari kodli (`metadata.SchemaError.Code`), yangi javob kodi `schema_invalid`. Maydonlar jadvalida
   ustun sarlavhalari, `Nomi` (sinonim) ustuni, turlarning tarjimasi; yangi maydon identifikatori nomidan tuziladi. Testlar: `api/cfgnote_test.go`,
   `TestUI_ConfigFieldTitles`. Kodsiz sxema xatolari avvalgidek texnik matnda.
+- [x] O157 (2027-01-02). Test bor, lekin yurmaydi: `internal/conftest` faqat uç konfiguratsiyaning testlarini nomma-nom yurgizar edi (bulut_v10, korxona va
+  namunalar qolib ketgan, bulut_v10 yangi yilda yiqilgan edi); `api/bulut_test.go` dagi 7 test repozitoriyda yöq papkalarga qarab doim ötkazib yuborilardi;
+  `-tags webview` va Linux arm64 faqat reliz kuni yig'ilardi; CI'dagi gofmt 6 papkani körmasdi. Endi `TestConfigTests` hamma `configs/*/tests` va
+  `examples/*/tests` ni hozirgi va yangi yil soatida yurgizadi, 7 test örnida bitta işlaydigani bor, CI va `check.sh full` reliz yig'adigan hamma variantni
+  tekşiradi.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

@@ -162,43 +162,6 @@ func TestRun_NoTests(t *testing.T) {
 	}
 }
 
-// Savdo konfiguratsiyasining o'z testlari (configs/savdo/tests) doim o'tishi kerak.
-func TestSavdoConfigTests(t *testing.T) {
-	results, err := Run(context.Background(), Options{SchemaDir: filepath.Join("..", "..", "configs", "savdo")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var buf bytes.Buffer
-	_ = Write(&buf, "pretty", results)
-	for _, r := range results {
-		if !r.Passed() {
-			t.Fatalf("Savdo testi o'tmadi:\n%s", buf.String())
-		}
-	}
-	if len(results) < 2 {
-		t.Fatalf("Savdo testlari: %d", len(results))
-	}
-}
-
-// Kassa paketi (packages/kassa, packages/fiscal) eng kiçik dasturda (examples/kassa-mini) - paket boşqa
-// konfiguratsiyada ham işlaşi (şartnoma yetarli) tekşiriladi.
-func TestKassaMiniConfigTests(t *testing.T) {
-	results, err := Run(context.Background(), Options{SchemaDir: filepath.Join("..", "..", "examples", "kassa-mini")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var buf bytes.Buffer
-	_ = Write(&buf, "pretty", results)
-	for _, r := range results {
-		if !r.Passed() {
-			t.Fatalf("kassa-mini testi o'tmadi:\n%s", buf.String())
-		}
-	}
-	if len(results) < 1 {
-		t.Fatalf("kassa-mini testlari: %d", len(results))
-	}
-}
-
 // Naşr qatlami (-overlay): sxema qatlam bilan yuklanadi, asos va qatlam testlari birga bajariladi;
 // qatlamsiz işga tuşirişda qatlam maydoni yöq.
 func TestRun_Overlay(t *testing.T) {
