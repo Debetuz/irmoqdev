@@ -80,6 +80,20 @@ func TestUI_PostRights(t *testing.T) {
 		return id
 	}
 	draft, late, posted, undo := mk(today, false), mk(yesterday, false), mk(today, true), mk(yesterday, true)
+	number := func(id string) string { // raqamda hujjat yili bor: yil boşida bugungi va keçagi hujjat har xil sanaladi
+		t.Helper()
+		var r struct {
+			Header struct {
+				Number string `json:"number"`
+			} `json:"header"`
+		}
+		a.call("GET", "/documents/CashOut/"+id, nil, &r)
+		if r.Header.Number == "" {
+			t.Fatalf("%s: raqam yöq", id)
+		}
+		return r.Header.Number
+	}
+	postedNo, undoNo := number(posted), number(undo)
 
 	tokens := a.users([][2]string{{"boss", "admin"}, {"cashier", "Cashier"}, {"undoer", "Undoer"}, {"full", "Full"}})
 
@@ -168,13 +182,13 @@ func TestUI_PostRights(t *testing.T) {
 	}
 	p.screenshot("cashier-list")
 	yes, no := p.str(`t("doc.unpost")`), p.str(`t("deletion.mark")`)
-	if got := menu("OUT-2026-0003"); strings.Contains(got, yes) || strings.Contains(got, no) {
+	if got := menu(postedNo); strings.Contains(got, yes) || strings.Contains(got, no) {
 		t.Errorf("kassir, ötkazilgan qator: %q", got)
 	}
 
 	// Bekor qiluvçi: ötkazolmaydi va özgartirolmaydi, faqat bekor qiladi (sanasidan qatʼi nazar).
 	list("undoer")
-	if got := menu("OUT-2026-0004"); !strings.Contains(got, yes) || strings.Contains(got, no) {
+	if got := menu(undoNo); !strings.Contains(got, yes) || strings.Contains(got, no) {
 		t.Errorf("bekor qiluvçi, ötkazilgan qator: %q", got)
 	}
 	form(undo)

@@ -1,6 +1,11 @@
 package uitest
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // Hisoblar rejasida faqat hisoblar röyxati turadi; aylanma-saldo (guruh jami va sana bilan) - registrning öz sahifasida.
 func TestUI_ChartWithoutBalances(t *testing.T) {
@@ -47,4 +52,70 @@ func TestUI_ChartWithoutBalances(t *testing.T) {
 	p.until("sanadagi jami", row("9400")+`.startsWith("100") && !`+row("9420"))
 	p.click("rejaga qaytiş", `document.querySelector('main a.btn[href="#/chart/Main"]')`)
 	p.until("yana röyxat", `location.hash === "#/chart/Main" && document.querySelectorAll("main table").length === 1 && !document.querySelector("main input")`)
+}
+
+// Yangi hisob formasidagi «Balansdan taşqari» belgisi: guruh ostida uniki olinadi, ildizda faqat sxemada belgi bölsa qöyiladi.
+func TestUI_OffBalanceAccountForm(t *testing.T) {
+	a := startAppWith(t, func(dir string) {
+		path := filepath.Join(dir, "charts", "main.yaml")
+		b, err := os.ReadFile(path)
+		if err == nil {
+			text := strings.ReplaceAll(string(b), "\r\n", "\n")
+			err = os.WriteFile(path, []byte(strings.Replace(text, "\naccounts:\n", "\naccounts:\n  - {name: leased, code: \"001\", title: Ijara, is_group: true, off_balance: true}\n", 1)), 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	p := newPage(t, a.url)
+	parent := `document.querySelector("main form select")`
+	off := `document.querySelector('main form input[title="' + t("chart.off_balance_tip") + '"]')`
+	form := func(root string) {
+		t.Helper()
+		p.until("forma", `!!`+parent+` && !!`+off)
+		for _, c := range [][2]string{{"", root}, {"9400", "false|true"}, {"001", "true|true"}, {"", root}} {
+			p.do(`(() => { const s = ` + parent + `; s.value = [...s.options].find((o) => o.textContent.split(" ")[0] === ` + js(c[0]) + ` || (!` + js(c[0]) + ` && !o.value)).value; s.dispatchEvent(new Event("change", { bubbles: true })); })()`)
+			if got := p.str(off + `.checked + "|" + ` + off + `.disabled`); got != c[1] {
+				t.Errorf("ota %q: belgi|qulf = %s, kutilgan %s", c[0], got, c[1])
+			}
+		}
+	}
+	p.open("/#/chart/Main/new")
+	form("false|false")
+	p.click("öz belgisi", off)
+	form("true|false")
+	// Belgi faqat bazada qolgan (sxemadan olingan): server ildizdagi yangisini rad etadi, forma uni taklif ham qilmaydi.
+	p.do(`metaOf("charts", "Main").off_balance_root = false; render()`)
+	p.until("qayta çizildi", `!!`+off+` && `+off+`.disabled`)
+	form("false|true")
+}
+
+// Bazaga yozilmagan balansdan taşqari belgilar: administrator sababini ekranda köradi, belgisi joyida bölsa heç narsa çiqmaydi.
+func TestUI_ChartMarksNotice(t *testing.T) {
+	a := startApp(t)
+	p := newPage(t, a.url)
+	box := `document.getElementById("chart-notice")`
+	p.open("/#/")
+	p.until("ogohlantiriş yöq", box+`.hidden`)
+	a.srv.SetChartProblems([]string{"Main: 5010", "Dt 5010 Kt 8500"})
+	p.open("/?2#/")
+	p.until("ogohlantiriş", `!`+box+`.hidden && `+box+`.textContent.startsWith(t("chart.problems")) && `+box+`.title.includes("Dt 5010 Kt 8500")`)
+
+	// Bartaraf bölgaç programma imkoniyatlari sahifasida saqlaş ham ogohlantirişni olib taşlaydi.
+	p.do(`location.hash = "#/features"`)
+	sw := `document.querySelector("main .features-row input")`
+	p.until("imkoniyatlar", `!!`+sw)
+	a.srv.SetChartProblems(nil)
+	p.click("imkoniyat", sw)
+	p.until("ogohlantiriş ketdi", box+`.hidden`)
+
+	// SI sozlamalarini saqlaş ham metamaʼlumotni yangilaydi.
+	a.srv.SetChartProblems([]string{"Main: 5010"})
+	p.open("/?3#/ai")
+	save := byText("main button", `t("common.save")`)
+	p.until("yana bor", `!`+box+`.hidden && !!`+save)
+	a.srv.SetChartProblems(nil)
+	p.click("saqlaş", save)
+	p.toast("common.saved")
+	p.until("SI sozlamalaridan keyin ham ketdi", box+`.hidden`)
 }

@@ -148,7 +148,8 @@ func TestUI_PosPayWaitsForItem(t *testing.T) {
 	p.key("Escape", 27)
 	p.until("oyna yopildi", `!`+posDialog)
 
-	// Topilmagan tovar: tölov oynasi xabarni yopib qöymaydi.
+	// Topilmagan tovar: tölov oynasi xabarni yopib qöymaydi. F2 javobdan oldin bosilgan bölişi şart.
+	p.slowPos("/catalogs/Items", 700)
 	p.fill("qidiruv", posSearch, "yöq tovar")
 	p.key("Enter", 13)
 	p.key("F2", 113)
@@ -158,7 +159,6 @@ func TestUI_PosPayWaitsForItem(t *testing.T) {
 		t.Error("tovar topilmagan, tölov oynasi oçildi")
 	}
 
-	p.slowPos("/catalogs/Items", 700)
 	p.fill("qidiruv", posSearch, "Nok")
 	p.key("Enter", 13)
 	p.key("F2", 113)
