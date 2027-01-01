@@ -149,9 +149,15 @@ func TestUI_PosPayWaitsForItem(t *testing.T) {
 	p.until("oyna yopildi", `!`+posDialog)
 
 	// Topilmagan tovar: tölov oynasi xabarni yopib qöymaydi.
+	// Qidiruv javobi F2 bosilgunça ataylab uşlab turiladi: band kompyuterda javob F2 dan oldin kelib ulgurardi, unda kassir
+	// xabarni körib turib tölovga ötgan böladi va oyna töğri oçiladi.
+	p.do(`(() => { const go = new Promise((r) => { window.searchGo = r; }); window.searchHeld = 0;
+	  window.fetch = async (u, o) => { if (String(u).includes("/catalogs/Items")) { searchHeld++; await go; } return realFetch(u, o); }; })()`)
 	p.fill("qidiruv", posSearch, "yöq tovar")
 	p.key("Enter", 13)
+	p.until("qidiruv ketmoqda", `searchHeld > 0`)
 	p.key("F2", 113)
+	p.do(`searchGo()`)
 	p.until("topilmadi", `document.querySelector(".pos-status").textContent.includes(t("pos.not_found", { q: "yöq tovar" }))`)
 	p.until("yana biroz", `new Promise((r) => setTimeout(() => r(true), 300))`)
 	if p.str(`!!`+posDialog) != "false" {
