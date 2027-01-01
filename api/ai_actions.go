@@ -280,8 +280,17 @@ func (a *aiSession) runProcessorTool(ctx context.Context, p *metadata.ProcessorD
 		return "", err
 	}
 	preview := len(p.Result) > 0
+	mail := s.scriptMail(ctx)
+	if m, ok := mail.(mailReader); ok {
+		m.peek = true
+		mail = m
+	}
 	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx),
-		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx), Preview: preview})
+		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: mail, AI: s.scriptAI(ctx), Preview: preview, Preparing: true})
+	var held *businesslogic.ExternalRequestError
+	if errors.As(err, &held) {
+		return a.heldTool(ctx, p, args, preview, held)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -323,6 +332,23 @@ func (a *aiSession) runProcessorTool(ctx context.Context, p *metadata.ProcessorD
 	out["action_id"] = act.ID
 	out["status"] = "awaiting_user_confirmation"
 	return aiJSON(out)
+}
+
+// heldTool - skript taşqi tizimga yuborişdan oldin töxtatildi (O143). Natija jadvalisiz write asbobida bu oddiy holat: amal tayyorlanadi,
+// qolgani foydalanuvçi tasdiqlagandan keyin bajariladi. Boşqa hollarda asbob notöğri yozilgan - sababi aytiladi.
+func (a *aiSession) heldTool(ctx context.Context, p *metadata.ProcessorDef, args map[string]any, preview bool, held *businesslogic.ExternalRequestError) (string, error) {
+	switch {
+	case p.AITool.Mode != metadata.AIToolWrite:
+		return "", fmt.Errorf("Processor.%s is declared ai_tool mode: read but tried to send %s to an external system; nothing was sent", p.Name, held.Request)
+	case preview:
+		return "", fmt.Errorf("Processor.%s tried to send %s to an external system while only preparing its result table; nothing was sent. The script must send it under `if !preview { ... }`", p.Name, held.Request)
+	}
+	act := &aiAction{Kind: "processor", Object: "Processor." + p.Name, Params: args, Title: firstNonEmpty(p.Synonyms.Get(a.lang), p.Name), Summary: held.Request}
+	if err := a.addAction(ctx, act); err != nil {
+		return "", err
+	}
+	return aiJSON(map[string]any{"action_id": act.ID, "status": "awaiting_user_confirmation",
+		"note": "The tool stopped before sending " + held.Request + " to an external system. Nothing was sent, and the steps after it were not checked. Tell the user that confirming will send it."})
 }
 
 func firstNonEmpty(v ...string) string {

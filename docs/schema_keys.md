@@ -97,7 +97,8 @@ yöli yoki `format: image` maydoni örinbosari (`"{const.logo}"`); `text` bilan 
 
 `handlers`: `method` (`GET`, `POST`, `PUT`, `DELETE`), `path`, `script` yoki `script_inline`.
 `scheduled_job`: `schedule` (cron, 5 maydon), `processor` yoki `action: repost`, `params`, `enabled`.
-`processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`.
+`processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`. Taşqi tizimga yozadigan sörov (`http.post`, `http.call` POST) faqat `write` da
+mumkin va foydalanuvçi tasdiqlagandan keyin yuboriladi.
 
 ## Hisoblar rejasi
 

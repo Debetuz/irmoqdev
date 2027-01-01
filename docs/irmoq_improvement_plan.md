@@ -453,6 +453,11 @@ Global tahlil topilmalari (2027-01-01):
 - [x] O142 (2027-01-02). Muhim. `[Opus 5.6, high]` Launcher boşqa saytdan kelgan sörovni qabul qilardi, DSN paroli javobda çiqardi (global tahlil, X3). Yeçim:
   `internal/webguard` (asosiy server bilan umumiy), `launcher/guard.go`. Testlar: `TestLauncher_RefusesOtherSites`, `TestLauncher_HidesDSNPassword`.
   Çegara: `-addr 0.0.0.0` bilan oçilgan Launcher tarmoqdagi odamdan hamon parol söramaydi.
+- [x] O143 (2027-01-02). Muhim. `[Opus 5.6, high]` `ai_tool` taşqi sörovni tasdiqdan oldin yuborardi (global tahlil, X4). Yeçim:
+  `businesslogic/aitool_external.go` (`ExternalRequestError`), `heldTool` (`api/ai_actions.go`). Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`,
+  `TestCheck_AIToolReadExternal`.
+- [ ] O146. Örtaça. `[Opus 5.6, medium]` `http.post(url, {to: "Karimov"})` JSON emas, Tengo matnini (`{to: "Karimov"}`) yuboradi: `businesslogic/http_client.go`
+  argumentni `tengo.ToString` qiladi. `http.call` da töğri. Map va massiv JSON bölib ketsin.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
