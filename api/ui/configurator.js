@@ -2875,14 +2875,16 @@ function renderFieldsEditor() {
       [el("option", { value: "" }, "—")].concat(fe.refs.map((r) => el("option", { value: r, selected: r === f.ref }, r)))));
     if (f.type === "enum") extra.push(el("input", { type: "text", placeholder: "a, b, c", value: (f.values || []).join(", "),
       oninput: (ev) => { f.values = ev.target.value.split(",").map((v) => v.trim()).filter(Boolean); fe.dirty = true; } }));
-    return el("div", { class: "rd-row" },
+    if (feHasOptional(fe, f)) extra.push(el("label", { class: "rd-check fe-req" }, el("input", { type: "checkbox", checked: !f.optional,
+      onchange: (ev) => { f.optional = !ev.target.checked; fe.dirty = true; } }), t("cfg.fe_required")));
+    return el("div", { class: "rd-row fe-row" },
       el("input", { type: "text", value: f.name, placeholder: "name", oninput: (ev) => { f.name = ev.target.value; fe.dirty = true; } }),
       typ, ...extra,
       el("button", { type: "button", disabled: i === 0, onclick: () => feChange(() => { [fe.fields[i - 1], fe.fields[i]] = [fe.fields[i], fe.fields[i - 1]]; }) }, "↑"),
       el("button", { type: "button", disabled: i === fe.fields.length - 1, onclick: () => feChange(() => { [fe.fields[i + 1], fe.fields[i]] = [fe.fields[i], fe.fields[i + 1]]; }) }, "↓"),
       el("button", { type: "button", onclick: () => feChange(() => { fe.fields.splice(i, 1); }) }, "✕"));
   });
-  const add = el("button", { type: "button", onclick: () => feChange(() => { fe.fields.push({ name: "", type: "string", length: 100 }); }) }, "+ " + t("cfg.fe_add"));
+  const add = el("button", { type: "button", class: "fe-add", onclick: () => feChange(() => { fe.fields.push({ name: "", type: "string", length: 100, optional: true }); }) }, "+ " + t("cfg.fe_add"));
   const syn = el("div", { class: "rd-block" }, el("h3", null, t("cfg.fe_synonyms")),
     ["ru", "uz-Cyrl", "uz-Latn", "en"].map((lang) => el("div", { class: "rd-row" }, el("span", null, lang),
       el("input", { type: "text", value: fe.synonyms[lang] || "", oninput: (ev) => { fe.synonyms[lang] = ev.target.value; fe.dirty = true; } }))));
@@ -2898,13 +2900,16 @@ function renderFieldsEditor() {
 
 // Faqat bitta turga tegişli xossalar. Tur almaşganda qiymat muharrirda qoladi (qaytarilsa yöqolmaydi), saqlaşga yuborilmaydi.
 const FE_TYPE_KEYS = { length: "string", precision: "decimal", scale: "decimal", ref: "ref", values: "enum" };
-const feSaved = (f) => Object.fromEntries(Object.entries(f).filter(([k]) => !FE_TYPE_KEYS[k] || FE_TYPE_KEYS[k] === f.type));
+const feSaved = (m, f) => Object.fromEntries(Object.entries(f).filter(([k]) => k === "optional" ? feHasOptional(m, f) : !FE_TYPE_KEYS[k] || FE_TYPE_KEYS[k] === f.type));
+
+// feHasOptional - "Majburiy" belgisi maʼnoli maydon: bool doim ha/yöq, ПВХ havolasi va xarakteristikaning özi doim ixtiyoriy.
+const feHasOptional = (m, f) => m.kind !== "chart_of_characteristics" && f.type !== "bool" && !(f.type === "ref" && (f.ref || "").startsWith("ChartOfCharacteristics."));
 
 const feSynonyms = (m) => Object.fromEntries(Object.entries(m.synonyms).filter(([, v]) => v));
 
 // feParts - alohida saqlanadigan qismlar: fields, synonyms, script_inline (şu muharrirda tahrirlanadiganlari).
 // was - maydonning fayldagi nomi: nomi almaşgan maydon id va boşqa sozlamalarini yöqotmaydi.
-const feParts = (m) => ({ fields: m.fields.map((f) => ({ ...feSaved(f), was: m.was.get(f) || "" })), ...(m.inWin || m.section ? {} : { synonyms: feSynonyms(m) }),
+const feParts = (m) => ({ fields: m.fields.map((f) => ({ ...feSaved(m, f), was: m.was.get(f) || "" })), ...(m.inWin || m.section ? {} : { synonyms: feSynonyms(m) }),
   ...(m.kind === "processor" && !m.scriptFile && m.script != null ? { script_inline: m.script } : {}) });
 
 async function saveFieldsEditor() {

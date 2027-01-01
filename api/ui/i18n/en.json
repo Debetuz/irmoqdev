@@ -1300,6 +1300,7 @@
   "cfg.role_ai": "AI assistant chat",
   "cfg.open_fields_editor": "Fields editor",
   "cfg.fe_add": "Add field",
+  "cfg.fe_required": "Required",
   "cfg.role_rls": "Row-level access (RLS)",
   "cfg.role_rls_hint": "A user sees only rows whose field equals a fixed value or the user's attribute",
   "cfg.role_rule_value": "value",

@@ -16,7 +16,7 @@ import (
 
 // Maydonlar muharriri (2026-10-08): topshiriq (header), ishlov (params), ПВХ (characteristics) va ma'lumotnoma (attributes)
 // maydon ro'yxatini vizual tahrirlash. Server fayldagi MAVJUD maydon tugunlarini nom bo'yicha topib faqat tahrirlanadigan
-// kalitlarni (type, length, precision, scale, ref, values) yangilaydi — id, synonyms, choice_filter va h.k. saqlanadi.
+// kalitlarni (type, length, precision, scale, ref, values, optional) yangilaydi — id, synonyms, choice_filter va h.k. saqlanadi.
 
 var fieldEditTargets = map[string]struct{ folder, key string }{
 	"task":                     {"tasks", "header"},
@@ -37,12 +37,16 @@ type fieldEditPayload struct {
 	Scale     int      `json:"scale,omitempty"`
 	Ref       string   `json:"ref,omitempty"`
 	Values    []string `json:"values,omitempty"`
+	// Optional - `optional:` kaliti. GET doim beradi; PUT'da nil - özgarmaydi (eski mijoz va kaliti yöq turlar: bool, ПВХ).
+	Optional *bool `json:"optional,omitempty"`
 	// Was - PUT: fayldagi nomi. Nomi almaşgan maydon öz tugunida qoladi: id, sinonim va boşqa sozlamalari bilan. "" - yangi maydon:
 	// nomi fayldagi boşqa (öçirilgan yoki nomi almaşgan) maydonniki bölsa ham uning sozlamalarini olmaydi. nil - eski mijoz: nomi böyiça.
 	Was *string `json:"was,omitempty"`
 
 	broken error // diskdagi qiymatlardan biri öqilmadi (fieldPayloads)
 }
+
+func (f fieldEditPayload) optional() bool { return f.Optional != nil && *f.Optional }
 
 // was - fayldagi nomi; "" - yangi maydon.
 func (f fieldEditPayload) was() string {
@@ -365,6 +369,8 @@ func fieldPayloads(list *yaml.Node) ([]fieldEditPayload, error) {
 		get("scale", &f.Scale)
 		get("ref", &f.Ref)
 		get("values", &f.Values)
+		f.Optional = new(bool)
+		get("optional", f.Optional)
 		f.Type = canonicalType(f.Type)
 		out = append(out, f)
 	}
@@ -381,7 +387,7 @@ func canonicalType(s string) string {
 
 func (f fieldEditPayload) same(g fieldEditPayload) bool {
 	return f.broken == nil && g.broken == nil && f.Name == g.Name && canonicalType(f.Type) == canonicalType(g.Type) && f.Length == g.Length && f.Precision == g.Precision &&
-		f.Scale == g.Scale && f.Ref == g.Ref && slices.Equal(f.Values, g.Values)
+		f.Scale == g.Scale && f.Ref == g.Ref && slices.Equal(f.Values, g.Values) && (f.Optional == nil || f.optional() == g.optional())
 }
 
 // editFieldNode - özgargan maydonning mustaqil nusxasi (asl tugunga langar orqali boşqa maydonlar ulangan bölişi mumkin). Faqat
@@ -413,6 +419,9 @@ func editFieldNode(n *yaml.Node, old, f fieldEditPayload) *yaml.Node {
 	set("scale", f.Scale == old.Scale, f.Scale == 0, f.Scale)
 	set("ref", f.Ref == old.Ref, f.Ref == "", f.Ref)
 	set("values", slices.Equal(f.Values, old.Values), len(f.Values) == 0, f.Values)
+	if f.Optional != nil {
+		set("optional", f.optional() == old.optional(), !f.optional(), true)
+	}
 	return n
 }
 

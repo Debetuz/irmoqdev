@@ -54,3 +54,59 @@ func TestConfiguratorFields_RoundTrip(t *testing.T) {
 		t.Errorf("qo'llab-quvvatlanmagan tur: %d", resp.StatusCode)
 	}
 }
+
+// Majburiylik belgisi (Қ3, O153): onec: bloki bor maʼlumotnomaga faqat ixtiyoriy maydon qöşiladi - usiz Savdo'ning mahsulot va
+// omborlariga Konfiguratordan heç narsa qöşib bölmasdi. Kaliti kelmagan (eski mijoz) maydonning belgisi özgarmaydi.
+func TestConfiguratorFields_Optional(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	file := filepath.Join(dir, "catalogs", "zz_goods.yaml")
+	if err := os.WriteFile(filepath.Join(dir, "app.yaml"), []byte("kind: app\nonec_sources:\n  - {name: buh}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`kind: catalog
+name: ZzGoods
+attributes:
+  - {name: title, type: string, length: 200}
+  - {name: note, type: string, length: 20, optional: true}
+  - {name: onec_id, type: string, length: 36, optional: true}
+indexes:
+  - {fields: [onec_id], unique: true}
+onec: {source: buh, object: Catalog_X, key: onec_id, fields: {title: Description}}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	url := ts.URL + "/api/v1/configurator/fields/catalog/ZzGoods"
+	_, b := doJSON(t, http.MethodGet, url, nil)
+	fields, _ := b["fields"].([]any)
+	if len(fields) != 3 || fields[0].(map[string]any)["optional"] != false || fields[1].(map[string]any)["optional"] != true {
+		t.Fatalf("GET: %v", b)
+	}
+	put := func(want int, fields ...any) string {
+		t.Helper()
+		if resp, b := doJSON(t, http.MethodPut, url, map[string]any{"fields": fields}); resp.StatusCode != want {
+			t.Fatalf("PUT %v: %d %v", fields, resp.StatusCode, b)
+		}
+		after, _ := os.ReadFile(file)
+		return string(after)
+	}
+	color := func(set map[string]any) map[string]any {
+		f := map[string]any{"name": "color", "type": "string", "length": 50}
+		for k, v := range set {
+			f[k] = v
+		}
+		return f
+	}
+	put(http.StatusBadRequest, append(fields, color(nil))...)
+	if got := put(http.StatusOK, append(fields, color(map[string]any{"optional": true}))...); !strings.Contains(got, "name: color") || strings.Count(got, "optional: true") != 3 {
+		t.Errorf("ixtiyoriy maydon yozilmadi:\n%s", got)
+	}
+	// Kalitsiz sörov (eski mijoz) belgini saqlaydi, false - olib taşlaydi.
+	if got := put(http.StatusOK, append(fields, color(map[string]any{"length": 60}))...); strings.Count(got, "optional: true") != 3 || !strings.Contains(got, "60") {
+		t.Errorf("kalitsiz sörov belgini özgartirdi:\n%s", got)
+	}
+	put(http.StatusBadRequest, append(fields, color(map[string]any{"optional": false}))...)
+	// Yangi bayroqça: optional unda yöq, 1C'dan yangi element false bilan yaratiladi.
+	if got := put(http.StatusOK, append(fields, color(map[string]any{"type": "bool", "length": 0}))...); strings.Count(got, "optional: true") != 2 {
+		t.Errorf("bool maydonda optional qoldi:\n%s", got)
+	}
+}

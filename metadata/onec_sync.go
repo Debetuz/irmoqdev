@@ -246,9 +246,9 @@ func linkOneCSync(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				}
 			}
 		}
-		// Yangi element yaratiladi - majburiy rekvizitlar moslangan bo'lishi kerak.
+		// Yangi element yaratiladi - majburiy rekvizitlar moslangan bo'lishi kerak. Moslanmagan bool - false (optional unda yöq).
 		for _, f := range c.Attributes {
-			if f.Optional || f.Name == d.Key || f.Name == HierarchyIsGroup || f.Name == HierarchyParent {
+			if f.Optional || f.Type == TypeBool || f.Name == d.Key || f.Name == HierarchyIsGroup || f.Name == HierarchyParent {
 				continue
 			}
 			if _, isChars := f.RefChartOfCharacteristics(); isChars {

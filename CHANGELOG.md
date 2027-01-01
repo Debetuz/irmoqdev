@@ -59,6 +59,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   savolsiz öçirmaydi.
 - **Uzilgan birinçi sörov fayl, tarix va takroriy sörovni buzmaydi (O152).** Yangi bazada birinçi fayl yoki Idempotency-Key li sörov öşa payt uzilsa,
   şu imkoniyat dastur qayta oçilguniça xato berardi. Bitta PostgreSQL bazaga ulangan ikki server jadvalni bir vaqtda yaratsa ham xato bölardi.
+- **Konfigurator: maydon majburiyligi jadvalda belgilanadi (O153).** Yangi maydon doim majburiy bölib yozilardi, şuning uçun 1C bilan sinxronlanadigan
+  maʼlumotnomaga (mahsulot, ombor, kontragent) Konfiguratordan maydon qöşib bölmasdi. Endi har qatorda «Majburiy» belgisi bor va u yangi maydonda
+  öçiq. 1C'ga moslanmagan bayroqça (bool) maydon ham qöşiladi: 1C'dan kelgan yangi elementda u `false`.
 
 ## 0.69.0 (2027-01-02)
 

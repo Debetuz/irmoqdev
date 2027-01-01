@@ -1297,6 +1297,7 @@
   "cfg.role_ai": "SI yordamçi çati",
   "cfg.open_fields_editor": "Maydonlar muharriri",
   "cfg.fe_add": "Maydon qöşiş",
+  "cfg.fe_required": "Majburiy",
   "cfg.role_rls": "Qator darajasidagi kiriş (RLS)",
   "cfg.role_rls_hint": "Foydalanuvçi faqat maydoni qiymatga yoki foydalanuvçi atributiga teng qatorlarni köradi",
   "cfg.role_rule_value": "qiymat",

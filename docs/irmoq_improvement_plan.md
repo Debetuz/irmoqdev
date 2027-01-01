@@ -446,6 +446,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O152 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Birinçi murojaatda yaratiladigan xizmat jadvallari (fayllar, takroriy sörov kaliti, versiyalar, almaşuv
   jurnali, tarix): birinçi sörov uzilsa xato dastur qayta oçilguniça eslanardi, ikki server bir vaqtda yaratsa töqnaşardi. `storage.LazyTable`, sinov
   `storage/postgres/lazytable_test.go` (O150 ning Codex tekşiruvi).
+- [x] O153 (2027-01-02). Konfigurator maydonlar jadvali: «Majburiy» belgisi. Yangi maydon ixtiyoriy oçiladi, `optional` jadvalda özgartiriladi; `onec:` bloki
+  bor maʼlumotnomaga (Savdo mahsulot, ombor, kontragent) maydon qöşiladi, moslanmagan bayroqça 1C'dan yangi elementda `false`. Testlar:
+  `api/configurator_fields_test.go`, `api/onec_sync_test.go` (SQLite, PostgreSQL), `internal/uitest/configfields_test.go`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
