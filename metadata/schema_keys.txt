@@ -119,7 +119,7 @@ rawCatalog.name 0.6.2
 rawCatalog.onec 0.18.0
 rawCatalog.order_by 0.13.0
 rawCatalog.owner 0.13.0
-rawCatalog.print_forms 0.67.0
+rawCatalog.print_forms 0.68.0
 rawCatalog.related 0.47.0
 rawCatalog.search_fields 0.45.0
 rawCatalog.synonyms 0.6.2
@@ -428,15 +428,15 @@ rawLayout.page 0.24.0
 rawLayout.script 0.24.0
 rawLayoutArea.each 0.24.0
 rawLayoutArea.name 0.24.0
-rawLayoutArea.repeat 0.67.0
+rawLayoutArea.repeat 0.68.0
 rawLayoutArea.rows 0.24.0
 rawLayoutCell.align 0.24.0
 rawLayoutCell.bold 0.24.0
 rawLayoutCell.border 0.24.0
 rawLayoutCell.fill 0.24.0
-rawLayoutCell.image 0.67.0
+rawLayoutCell.image 0.68.0
 rawLayoutCell.italic 0.24.0
-rawLayoutCell.rowspan 0.67.0
+rawLayoutCell.rowspan 0.68.0
 rawLayoutCell.size 0.24.0
 rawLayoutCell.span 0.24.0
 rawLayoutCell.text 0.24.0

@@ -86,7 +86,7 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 
 ## Bosma şakl va HTML
 
-`print_forms` hujjat, `document_extension` va (0.67 dan) maʼlumotnomada yoziladi; maʼlumotnomada `{number}`, `{date}` va `sections` yöq.
+`print_forms` hujjat, `document_extension` va (0.68 dan) maʼlumotnomada yoziladi; maʼlumotnomada `{number}`, `{date}` va `sections` yöq.
 `print_forms[].translations` - til böyiça `title`, `heading`, `footer`. `layout` ichida `page.margins` (mm),
 `font_size`, `areas[].rows[]`, har qatorda `cells` (`text`, `span`, `bold`, `italic`, `size`, `align`, `border`, `fill`, `rowspan`, `image`).
 Sohada `repeat: true` - jadval şapkasi keyingi sahifada ham çiqadi (`each` bilan birga bölmaydi). `image` - sxema papkasidagi `.png`/`.jpg`
