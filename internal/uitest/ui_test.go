@@ -61,6 +61,7 @@ type app struct {
 	schema string // sxemaning yoziladigan nusxasi (Konfigurator testi uçun)
 	eng    *sqlite.Engine
 	srv    *api.Server
+	token  string // böş emas bölsa call() şu foydalanuvçi nomidan
 }
 
 func startApp(t *testing.T) *app { return startAppWith(t, nil) }
@@ -129,6 +130,9 @@ func (a *app) call(method, path string, body, out any) {
 	req, err := http.NewRequest(method, a.url+"/api/v1"+path, rd)
 	if err != nil {
 		a.t.Fatal(err)
+	}
+	if a.token != "" {
+		req.Header.Set("Authorization", "Bearer "+a.token)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

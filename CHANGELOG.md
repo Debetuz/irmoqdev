@@ -88,6 +88,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Excel blankda `{"color":"qizil"}` bölib çop etilardi, endi «Rangi: qizil, Vazni: 1,5».
 - **Konfiguratorda bir vaqtda saqlangan özgarişlar yöqolmaydi.** Ikki oyna yoki ikki kişi bitta obyektni bir paytda saqlasa, ikkalasi ham
   «saqlandi» derdi, lekin faylda bittasi qolardi. Endi sxemani yozadigan hamma amal, «▶» va BI naşri ham navbat bilan bajariladi.
+- **Konfiguratorga ikki bosqiçli kod bilan kiriladi (O112).** Kodi yoqilgan administrator Konfiguratorni töğridan-töğri oça olmasdi: avval
+  dasturning öziga kirişi kerak edi. Endi öz kiriş oynasi bor: parol yaşirin yoziladi, kerak bölsa kod söraladi, xato şu oynada aytiladi.
 - **Konfigurator eskirgan nusxani saqlamaydi.** Fayl matni yoki obyekt xossalari boşqa oynada özgargan bölsa, saqlaş uni jimgina öçirardi;
   endi bu aytiladi va heç narsa yozilmaydi (solişturiladigani - faqat siz özgartirgan xossalar). Saqlaş javobi kelguniça yozilgan özgariş ham yöqolmaydi. Sekin tarmoqda bir hujjatdan
   boşqasiga tez ötilganda birinçisining bosma şakllari ikkinçisiga yozilib ketişi mumkin edi - tuzatildi.

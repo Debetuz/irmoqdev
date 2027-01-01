@@ -197,25 +197,52 @@ async function api(method, path, body) {
   const text = await resp.text();
   const data = text ? JSON.parse(text) : null;
   if (resp.status === 401) {
-    const user = prompt(t("auth.username"), "admin");
-    const pw = user ? prompt(t("cfg.auth_prompt")) : null;
-    if (pw) {
-      const loginResp = await fetch("/api/v1/auth/login", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: user, password: pw })
-      });
-      if (loginResp.ok) {
-        const loginData = await loginResp.json();
-        localStorage.setItem("irmoq_token", loginData.token);
-        return api(method, path, body);
-      } else {
-        alert(t("errors.wrong_password"));
-      }
-    }
+    // Javob kelguniça boşqa sörov kirib bölgan bölsa, oyna qayta oçilmaydi.
+    if (localStorage.getItem("irmoq_token") !== token || await cfgLogin()) return api(method, path, body);
     throw Object.assign(new Error(t("errors.auth_required")), { status: 401 });
   }
   if (!resp.ok) throw apiError(data, resp.status);
   return data;
+}
+
+// cfgLogin - kiriş oynasi (app.js loginDialog kabi): parol töğri bölib, server kod sörasa (totp_required), kod maydoni oçiladi.
+// Bir vaqtda bitta oyna; true - kirildi, false - bekor qilindi.
+let cfgLoginWait = null;
+function cfgLogin() {
+  if (!cfgLoginWait) cfgLoginWait = new Promise((resolve) => {
+    const err = el("p", { class: "err", role: "alert", hidden: true });
+    const user = el("input", { type: "text", id: "login-user", autocomplete: "username", value: "admin", required: true });
+    const pass = el("input", { type: "password", id: "login-pass", autocomplete: "current-password", required: true });
+    const code = el("input", { type: "text", id: "login-code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", pattern: "[0-9]{6}" });
+    const codeRow = el("div", { class: "cfg-login-row", hidden: true }, el("label", { for: "login-code" }, t("auth.totp_code")), code);
+    const submit = el("button", { type: "submit", class: "primary" }, t("auth.submit"));
+    const done = (ok) => { overlay.remove(); cfgLoginWait = null; resolve(ok); };
+    const form = el("form", { class: "cfg-modal cfg-login", onsubmit: async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      err.hidden = true;
+      try {
+        const resp = await fetch("/api/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: user.value.trim(), password: pass.value, code: code.value.trim() }) });
+        const data = await resp.json().catch(() => null);
+        if (resp.ok) { localStorage.setItem("irmoq_token", data.token); done(true); return; }
+        if (data && data.code === "totp_required") { codeRow.hidden = false; code.required = true; code.focus(); }
+        throw apiError(data, resp.status);
+      } catch (x) {
+        err.textContent = x.message;
+        err.hidden = false;
+      } finally { submit.disabled = false; }
+    } }, el("div", { class: "cfg-modal-head" }, el("b", null, t("auth.title")), el("button", { type: "button", "aria-label": t("common.cancel"), onclick: () => done(false) }, "✕")),
+      el("div", { class: "cfg-login-body" }, el("p", { class: "muted small" }, t("cfg.auth_prompt")), err,
+        el("div", { class: "cfg-login-row" }, el("label", { for: "login-user" }, t("auth.username")), user),
+        el("div", { class: "cfg-login-row" }, el("label", { for: "login-pass" }, t("auth.password")), pass), codeRow,
+        el("div", { class: "ow-actions" }, submit)));
+    const overlay = el("div", { class: "cfg-overlay cfg-login-overlay" }, form);
+    document.body.append(overlay);
+    user.focus();
+    user.select();
+  });
+  return cfgLoginWait;
 }
 
 // designerSend - dizayner saqlaşi. me - dizayner modeli (me.rev - tahrir boşlangan holat belgisi: boşqa joyda özgargan qism

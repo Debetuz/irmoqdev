@@ -163,6 +163,13 @@ body {
 .cfg-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .cfg-modal { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; width: min(1000px, 94vw); max-height: 88vh; overflow: auto; }
 .cfg-modal-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.cfg-login-overlay { z-index: 100; }
+.cfg-login { width: min(360px, 94vw); }
+.cfg-login-body { padding: 10px 14px; }
+.cfg-login-body > p { margin: 0 0 8px; }
+.cfg-login-row { margin-bottom: 8px; }
+.cfg-login-row label { display: block; margin-bottom: 2px; font-size: 12px; }
+.cfg-login-row input { width: 100%; box-sizing: border-box; padding: 6px 8px; }
 .cfg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cfg-table td { padding: 6px 10px; border-bottom: 1px solid var(--border); }
 .cfg-diff { margin: 0; padding: 10px 14px; font-size: 12px; white-space: pre-wrap; max-height: 45vh; overflow: auto; }
