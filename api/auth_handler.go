@@ -382,6 +382,7 @@ func (s *Server) withPrincipal(ctx context.Context, p *principal, audit string) 
 
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		canonicalID(r)
 		w, r = withUserMessages(w, r) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
 		cfg, err := loadAuthConfig(s.authFile())
 		if err != nil {
@@ -452,6 +453,18 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 		r = r.WithContext(s.withPrincipal(r.Context(), p, p.Name))
 		s.setViewer(r)
 		next(w, r) // audit izi: kim o'zgartirdi
+	}
+}
+
+// canonicalID - marşrutdagi {id} UUID bölsa kiçik harfga keltiriladi: SQLite id'ni matn sifatida soliştiradi, katta harfli id
+// bilan qator çeklovi yozuvni topmay "yöq" deb ötkazib yuborardi, handler esa uni kiçik harfda işlatardi (O134).
+func canonicalID(r *http.Request) {
+	id := r.PathValue("id")
+	if len(id) != 36 || id == strings.ToLower(id) {
+		return
+	}
+	if u, err := uuid.Parse(id); err == nil {
+		r.SetPathValue("id", u.String())
 	}
 }
 

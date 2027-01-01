@@ -20,6 +20,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tarixida kelaverardi.
 - **API tavsifi huquq böyiça beriladi.** `openapi.json` va `/api/v1/schema` ruxsat berilmagan obyekt, amal va yaşirin maydon nomini körsatmaydi.
   Administrator uçun heç narsa özgarmadi.
+- Katta harf bilan yozilgan id qator çeklovini chetlab ötmaydi: ilgari begona hujjatni kim tahrirlayotgani körinardi.
 
 ## 0.68.1 (2027-01-01)
 

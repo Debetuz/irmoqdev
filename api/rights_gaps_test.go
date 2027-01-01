@@ -108,4 +108,22 @@ func runRightsGaps(t *testing.T, ts *httptest.Server) {
 			t.Errorf("administrator: %s", s)
 		}
 	})
+
+	t.Run("katta harfli id", func(t *testing.T) {
+		south := id(raw("boss", "POST", "documents/Note", map[string]any{"header": map[string]any{"text": "begona", "branch": "south"}}, 201))
+		north := id(raw("boss", "POST", "documents/Note", map[string]any{"header": map[string]any{"text": "öziniki", "branch": "north"}}, 201))
+		for _, doc := range []string{south, north} {
+			raw("boss", "POST", "documents/Note/"+doc+"/editing", map[string]any{"state": "edit"}, 200)
+		}
+		for _, doc := range []string{south, strings.ToUpper(south)} {
+			raw("clerk", "POST", "documents/Note/"+doc+"/editing", map[string]any{"state": "open"}, 404)
+			raw("clerk", "GET", "documents/Note/"+doc, nil, 404)
+		}
+		for _, doc := range []string{north, strings.ToUpper(north)} {
+			if s := raw("clerk", "POST", "documents/Note/"+doc+"/editing", map[string]any{"state": "open"}, 200); !strings.Contains(s, "boss") {
+				t.Errorf("öz hujjatida kim tahrirlayotgani körinadi: %s", s)
+			}
+			raw("clerk", "GET", "documents/Note/"+doc, nil, 200)
+		}
+	})
 }
