@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -263,9 +264,11 @@ func runBackground(t *testing.T, url string) {
 // O92: foydalanuvçi boşlagan fon işi ham baza yopilişidan oldin tugaydi. Avval u kutilmasdi, natijasi yöqolardi.
 func TestRun_ShutdownWaitsForBackground(t *testing.T) {
 	// "kutiladi": işlov şu sörov javobini kutib turadi, javob esa yopiliş boşlangandan keyin keladi.
-	release := make(chan struct{})
-	gate := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	hold := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hold) })
+	gate := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hold }))
 	defer gate.Close()
+	defer release() // Close javobni kutadi: test yarmida yiqilsa ham oçilsin
 	for _, c := range []struct {
 		name, script string
 		grace        time.Duration
@@ -286,7 +289,7 @@ func TestRun_ShutdownWaitsForBackground(t *testing.T) {
 			runBackground(t, url)
 			if c.items > 0 {
 				go func() {
-					defer close(release)
+					defer release()
 					for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 						resp, err := http.Get(url + "/api/v1/schema")
 						if err != nil { // yangi ulaniş olinmayapti: yopiliş boşlandi

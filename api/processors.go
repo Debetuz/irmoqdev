@@ -315,10 +315,6 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, fmt.Errorf("processor %q: Dataset.%s yangilanmadi: %s dan faqat sizga ruxsat etilgan qatorlar öqildi, nusxa esa hamma uçun bitta. Işlovni çeklovsiz foydalanuvçi yoki reglament işi bajarsin (yoki skriptda query.privileged işlating)",
 			name, res.Datasets[0].Name, narrowed)
 	}
-	if j != nil {
-		j.setStage("write")
-		ctx = context.WithoutCancel(ctx)
-	}
 	items := make([]map[string]any, 0, len(res.Creates)+len(res.Documents))
 	docs, err := s.coerceScriptDocuments(res.Documents)
 	if err != nil {
@@ -362,7 +358,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 			return nil, err
 		}
 	}
-	// Şu yerdan keyin sörov uzilsa ham oxirigaça boriladi: aks holda yaratilgan hujjat ötkazilmay, qoralamada qolardi.
+	// Şu yerdan keyin sörov uzilsa ham oxirigaça boriladi: aks holda yaratilgan hujjat ötkazilmay, qoralamada qolardi. Fon işi
+	// ham şu yergaça (qayta ötkazişni kutayotganda ham) bekor böladi.
+	if j != nil {
+		j.setStage("write")
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

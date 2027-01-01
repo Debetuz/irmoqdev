@@ -15,6 +15,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kerak. 1C bilan sinxronlaş ketayotganda dastur özini böş deb hisoblab yopilmaydi va yangilanmaydi.
 - **Qoralamalarni ommaviy ötkaziş bekor qilinganda oxirgi hujjatning tarixi yöqolmaydi.** Bekor qiliş (yoki dastur yopilişi) hujjat
   ötayotgan paytga töğri kelsa, hujjat ötardi, lekin tarixida «ötkazildi» yozuvi qolmasdi.
+- **Fon işlovini qayta ötkaziş tugaşini kutayotganda ham bekor qiliş mumkin.** Avval u şu paytda «yozilmoqda» deb körinar, tugmasi
+  yopiq bölardi.
 
 ## 0.67.0 (2027-01-01)
 

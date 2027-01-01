@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -277,13 +276,18 @@ func (s *Server) handleOneCSyncAll(w http.ResponseWriter, r *http.Request) {
 func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string, docs []onecPlanDoc, docDefs []map[string]any) {
 	ctx := r.Context()
 	finish := func(state, msg string) {
-		if state == "failed" && errors.Is(context.Cause(ctx), errJobShutdown) {
-			msg = errJobShutdown.Error()
-		}
 		job.update(func() {
 			now := time.Now()
 			job.State, job.Stage, job.Current, job.Error, job.Finished = state, "done", "", msg, &now
 		})
+	}
+	// stopped - dastur yopilmoqda va iş qoldi: olingani joyida, qolgani keyingi safar.
+	stopped := func() bool {
+		if ctx.Err() == nil {
+			return false
+		}
+		finish("failed", context.Cause(ctx).Error())
+		return true
 	}
 	defer func() {
 		if p := recover(); p != nil {
@@ -296,6 +300,9 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 		job.update(func() { job.Current = "Catalog." + n })
 		c, _ := s.reg().Catalog(n)
 		if err := s.onecSyncCatalog(ctx, c, run); err != nil {
+			if stopped() {
+				return
+			}
 			finish("failed", fmt.Sprintf("Catalog.%s: %v", n, err))
 			return
 		}
@@ -309,8 +316,7 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 		job.update(func() { job.Catalogs = snap })
 	}
 	if !job.DryRun && (len(run.creates) > 0 || len(run.updates) > 0) {
-		if err := ctx.Err(); err != nil {
-			finish("failed", err.Error())
+		if stopped() {
 			return
 		}
 		if err := s.writeAllCtx(context.WithoutCancel(ctx), run.creates, run.updates); err != nil { // boşlangan yozuv oxirigaça boradi
@@ -335,20 +341,25 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 		req := onecDocSyncReq{OneC: job.Source, Object: pd.Object, From: job.From, To: job.To, Defaults: docDefs[i], DryRun: job.DryRun, Post: job.Post}
 		base := 0
 		for round := 0; ; round++ {
-			if err := ctx.Err(); err != nil { // dastur yopilmoqda: olingan hujjatlar joyida, qolgani keyingi safar
-				finish("failed", err.Error())
+			if stopped() {
 				return
 			}
 			out, err := s.onecDocSync(r, doc, req, func(done, total int) {
 				job.update(func() { job.CurDone, job.CurTotal = base+done, base+total })
 			})
 			if err != nil {
+				if stopped() {
+					return
+				}
 				job.update(func() { rep.Error = err.Error() })
 				break
 			}
 			created := intOf(out["created"])
 			remaining := intOf(out["remaining"])
 			job.update(func() { mergeDocReport(rep, out, round == 0) })
+			if out["stopped"] == true && stopped() {
+				return
+			}
 			// Qolgan 1C hujjatlari (bir chaqiruvda 500 tagacha) - keyingi bo'lak; yangi hujjat yaratilmasa to'xtaydi.
 			if job.DryRun || remaining == 0 || created == 0 {
 				break
@@ -356,10 +367,6 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 			base += intOf(out["new"]) - remaining
 		}
 		job.update(func() { job.Step = 2 + i })
-	}
-	if err := ctx.Err(); err != nil {
-		finish("failed", err.Error())
-		return
 	}
 	finish("done", "")
 }

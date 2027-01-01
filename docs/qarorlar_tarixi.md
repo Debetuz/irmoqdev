@@ -7230,8 +7230,12 @@ yopilar, işlov natijasi yöqolardi.
   uzilmaydi: eng katta hisobotda (100 ming qator, 10 ustun) yoziş 1,1 soniya, buning uçun `xlsx` ga ctx qöşilmadi.
 - **Boşlangan yozuv oxirigaça boradi** (Codex tekşiruvi, 2027-01-01): 1C maʼlumotnomalari tranzaksiyasi va ommaviy ötkazişda hujjatning
   tarix yozuvi bekor bölgan ctx bilan ketardi. Birinçisi butunlay qaytarilardi, ikkinçisida hujjat ötib, tarixi yozilmasdi.
+- **Boşlanmagani boşlanmaydi**: hujjat ötkazadigan fon işlovi yozişdan oldin qayta ötkaziş tugaşini kutganda bekor bölmasdi va muddatdan
+  keyin ham yozardi. Endi «yozilmoqda» bosqiçi (`runProcessor`) kutişdan keyin, tranzaksiyadan oldin boşlanadi.
+- **1C bilan sinxronlaş holati**: iş qolgan bölsagina «töxtatildi». Hammasi olinib bölgan bölsa «tugadi», yozuvning öz xatosi esa
+  yopiliş sababi bilan almaştirilmaydi.
 - **Qoralamalarni ötkaziş hujjatlar orasida töxtaydi**: boşlangan hujjat oxirigaça boradi, qolgani qoralama bölib turadi.
 - **Çegara**: fon işining holati xotirada, qayta işga tuşgandan keyin u röyxatda körinmaydi.
-- Test: `api/shutdown_test.go` (`TestShutdown_Background`, `_ExportStopsAtOnce`, `_OneCSyncAll`, `_OneCCatalogWriteFinishes`,
+- Test: `api/shutdown_test.go` (`TestShutdown_Background`, `_ExportStopsAtOnce`, `_OneCSyncAll`, `_OneCCatalogWriteFinishes`, `_ProcessorWaitingForRepost`,
   `TestBulkPost_CanceledKeepsEvent`), `standalone/job_shutdown_test.go`
   (`TestRun_ShutdownWaitsForBackground`).

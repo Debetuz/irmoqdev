@@ -365,14 +365,18 @@ func TestShutdown_OneCSyncAll(t *testing.T) {
 	}
 }
 
-// beginHook - baza: tranzaksiya oçilişi bilan fn çaqiriladi.
+// beginHook - baza: tranzaksiya oçilişi bilan fn çaqiriladi, err bölsa oçilmaydi.
 type beginHook struct {
 	*sqlite.Engine
-	fn func()
+	fn  func()
+	err error
 }
 
 func (h *beginHook) BeginTx(ctx context.Context) (storage.Tx, error) {
 	h.fn()
+	if h.err != nil {
+		return nil, h.err
+	}
 	return h.Engine.BeginTx(ctx)
 }
 
@@ -381,7 +385,7 @@ func TestShutdown_OneCCatalogWriteFinishes(t *testing.T) {
 	var srv *Server
 	ts := testServerSQLiteSavdoWith(t, func(s *Server) {
 		srv = s
-		s.Store = &beginHook{s.Store.(*sqlite.Engine), func() { s.jobs().cancelAll(errJobShutdown) }}
+		s.Store = &beginHook{s.Store.(*sqlite.Engine), func() { s.jobs().cancelAll(errJobShutdown) }, nil}
 	})
 	data := &fake1CData{rows: map[string][]map[string]any{}}
 	for _, e := range []string{"Catalog_КлассификаторЕдиницИзмерения", "Catalog_Номенклатура", "Catalog_Склады", "Catalog_ДоговорыКонтрагентов"} {
@@ -405,6 +409,50 @@ func TestShutdown_OneCCatalogWriteFinishes(t *testing.T) {
 	if _, cps := doJSONArray(t, http.MethodGet, base+"catalogs/Counterparties", nil); len(cps) != 1 {
 		t.Errorf("boşlangan yozuv saqlanmadi: %v", cps)
 	}
+	// Yozuvdan keyin iş qolmagan bölsa sinxronlaş tugagan; yozuvning öz xatosi yopiliş sababi bilan almaştirilmaydi.
+	hook := srv.Store.(*beginHook)
+	for i, c := range []struct {
+		err         error
+		state, want string
+	}{{nil, "done", ""}, {errors.New("disk töldi"), "failed", "disk töldi"}} {
+		data.set("Catalog_Контрагенты", el1C(30+i, fmt.Sprint("ООО ", i), map[string]any{"IsFolder": false, "ИНН": fmt.Sprint(300000000 + i), "ПИНФЛ": ""}))
+		ctx, cancel := context.WithCancelCause(t.Context())
+		hook.fn, hook.err = func() { cancel(errJobShutdown) }, c.err
+		job := &onecAllJob{Source: "buh"}
+		srv.runOneCSyncAll(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), job, []string{"Counterparties"}, nil, nil)
+		if job.State != c.state || !strings.Contains(job.Error, c.want) || (c.want == "") != (job.Error == "") {
+			t.Errorf("%d: %s %q", i, job.State, job.Error)
+		}
+	}
+}
+
+// Fon işlovi yozişdan oldin qayta ötkaziş tugaşini kutayotgan edi: bekor bölsa heç narsa yozmaydi (Codex topilmasi, 2027-01-01).
+func TestShutdown_ProcessorWaitingForRepost(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s; p, _ := s.reg().Processor("OpeningStock"); p.Background = true })
+	params := bgParams(t, ts)
+	if !srv.gate.begin() {
+		t.Fatal("qayta ötkaziş boşlanmadi")
+	}
+	resp, out := doJSON(t, http.MethodPost, ts.URL+"/api/v1/processors/OpeningStock/run", params)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("run: %d %v", resp.StatusCode, out)
+	}
+	time.Sleep(200 * time.Millisecond) // skript tugab, kutişga yetsin; yetmasa ham natija şu
+	srv.jobs().cancelAll(errJobShutdown)
+	for end := time.Now().Add(5 * time.Second); len(srv.jobs().names()) > 0 && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if left := srv.jobs().names(); len(left) > 0 {
+		t.Errorf("bekor qilingan iş kutib turibdi: %v", left)
+	}
+	srv.gate.end()
+	if j := waitJob(t, ts, out["job"].(string), func(j map[string]any) bool { return j["state"] != "running" }); j["state"] != "canceled" {
+		t.Errorf("iş: %v", j)
+	}
+	if _, docs := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/documents/Receipt", nil); len(docs) != 0 {
+		t.Errorf("bekor qilingan iş yozdi: %v", docs)
+	}
 }
 
 // Qoralamalarni ötkaziş hujjat yarmida bekor bölsa, şu hujjat ötadi va ötkazilgani tarixga ham yoziladi.
@@ -419,7 +467,7 @@ func TestBulkPost_CanceledKeepsEvent(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	eng := srv.Store.(*sqlite.Engine)
-	srv.Store = &beginHook{eng, cancel}
+	srv.Store = &beginHook{eng, cancel, nil}
 	res, err := srv.bulkPost(httptest.NewRequest(http.MethodPost, "/", nil).WithContext(ctx), &bgJob{}, srv.reg(), []string{"CashIn"}, conds)
 	if !errors.Is(err, context.Canceled) || res["posted"] != 1 {
 		t.Fatalf("natija: %v %v", res, err)
