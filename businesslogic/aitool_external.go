@@ -12,20 +12,33 @@ import (
 
 // ExternalRequestError - amal hali tasdiqlanmagan (ProcessorContext.Preparing), skript esa taşqi tizimga özgartiradigan sörov yubormoqçi
 // edi. Sörov ketmagan, skript şu joyda töxtagan. Request - "POST <manzil nomi> <yöl>": foydalanuvçiga körsatiladi, sörov qatori yöq
-// (unda kalit bölişi mumkin).
-type ExternalRequestError struct{ Request string }
+// (unda kalit bölişi mumkin). Target - yölsiz, SI xizmatiga şu aytiladi: yölda mijoz belgisi yoki kalit bölişi mumkin.
+type ExternalRequestError struct{ Target, Request string }
 
 func (e *ExternalRequestError) Error() string {
-	return "tasdiqlaşdan oldin taşqi tizimga yuborilmaydi: " + e.Request
+	return "tasdiqlaşdan oldin taşqi tizimga yuborilmaydi: " + e.Target
 }
 
-// holdExternal - tayyorlaş bosqiçida GET dan boşqasi töxtatiladi.
-func holdExternal(preparing bool, method, target, path string) error {
-	if !preparing || method == http.MethodGet {
+// externalGate - skriptning taşqi tizimni özgartiradigan sörovlari (GET dan boşqasi) nazorati, bitta ijro uçun.
+type externalGate struct {
+	preparing bool   // amal hali tasdiqlanmagan: töxtatiladi
+	approved  string // tasdiqlangan amal: birinçi sörov foydalanuvçi körgan ExternalRequestError.Request bilan bir xil bölsin
+}
+
+func (g *externalGate) check(method, target, path string) error {
+	if method == http.MethodGet {
 		return nil
 	}
 	path, _, _ = strings.Cut(path, "?")
-	return &ExternalRequestError{Request: strings.TrimSpace(method + " " + target + " " + path)}
+	req := &ExternalRequestError{Target: method + " " + target, Request: strings.TrimSpace(method + " " + target + " " + path)}
+	if g.preparing {
+		return req
+	}
+	if g.approved != "" && g.approved != req.Request {
+		return fmt.Errorf("maʼlumot tasdiqdan oldin özgargan: siz «%s» ni tasdiqladingiz, işlov esa «%s» yubormoqçi. Heç narsa yuborilmadi - amalni qaytadan tayyorlating", g.approved, req.Request)
+	}
+	g.approved = "" // keyingilari körsatilmagan edi
+	return nil
 }
 
 // CheckAITool - `ai_tool` ning `mode: read` skripti taşqi tizimga yozadimi: bunday çaqiruv bajarilganda rad etiladi (O143). Modul

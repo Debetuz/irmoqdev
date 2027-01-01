@@ -294,6 +294,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	if sel, ok := ctx.Value(selectedKey{}).(map[string]bool); ok {
 		pc.Selected = sel
 	}
+	pc.Approved, _ = ctx.Value(approvedExternalKey{}).(string)
 	pc.Telegram = s.scriptTelegram(ctx)
 	pc.Print = s.scriptPrint(ctx)
 	if bm, ok := ctx.Value(botMsgKey{}).(*businesslogic.BotMessage); ok {

@@ -66,6 +66,8 @@ type ProcessorContext struct {
 	Selected map[string]bool
 	// Preparing - amal tayyorlanyapti, foydalanuvçi hali tasdiqlamagan (SI asbobi, O143): taşqi tizimga faqat GET ketadi.
 	Preparing bool
+	// Approved - tasdiqlangan SI amalida foydalanuvçi körgan taşqi sörov (ExternalRequestError.Request): birinçisi boşqa bölsa yuborilmaydi.
+	Approved string
 
 	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
 	QueryPrivileged QueryRunner
@@ -227,7 +229,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
-		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints, ctx.Preparing)},
+		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints, &externalGate{preparing: ctx.Preparing, approved: ctx.Approved})},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},
 		{"mail", newMailGlobal(ctx.Mail)},

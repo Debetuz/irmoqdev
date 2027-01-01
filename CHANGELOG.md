@@ -19,6 +19,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   (içida sababi): dastur qayta yoqilgandan keyin ham birinçi bölib şular öçiriladi.
 - **SI asbobi taşqi tizimga sörovni tasdiqdan oldin yubormaydi (O143).** Yozadigan asbobni tayyorlaş paytidayoq `http.post` ketib qolardi, masalan bankka
   tölov. Endi sörov faqat «Tasdiqlaş» bosilgaç yuboriladi; faqat öqiydigan asbobda `http.get` dan boşqasi rad etiladi, `irmoq check` buni oldindan aytadi.
+  Tasdiq oynasida sörov qayerga ketişi körinadi; tasdiqdan keyin skript boşqa manzilga murojaat qilsa, heç narsa yuborilmaydi.
 - **Launcher'ni boşqa sayt boşqara olmaydi (O142).** Brauzerda oçilgan begona sahifa Launcher'ga yaşirinça sörov yuborib, baza qöşişi yoki parol qöyişi
   mumkin edi. Endi bunday sörov rad etiladi, PostgreSQL manzilidagi parol esa sahifaga çiqmaydi (`***`, `password=...` körinişida ham).
 - **Taşqi tizimga xabar ikki marta ketmaydi (O141).** Javobida notöğri belgi bölsa, PostgreSQL uni saqlay olmas va yetkazilgan xabar qayta yuborilardi.

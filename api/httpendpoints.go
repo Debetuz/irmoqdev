@@ -54,17 +54,25 @@ func (s *Server) scriptEndpoints(ctx context.Context) businesslogic.HTTPEndpoint
 	return endpointCaller{s: s, ctx: ctx}
 }
 
-func (c endpointCaller) Call(name, method, path, body string, headers map[string]string) (int, []byte, error) {
-	ep := c.s.reg().HTTPEndpoint(name)
-	if ep == nil {
-		return 0, nil, fmt.Errorf("%q manzili app.yaml http_endpoints da e'lon qilinmagan", name)
+func (c endpointCaller) find(name string) (ep *metadata.HTTPEndpointDef, cfg outboxConfig, err error) {
+	if ep = c.s.reg().HTTPEndpoint(name); ep == nil {
+		return nil, cfg, fmt.Errorf("%q manzili app.yaml http_endpoints da e'lon qilinmagan", name)
 	}
-	cfg, err := c.s.httpEndpointConfig(c.ctx, ep.Name)
+	if cfg, err = c.s.httpEndpointConfig(c.ctx, ep.Name); err == nil && cfg.URL == "" {
+		err = fmt.Errorf("%q manzili sozlanmagan - administrator \"Система -> Внешние сервисы\" sahifasida kiritsin", ep.Name)
+	}
+	return ep, cfg, err
+}
+
+func (c endpointCaller) Check(name string) error {
+	_, _, err := c.find(name)
+	return err
+}
+
+func (c endpointCaller) Call(name, method, path, body string, headers map[string]string) (int, []byte, error) {
+	ep, cfg, err := c.find(name)
 	if err != nil {
 		return 0, nil, err
-	}
-	if cfg.URL == "" {
-		return 0, nil, fmt.Errorf("%q manzili sozlanmagan - administrator \"Система -> Внешние сервисы\" sahifasida kiritsin", ep.Name)
 	}
 	timeout := time.Duration(cfg.TimeoutSec) * time.Second
 	if timeout <= 0 {

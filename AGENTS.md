@@ -739,8 +739,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     result is rejected if they try to write; `mode: write` processors and
     `create_draft` only store an action (`irmoq_settings ai_action/<id>`,
     24 h). Requests to other systems wait for Confirm too
-    (`ProcessorContext.Preparing`, `holdExternal`): a new script function that
-    sends something outside must call it (2027-01-02). The action runs when the same user presses Confirm, through the
+    (`ProcessorContext.Preparing`, `externalGate`): a new script function that
+    sends something outside must call it (2027-01-02). The AI service is told
+    only the method and endpoint name, never the path; after Confirm the
+    first request must be the one the user saw, or nothing is sent. The action runs when the same user presses Confirm, through the
     normal HTTP route (`internalCall` with a short-lived session), so roles,
     row limits, `before_write` and history apply exactly as in the browser.
     Figures the AI quotes come from processors (exact decimal), not from the

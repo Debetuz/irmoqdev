@@ -1,11 +1,13 @@
 package api
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -19,12 +21,14 @@ import (
 func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	var mu sync.Mutex
 	var got []string
+	var rate atomic.Value
+	rate.Store("12700")
 	ext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		got = append(got, r.Method+" "+r.URL.Path+" "+string(b))
 		mu.Unlock()
-		_, _ = w.Write([]byte(`{"rate":"12700"}`))
+		_, _ = w.Write([]byte(`{"rate":"` + rate.Load().(string) + `"}`))
 	}))
 	defer ext.Close()
 	sent := func() string {
@@ -40,12 +44,16 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	}
 	const pay = "rate := http.call(\"bank\", \"GET\", \"/rate\")\nhttp.call(\"bank\", \"POST\", \"/pay?key=1\", {to: params.title, rate: rate.json.rate})\ncatalogs.Clients.add({title: params.title})\nlog(\"paid\")"
 	reg, err := metadata.LoadFS(fstest.MapFS{
-		"app.yaml":                 &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: bank}\nhttp_allowed_domains: [\"127.0.0.1\"]\n")},
+		"app.yaml":                 &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: bank}\n  - {name: soliq}\nmailboxes:\n  - {name: ORDERS}\nhttp_allowed_domains: [\"127.0.0.1\"]\n")},
 		"catalogs/clients.yaml":    aiToolsFS["catalogs/clients.yaml"],
 		"processors/pay.yaml":      proc("Pay", "write", "", pay),
 		"processors/post.yaml":     proc("Post", "write", "", "http.post(\""+ext.URL+"/direct\", \"to=\" + params.title)"),
 		"processors/readpay.yaml":  proc("ReadPay", "read", "", pay),
 		"processors/rate.yaml":     proc("Rate", "read", "", "log(http.call(\"bank\", \"get\", \"/rate\").json.rate)"),
+		"processors/order.yaml":    proc("Order", "write", "", "http.call(\"bank\", \"PUT\", \"/order/\" + http.call(\"bank\", \"GET\", \"/rate\").json.rate)\nhttp.call(\"bank\", \"POST\", \"/done\")"),
+		"processors/nowhere.yaml":  proc("Nowhere", "write", "", "http.call(\"soliq\", \"POST\", \"/x\")"),
+		"processors/letters.yaml":  proc("Letters", "read", "", "mail.receive(\"ORDERS\", {mark_seen: true})"),
+		"processors/inbox.yaml":    proc("Inbox", "read", "", "mail.receive(\"ORDERS\")"),
 		"processors/staged.yaml":   proc("Staged", "write", "result:\n  - {name: title, type: string, length: 100}\n", "result.add(\"a\", {title: params.title})\nif !preview { http.call(\"bank\", \"POST\", \"/staged\", {}) }"),
 		"processors/careless.yaml": proc("Careless", "write", "result:\n  - {name: title, type: string, length: 100}\n", "result.add(\"a\", {title: params.title})\nhttp.call(\"bank\", \"DELETE\", \"/careless\")"),
 	}, ".")
@@ -59,6 +67,7 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	for path, body := range map[string]map[string]any{
 		"/ai/settings":         {"enabled": true, "protocol": "anthropic", "model": "claude-opus-5-5", "api_key": "k"},
 		"/http-endpoints/bank": {"url": ext.URL},
+		"/mailboxes/ORDERS":    {"protocol": "imap", "host": "127.0.0.1", "port": 1, "security": "none", "user": "u", "password": "p", "timeout_sec": 2},
 	} {
 		if resp, b := doJSON(t, http.MethodPut, base+path, body); resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: %d %v", path, resp.StatusCode, b)
@@ -86,7 +95,7 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	if s := sent(); s != "GET /rate " {
 		t.Errorf("tasdiqdan oldin taşqi tizimga ketdi: %q", s)
 	}
-	if len(acts) != 1 || acts[0].(map[string]any)["summary"] != "POST bank /pay" || !strings.Contains(text, "Nothing was sent") {
+	if len(acts) != 1 || acts[0].(map[string]any)["summary"] != "POST bank /pay" || !strings.Contains(text, "POST bank") || !strings.Contains(text, "Nothing was sent") || strings.Contains(text, "/pay") {
 		t.Fatalf("amal: %v %s", acts, text)
 	}
 	confirm(acts[0])
@@ -105,7 +114,7 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 		t.Errorf("http.post tasdiqdan keyin: %q", s)
 	}
 	// read: taşqi tizimni özgartirolmaydi, öqiydi.
-	if text, acts = tool("ReadPay"); len(acts) != 0 || sent() != "GET /rate " || !strings.Contains(text, "mode: read") {
+	if text, acts = tool("ReadPay"); len(acts) != 0 || sent() != "GET /rate " || !strings.Contains(text, "mode: read") || strings.Contains(text, "/pay") {
 		t.Errorf("read: %s %v", text, acts)
 	}
 	if text, _ = tool("Rate"); !strings.Contains(text, "12700") {
@@ -120,7 +129,36 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	if s := sent(); s != "POST /staged {}" {
 		t.Errorf("staged tasdiqdan keyin: %q", s)
 	}
-	if text, acts = tool("Careless"); len(acts) != 0 || sent() != "" || !strings.Contains(text, "!preview") {
+	if text, acts = tool("Careless"); len(acts) != 0 || sent() != "" || !strings.Contains(text, "!preview") || strings.Contains(text, "/careless") {
 		t.Errorf("careless: %s %v", text, acts)
+	}
+
+	// Foydalanuvçi körgan sörov özgarmagan bölsa ketadi, keyingilari ham; özgargan bölsa heç narsa yuborilmaydi.
+	if _, acts = tool("Order"); len(acts) != 1 || acts[0].(map[string]any)["summary"] != "PUT bank /order/12700" {
+		t.Fatalf("order: %v", acts)
+	}
+	confirm(acts[0])
+	if s := sent(); s != "GET /rate ; GET /rate ; PUT /order/12700 ; POST /done " {
+		t.Errorf("order tasdiqdan keyin: %q", s)
+	}
+	_, acts = tool("Order")
+	rate.Store("99999")
+	sent()
+	if _, b := doJSON(t, http.MethodPost, base+"/ai/actions/"+acts[0].(map[string]any)["id"].(string)+"/confirm", nil); b["status"] != "failed" || !strings.Contains(fmt.Sprint(b["error"]), "/order/99999") {
+		t.Errorf("özgargan sörov: %v", b)
+	}
+	if s := sent(); s != "GET /rate " {
+		t.Errorf("tasdiqlanmagan sörov ketdi: %q", s)
+	}
+	// Sozlanmagan manzil tasdiqqa taklif qilinmaydi.
+	if text, acts = tool("Nowhere"); len(acts) != 0 || !strings.Contains(text, "sozlanmagan") {
+		t.Errorf("nowhere: %s %v", text, acts)
+	}
+	// Xatni öqilgan deb belgilaş - özgariş: jim taşlanmaydi. Oddiy öqiş esa ulanişgaça boradi.
+	if text, acts = tool("Letters"); len(acts) != 0 || !strings.Contains(text, "mode: read") || !strings.Contains(text, "mark_seen") {
+		t.Errorf("letters: %s %v", text, acts)
+	}
+	if text, _ = tool("Inbox"); strings.Contains(text, "mode: read") {
+		t.Errorf("inbox: %s", text)
 	}
 }
