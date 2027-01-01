@@ -7307,6 +7307,7 @@ async function documentEffects(doc, id) {
 // raqamsiz, o'tkazilmagan; foydalanuvchi tekshirib saqlaydi. Tizim maydonlari ko'chirilmaydi.
 function copyDocument(doc, name, data) {
   const known = new Set(doc.header.map((f) => f.name));
+  for (const f of (doc.post_external || {}).result_fields || []) known.delete(f); // taşqi tasdiq (fiskal çek) nusxaga ötmaydi
   const header = Object.fromEntries(Object.entries(data.header).filter(([k]) => known.has(k)));
   const sections = {};
   for (const sec of doc.sections) {

@@ -7531,3 +7531,15 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   raqamidan keyin sana "töliq" körinadi. Saqlaş fokusga qaramaydi. Fokus köçgaç tekşiriladi (hodisadan keyin): Ctrl+Delete uni qöşni qatorga qator öçgandan keyin ötkazadi.
 - **Jonli yangilaş rejalangan manziliga bog'langan**; tayyor körinişga körinib turgan panelni köçiriş esa faqat qöyiş paytida (`view.onCommit`):
   köriniş taşlansa panel eski sahifada qoladi.
+
+## Taşqi tizim tasdig'i faqat taşqi çaqiruvdan (O125, 2027-01-01)
+
+Hujjat tasdiqlangani natija maydonining töldirilgani bilan bilinadi (`PostExternalDef.Done`), maydonni esa oddiy saqlaş ham yozardi.
+
+- **Kiriş yopildi, belgi almaştirilmadi.** Alohida "tasdiqlangan" belgisi saqlaş ham mumkin edi, lekin eski hujjatlarda, almaşuv va köçirişda u yöq:
+  hammasi tasdiqsiz bölib qolardi. Şuning uçun foydalanuvçi yuborgan sarlavha tekşiriladi (`externalResultInput`).
+- **Özgarmagan qiymat xato emas va yozilmaydi.** Forma hamma maydonni yuboradi; yozilsa, şu orada kelgan natijani eski böş qiymat bosib ketardi.
+- **Öçiriş ham taqiqlanadi** (`lock: false` da): böşagan maydon ikkinçi çekni çiqarardi.
+- **Administratorga ruxsat qoldi, lekin tarixga yoziladi** (`external_manual`): javob yetib kelmaganda natijani formada kiritadi. Sörov tilida unga ham yöq.
+- **Sxema skriptlari çeklanmadi:** ular işonçli kod (AGENTS 23, 31).
+- **Çegara:** `client` transportida javobni brauzer yetkazadi, server uning haqiqiyligini bilmaydi. Buni faqat provayder imzosi yopadi.

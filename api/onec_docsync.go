@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -491,6 +492,9 @@ func onecDocSyncDefaults(doc *metadata.DocumentDef, def *metadata.OneCBasedOn, r
 		}
 		if isEmptyRaw(v) {
 			continue
+		}
+		if doc.PostExternal != nil && slices.Contains(doc.PostExternal.ResultFields, k) {
+			return nil, fmt.Errorf("defaults: %w: %q", errExternalResult, k)
 		}
 		if _, err := coerceValue(f, v); err != nil {
 			return nil, fmt.Errorf("defaults.%s: %w", k, err)

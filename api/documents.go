@@ -213,6 +213,11 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		writeRowForbidden(w, nil)
 		return
 	}
+	manual, err := externalResultInput(principalOf(r), doc, nil, header)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	// B67: yozishdan oldingi tekshiruv.
 	if err := s.documentBeforeWrite(r, doc, "", true, header, sections); err != nil {
 		writeError(w, err)
@@ -267,6 +272,7 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	noteActedRow(r.Context(), header)
+	s.externalManual(r, doc, id, manual, nil, header)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
@@ -700,8 +706,17 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 	if !s.writeHiddenOK(w, r, metadata.PermDocuments, doc.Name, header) {
 		return
 	}
-	if !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, s.existingFields(r.Context(), metadata.PermDocuments, doc.Name, id), header) {
+	stored := s.existingFields(r.Context(), metadata.PermDocuments, doc.Name, id)
+	if !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, stored, header) {
 		writeRowForbidden(w, nil)
+		return
+	}
+	manual, err := externalResultInput(principalOf(r), doc, stored, header)
+	if err != nil {
+		if v, _ := stored["version"].(int64); body.Version > 0 && v != body.Version { // forma tasdiqdan oldin oçilgan
+			err = fmt.Errorf("document: %s (%s): %w - hujjat formadan keyin o'zgargan, qayta oching", doc.Name, id, storage.ErrStaleState)
+		}
+		writeError(w, err)
 		return
 	}
 
@@ -710,7 +725,9 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	inScope := s.rowCheck(r, metadata.PermDocuments, doc.Name)
+	was := stored
 	ctx := document.WithRowCheck(r.Context(), func(fields map[string]any) error { // yozilayotgan yozuvning özi, eski va yangi holati
+		was = fields
 		if err := inScope(fields); err != nil {
 			return err
 		}
@@ -726,6 +743,7 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.approvalAfterWrite(r.Context(), doc, id, principalName(r))
+	s.externalManual(r, doc, id, manual, was, header)
 	if body.Version > 0 { // forma oçiq qoladi (masalan ötkaziş rad etildi) - keyingi saqlaşga yangi versiya kerak
 		writeJSON(w, http.StatusOK, map[string]any{"version": version})
 		return

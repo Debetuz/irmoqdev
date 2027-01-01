@@ -432,7 +432,11 @@ func (a *aiSession) createDraft(ctx context.Context, in json.RawMessage) (string
 				}
 			}
 		}
-		if _, err := coerceDocumentHeader(doc, args.Header); err != nil {
+		header, err := coerceDocumentHeader(doc, args.Header)
+		if err != nil {
+			return "", err
+		}
+		if _, err := externalResultInput(a.p, doc, nil, header); err != nil { // tasdiqlaşda baribir rad etilardi
 			return "", err
 		}
 		if args.Sections == nil {
