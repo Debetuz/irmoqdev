@@ -169,6 +169,10 @@ type phoneTask struct {
 
 // phoneAnswer - bitta qönğiroq, boşidan oxirigaça. Hamma yöl göşakni qöyiş bilan tugaydi.
 func (s *Server) phoneAnswer(ctx context.Context, l *phoneLine, def *metadata.PhoneLineDef, m phoneMedia, test bool, onPanic func(string, any, []byte)) {
+	if !test {
+		l.calls.Add(1)
+		defer l.calls.Add(-1)
+	}
 	id := uuid.NewString()
 	t := &phoneTalk{s: s, l: l, line: *def, m: m, id: id, onPanic: onPanic, times: s.phone().times, events: make(chan phoneEvent, 64),
 		results: make(chan *phoneTask, phoneMaxTasks+2), tasks: map[*phoneTask]bool{}, down: voice.NewDownsampler(), procs: map[string]*metadata.ProcessorDef{}}

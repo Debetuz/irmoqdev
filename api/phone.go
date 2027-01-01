@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -100,13 +101,16 @@ type phoneState struct {
 	root  context.Context
 	lines map[string]*phoneLine
 
+	putMu sync.Mutex // sozlama saqlaş
+	mics  sync.Map   // mikrofon sinovi ketayotgan liniyalar
+
 	vaultMu sync.Mutex
 	vault   *vault.Vault
 }
 
 func (s *Server) phone() *phoneState {
 	s.phoneInit.Do(func() {
-		s.phoneSt = &phoneState{holder: uuid.NewString(), times: phoneDefaultTimes, lines: map[string]*phoneLine{}}
+		s.phoneSt = &phoneState{holder: uuid.NewString(), times: phoneDefaultTimes, liveURL: s.PhoneAI, lines: map[string]*phoneLine{}}
 	})
 	return s.phoneSt
 }
@@ -127,6 +131,7 @@ type phoneLine struct {
 	def    string
 	cancel context.CancelFunc
 	done   chan struct{}
+	calls  atomic.Int32 // ketayotgan haqiqiy suhbatlar
 
 	mu     sync.Mutex
 	code   string
@@ -150,6 +155,13 @@ func (l *phoneLine) state() (code string, status int, refused string) {
 		return st.Code, st.Status, st.Refused
 	}
 	return l.code, 0, ""
+}
+
+// connected - liniya operator bilan işlayapti (ulanmoqda yoki ulangan).
+func (l *phoneLine) connected() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.trunk != nil
 }
 
 // ---- sozlama ----

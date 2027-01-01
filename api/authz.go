@@ -152,6 +152,11 @@ func needFor(r *http.Request) routeNeed {
 			return routeNeed{open: true} // o'z Telegram chatini bog'lash: har kim faqat o'zini (telegram_api.go)
 		}
 		return routeNeed{}
+	case "phone":
+		if get && len(seg) > 1 && seg[1] == "calls" {
+			return routeNeed{system: metadata.SystemPhoneCalls} // suhbatlar jurnali
+		}
+		return routeNeed{} // liniya sozlamasi va sinov - faqat admin
 	case "ai":
 		if endsWith("/chat") || strings.Contains(r.URL.Path, "/ai/actions/") {
 			return routeNeed{system: metadata.SystemAI}

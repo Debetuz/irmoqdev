@@ -138,7 +138,27 @@ SIP serveri internet orqali bölsa, suhbat operatorgaça oçiq ketadi - iloji b�
 
 Kompyuterda port oçiş kerak emas: dastur özi operatorga ulanadi.
 
-## 7. Huquqlar
+## 7. Administrator: yoqiş va sinaş
+
+«Настройки -> Телефонный робот» (`#/phone`) - `phone_lines:` eʼlon qilingan dasturda körinadi.
+
+1. Kalitni kiriting, «Saqlaş va SI ni tekşiriş» ni bosing: kalit, model va ovoz qabul qilinişi suhbatsiz tekşiriladi.
+2. «Mikrofon bilan sinaş» - operator raqami **kerak emas**, liniya öçiq bölsa ham işlaydi. Robot, asboblar va ovoz sifati
+   telefondagidek. SI sarfi haqiqiy, buyurtma ham haqiqiy qoralama; qönğiroq jurnalda "sinov" belgisi bilan turadi, "qayta
+   qönğiroq qiling" xabari yuborilmaydi. Brauzer mikrofonni faqat dastur işlayotgan kompyuterda (`127.0.0.1`) yoki HTTPS da beradi.
+3. Operator maʼlumotini kiriting, «Qönğiroqlarga javob bersin» ni belgilab saqlang. Holat belgisi özi yangilanadi; ulanmasa
+   sababi yoziladi (login notöğri, server topilmadi va hokazo).
+
+Çeklov, narx, model va ovoz keyingi qönğiroqdan kuçga kiradi. Server, login va parolni suhbat ketayotganda özgartirib bölmaydi;
+liniyani öçirsa böladi - suhbat ham uziladi.
+
+**Robot faqat dastur işlab turganda javob beradi.** Brauzer oynasi yopilgandan keyin oddiy rejimda dastur ham özi yopiladi.
+Doim işlaşi uçun uni Windows xizmati qilib örnating: `<Dastur>.exe service install` (`standalone/README.md`).
+
+API: `GET /api/v1/phone/lines`, `PUT /api/v1/phone/lines/{name}`, `POST .../test`, `GET .../talk` (WebSocket),
+`GET /api/v1/phone/calls`, `GET /api/v1/phone/calls/{id}`. Parol va kalit heç qaysi javobda qaytmaydi, faqat `password_set`, `key_set`.
+
+## 8. Huquqlar
 
 - Sozlama - faqat administrator.
 - Qönğiroqlar jurnali - administrator yoki `permissions: {system: [phone_calls]}` bor rol: unda mijozlar raqami va suhbat matni bor.
