@@ -368,6 +368,10 @@ func (c *Client) get(ctx context.Context, entity, path string, q url.Values) (an
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxBodyBytes+1))
 	if err != nil {
+		// Javob yarmida bekor bölgan: 1C xatosi emas. Transport bekor qiliş sababini (context.Cause) ham qaytarişi mumkin.
+		if ctx.Err() != nil && (errors.Is(err, ctx.Err()) || errors.Is(err, context.Cause(ctx))) {
+			return nil, ctx.Err()
+		}
 		return nil, &Error{Kind: KindConnect, Entity: entity, Status: resp.StatusCode, Message: err.Error()}
 	}
 	if len(raw) > MaxBodyBytes {

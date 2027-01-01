@@ -3,20 +3,22 @@ package uitest
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 // 0.68.0 dan keyingi Codex topilmalari (2027-01-01): çala sana tufayli kutayotgan on_change va röyxatning jonli yangilanişi.
 
-// orderApp - ikki maydonida on_change bor hujjat: note qatorlarni almaştiradi, other esa note natijasini öqiydi.
-func orderApp(t *testing.T) (*app, *page) {
+// orderApp - ikki maydonida on_change bor hujjat: note qatorlarni almaştiradi, other esa note natijasini öqiydi. more - sxema
+// oxiriga qöşimça (on_change davomi, form_commands).
+func orderApp(t *testing.T, more ...string) (*app, *page) {
 	t.Helper()
 	a := startAppWith(t, func(dir string) {
 		text := "kind: document\nname: Visit\nheader:\n" +
 			"  - {name: note, type: string, length: 50, optional: true}\n  - {name: other, type: string, length: 50, optional: true}\n  - {name: trail, type: string, length: 50, optional: true}\n" +
-			"tabular_sections:\n  steps:\n    - {name: at, type: timestamp, optional: true}\n    - {name: title, type: string, length: 50, optional: true}\n    - {name: item, type: ref, ref: Catalog.Items, optional: true}\n" +
+			"tabular_sections:\n  steps:\n    - {name: at, type: timestamp, optional: true}\n    - {name: title, type: string, length: 50, optional: true}\n    - {name: item, type: ref, ref: Catalog.Items, optional: true}\n  zplan:\n    - {name: due, type: timestamp, optional: true}\n" +
 			"on_change:\n  note: |\n    set_header({trail: \"note\"})\n    clear_rows(\"steps\")\n    add_row(\"steps\", {title: \"x\"})\n    add_row(\"steps\", {title: \"y\"})\n" +
-			"  other: |\n    set_header({trail: header.trail + \"+other\"})\n"
+			"  other: |\n    set_header({trail: header.trail + \"+other\"})\n" + strings.Join(more, "")
 		if err := os.WriteFile(filepath.Join(dir, "documents", "visit.yaml"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -34,10 +36,16 @@ func orderApp(t *testing.T) (*app, *page) {
 
 func visit(name string) string { return field("documents", "Visit", name) }
 
+// recordAsked - on_change sörovlari maydonlari asked ga yoziladi.
+func (p *page) recordAsked() {
+	p.t.Helper()
+	p.do(`(() => { const real = window.fetch; window.asked = []; window.fetch = (u, o) => { if (String(u).endsWith("/on-change")) asked.push(JSON.parse(o.body).field); return real(u, o); }; })()`)
+}
+
 // deferNote - note ning natijasi qatordagi çala sana tufayli qöyilmay, kutib qoladi.
 func (p *page) deferNote() {
 	p.t.Helper()
-	p.do(`(() => { const real = window.fetch; window.asked = []; window.fetch = (u, o) => { if (String(u).endsWith("/on-change")) asked.push(JSON.parse(o.body).field); return real(u, o); }; })()`)
+	p.recordAsked()
 	p.hold("/on-change")
 	p.fill("izoh", visit("note"), "a")
 	p.do(visit("note") + `.blur()`)
@@ -136,4 +144,77 @@ func TestUI_GroupMessagesSurviveHeldRefresh(t *testing.T) {
 	}
 	p.do(from + `.dataset.old = "1"; ` + from + `.value = ""`)
 	p.until("yangilandi, xabarlar joyida", `!!`+from+` && !`+from+`.dataset.old && !!document.querySelector("main #group-result")`)
+}
+
+// Kutayotgan işning qatori öçirildi: u navbatni tösib turmaydi, boşqa qatorda sana hali çala bölsa ham.
+func TestUI_OnChangeDeferredRowDeleted(t *testing.T) {
+	_, p := orderApp(t, "  steps.title: |\n    clear_rows(\"steps\")\n    add_row(\"steps\", {title: \"z\"})\n")
+	p.click("qator qöşiş", byText("main button", `t("common.add_row")`))
+	p.until("ikki qator", `document.querySelectorAll("main tbody")[0].children.length === 2`)
+	p.recordAsked()
+	p.hold("/on-change")
+	p.fill("qator nomi", cell(0, 1), "q")
+	p.do(cell(0, 1) + `.blur()`)
+	p.until("birinçi javob", `gates.length === 1`)
+	p.halfDate("ikkinçi qatordagi sana", cell(1, 0))
+	p.do(`gates[0](), window.gates = { push: (go) => go() }, 0`)
+	p.settle()
+	p.click("qatorni öçiriş", `document.querySelectorAll("main tbody tr")[0].querySelector("button.icon-btn[title^=" + JSON.stringify(t("common.delete_row")) + "]")`)
+	p.fill("boşqa maydon", visit("other"), "b")
+	p.tab()
+	p.until("keyingi hisob", visit("trail")+`.value === "+other"`)
+	if got := p.str(`asked.join() + " " + ` + cell(0, 0) + `.validity.badInput`); got != "steps.title,other true" {
+		t.Errorf("sörovlar va çala sana: %s", got)
+	}
+}
+
+// Kutayotgan iş boşqa jadvaldagi çala sanani ham kutadi: skript uni öqişi mumkin, sörovda esa u böş ketardi.
+func TestUI_OnChangeDeferredOtherTable(t *testing.T) {
+	_, p := orderApp(t)
+	p.deferNote()
+	p.halfDate("boşqa jadvaldagi sana", cell(1, 0))
+	p.do(`(() => { const e = ` + cell(0, 0) + `; e.focus(); e.value = ""; e.blur(); })()`)
+	p.settle()
+	if got := p.str(`asked.join() + " " + ` + cell(1, 0) + `.validity.badInput`); got != "note true" {
+		t.Errorf("boşqa jadvalda sana çala ekan: %s", got)
+	}
+	p.do(`(() => { const e = ` + cell(1, 0) + `; e.focus(); e.value = ""; e.blur(); })()`)
+	p.until("natija", visit("trail")+`.value === "note" && asked.join() === "note,note"`)
+}
+
+// Yozilayotgan sana birinçi raqamdan keyin "töliq" körinadi: taymer kutayotgan işni fokus sanadan ketguniça yubormaydi.
+func TestUI_OnChangeDeferredTimerWaitsForFocus(t *testing.T) {
+	_, p := orderApp(t, "form_commands:\n  - name: live\n    every: 1s\n    button: false\n    script: |\n      x := 1\n")
+	p.deferNote()
+	p.do(cell(0, 0) + `.focus()`)
+	p.do(`(() => { const e = ` + cell(0, 0) + `; e.value = "0002-01-02T10:00"; e.dispatchEvent(new Event("input", { bubbles: true })); return new Promise((r) => setTimeout(r, 1800)); })()`)
+	if got := p.str(`asked.join() + " " + ` + cell(0, 0) + `.value`); got != "note 0002-01-02T10:00" {
+		t.Errorf("fokus sanada ekan: %s", got)
+	}
+	// Fokus yonidagi sanaga ötdi: u ham jadval bilan birga almaşib ketmaydi.
+	p.do(`window.was = ` + cell(1, 0) + `; was.focus()`)
+	p.settle()
+	if got := p.str(`asked.join() + " " + (document.activeElement === was)`); got != "note true" {
+		t.Errorf("fokus boşqa sanaga ötganda: %s", got)
+	}
+	p.do(`was.blur()`)
+	p.until("natija", visit("trail")+`.value === "note" && asked.join() === "note,note"`)
+}
+
+// Ctrl+Delete çala sanali qatorni öçirib, fokusni qöşni qatorning sanasiga köçiradi: kutayotgan iş uni olib ketmaydi.
+func TestUI_OnChangeDeferredCtrlDelete(t *testing.T) {
+	_, p := orderApp(t)
+	for range 2 { // uç qator: skript ikkita beradi, soni teng bölsa natija qatorlarni almaştirmay, joyida qöyilardi
+		p.click("qator qöşiş", byText("main button", `t("common.add_row")`))
+	}
+	p.until("uç qator", `document.querySelectorAll("main tbody")[0].children.length === 3`)
+	p.deferNote()
+	p.do(`window.was = ` + cell(1, 0) + `; ` + cell(0, 0) + `.focus()`)
+	p.do(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", ctrlKey: true, bubbles: true, cancelable: true }))`)
+	p.settle()
+	if got := p.str(`asked.join() + " " + (document.activeElement === was)`); got != "note true" {
+		t.Errorf("qator öçirilgaç: %s", got)
+	}
+	p.do(`was.blur()`)
+	p.until("natija", visit("trail")+`.value === "note" && asked.join() === "note,note"`)
 }

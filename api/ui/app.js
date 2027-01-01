@@ -7565,9 +7565,17 @@ async function documentForm(name, id) {
   const rowGone = (job) => !!job.rowMap && !job.rowMap.get(job.rowFields[0].name).el.isConnected; // öçirilgan qator
   // deferred - natijasi qatorlarni almaştiradigan, lekin jadvalda sana çala yozilayotgani uçun qöyilmagan iş: navbat boşida
   // turadi, sana tugallangaç yoki tozalangaç qayta söraladi (har safar darhol qayta sörasak, sana tugaguniça sörovlar uzluksiz
-  // ketardi). Undan keyingilari ham kutadi: oldinga ötsa eski natijasi yangisining ustiga tuşardi.
-  const stalled = () => ocQueue[0].deferred && editors.some((e) => e.half());
-  const kickOnChange = () => { if (!ocRun && ocQueue.length && !stalled()) ocRun = drainOnChange().finally(() => { ocRun = null; }); };
+  // ketardi). Undan keyingilari ham kutadi: oldinga ötsa eski natijasi yangisining ustiga tuşardi. Boşqa jadvaldagi
+  // çala sana ham kutiladi: skript uni öqişi mumkin, sörovda esa u böş ketardi. Sanada fokus turgan bölsa ham kutiladi (yilning birinçi raqamidan keyin u "töliq"
+  // körinadi); saqlaşda (now) esa faqat çalasi. ocReady - navbat boşidagi işni hozir yuborsa böladi.
+  const ocReady = (now) => {
+    const at = document.activeElement;
+    while (ocQueue.length && rowGone(ocQueue[0])) ocQueue.shift(); // qatori öçirilgan iş navbatni tösmaydi
+    if (ocQueue.length && ocQueue[0].deferred && !editors.some((e) => e.half() || (!now && e.el.contains(at) && /^date/.test(at.type)))) ocQueue[0].deferred = false;
+    return ocQueue.length > 0 && !ocQueue[0].deferred;
+  };
+  const kickOnChange = (now) => { if (!ocRun && ocReady(now)) ocRun = drainOnChange().finally(() => { ocRun = null; }); };
+  const kickSoon = () => setTimeout(() => { if (onScreen()) kickOnChange(); }, 0); // fokus yangi katakka ötib bölgaç: Ctrl+Delete uni qator öçgandan keyin köçiradi
   const runOnChange = (key, rowFields, rowMap, keep, open, first) => {
     const job = { key, rowFields, rowMap, keep, open, first, user: !apiQuiet };
     const same = (j) => j.key === key && j.rowMap === rowMap;
@@ -7619,9 +7627,8 @@ async function documentForm(name, id) {
   };
   let ocClash = null; // qayta söralgan natija foydalanuvçi yozganini öçirardi: qöyilmadi, saqlaş töxtaydi
   const drainOnChange = async () => {
-    while (ocQueue.length && !stalled()) {
+    while (ocReady()) {
       const job = ocNow = ocQueue.shift();
-      job.deferred = false;
       try {
         if (!rowGone(job)) await sendOnChange(job);
       } catch (err) {
@@ -7703,7 +7710,7 @@ async function documentForm(name, id) {
     const leaveLine = () => { const i = timerLine.indexOf(c); if (i >= 0) timerLine.splice(i, 1); };
     // Çala sana xom qiymatda böş körinadi: tugallanguniça sörov ham yöq, natija ham qöyilmaydi. Formula qayta hisoblanguniça
     // (computing) ham kutiladi: skript yangi son bilan eski yiğindini birga körardi.
-    const busy = () => timerBusy || !onScreen() || buttons.some((b) => b.disabled) || !!ocRun || computing() || !!document.querySelector(".overlay, .search-overlay") || typing() || formInputs().some((i) => halfIn(i.el));
+    const busy = () => timerBusy || !onScreen() || buttons.some((b) => b.disabled) || !!ocRun || ocQueue.length > 0 || computing() || !!document.querySelector(".overlay, .search-overlay") || typing() || formInputs().some((i) => halfIn(i.el));
     // Uzoq oraliq 30 soniyalik bölaklarda kutiladi: yopilgan forma `every: 24h` tugagunça xotirada turmasin.
     const wait = () => {
       clearTimeout(handle);
@@ -7732,7 +7739,6 @@ async function documentForm(name, id) {
     };
     const tick = async () => {
       if (document.hidden) return; // woke davom ettiradi
-      kickOnChange(); // sana tugallangan, lekin fokus hali unda: avval kutib turgan on_change
       if (busy() || (timerLine.length && timerLine[0] !== c)) {
         if (!timerLine.includes(c)) timerLine.push(c);
         soon();
@@ -7807,7 +7813,7 @@ async function documentForm(name, id) {
     ocClash = null;
     for (let again = false; ;) {
       for (const e of editors) await e.settled();
-      kickOnChange(); // kutiş davomida çala sana tugallangan bölişi mumkin
+      kickOnChange(true); // kutiş davomida çala sana tugallangan bölişi mumkin
       if (ocRun) { await ocRun; continue; }
       if (!write) return;
       if (ocClash) throw ocClash;
@@ -7832,11 +7838,11 @@ async function documentForm(name, id) {
     docName: name,
     single: singleFields(sec.fields, singleCats),
     isNew: !id,
-    onEdit: () => scheduleCompute(),
+    onEdit: () => { scheduleCompute(); kickSoon(); }, // qator öçirilgani ham: çala sana u bilan ketgan bölişi mumkin
     pick: (doc.pick || []).find((p) => p.section === sec.name) || autoPick(sec),
     format: (doc.list_format || []).filter((r) => r.section === sec.name),
   }));
-  for (const e of editors) e.el.addEventListener("focusout", kickOnChange);
+  for (const e of editors) e.el.addEventListener("focusout", kickSoon);
   // Hisoblanadigan maydonlar (2026-12-07, formula): kiritish o'zgarganda server hisoblaydi (forma qiymatiga
   // tayanmaydi - saqlashda ham qayta hisoblanadi); 300 ms kutib, oxirgi so'rov natijasi qo'yiladi. Kiritiş özgargan zahoti
   // yöldagi sörovning javobi eskiradi (computeSeq).

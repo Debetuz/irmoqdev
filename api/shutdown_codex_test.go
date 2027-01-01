@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,16 @@ func serveShutdown(t *testing.T, srv *Server, hs *http.Server) string {
 	go func() { _ = hs.Serve(ln) }()
 	t.Cleanup(func() { _ = hs.Close() })
 	return ln.Addr().String()
+}
+
+// entered - sörov handlerga yetdi; ulanib bölmasa test darhol yiqiladi, paket muddatigaça osilmaydi.
+func entered(t *testing.T, in <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-in:
+	case <-time.After(10 * time.Second):
+		t.Fatal("sörov serverga yetmadi")
+	}
 }
 
 // Muddat tugaganda javobi hali yozilayotgan sörov (Routes() hisobidan çiqqan yoki undan taşqarida) uzilmaydi, yopiliş esa
@@ -64,7 +75,7 @@ func TestShutdown_KeepsActiveAnswer(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		got <- string(b)
 	}()
-	<-in
+	entered(t, in)
 	if err := srv.shutdown(hs, 50*time.Millisecond, time.Second, 300*time.Millisecond, t.Logf); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("sörov hali oçiq: %v", err)
 	}
@@ -87,8 +98,8 @@ func TestShutdown_TotalLimit(t *testing.T) {
 			_ = resp.Body.Close()
 		}
 	}()
-	<-in
-	srv.gate.begin()
+	entered(t, in)
+	_ = srv.gate.begin()
 	time.AfterFunc(200*time.Millisecond, srv.gate.end)
 	started := time.Now()
 	err := srv.shutdown(hs, 100*time.Millisecond, time.Second, 400*time.Millisecond, t.Logf)
@@ -109,7 +120,7 @@ func TestReserveRestart(t *testing.T) {
 		t.Errorf("iş ketmoqda: %v", err)
 	}
 	end()
-	srv.gate.begin()
+	_ = srv.gate.begin()
 	if _, err := srv.ReserveRestart(); !errors.Is(err, errRepostRunning) {
 		t.Errorf("qayta ötkaziş ketmoqda: %v", err)
 	}
@@ -133,7 +144,7 @@ func TestReserveRestart(t *testing.T) {
 	} else {
 		end()
 	}
-	if !srv.gate.begin() {
+	if srv.gate.begin() != nil {
 		t.Error("yangilaş yiqilgaç qayta ötkaziş boşlanmadi")
 	} else {
 		srv.gate.end()
@@ -244,11 +255,13 @@ func TestOneCDocSync_Canceled(t *testing.T) {
 			"Контрагент": g(20), "Контрагент_Type": "StandardODATA.Catalog_Контрагенты", "СуммаДокумента": num("10"), "НазначениеПлатежа": "x"}
 	}
 	data.set(bank, row(300), row(301))
-	onCatalog := func() {}
+	var onCatalog atomic.Pointer[func()] // maʼlumotnoma söralganda
 	fake := fake1CSync(t, data)
 	one := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "Catalog_") {
-			onCatalog()
+			if f := onCatalog.Load(); f != nil {
+				(*f)()
+			}
 		}
 		fake.Config.Handler.ServeHTTP(w, r)
 	}))
@@ -277,8 +290,8 @@ func TestOneCDocSync_Canceled(t *testing.T) {
 
 	dry := req
 	dry.DryRun = true
-	out := run(dry, func(cancel func()) { onCatalog = cancel })
-	onCatalog = func() {}
+	out := run(dry, func(cancel func()) { onCatalog.Store(&cancel) })
+	onCatalog.Store(nil)
 	if out["stopped"] != true || out["elements_error"] != nil || out["ready"] != 2 {
 		t.Errorf("tekşiruv: %v", out)
 	}

@@ -7526,5 +7526,7 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **Sinxronlaş bekor bölgandan keyingi xato turiga qarab ajratiladi**, ctx holatiga qarab emas: boşlangan hujjat oxirigaça yoziladi va haqiqiy xato beradi.
 - **Kutayotgan on_change navbat boşida turadi** (`deferred`), alohida röyxatda emas: undan keyingilari ham kutadi. Aks holda keyingi maydonning hisobi
   oldinga ötar, kutgani esa uning natijasini eski tartibda bosib ketardi.
+  Boşqa jadvaldagi çala sana ham kutiladi (skript uni öqişi mumkin, sörovda esa böş ketardi), qatori öçirilgan iş navbatdan tuşadi. Sanada fokus turganda ham kutiladi: yilning birinçi
+  raqamidan keyin sana "töliq" körinadi. Saqlaş fokusga qaramaydi. Fokus köçgaç tekşiriladi (hodisadan keyin): Ctrl+Delete uni qöşni qatorga qator öçgandan keyin ötkazadi.
 - **Jonli yangilaş rejalangan manziliga bog'langan**; tayyor körinişga körinib turgan panelni köçiriş esa faqat qöyiş paytida (`view.onCommit`):
   köriniş taşlansa panel eski sahifada qoladi.

@@ -87,13 +87,15 @@ func (g *postGate) reserve(on bool) bool {
 	return true
 }
 
-// begin - qayta ötkaziş boşlanişi: boşlangan amallar tugaşini kutadi. Boşqasi bajarilayotgan (yoki dastur yangilanayotgan)
-// bölsa false.
-func (g *postGate) begin() bool {
+// begin - qayta ötkaziş boşlanişi: boşlangan amallar tugaşini kutadi. Xato - boşqasi bajarilmoqda yoki dastur yangilanmoqda.
+func (g *postGate) begin() error {
 	g.mu.Lock()
 	if g.running || g.closed {
-		g.mu.Unlock()
-		return false
+		defer g.mu.Unlock()
+		if g.closed {
+			return errJobsStopping
+		}
+		return errRepostRunning
 	}
 	g.running, g.free = true, make(chan struct{})
 	var idle chan struct{}
@@ -105,7 +107,7 @@ func (g *postGate) begin() bool {
 	if idle != nil {
 		<-idle
 	}
-	return true
+	return nil
 }
 
 // hold - navbatdagi hujjatlar: qayta ötkaziş tugaguniça ularni oddiy saqlaş ham rad etiladi (blocked).

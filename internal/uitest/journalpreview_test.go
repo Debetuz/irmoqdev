@@ -32,7 +32,7 @@ func TestUI_JournalPreviewAfterClose(t *testing.T) {
 		window.__xato = [];
 		window.addEventListener("unhandledrejection", (e) => window.__xato.push(String(e.reason)));
 		api = (m, url, ...rest) => url.endsWith("/journals/UiJa/preview")
-			? new Promise((ok, no) => window.__kut.push((err) => err ? no(new Error(err)) : ok({})))
+			? new Promise((ok, no) => window.__kut.push((err) => err ? no(new Error(err)) : ok({ mark: "UiJa" })))
 			: real(m, url, ...rest);
 		window.__javob = async (err) => { window.__kut.splice(0).forEach((f) => f(err)); await new Promise((r) => setTimeout(r, 50)); };
 	})()`)
@@ -50,10 +50,16 @@ func TestUI_JournalPreviewAfterClose(t *testing.T) {
 		p.do(`resetDesigners()`)
 		p.do(`openJournalDesigner("UiJb")`)
 		p.until(c.name+": boşqa jurnal oçildi", `jd?.name === "UiJb"`)
+		p.do(`window.__posted = []; jd.frame = { contentWindow: { postMessage: (m) => window.__posted.push(m) } }`)
 		p.do(`window.__javob("` + c.reply + `")`)
+		if got := p.str(`String(window.__posted.some((m) => m.patch.mark === "UiJa"))`); got != "false" {
+			t.Errorf("%s: UiJa körinişi UiJb oynasiga yuborildi", c.name)
+		}
 		if got := p.str(`jd.err`); got != "" {
 			t.Errorf("%s: UiJa javobi UiJb oynasiga yozildi: %q", c.name, got)
 		}
+		p.do(`jdPreview()`)
+		p.until(c.name+": öz körinişi keldi", `window.__posted.some((m) => m.name === "UiJb" && m.patch.mark === undefined)`)
 		p.do(`resetDesigners()`)
 	}
 }
