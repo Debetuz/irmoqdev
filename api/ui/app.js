@@ -763,8 +763,9 @@ function imageURL(id) {
     const headers = {};
     const token = localStorage.getItem("irmoq_token");
     if (token) headers["Authorization"] = "Bearer " + token;
-    imageCache.set(id, fetch(`/api/v1/images/${enc(id)}`, { headers }).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null)
-      .then((u) => { if (!u) imageCache.delete(id); return u; })); // olinmagani eslab qolinmaydi: yozuv saqlangaç rasm oçilişi mumkin
+    const own = fetch(`/api/v1/images/${enc(id)}`, { headers }).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null)
+      .then((u) => { if (!u && imageCache.get(id) === own) imageCache.delete(id); return u; }); // olinmagani eslab qolinmaydi: yozuv saqlangaç rasm oçilişi mumkin
+    imageCache.set(id, own);
   }
   return imageCache.get(id);
 }
@@ -1788,8 +1789,9 @@ function fmt(f, v, refs, raw) {
       }
       if (f.ref_kind === "chart_of_characteristics") { // ПВХ: xususiyatlar obyekti -> "nom: qiymat, ..."
         const parts = (f.chars || []).filter((c) => v[c.name] !== undefined && v[c.name] !== null)
-          .map((c) => `${lbl(c)}: ${fmt(c, v[c.name], refs, raw)}`);
-        return parts.join(", ");
+          .map((c) => [`${lbl(c)}: `, fmt(c, v[c.name], refs, raw)]);
+        if (parts.some(([, x]) => x instanceof Node)) return h("span", null, parts.flatMap((x, i) => (i ? [", ", ...x] : x))); // rasm xususiyati
+        return parts.map((x) => x.join("")).join(", ");
       }
       return String(v);
     case "bool":
@@ -2040,7 +2042,7 @@ function buildInput(f, value, opts) {
     });
     show();
     const el = h("div", { class: "img-input" }, view, h("div", { class: "img-actions" }, pick, clear, file));
-    return { el, get: () => required(cur), blank: () => cur === "" };
+    return { el, get: () => required(cur), blank: () => cur === "", raw: () => cur, put: (v) => { cur = v || ""; show(); view.dispatchEvent(new Event("input", { bubbles: true })); } };
   }
   if (f.format === "richtext") {
     // B69: formatlangan matn - qalin, kursiv, tagiga chizilgan, ro'yxatlar.
@@ -2054,7 +2056,8 @@ function buildInput(f, value, opts) {
     const bar = h("div", { class: "rich-bar" }, cmd("bold", h("b", null, "B"), t("rich.bold")), cmd("italic", h("i", null, "I"), t("rich.italic")),
       cmd("underline", h("u", null, "U"), t("rich.underline")), cmd("insertUnorderedList", "•", t("rich.ul")), cmd("insertOrderedList", "1.", t("rich.ol")));
     const el = h("div", { class: "rich-input" }, disabled ? null : bar, ed);
-    return { el, get: () => required(ed.textContent.trim() === "" ? "" : richHTML(ed)), blank: () => ed.textContent.trim() === "" };
+    return { el, get: () => required(ed.textContent.trim() === "" ? "" : richHTML(ed)), blank: () => ed.textContent.trim() === "",
+      raw: () => (ed.textContent.trim() === "" ? "" : richHTML(ed)), put: (v) => { ed.replaceChildren(richNodes(v || "")); ed.dispatchEvent(new Event("input", { bubbles: true })); } };
   }
   if (f.multiline) {
     // Ko'p qatorli matn (2026-12-01, `multiline: true`).
@@ -5139,6 +5142,7 @@ function wireFieldLogic(fields, inputByName) {
 
 function rawValueOf(f, inp) {
   if (!inp) return "";
+  if (inp.raw) return inp.raw();
   const el = inp.input || inp.el;
   if (f.type === "bool") return el.checked;
   if (f.type === "timestamp") return el.value ? fromLocalInput(el.value) : "";
@@ -5228,6 +5232,7 @@ function fieldViewRadio(f, inp, el) {
 
 function setInputValue(f, inp, v) {
   if (!inp) return;
+  if (inp.put) { inp.put(v); if (inp.onSet) inp.onSet(); return; } // rasm va formatlangan matn: qiymati elementning value xossasida emas
   const el = inp.input || inp.el;
   const flips = f.type === "bool" && el.checked !== !!v;
   if (f.type === "bool") el.checked = !!v;

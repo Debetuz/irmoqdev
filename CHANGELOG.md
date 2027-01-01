@@ -94,6 +94,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yopiq yoki rasm maydoni yaşirin bölsa ham. Endi rasm turgan obyektni öqiş huquqi, yaşirin maydonlar va qator çeklovi tekşiriladi, mos kelmasa
   javob «topilmadi». Yuklagan kişi rasmini forma saqlanmasdan ham köradi, konstantadagi logotip hammaga oçiq. Tarixdagi eski rasm va işlov natijasidagi
   rasm uni körgan hisobga oçiladi. Brauzer saqlagan rasmni endi har safar serverdan sörab oladi: huquq olib qöyilsa, rasm ham yopiladi.
+- **Skript qöygan rasm va formatlangan matn formada körinadi.** `on_change`, `on_open` yoki forma buyruği rasm yoki `richtext` maydonini töldirsa,
+  forma eski qiymatni körsatib, uni saqlardi; skriptga esa bu maydonlar böş kelardi. Xususiyatlar röyxatidagi rasm ham endi rasm bölib çiqadi.
 - **Konfigurator eskirgan nusxani saqlamaydi.** Fayl matni yoki obyekt xossalari boşqa oynada özgargan bölsa, saqlaş uni jimgina öçirardi;
   endi bu aytiladi va heç narsa yozilmaydi (solişturiladigani - faqat siz özgartirgan xossalar). Saqlaş javobi kelguniça yozilgan özgariş ham yöqolmaydi. Sekin tarmoqda bir hujjatdan
   boşqasiga tez ötilganda birinçisining bosma şakllari ikkinçisiga yozilib ketişi mumkin edi - tuzatildi.
