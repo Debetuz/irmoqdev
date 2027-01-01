@@ -87,4 +87,25 @@ func runRightsGaps(t *testing.T, ts *httptest.Server) {
 			}
 		}
 	})
+
+	t.Run("API tavsifi", func(t *testing.T) {
+		for _, path := range []string{"openapi.json", "schema"} {
+			if s := raw("guest", "GET", path, nil, 200); strings.Contains(s, "Items") || strings.Contains(s, "Note") || strings.Contains(s, "codeword") || strings.Contains(s, "Secrets") {
+				t.Errorf("%s: rolsiz foydalanuvçi obyekt nomini kördi: %s", path, s)
+			}
+			s := raw("clerk", "GET", path, nil, 200)
+			if !strings.Contains(s, "Items") || !strings.Contains(s, "Note") || strings.Contains(s, "Secrets") || strings.Contains(s, "purchasePrice") || strings.Contains(s, "innerMemo") {
+				t.Errorf("%s: %s", path, s)
+			}
+			if s := raw("boss", "GET", path, nil, 200); !strings.Contains(s, "Secrets") {
+				t.Errorf("%s: administratorga hammasi körinadi: %s", path, s)
+			}
+		}
+		if s := raw("clerk", "GET", "openapi.json", nil, 200); strings.Contains(s, "/documents/Note/{id}/post") || !strings.Contains(s, `"put"`) {
+			t.Errorf("ötkaziş huquqi yöq, yoziş bor: %s", s)
+		}
+		if s := raw("boss", "GET", "openapi.json", nil, 200); !strings.Contains(s, "purchasePrice") || !strings.Contains(s, "/documents/Note/{id}/post") {
+			t.Errorf("administrator: %s", s)
+		}
+	})
 }

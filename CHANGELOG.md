@@ -18,6 +18,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   içida şunday fayl bölsa, parollarni va 2FA kalitlarini almaştiring.
 - **Nomida katta harf bor yaşirin maydon ham yaşiriladi (O134).** `hidden_fields: [purchasePrice]` yozilsa, qiymat röyxatda, yozuvda va versiyalar
   tarixida kelaverardi.
+- **API tavsifi huquq böyiça beriladi.** `openapi.json` va `/api/v1/schema` ruxsat berilmagan obyekt, amal va yaşirin maydon nomini körsatmaydi.
+  Administrator uçun heç narsa özgarmadi.
 
 ## 0.68.1 (2027-01-01)
 

@@ -1,6 +1,23 @@
 package api
 
-import "net/http"
+import (
+	"maps"
+	"net/http"
+	"slices"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+// readableNames - foydalanuvçi öqiy oladigan obyektlar nomi (/metadata dagidek: begona obyektning nomi ham berilmaydi, O134).
+func readableNames[T any](p *principal, group string, objects map[string]T) []string {
+	out := make([]string, 0, len(objects))
+	for _, n := range slices.Sorted(maps.Keys(objects)) {
+		if p.can(group, n, metadata.ActionRead) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 
 // GET /api/v1/schema — yuklangan sxemaning qisqacha ko'rinishi: mijoz
 // (masalan kelajakdagi sayt/Telegram bot — AGENTS.md, "yupqa klient")
@@ -10,30 +27,13 @@ import "net/http"
 // faqat son (son > 0 bo'lsa ham, ular uchun HECH QANDAY endpoint yo'qligi
 // "unsupported_kinds"da alohida eslatiladi).
 func (s *Server) handleSchema(w http.ResponseWriter, r *http.Request) {
-	catalogs := make([]string, 0, len(s.reg().Catalogs))
-	for n := range s.reg().Catalogs {
-		catalogs = append(catalogs, n)
-	}
-	registers := make([]string, 0, len(s.reg().Registers))
-	for n := range s.reg().Registers {
-		registers = append(registers, n)
-	}
-	documents := make([]string, 0, len(s.reg().Documents))
-	for n := range s.reg().Documents {
-		documents = append(documents, n)
-	}
-	charts := make([]string, 0, len(s.reg().ChartsOfAccounts))
-	for n := range s.reg().ChartsOfAccounts {
-		charts = append(charts, n)
-	}
-	ledgers := make([]string, 0, len(s.reg().AccountingRegisters))
-	for n := range s.reg().AccountingRegisters {
-		ledgers = append(ledgers, n)
-	}
-	infoRegisters := make([]string, 0, len(s.reg().InformationRegisters))
-	for n := range s.reg().InformationRegisters {
-		infoRegisters = append(infoRegisters, n)
-	}
+	p := principalOf(r)
+	catalogs := readableNames(p, metadata.PermCatalogs, s.reg().Catalogs)
+	registers := readableNames(p, metadata.PermRegisters, s.reg().Registers)
+	documents := readableNames(p, metadata.PermDocuments, s.reg().Documents)
+	charts := readableNames(p, metadata.PermCharts, s.reg().ChartsOfAccounts)
+	ledgers := readableNames(p, metadata.PermAccountingRegisters, s.reg().AccountingRegisters)
+	infoRegisters := readableNames(p, metadata.PermInfoRegisters, s.reg().InformationRegisters)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":        s.reg().Version,
