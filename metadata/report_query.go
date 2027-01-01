@@ -1,6 +1,9 @@
 package metadata
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // `query:` manbali hisobot (2026-09-23) — hisobot manbasi sifatida so'rov tili
 // matni (docs/query_language.md). `source:` manbalaridan farqi:
@@ -63,43 +66,96 @@ func checkQueryReport(el errorList, rr rawReport, r *ReportDef) {
 // va taqdimot (format/chart) shu ustunlarga qarab tekshiriladi.
 func resolveQueryReports(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	for _, name := range sortedKeys(reg.Reports) {
-		r := reg.Reports[name]
-		if r.Query == "" {
-			continue
+		if r := reg.Reports[name]; r.Query != "" {
+			resolveQueryReport(el.withFile(fileOf["Report."+name]), reg, r)
 		}
-		fel := el.withFile(fileOf["Report."+name])
-		if ReportQueryFields == nil {
-			fel.addf("query", "Report.%s: query manbali hisobot uchun so'rov tili ulanmagan (dastur `query` paketini import qilishi kerak)", name)
-			continue
-		}
-		sch, err := ReportQueryFields(r.Query, reg)
-		if err != nil {
-			fel.addf("query", "Report.%s: %v", name, err)
-			continue
-		}
-		r.fields = indexFields(sch.Fields)
-		r.order = r.order[:0]
-		for _, f := range sch.Fields {
-			r.order = append(r.order, f.Name)
-		}
-		r.queryParams = sch.Params
-		applyParamSynonyms(fel, r)
-		if len(sch.Fields) == 0 {
-			fel.addf("query", "Report.%s: so'rov birorta ustun qaytarmaydi", name)
-			continue
-		}
-		checkReportPresentation(fel, r)
 	}
 }
 
+// resolveQueryReport - bitta `query:` hisoboti. false - ustunlari aniqlanmadi.
+func resolveQueryReport(el errorList, reg *SchemaRegistry, r *ReportDef) bool {
+	if ReportQueryFields == nil {
+		el.addf("query", "Report.%s: query manbali hisobot uchun so'rov tili ulanmagan (dastur `query` paketini import qilishi kerak)", r.Name)
+		return false
+	}
+	sch, err := ReportQueryFields(r.Query, reg)
+	if err != nil {
+		el.addf("query", "Report.%s: %v", r.Name, err)
+		return false
+	}
+	r.fields = indexFields(sch.Fields)
+	r.order = r.order[:0]
+	for _, f := range sch.Fields {
+		r.order = append(r.order, f.Name)
+	}
+	r.queryParams = sch.Params
+	applyParamSynonyms(el, r)
+	if len(sch.Fields) == 0 {
+		el.addf("query", "Report.%s: so'rov birorta ustun qaytarmaydi", r.Name)
+		return false
+	}
+	checkReportPresentation(el, r)
+	return true
+}
+
+// ParseReportSpec - hisobot fayli matni sxema yuklagandagidek tekşiriladi (Konfigurator «Köriş», O120), lekin reg'ga qöşilmaydi.
+// Xato bölsa ham ustunlari aniqlangan hisobot qaytadi: sörovdan yöqolgan ustunga qöyilgan qoida ustunlar röyxatini yopmaydi.
+func ParseReportSpec(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
+	return parseReportSpec(reg, data, true)
+}
+
+// ParseReportSpecAlone - ParseReportSpec, lekin boşqa hisobotlarning şunga havolasi (drill) tekşirilmaydi: hisobotni işga tuşirişga
+// ular kerak emas.
+func ParseReportSpecAlone(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
+	return parseReportSpec(reg, data, false)
+}
+
+func parseReportSpec(reg *SchemaRegistry, data []byte, incoming bool) (*ReportDef, error) {
+	var errs SchemaErrors
+	el := errorList{errs: &errs}
+	rr := rawReport{}
+	if !strictUnmarshal(el, data, &rr) {
+		return nil, sortErrors(errs)
+	}
+	r := parseReport(el, rr)
+	if r == nil {
+		return nil, sortErrors(errs)
+	}
+	own := *reg
+	own.Reports = maps.Clone(reg.Reports) // drill saqlaşdagidek tekşiriladi: nişonlarning nişonlari ham kerak
+	if own.Reports == nil {
+		own.Reports = map[string]*ReportDef{}
+	}
+	own.Reports[r.Name] = r
+	var known bool
+	if r.Query != "" {
+		known = resolveQueryReport(el, &own, r)
+	} else {
+		linkReport(el, &own, r)
+		known = len(r.fields) > 0
+	}
+	if !known {
+		return nil, sortErrors(errs)
+	}
+	if incoming {
+		checkReportDrills(el, &own, map[string]string{})
+	} else {
+		checkReportDrill(el, &own, r.Name)
+	}
+	if len(errs) > 0 {
+		return r, sortErrors(errs)
+	}
+	return r, nil
+}
+
 // applyParamSynonyms - param_synonyms kalitlari so'rov parametrlariga mos bo'lishi shart;
-// mos parametrning sinonimi almashtiriladi (filtr formasida shu nom ko'rinadi).
+// berilgan tillar parametr nomiga qöyiladi (filtr formasida shu nom ko'rinadi).
 func applyParamSynonyms(el errorList, r *ReportDef) {
 	for _, name := range sortedKeys(r.ParamSynonyms) {
 		found := false
 		for i := range r.queryParams {
 			if r.queryParams[i].Name == name {
-				r.queryParams[i].Synonyms = r.ParamSynonyms[name]
+				r.queryParams[i].Synonyms = MergeSynonyms(r.queryParams[i].Synonyms, r.ParamSynonyms[name])
 				found = true
 			}
 		}
@@ -115,14 +171,14 @@ func applyParamSynonyms(el errorList, r *ReportDef) {
 // chaqiriladi (ikkalasi ham r.fields/EffectiveColumns ustida ishlaydi).
 func checkReportPresentation(el errorList, r *ReportDef) {
 	// Ustun sarlavhalari (2026-09-24): kalit hisobot maydoni bo'lishi shart;
-	// mos maydonning sinonimi ALMASHTIRILADI (UI `lbl()` shuni ko'rsatadi).
+	// berilgan tillar maydon sinonimi ustiga qöyiladi (UI `lbl()` shuni ko'rsatadi).
 	for _, name := range sortedKeys(r.ColumnSynonyms) {
 		f, ok := r.fields[name]
 		if !ok {
 			el.addf("column_synonyms."+name, "Report.%s: column_synonyms'da %q — bunday ustun yo'q", r.Name, name)
 			continue
 		}
-		f.Synonyms = r.ColumnSynonyms[name]
+		f.Synonyms = MergeSynonyms(f.Synonyms, r.ColumnSynonyms[name])
 		r.fields[name] = f
 	}
 	for i, f := range r.Format {

@@ -145,7 +145,7 @@ func (st featureState) reportHidden(rep *metadata.ReportDef) map[string]bool {
 		return nil
 	}
 	out := map[string]bool{}
-	src := map[string]string{"register": "Register.", "register_turnover": "Register.", "catalog": "Catalog.", "document": "Document."}[rep.SourceKind]
+	src := map[string]string{"register": "Register.", "register_turnover": "Register.", "information_register": "InformationRegister.", "catalog": "Catalog.", "document": "Document."}[rep.SourceKind]
 	for _, key := range []string{"Report." + rep.Name, src + rep.SourceName} {
 		for f := range st.fields[key] {
 			out[f] = true

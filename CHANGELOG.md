@@ -8,9 +8,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 ## Keyingi reliz
 
 **Tuzatildi**
-- Rasm maydoni: ✕ (rasmni olib taşlaş) endi doim "Rasm tanlaş" tugmasining yonida turadi, rasm esa ulardan keyin çiqadi. Ilgari ✕ aynan
-  rasm kelgan lahzada paydo bölib, keyingi maydon örniga tuşardi: şu payt uni bosgan odam rasmni bilmay öçirib qöyardi
-  (`TestUI_FormTimerRichInputs` şundan ahyon-ahyonda yiqilgan). Telefonda va tor ustunda rasm ham, tugmalar ham ekranga siğadi.
+
 - **Hisoblar rejasi tarjimasi begona provodkalarni körsatmaydi (O132).** `mappings: run` huquqi yetarli emas: registrni öqiş huquqi ham kerak,
   `row_access` çeklovi esa tarjimada ham işlaydi. Ilgari faqat tarjima huquqi bor foydalanuvçi butun buxgalteriya registrini körardi.
 - **Dastur içiga foydalanuvçilar fayli qöşilmaydi (O133).** SQLite bazasi sxema papkasida tursa, `<baza>.auth.json` va `<baza>.oidc.json` (parol
@@ -23,6 +21,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Katta harf bilan yozilgan id qator çeklovini chetlab ötmaydi: ilgari begona hujjatni kim tahrirlayotgani körinardi.
 - Kiriş: bir vaqtda yuborilgan notöğri urinişlar ham 5 tadan oşmaydi (avval 150 ta parallel sörovdan 26 tasi tekşirilardi). Öz parolini almaştiriş va
   ikki bosqiçli kiriş sozlamasi ham 5 ta xatodan keyin bir daqiqaga yopiladi - IP va hisob böyiça.
+- Launcher (bazalar röyxati) kirişida ham şunday: bir vaqtda yuborilgan notöğri parollardan faqat 5 tasi tekşiriladi (avval 60 tadan 11 tasi).
 - Sörov tanasi 16 MB dan katta bölsa server uni xotiraga olmaydi va 413 (`request_too_large`) qaytaradi; avval çegara faqat ayrim yöllarda edi.
   Almaşuv (256 MB), konfiguratsiya arxivi (32 MB), ilova fayl (20 MB) va jadval importi (64 MB) öz çegarasi bilan qoldi.
 - Ötkazilgan hujjatga biriktirilgan faylni öçirib bölmaydi (administrator ham - avval ötkaziş bekor qilinadi), qöşiş oçiq qoldi; davr yopilgan bölsa
@@ -34,7 +33,58 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Davr bilan işlaydigan hisobotlarda (yalpi foyda, pul oqimi, kurs farqlari va boşqalar) davr oxiri endi oddiy kun bölib tanlanadi va u kun töliq
   kiradi: «31.12» tanlansa, 31-dekabr hujjatlari ham körinadi. Ilgari oxirgi kun jimgina tuşib qolardi. Saqlangan sozlamalar özgarmaydi, faqat haqiqiy
   oxirgi kuni bilan körinadi; API'da `&To` avvalgidek keyingi kun boşi.
-- Launcher (bazalar röyxati) kirişida ham şunday: bir vaqtda yuborilgan notöğri parollardan faqat 5 tasi tekşiriladi (avval 60 tadan 11 tasi).
+
+## 0.69.0 (2027-01-02)
+
+**Yangi**
+
+- **Hisobotni saqlamasdan köriş (O120).** Hisobot konstruktorida «Köriş» tugmasi bor: yonida hisobotning özi oçiladi, parametrlarni söraydi
+  va jadval, yakun, rang va diagrammani haqiqiy maʼlumot bilan çizadi. Jadvalda birinçi 100 qator turadi, yakunlar va diagramma hamma qatordan.
+  Rang yoki diagramma özgarsa natija darrov yangilanadi, sörov matni özgarsa «Körsatiş» bosilganda. Fayl va baza özgarmaydi.
+- **Ustunlar röyxatdan tanlanadi (O120).** Sörovli hisobotda rang qoidasi va diagramma ustuni endi qölda yozilmaydi: röyxat sörov matnidan
+  olinadi va u özgargan zahoti yangilanadi, parametrlar ham. Sörovdan olib taşlangan ustunga qöyilgan qoida qizil bölib qoladi, özi öçib
+  ketmaydi. Sörov xatosi qatori bilan aytiladi va muharrirda belgilanadi. Hali qöllanmagan yangi maydon işlatilsa, avval ▶ bosiş kerakligi aytiladi.
+- **Nomlar 4 tilda, ustunlar körinişi va tartibi (O121).** Hisobot konstruktorida «Ustunlar» jadvali: körinsinmi, texnik nom, har tildagi nom va
+  ↑↓. Parametrlar uçun ham şunday jadval, hisobot nomi ham tillarda yoziladi. Böş katakda maydonning öz nomi kulrang turadi. Hamma röyxatda
+  «Miqdor (quantity)» köriniş. Sörovli hisobotda tarkib va tartib sörovning özida, jadvalda faqat nomlar. YAML'dagi izohlar joyida qoladi.
+- **Bosganda oçiliş va köp qatorli diagramma dizaynerda (O123).** «Bosganda oçilsin» bölimida ustun, oçiladigan jurnal yoki hisobot va
+  qaysi ustun qaysi tanlovga ötişi röyxatdan tanlanadi; nomi bir xillari özi boğlanadi. Diagrammada 6 tagaça qator, har biriga turi
+  (ustun, çiziq, yuza) va öqi (çap, öng), ustma-ust holati va öq yozuvi. «Köriş» da natija darrov çiqadi, qator bosilsa ötilmaydi, nima
+  oçilişi yozib körsatiladi. Saqlaganda bu bölimlardagi izoh va yoziliş joyida qoladi.
+- **Oraliq jamilar (O126).** Manbali hisobot ikki va undan köp maydon böyiça guruhlansa, har darajada jami çiqadi, guruh bosilsa yiğiladi va
+  yoyiladi. Foiz va nisbat har darajada qayta hisoblanadi, qoldiq yiğilmaydi: boşi birinçi davrdan, oxiri sönggisidan olinadi. Ekran, CSV
+  va Excel qatorlari bir xil, yiğilgan guruh faylda töliq turadi. Darajalar tartibi «Sozlaş» da ↑↓ bilan almaşadi. Sörovli hisobotdagi
+  TOTALS daraxti ham yiğiladi va endi şartli rangni körsatadi.
+- **Hisobot otborida şart (O127).** Manbali hisobotda har maydon yonida şart tanlanadi: teng, teng emas, röyxatda, içida bor, katta, kiçik,
+  böş, töldirilgan. Pul va miqdor böyiça ham tanlaş mumkin. Maʼlumotnomada guruh yoki hisoblar rejasida guruh hisob tanlansa, içidagilarning
+  hammasi olinadi. «Teng emas» da qiymati böş qatorlar ham çiqadi. Şart saqlangan variantda, havolada (`?maydon__ne=qiymat`), CSV va Excel'da
+  ham işlaydi. Yaşirin maydonga şart qöyib bölmaydi. Eski variantlar özgarmaydi, sörovli hisobotda şart sörovning özida qoladi.
+  Maydon nomi `__ne` kabi tugasa, şart ikki nuqta bilan yoziladi: `?maydon:ne=qiymat`.
+
+**Tuzatildi**
+
+- **Fiskal tasdiqni qölda yozib bölmaydi (O125).** `post_external` natija maydonlari (fiskal belgi, QR) oddiy saqlaşda ham qabul qilinardi: kassir
+  belgini özi yozsa, çek provayderga bormasdan ötardi. Endi ularni faqat taşqi çaqiruv yozadi, boşqasiga 403 `external_result`: yaratiş, tahrir,
+  ötkazilgan hujjat tahriri, sörov tilidagi `UPDATE` va 1C sinxronlaşining standart qiymatlari. Kassir formasida maydon yopiq. Administrator
+  oddiy saqlaşda ham kirita oladi, endi bu tarixda körinadi.
+- `transport: server` hujjatida natija nomaʼlum qolganda uni `.../external/finish` ga öylab topilgan javob yuborib yopiş mumkin edi. Endi bu manzil
+  faqat `transport: client` uçun.
+- Hujjatdan nusxa olinganda fiskal tasdiq nusxaga ötmaydi: ilgari nusxa provayderga bormasdan tasdiqlangan hisoblanardi.
+- **Butun sonli resurs çiqimda manfiy.** `Register.X` manbali hisobotda `int` resursning çiqimi musbat turardi va jamida kirimga qöşilardi
+  (`decimal` töğri edi). Bunday hisobotlarning jamisi özgaradi.
+- **Hisobot özini boşqa tanlov bilan oçadi.** Bosganda öşa hisobotning özi oçiladigan bölsa, sahifa yangilanmasdi.
+- **Böş qiymatli qator bosilsa ham tanlov qoladi.** Masalan birligi yöq tovar bosilsa, manbali hisobot hamma tovarni körsatardi. Endi «böş» şarti
+  bilan oçiladi.
+- **Opsiya yaşirgan maʼlumotlar registri maydoni** (`InformationRegister.X.maydon`) hisobotda ham yaşiriladi.
+- **`column_synonyms` va `param_synonyms` maydonning öz nomini öçirmaydi.** Faqat bitta tilda nom berilsa, qolgan tillarda maydon sinonimi
+  va platformaning sana nomlari yöqolib, texnik nom chiqardi. Endi berilgan tillar öz nomi ustiga qöyiladi.
+- **Hisobot konstruktorida tanlov haqiqiy qiymatni körsatadi.** Tartib, qoida yoki diagramma hisoblanadigan körsatkiçga yoxud harakat turiga
+  qöyilgan bölsa, röyxat uning örniga birinçi maydonni körsatardi.
+- **Qoldiqning umumiy jamisi töliq.** Aylanma hisobotida boşlanğiç qoldiq faqat eng birinçi davrdan, oxirgisi faqat eng sönggisidan
+  olinardi: birinçi davrda yoki oxirgisida harakati bölmagan tovarning qoldiği jamiga kirmasdi («Harakatsiz davrlarni töldiriş» yoqilmaganda).
+- Rasm maydoni: ✕ (rasmni olib taşlaş) endi doim "Rasm tanlaş" tugmasining yonida turadi, rasm esa ulardan keyin çiqadi. Ilgari ✕ aynan
+  rasm kelgan lahzada paydo bölib, keyingi maydon örniga tuşardi: şu payt uni bosgan odam rasmni bilmay öçirib qöyardi
+  (`TestUI_FormTimerRichInputs` şundan ahyon-ahyonda yiqilgan). Telefonda va tor ustunda rasm ham, tugmalar ham ekranga siğadi.
 
 ## 0.68.1 (2027-01-01)
 

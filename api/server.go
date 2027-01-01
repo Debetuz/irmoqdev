@@ -546,6 +546,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/print-layout/{kind}/{name}", s.withAuth(s.handlePrintLayoutDraft))
 	mux.HandleFunc("POST /api/v1/configurator/print-preview/{kind}/{name}/{id}", s.withAuth(s.handlePrintPreview))
 	mux.HandleFunc("POST /api/v1/configurator/journals/{name}/preview", s.withAuth(s.handleConfiguratorJournalPreview))
+	mux.HandleFunc("POST /api/v1/configurator/reports/{name}/preview", s.withAuth(s.handleReportPreview))
 	mux.HandleFunc("GET /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIGet)) // 2026-12-07: menyu uslubi va boshqalar
 	mux.HandleFunc("PUT /api/v1/configurator/app-ui", s.schemaWrite(s.handleConfiguratorAppUIPut))
 	mux.HandleFunc("GET /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportGet))

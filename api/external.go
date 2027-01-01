@@ -36,6 +36,7 @@ var (
 	errExternalLocked  = errors.New("taşqi tizim tasdiqlagan hujjat özgartirilmaydi")
 	errExternalDone    = errors.New("taşqi çaqiruv allaqaçon bajarilgan")
 	errExternalFailed  = errors.New("taşqi tizim rad etdi")
+	errExternalResult  = errors.New("taşqi tizim tasdig'i qölda yozilmaydi")
 )
 
 const externalKeyPrefix = "external/"
@@ -112,6 +113,64 @@ func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metad
 		return false, err
 	}
 	return true, nil
+}
+
+// externalResultInput - saqlaşda kelgan natija maydonlari (O125). Ularni faqat taşqi çaqiruv yozadi: aks holda foydalanuvçi
+// belgini özi yozib, provayderga bormagan hujjatni ötkaza olardi. Özgarmagan qiymat header'dan olinadi (forma hamma maydonni
+// yuboradi): şu orada yozilgan natijani eski böş qiymat bosib ketmaydi. Administrator özgartira oladi - qaytgan maydonlar
+// tarixga yoziladi (externalManual). stored - bazadagi hujjat, yangisida nil. Foydalanuvçi öqiy olmaydigan maydon yoki hujjat
+// solişturilmaydi: aks holda javob qiymat töğri topilganini aytib qöyardi.
+func externalResultInput(p *principal, doc *metadata.DocumentDef, stored, header map[string]any) ([]string, error) {
+	if doc.PostExternal == nil {
+		return nil, nil
+	}
+	hidden := p.hiddenSet(metadata.PermDocuments, doc.Name)
+	readable := stored == nil || p.scope(metadata.PermDocuments, doc.Name, metadata.ActionRead).matches(stored)
+	var manual []string
+	for _, f := range doc.PostExternal.ResultFields {
+		v, ok := header[f]
+		if !ok {
+			continue
+		}
+		if readable && (stored == nil || !hidden[f]) && externalText(v) == externalText(storedField(stored, f)) {
+			delete(header, f)
+			continue
+		}
+		if p != nil && !p.Admin {
+			return nil, fmt.Errorf("%w: Document.%s, %q", errExternalResult, doc.Name, f)
+		}
+		manual = append(manual, f)
+	}
+	return manual, nil
+}
+
+func externalText(v any) string {
+	s, _ := v.(string)
+	return strings.TrimSpace(s)
+}
+
+// storedField - bazadan öqilgan yozuvdagi maydon: kaliti sxemadagi nom yoki ustun nomi (kiçik harf).
+func storedField(row map[string]any, name string) any {
+	if v, ok := row[name]; ok {
+		return v
+	}
+	return row[strings.ToLower(name)]
+}
+
+// externalManual - administrator natijani oddiy saqlaşda özgartirdi: .../external/result dagi kabi tarixga yoziladi. was - yozuv
+// özgartirgan qator, header - yozilgan maydonlar (before_write kiritilganini almaştirgan yoki olib taşlagan bölişi mumkin).
+func (s *Server) externalManual(r *http.Request, doc *metadata.DocumentDef, id string, fields []string, was, header map[string]any) {
+	res := map[string]string{}
+	for _, f := range fields {
+		if now := externalText(header[f]); now != externalText(storedField(was, f)) {
+			res[f] = now
+		}
+	}
+	if len(res) > 0 {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second) // hujjat yozilgan: mijoz uzilsa ham iz qoladi
+		defer cancel()
+		s.externalEvent(ctx, doc, id, "external_manual", principalName(r), externalDetail(res), mergeFields(was, header))
+	}
 }
 
 // externalMissing - hujjat faqat taşqi tasdiq bilan ötkaziladi, tasdiq esa yöq.
@@ -401,6 +460,10 @@ func (s *Server) handleExternalPrepare(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleExternalFinish(w http.ResponseWriter, r *http.Request) {
 	doc, id, ok := s.externalDoc(w, r)
 	if !ok {
+		return
+	}
+	if doc.PostExternal.Transport != metadata.ExternalClient { // aks holda nomaʼlum natijani istalgan "javob" bilan yopiş mumkin edi
+		writeError(w, fmt.Errorf("transport server - javobni server özi oladi (POST .../post)"))
 		return
 	}
 	var req struct {

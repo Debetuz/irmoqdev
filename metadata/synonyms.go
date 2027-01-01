@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"unicode/utf8"
@@ -62,6 +63,17 @@ func parseSynonyms(el errorList, path, owner string, raw map[string]string) Loca
 	if len(out) == 0 {
 		return nil
 	}
+	return out
+}
+
+// MergeSynonyms - over tillari own ustiga qöyiladi (yangi xarita: own maydon yoki platforma bilan umumiy).
+func MergeSynonyms(own, over LocalizedString) LocalizedString {
+	if len(over) == 0 {
+		return own
+	}
+	out := make(LocalizedString, len(own)+len(over))
+	maps.Copy(out, own)
+	maps.Copy(out, over)
 	return out
 }
 

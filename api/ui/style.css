@@ -1505,9 +1505,29 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .report-filter .form-grid .filter-range { flex-wrap: nowrap; }
 .report-filter .form-grid .filter-range > input, .report-filter .form-grid .filter-range > div:not(.presets-inline) { flex: 0 1 220px; }
 @media (max-width: 900px) { .report-filter .form-grid .filter-range { flex-wrap: wrap; } }
+/* Maydon şarti (O127): [şart][qiymat], «röyxatda» - qiymatlar belgilar bilan. */
+.filter-cond { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
+.filter-cond > .cond-op { flex: 0 0 128px; width: 128px; }
+.filter-cond > .cond-value { flex: 1 1 0; min-width: 0; }
+.cond-value > [hidden], .filter-range > [hidden] { display: none !important; }
+.cond-value input:not([type=checkbox]), .cond-value select { width: 100%; }
+.report-filter .form-grid .filter-range > .cond-op { flex: 0 0 128px; max-width: none; }
+.cond-add { display: flex; gap: 6px; }
+.cond-add > :first-child { flex: 1 1 0; min-width: 0; }
+.cond-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.cond-chips:not(:empty) { margin-bottom: 6px; }
+.cond-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--hover); font-size: 13px; }
+.cond-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-item.ref-group, tr.ref-group td { font-weight: 600; }
+.ref-item.ref-group::before, tr.ref-group td:first-child::before { content: "▸ "; }
 /* So'rov hisobotidagi TOTALS guruh qatorlari (2026-12-16; 1C OSV kabi). */
 table.report.tree tr.group-row td { font-weight: 600; background: var(--hover); }
 table.report.tree tfoot td { font-weight: 700; }
+table.report.tree tr.group-row { cursor: pointer; }
+.tree-toggle { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 6px 0 0; min-width: 18px; }
+.tree-toggle::before { content: "▾"; }
+.tree-toggle[aria-expanded="false"]::before { content: "▸"; }
+.tree-bar { display: flex; gap: 8px; padding: 8px 12px; }
 table.report th.th-group { text-align: center; border-bottom: 1px solid var(--border); }
 
 /* Manzildagi qat'iy отбор (2026-12-18): "Отбор: Покупатель = Ali [Снять отбор]" */

@@ -7532,6 +7532,101 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **Jonli yangilaş rejalangan manziliga bog'langan**; tayyor körinişga körinib turgan panelni köçiriş esa faqat qöyiş paytida (`view.onCommit`):
   köriniş taşlansa panel eski sahifada qoladi.
 
+## Hisobot konstruktorida köriş (O120, 2027-01-01)
+
+- **Alohida çizuvçi ham, alohida hisoblagiç ham yöq.** `POST /configurator/reports/{nom}/preview` saqlaşdagi matnni yiğadi (`mergeReport`), sxema
+  yuklagandagi kabi tekşiradi (`metadata.ParseReportSpec`) va `runReport` ga beradi: GET `/reports/{nom}` ham şundan ötadi. Ekranni dasturning
+  `reportView` funksiyasi çizadi (`#/formpreview/report/...`). Test javobni saqlab qöllangandan keyingisi bilan maydonma-maydon solişturadi.
+- **Hisobot işlayotgan sxemada tekşiriladi, diskdagisida emas**: maʼlumot bazadan öqiladi, baza esa qöllangan sxemaniki. Diskda töğri, işlayotganida xato
+  bölsa, sabab bitta - ▶ bosilmagan (`schema_not_applied`). Ikkalasida xato bölsa diskdagi xato aytiladi, çunki saqlaş ham şuni beradi.
+- **100 qatorni brauzer kesadi, server emas.** Yakun va diagramma hamma qatordan hisoblanişi kerak; server kesganda diagramma boşqaça çiqardi.
+- **Sörov matni özgarsa natija özi kelmaydi.** Har harfda bazaga oğir sörov ketmasin; rang va diagramma özgarişi esa darrov körinadi.
+- **Yöqolgan ustun qoidani öçirmaydi.** Sörovni tahrirlayotganda ustun vaqtinça yöqoladi; qoida jim öçsa, qaytgan ustun rangsiz qolardi. Sörovning özi
+  xato bölganda oxirgi maʼlum röyxat turadi, aks holda har tugatilmagan matnda hamma qoida qizarardi.
+- **Foydalanuvçi sozlamasi öqilmaydi va yozilmaydi**: köriş hisobotning özini körsatadi, administratorning şaxsiy ustun tartibini emas.
+
+## Hisobot dizaynerida nomlar va tartib (O121, 2027-01-01)
+
+- **Berilgan til maydonning öz nomi ustiga qöyiladi, uni almaştirmaydi.** Dizaynerda bitta katak töldirilib, qolgani böş qoldiriladi; avvalgi almaştirişda
+  qolgan tillarda texnik nom chiqardi. Öz nomini olib taşlaş imkoni kerak emas: boşqa nom - şu tilni yoziş bilan beriladi.
+- **Nomlar va ustunlar içma-iç birlaştiriladi** (`mergeNames`): ilgari özgargan kalit butunlay qayta yozilib, içidagi izohlar va `{...}` köriniş
+  yöqolardi. Boşqa kalitlar (format, sort, chart) avvalgidek butunlay almaşadi: röyxat elementini tanib oladigan nomi yöq.
+- **`param_synonyms` yuborilmasa fayldagisi qoladi, böş bölsa olib taşlanadi**: eski mijoz (va AI yordamçi) uni bilmaydi, saqlaganda öçib ketmasin.
+- **Sörovli hisobotda ustun tartibi va körinişi jadvalda yöq**: ular sörov matnida, ikki joydan boşqarilsa qaysi biri ustunligi tuşunarsiz bölardi.
+- **Tartib tanlanmagandagidek bölsa `columns:` yozilmaydi**: manbaga yangi maydon qöşilsa hisobotda özi paydo bölaveradi.
+
+## Hisobot dizaynerida drill va diagramma (O123, 2027-01-01)
+
+- **Nişonlar röyxatini server beradi** (`targets`): jurnal filtrlari va ustunlari, sörovli hisobot parametrlari, manbali hisobot filtrlari
+  (davr va `moment` siz). UI öz qoidasini tuzsa, sxema tekşiruvi bilan ajralib qolardi.
+- **Nomi bir xil juftliklar nişon tanlanganda bir marta taklif qilinadi.** Har çizişda qayta taklif qilinsa, öçirilgan boğlanişni qaytarib
+  bölmasdi. Nom boşqa bölsa - «+ Boğlaniş».
+- **Köriş oynasida qator bosilsa ötilmaydi**: nişon saqlanmagan hisobotdan taşqarida, ötilsa köriş yöqolardi. Nima oçilişi va qaysi
+  qiymatlar bilan ekani yozib körsatiladi.
+- **Dizayner YAML'ni öz körinişiga keltirib yubormaydi**: bitta `drill` xaritasi röyxatga aylanmaydi, yozilmagan `type` va `axis` qöşilmaydi.
+  Özgarmagan `drill` va `chart` baytma-bayt qoladi.
+- **Bitta qiymat va qatorlar - bitta formaning ikki holati.** «+ Qator» mavjud qiymatni birinçi qator qiladi, hamma qator olib taşlansa
+  `value` ga qaytadi. Öq yozuvi faqat u çiziladigan holatda (qatorlar yoki bitta yuza) taklif qilinadi.
+
+## Manbali hisobotda oraliq jamilar (O126, 2027-01-01)
+
+- **Yangi körinish yozilmadi.** Server manbali hisobotga ham sörovdagi TOTALS daraxtini (`query_totals`) beradi, ekran, CSV va Excel uni
+  avvaldan bir xil çizadi. Oxirgi guruhlaş maydoni daraja emas: har guruhida bitta qator bölib, jami uni takrorlardi.
+- **Har tugun öz qatorlaridan hisoblanadi, bolalaridan emas** (`reportTotals`, umumiy jami ham şu funksiyada): foiz yiğindilardan qayta
+  çiqadi, qoldiq çetki davrlardan olinadi.
+- **Qoldiqning çeti har ölçov birikmasiniki, umumiy davrniki emas.** Umumiy birinçi davr olinsa, harakati keyin boşlangan tovarning boşlanğiç
+  qoldiği yöqolardi va guruhlar yiğindisi umumiyga teng çiqmasdi. Davr taşqi daraja bölsa, oylar qoldiği yiğindisi umumiyga teng emas:
+  bu qoldiqning maʼnosi.
+- **Öçiq opsiya yaşirgan maydon daraja bölmaydi**: Savdo'dagi `StockByItem` `[item, variant]` böyiça guruhlangan, xarakteristikasiz bazada
+  har tovar ikki marta turardi.
+- **Guruhlar hisobot tartibida turadi**, son böyiça tartibda öz jamisi bilan solişturiladi, birinçi qatori bilan emas.
+- **Yiğiş faqat körinişga tegadi** (çopga ham), fayllarda hamma qator bor. Svod jadvalda va dashbordda daraxt yöq.
+
+## Hisobot otborida şartlar (O127, 2027-01-01)
+
+- **Şart parametr nomida**: `maydon__ne=qiymat` (`eq`, `ne`, `in`, `has`, `gt`, `lt`, `empty`, `filled`). Variant, havola, fon eksporti va Excel
+  parametrlarni avvaldan bir xil uzatadi, yangi saqlaş formati kerak bölmadi. Röyxat vergul bilan, matnda har qatorda bitta qiymat: matnning
+  özida vergul bölişi mumkin.
+- **`maydon=qiymat` maʼnosi özgarmadi.** Guruh içini olişni va işorali sonni faqat `__eq` qiladi, UI eski saqlangan qiymatni u
+  özgartirilmaguniça eski nom bilan yuboradi. Aks holda masalan `parent=guruh` li eski variant boşqa qatorlarni bera boşlardi.
+- **"Teng emas" - tenglikning töliq inkori**: `(şart) IS NOT TRUE` (`storage.OpNot`). SQL'dagi `<>` NULL qatorni jimgina taşlaydi. Böş degani
+  NULL yoki böş matn: ixtiyoriy matn bazada `''` bölib turadi.
+- **Guruh bazada yoyiladi** (`storage.OpInTree`, rekursiv sörov): ID'lar röyxati parametr bölib ketsa, katta guruhda SQLite çegarasiga
+  urilardi. `parent` maydoni roldan yaşirilgan bölsa guruh yoyilmaydi, aks holda element qaysi guruhda ekani bilinib qolardi.
+- **Pul va registr resursi şarti öqilgan qatorda tekşiriladi**: SQLite'da decimal - matn, resurs esa çiqimda manfiy körinadi va işora öqilgandan
+  keyin qöyiladi. Çegarasi: manbada 100 000 dan ortiq qator bölsa, pul şarti uni kamaytirmaydi, davr yoki boşqa şart ham kerak.
+- **Yaşirin maydon**: roldan yaşirilgani bölsa hisobot avvalgidek butunlay rad etiladi (403), opsiya yaşirgan maydonga yangi şart - 400.
+- **Çegaralari**: aylanma hisobotida şart faqat ölçovga (kirim va qoldiq - hisob natijasi), xususiyatlar maydoniga şart yöq, `bool` ga faqat havolada (formada taklif qilinmaydi). Bosganda
+  sörovli hisobot oçilsa, unga faqat tenglik ötadi: parametrda boşqa şart ifodalab bölmaydi.
+
+## Hisobot bandlarining Codex tekşiruvi (O120-O127, 2027-01-01)
+
+24 ta topilma tuzatildi. Kelajakda kerak böladigan qarorlar:
+
+- **Guruh tarkibi ham maʼlumot.** "Guruh içidagilar" şarti maʼlumotnomani öqiş huquqi, `row_access` va `parent` körinişini tekşiradi
+  (`storage.Tree.Where`): daraxt faqat foydalanuvçi köradigan elementlar böylab yuriladi. Aks holda şart natijasidan begona element
+  qaysi guruhda ekani bilinardi.
+- **Şart yozuvi ikki xil**: `maydon__ne` va `maydon:ne`. Aynan şu nomli maydon bölsa, u ustun turadi, şart esa ikki nuqta bilan
+  (`metadata.SplitReportCond`, UI'da `condKey`). Havola va drill kalitlari şu bitta funksiya bilan tekşiriladi.
+- **Havoladagi şart jimgina taşlanmaydi.** Formada yöq maydon (yaşirilgan, "ha/yöq", sananing oraliqqa siğmaydigan şarti) havolada kelsa
+  körinadi. Hisoblanadigan maydonga (aylanmaning kirimi va çiqimi, `calculated`) şart - 400, formada taklif qilinmaydi.
+- **Nol manbali hisobot daraxtida yoziladi**: CSV va Excel bilan bir xil. Böş katak faqat sörovli hisobotda (1C OSV odati).
+- **Köriş haqiqiy ötişning özini aytadi**: ikkalasi `drillCall` dan oladi, joriy tanlov va davr ham körinadi.
+- **Ustma-ust diagrammada har öqning öz ustuni bor**: ikki masştabdagi qiymat bir-birining ustiga qöyilmaydi.
+- **Manba almaşganda oçiliş qoidalari öçmaydi**: yangi manbada yöq ustun qizil bölib turadi, qarorni odam qabul qiladi.
+
+## Taşqi tizim tasdig'i faqat taşqi çaqiruvdan (O125, 2027-01-01)
+
+Hujjat tasdiqlangani natija maydonining töldirilgani bilan bilinadi (`PostExternalDef.Done`), maydonni esa oddiy saqlaş ham yozardi.
+
+- **Kiriş yopildi, belgi almaştirilmadi.** Alohida "tasdiqlangan" belgisi saqlaş ham mumkin edi, lekin eski hujjatlarda, almaşuv va köçirişda u yöq:
+  hammasi tasdiqsiz bölib qolardi. Şuning uçun foydalanuvçi yuborgan sarlavha tekşiriladi (`externalResultInput`).
+- **Özgarmagan qiymat xato emas va yozilmaydi.** Forma hamma maydonni yuboradi; yozilsa, şu orada kelgan natijani eski böş qiymat bosib ketardi.
+- **Öçiriş ham taqiqlanadi** (`lock: false` da): böşagan maydon ikkinçi çekni çiqarardi.
+- **Administratorga ruxsat qoldi, lekin tarixga yoziladi** (`external_manual`): javob yetib kelmaganda natijani formada kiritadi. Sörov tilida unga ham yöq.
+- **Sxema skriptlari çeklanmadi:** ular işonçli kod (AGENTS 23, 31).
+- **Çegara:** `client` transportida javobni brauzer yetkazadi, server uning haqiqiyligini bilmaydi. Buni faqat provayder imzosi yopadi.
+
 ## Huquq, çeklov va butunlik: global tahlildan 12 topilma (2027-01-02)
 
 O132-O140.

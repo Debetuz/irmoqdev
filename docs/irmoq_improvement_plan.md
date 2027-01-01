@@ -456,6 +456,35 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
     ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.
   - Keyin, alohida qaror bilan: bot içida jonli suhbat (Mini App mikrofoni tekşirilmagan) va telefon raqamiga qönğiroq (ATS).
 
+Hisobot konstruktori (2027-01-01):
+- [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,
+  ustun nomi esa qölda yoziladi. Tayyor belgisi: fayl va baza özgarmaydi, köriş natijasi saqlagandan keyingi bilan bir xil.
+  Bajarildi: `api/configurator_report_preview.go`, `metadata.ParseReportSpec`, UI'da `rdDefine` va `rdPreview`. Testlar: `TestConfiguratorReport_Preview*`,
+  `TestParseReportSpec`, `TestUI_ReportPreview`.
+- [x] O121. (2027-01-01) Örtaça. `[Sonnet 5.6, high]` Hisobot dizaynerida nomlar va tartib: ustun va parametr nomlari faqat YAML'da yozilardi. Tayyor belgisi:
+  YAML'ga qöl tekkizmasdan hisobot 4 tilda töğri nomlanadi, izohlar joyida qoladi.
+  Bajarildi: `mergeNames` (izoh va yozilişni saqlaydi), `metadata.MergeSynonyms`, UI'da `rdColumnsBlock` va parametr jadvali. Testlar:
+  `TestConfiguratorReport_NamesKeepComments`, `TestConfiguratorReport_ParamNames`, `TestLoadFS_Report_SynonymsOverOwn`, `TestUI_ReportNames`.
+- [x] O123. (2027-01-01) Örtaça. `[Sonnet 5.6, high]` Hisobot dizaynerida drill va köp qatorli diagramma: `drill:` va `series` faqat YAML'da
+  yozilardi. Tayyor belgisi: YAML'da yoziladigan hamma oçiliş va diagramma sozlamasi dizaynerda ham bor, natija köriş oynasida darrov körinadi.
+  Bajarildi: `rdDrillBlock`, `rdChartBlock` (qatorlar), `drillTargets`, köriş oynasida `drillPreview`; `mergeNames` drill va chart izohini saqlaydi.
+  Testlar: `TestConfiguratorReport_DrillTargets`, `TestConfiguratorReport_DrillChartKeepComments`, `TestUI_ReportDrillChart`.
+- [x] O126. (2027-01-01) Katta. `[Opus 5.6, high]` Manbali hisobotda oraliq jamilar: jami faqat oxirida çiqardi. Tayyor belgisi: oraliq jamilar
+  yiğindisi umumiy jamiga teng, ekran, Excel va CSV bir xil.
+  Bajarildi: `reportTree` (javobda sörovdagi kabi `query_totals`), `reportTotals`, `overrideEdgeTotals` ölçov birikmasi böyiça, UI'da
+  `treeFold` va guruhlaş tartibi. Testlar: `TestReportTree_*`, `TestSQLite_ReportTree`, `TestIntegration_ReportTree`, `TestUI_ReportTree`.
+- [x] O127. (2027-01-01) Katta. `[Opus 5.6, high]` Manbali hisobot otborida şartlar: faqat tenglik va sana oraliği bor edi, pul böyiça tanlab
+  bölmasdi. Tayyor belgisi: SQLite va PostgreSQL bir xil javob beradi, eski variantlar özgarmay işlaydi.
+  Bajarildi: `api/report_filter.go` (`maydon__şart`), `storage.OpIsNull`, `OpNot`, `OpInTree`, `RegisterPeriodTurnoverQuery.Where`, UI'da
+  `condEntry`, `condList`. Testlar: `TestReportFilter_Conditions` (ikkala baza), `TestUI_ReportFilterConditions`.
+
+Global tahlil topilmalari (2027-01-01):
+- [x] O125 (2027-01-01). Muhim. `[Opus 5.6, high]` Taşqi tizim tasdig'i (`post_external` `result_fields`) oddiy saqlaşda ham yozilardi: `write` va `post` huquqi
+  bor kassir fiskal belgini özi yozib, çekni provayderga yubormasdan ötkazardi; `server` hujjatida nomaʼlum natijani `/external/finish` bilan yopardi.
+  Endi `externalResultInput` (`api/external.go`): yaratiş, `PUT`, `/repost`, DML, 1C standart qiymatlari, SI qoralamasi. Testlar:
+  `TestExternalResult_NotByHand`, `TestExternalResult_NotByOneCDefaults`, `TestUI_ExternalResultField`. Çegara: `client` transportida javobni brauzer
+  yetkazadi, uni yasab yuboriş mumkin (`docs/kassa.md`).
+
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
   kutiş paytida ham uşlab turilardi. Endi tarmoq sörovi paytida qulf boş (2027-01-01, tarix «Bir vaqtda boşlangan sinxronlaş»).

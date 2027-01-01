@@ -11,6 +11,21 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.69.0 (2027-01-02)
+
+Reports are prepared entirely in the Configurator: preview, names, charts, subtotals and filters
+
+- Preview a report on real data before saving it
+- Pick columns from a list, name them in 4 languages, change the order with ↑↓
+- Pick from a list which journal or report opens when a row is clicked
+- Up to 6 measures on one chart: bars, lines, areas
+- Every group has a subtotal and can be collapsed. Screen, CSV and Excel match
+- Filter conditions: not equal, in list, contains, greater, less, empty
+- A cashier cannot type in the fiscal confirmation of a receipt by hand
+- Whole-number expenses are now negative, so totals of such reports will change
+
+Back up your database before updating.
+
 ## 0.68.1 (2027-01-01)
 
 This version fixes errors that could lose data or affect access rights

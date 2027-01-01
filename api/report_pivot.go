@@ -149,7 +149,7 @@ func buildPivotResult(rep *metadata.ReportDef, rows []map[string]any, sourceRows
 	}
 	return map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": rep.Source, "grouped": true,
-		"columns": cols, "rows": reportRowsOut, "totals": totals, "source_rows": sourceRows, "chart": nil,
+		"columns": cols, "rows": reportRowsOut, "totals": totals, "source_rows": sourceRows, "chart": nil, "drill": resultDrillJSON(rep, rowFields),
 		"pivot": map[string]any{"field": fieldsJSON([]metadata.FieldDef{pf})[0], "value": rep.PivotValue},
 	}, nil
 }
