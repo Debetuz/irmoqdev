@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Debetuz/irmoqdev/storage"
@@ -265,6 +267,159 @@ func TestExchange_SyncCrossedReplyIsNotConflict(t *testing.T) {
 			t.Errorf("tasdiq: %+v %v", n, err)
 		}
 	})
+}
+
+// Bitta bazadagi ikki server şu tugunga bir vaqtda sinxronlaydi: birining xabari tuzilgani ikkinçisi yuborganini isbotlamaydi.
+// Raqam qayta işlatilgan bölsa heç biri tasdiqlamaydi, oddiy holatda esa hammasi yetib boradi.
+func TestExchange_SyncTwoServersAtOnce(t *testing.T) {
+	for _, reused := range []bool{true, false} {
+		for _, both := range []bool{false, true} { // false: ikkinçisi birinçisi yölda ekan tugaydi; true: u undan keyin yetib boradi
+			t.Run(fmt.Sprintf("qayta=%v,birga=%v", reused, both), func(t *testing.T) {
+				shortExchangeTimeout(t)
+				onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+					synced(hq, br)
+					two := &repostEnv{t: t}
+					two.srv = NewServer(hq.srv.reg(), hq.srv.Store)
+					two.ts = httptest.NewServer(two.srv.Routes())
+					t.Cleanup(two.ts.Close)
+					const path = "exchange/Branches/nodes/B1/sync"
+					type reply struct {
+						code int
+						body map[string]any
+					}
+					var calls atomic.Int32
+					arrived, release, second := make(chan struct{}), make(chan struct{}), make(chan reply, 1)
+					hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(r *http.Request) bool {
+						if !strings.HasSuffix(r.URL.Path, "/import") {
+							return true
+						}
+						switch calls.Add(1) {
+						case 1:
+							go func() {
+								code, b := two.try("POST", path, map[string]any{})
+								second <- reply{code, b}
+							}()
+							if !both {
+								r := <-second
+								second <- r
+								break
+							}
+							<-arrived
+						case 2:
+							if both {
+								close(arrived)
+								<-release
+							}
+						}
+						return true
+					})})
+					id := hq.doc("CashIn", "3", twoJan2, true)
+					top, err := hq.srv.Store.(storage.ChangeLog).MaxChangeSeq(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					if reused {
+						if _, err := br.srv.updateNode(t.Context(), "Branches", "HQ", func(n *exNode) { n.ReceivedUpto = top }); err != nil {
+							t.Fatal(err)
+						}
+					}
+					code, b := hq.call("POST", path, map[string]any{})
+					close(release)
+					for i, r := range []reply{{code, b}, <-second} {
+						busy, _ := r.body["busy"].(map[string]any)
+						if r.code != http.StatusOK || reused != (busy["code"] == "exchange_undelivered") {
+							t.Errorf("%d-server: %d %v", i+1, r.code, r.body)
+						}
+					}
+					n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1")
+					if err != nil || n.SentBefore != nil || reused == (n.AckedUpto >= top) {
+						t.Errorf("tasdiq (oxirgi raqam %d): %+v %v", top, n, err)
+					}
+					last := hq.doc("CashIn", "4", twoJan2, true)
+					if r := hq.ok("POST", path, map[string]any{}); r["busy"] != nil {
+						t.Errorf("keyingi sinxronlaş: %v", r["busy"])
+					}
+					br.want("CashIn", id, "posted=true amount=3.00")
+					br.want("CashIn", last, "posted=true amount=4.00")
+				})
+			})
+		}
+	}
+}
+
+// Yuboriş ogohlantirişi narigi bazaning boşqa xabari bilan öçmaydi: u faqat özgarişlar yetib borganda yöqoladi.
+func TestExchange_ImportKeepsSendWarning(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		behindJournal(t, br)
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": br.ts.URL})
+		hq.doc("CashIn", "3", twoJan2, true)
+		hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+		br.doc("CashIn", "4", twoJan2, true)
+		send(br, hq)
+		if s, r := nodeErrors(hq); s != "exchange_undelivered" || r != "" {
+			t.Errorf("narigi baza xabaridan keyin: %q %q", s, r)
+		}
+		msg := br.ok("GET", "exchange/Branches/nodes/HQ/export", nil)
+		msg["objects"] = []any{map[string]any{"kind": "document", "object": "Begona", "id": "x"}}
+		msg["upto"] = 1e6
+		if code, r := hq.call("POST", "exchange/Branches/nodes/B1/import", msg); code == http.StatusOK {
+			t.Fatalf("begona obyekt qabul qilindi: %v", r)
+		}
+		if s, r := nodeErrors(hq); s != "exchange_undelivered" || r == "" {
+			t.Errorf("qabul yiqilgandan keyin: %q %q", s, r)
+		}
+		if _, err := br.srv.updateNode(t.Context(), "Branches", "HQ", func(n *exNode) { n.ReceivedUpto = 0 }); err != nil {
+			t.Fatal(err)
+		}
+		send(hq, br)
+		send(br, hq)
+		if s, r := nodeErrors(hq); s != "" || r != "" {
+			t.Errorf("özgarişlar yetib borgandan keyin: %q %q", s, r)
+		}
+	})
+}
+
+// Mijoz ulanişni uzgan bölsa ham sinxronlaş yakuni yoziladi, lekin muddatsiz kutmaydi: baza jim qolsa almaşuv qulflari boşaydi.
+func TestExchange_SyncCleanupHasDeadline(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		ctx, cancel := context.WithCancel(t.Context())
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(*http.Request) bool {
+			cancel()
+			return false
+		})})
+		hq.doc("CashIn", "3", twoJan2, true)
+		real, last := hq.srv.Store, context.Context(nil)
+		hq.srv.Store = &txContexts{Engine: real, ChangeLog: real.(storage.ChangeLog), SettingsStore: real.(storage.SettingsStore), begin: func(ctx context.Context) { last = ctx }}
+		defer func() { hq.srv.Store = real }()
+		r := localReq("POST", "/api/v1/exchange/Branches/nodes/B1/sync", strings.NewReader("{}")).WithContext(ctx)
+		r.Header.Set("Content-Type", "application/json")
+		hq.ts.Config.Handler.ServeHTTP(httptest.NewRecorder(), r)
+		if last == nil {
+			t.Fatal("tranzaksiya oçilmadi")
+		}
+		if _, ok := last.Deadline(); !ok {
+			t.Error("yakuniy yozuv muddatsiz")
+		}
+		n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1")
+		if err != nil || n.SentBefore != nil || n.LastSync == nil {
+			t.Errorf("yakun yozilmadi: %+v %v", n, err)
+		}
+	})
+}
+
+// txContexts - har tranzaksiya oçilgandagi kontekstni körsatadi.
+type txContexts struct {
+	storage.Engine
+	storage.ChangeLog
+	storage.SettingsStore
+	begin func(ctx context.Context)
+}
+
+func (s *txContexts) BeginTx(ctx context.Context) (storage.Tx, error) {
+	s.begin(ctx)
+	return s.Engine.BeginTx(ctx)
 }
 
 // endlessLog - jurnalga töxtovsiz narigi bazadan kelgan özgariş yozilib turibdi.

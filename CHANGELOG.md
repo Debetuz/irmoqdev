@@ -19,6 +19,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Yuborilgan xabar qabul qilinmagan, keyin oliş ham yiqilgan bölsa, ikkalasi ham aytiladi (API'da `busy` va `receive_error`).
 - Almaşuv jadvalida yuboriş va oliş xatosi alohida, tanlangan tilda körinadi, texnik matn esa «Batafsil» ostida (API'da `send_error` va
   `receive_error`). Aloqa yöqligi va konfiguratsiya versiyasi farqi öz matniga ega (`exchange_unreachable`, `exchange_version`).
+  Yuboriş xatosi özgarişlar yetib borgunça turadi: narigi bazaning boşqa xabari uni öçirmaydi.
 - **Nusxadan tiklangan baza özgarişlari sinxronlaşda jim yöqolmaydi.** Uning yangi raqamlari narigi baza allaqaçon olgan raqamlar bilan
   aynan tenglaşib qolsa, qabul qilinmagan özgarişlar tasdiqlangan deb jurnaldan öçib ketardi. Endi ular navbatda qoladi va bu aytiladi.
 
