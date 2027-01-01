@@ -177,7 +177,7 @@ func (s *Server) handleInfoRegisterWrite(w http.ResponseWriter, r *http.Request)
 		writeError(w, fmt.Errorf("information_register %q: yozilgan qator qayta o'qilmadi (%d ta): %v", ir.Name, len(recs), err))
 		return
 	}
-	writeJSON(w, status, expandChars(recordJSON(recs[0]), charFieldNames(ir.Fields)))
+	writeJSON(w, status, maskMap(expandChars(recordJSON(recs[0]), charFieldNames(ir.Fields)), s.hiddenFor(r, metadata.PermInfoRegisters, ir.Name)))
 }
 
 // insertDated - davriy registrga qölda yozilgan qatorlar (hammasi yoki heç biri). Taqiqlaş sanasi Commit oldidan, sozlamalarning

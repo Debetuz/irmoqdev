@@ -7411,3 +7411,14 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
   (403) uçun ham administrator kirişi taklif qilinadi; bekor qilinsa şu token uçun qayta söralmaydi.
 - **Server bergan, lekin qabul qilinmagan sessiya yopiladi** (bekor qiliş, muddat, administrator emas). Şuning uçun uriniş bekor qilinganda kiriş
   sörovi uzilmaydi: uzilsa server oçgan sessiyaning tokeni bilinmay qolardi.
+
+## Yaşirin maydon: öqiş va yoziş alohida (O115, 2027-01-01)
+
+- **Hodisa.** `hiddenSet` öqiş yoki yoziş huquqi bor har bir rolni sanardi va yaşirmagan bitta rol yetardi. Biri öqiydi va maydonni yaşiradi,
+  ikkinçisi faqat yozadi: maydon hamma joyda oçilib ketardi, garçi ikkinçi rol öqişga umuman ruxsat bermagan.
+- **Qaror: har amal öz rollari böyiça** (`hiddenBy`, `api/mask.go`). Öqişda yaşirin maydonlar - `read` bergan rollar kesişmasi (`hiddenSet`), yoziş
+  taqiqi - `write` bergan rollarniki (`lockedSet`). `read` umuman bölmasa, yoziş yoki ötkaziş javobi obyektga kirişni bergan amal rollari böyiça maskalanadi.
+- **Körinadi, lekin yozilmaydi** holati paydo böldi: `/metadata` maydonga `locked: true` qöyadi, forma uni öçirib körsatadi va yubormaydi. Belgisiz
+  forma hamma maydonni yuborar va har saqlaş 403 bölardi.
+- **Yoziladi, lekin körinmaydi** holati ham bor: faqat yozadigan rol API orqali yoza oladi, javobda qiymat qaytmaydi. Formada maydon yöq.
+- **Maʼlumot registri** hamma maydonni birga yozadi, şuning uçun yoza olmaydigan maydoni bor foydalanuvçi unga umuman yozolmaydi (avval ham şunday edi).

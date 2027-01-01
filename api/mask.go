@@ -13,18 +13,36 @@ import (
 // Maydonni yashirish — maskalash (2026-10-02). Rolda `hidden_fields: {catalogs|documents|info_registers:
 // {Obyekt: [maydon, ...]}}`: maydon javoblardan olib tashlanadi (ro'yxat, bitta yozuv, /metadata, forma),
 // uni yozishga urinish — 403, uni ishlatadigan manbali hisobot — 403. Maydon yashirin, agar o'qishga ruxsat
-// beruvchi BARCHA rollar uni yashirsa (bitta ochiq rol — maydon ko'rinadi). Admin va ochiq rejim — yashirish yo'q.
+// beruvchi BARCHA rollar uni yashirsa (bitta ochiq rol — maydon ko'rinadi). Yoziş alohida hisoblanadi, faqat yoziş
+// huquqini bergan rollar böyiça (O115): faqat yozadigan rol öqişda maydonni oçmaydi, faqat öqiydigani - yozişda.
+// Admin va ochiq rejim — yashirish yo'q.
 // So'rov tili/konsoli yashirishni aylanib o'tadi — cheklangan foydalanuvchiga berilmaydi (restricted()).
 
-// hiddenSet — p uchun group/object ustida yashirin maydonlar (nil — yo'q).
+// hiddenSet — p uchun group/object ustida o'qishda yashirin maydonlar (nil — yo'q). Öqiş huquqi umuman yöq bölsa (yoziş
+// yoki ötkaziş javobi), obyektga kirişni bergan amal rollari böyiça.
 func (p *principal) hiddenSet(group, object string) map[string]bool {
+	for _, a := range []string{metadata.ActionRead, metadata.ActionWrite, metadata.ActionPost, metadata.ActionUnpost} {
+		if p.can(group, object, a) {
+			return p.hiddenBy(group, object, a)
+		}
+	}
+	return nil
+}
+
+// lockedSet - p yoza olmaydigan maydonlar: yoziş huquqini bergan hamma rol ularni yaşiradi. Öqişda körinişi mumkin.
+func (p *principal) lockedSet(group, object string) map[string]bool {
+	return p.hiddenBy(group, object, metadata.ActionWrite)
+}
+
+// hiddenBy - action huquqini bergan rollarning hammasi yaşirgan maydonlar.
+func (p *principal) hiddenBy(group, object, action string) map[string]bool {
 	if p == nil || p.Admin {
 		return nil
 	}
 	var hidden map[string]bool
 	granted := false
 	for _, d := range p.defs {
-		if !d.Can(group, object, metadata.ActionRead) && !d.Can(group, object, metadata.ActionWrite) {
+		if !d.Can(group, object, action) {
 			continue
 		}
 		fields := d.HiddenFields(group, object)
@@ -71,11 +89,11 @@ func maskList(list []map[string]any, hidden map[string]bool) []map[string]any {
 	return list
 }
 
-// writeHiddenOK — yozish tanasida yashirin maydon bo'lsa false (javob yozilgan: 403).
+// writeHiddenOK — yozish tanasida yozib bölmaydigan maydon (lockedSet) bo'lsa false (javob yozilgan: 403).
 func (s *Server) writeHiddenOK(w http.ResponseWriter, r *http.Request, group, object string, fields map[string]any) bool {
-	for f := range s.hiddenFor(r, group, object) {
+	for f := range principalOf(r).lockedSet(group, s.canonicalName(group, object)) {
 		if _, ok := fields[f]; ok {
-			writeRowForbidden(w, fmt.Errorf("%q maydoni siz uchun yashirin — uni yozib bo'lmaydi", f))
+			writeRowForbidden(w, fmt.Errorf("%q maydonini yozişga ruxsatingiz yöq", f))
 			return false
 		}
 	}
@@ -159,8 +177,20 @@ func filterFieldJSON(fs []fieldJSON, hidden map[string]bool) []fieldJSON {
 	return out
 }
 
+// lockFieldJSON - körinadigan, lekin yozib bölmaydigan maydonlarga `locked` belgisi; asl röyxat özgarmaydi.
+func lockFieldJSON(fs []fieldJSON, locked map[string]bool) []fieldJSON {
+	if len(locked) == 0 {
+		return fs
+	}
+	out := append([]fieldJSON(nil), fs...)
+	for i := range out {
+		out[i].Locked = locked[out[i].Name]
+	}
+	return out
+}
+
 // maskMetadata — /metadata'dagi katalog/hujjat/ma'lumot registri yozuvlaridan yashirin maydonlarni olib tashlaydi
-// (forma guruhlari ham).
+// (forma guruhlari ham), yozib bölmaydiganini belgilaydi.
 func (s *Server) maskMetadata(p *principal, group string, list []map[string]any, fieldsKey string) {
 	if p == nil || p.Admin {
 		return
@@ -168,11 +198,11 @@ func (s *Server) maskMetadata(p *principal, group string, list []map[string]any,
 	for _, it := range list {
 		name, _ := it["name"].(string)
 		hidden := p.hiddenSet(group, name)
+		if fs, ok := it[fieldsKey].([]fieldJSON); ok {
+			it[fieldsKey] = lockFieldJSON(filterFieldJSON(fs, hidden), p.lockedSet(group, name))
+		}
 		if len(hidden) == 0 {
 			continue
-		}
-		if fs, ok := it[fieldsKey].([]fieldJSON); ok {
-			it[fieldsKey] = filterFieldJSON(fs, hidden)
 		}
 		if names, ok := it["search_fields"].([]string); ok && names != nil { // hammasi yaşirin bölsa [] - ekranda qidiruv öçiq
 			keep := make([]string, 0, len(names))

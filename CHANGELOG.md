@@ -51,6 +51,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   birinçisini olardi - endi xato va maslahat çiqadi. Jadval qatorida `qty` va `Qty` kalitlari birga kelsa,
   biri jimgina tanlanmaydi, xato beradi. `IN` içida kasr va butun son aralaşsa, ular aniq solişturiladi. `&Rows` jadvali boğlangan
   içki sörovda ham bir marta öqiladi.
+- **Ikkinçi rol yaşirin maydonni oçib yubormaydi (O115).** Foydalanuvçida ikki rol bölib, biri maydonni yaşirsa (`hidden_fields`), ikkinçisi esa
+  faqat yozişga ruxsat bersa, maydon röyxat, hisobot va tarixda körinib qolardi. Endi öqiş va yoziş alohida hisoblanadi. Aksinçasi ham yopildi:
+  faqat öqiydigan rol maydonni yozişga oçmaydi, formada bunday maydon öçirilgan holda körinadi. Maʼlumot registriga yoziş javobi ham yaşirin
+  maydonni qaytarmaydi.
 - **API sonni jim yaxlitlamaydi.** `/api/v1/query` ga berilgan `1.0000000000000001` butun son sifatida qabul qilinardi, `9007199254740993` esa rad
   etilardi. Kasr son avvalgidek matn bölib beriladi (`"12.50"`). Sörov konsoli ham parametrdagi sonni yozilganidek yuboradi va natijadagi katta
   butun sonni töliq körsatadi.

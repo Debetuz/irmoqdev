@@ -64,6 +64,8 @@ type fieldJSON struct {
 	VisibleWhen  []condJSON `json:"visible_when,omitempty"`
 	RequiredWhen []condJSON `json:"required_when,omitempty"`
 	ReadonlyWhen []condJSON `json:"readonly_when,omitempty"`
+	// Locked - foydalanuvçi maydonni köradi, lekin yoza olmaydi (rollari böyiça, api/mask.go): forma uni öçiradi va yubormaydi.
+	Locked bool `json:"locked,omitempty"`
 }
 
 type condJSON struct {

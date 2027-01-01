@@ -131,7 +131,8 @@ type rawRole struct {
 	Synonyms    map[string]string `yaml:"synonyms"`
 	Permissions rawRolePerms      `yaml:"permissions"`
 	RowAccess   rawRowAccess      `yaml:"row_access"`
-	// hidden_fields: guruh -> obyekt -> yashirin maydonlar (o'qishda ko'rinmaydi, yozib bo'lmaydi).
+	// hidden_fields: guruh -> obyekt -> yashirin maydonlar (o'qishda ko'rinmaydi, yozib bo'lmaydi; bir neça rolda har amal
+	// alohida: öqişda - `read` bergan rollar, yozişda - `write` bergan rollar böyiça).
 	HiddenFields map[string]map[string][]string `yaml:"hidden_fields"`
 }
 

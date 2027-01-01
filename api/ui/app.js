@@ -1110,6 +1110,7 @@ function askNumber(text) {
 // (/api/v1/import/parse), foydalanuvchi ustunlarni maydonlarga moslaydi (sarlavha nomi yoki sinonimi
 // bo'yicha avtomatik). onSubmit(rows, dryRun, src) — [{maydon: matn}] bilan (src - postRows uçun); xato bo'lsa server ro'yxati ko'rsatiladi.
 function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit }) {
+  fields = fields.filter((f) => !f.locked); // yozib bölmaydigan ustun taklif qilinmaydi
   const close = () => { src.closed = true; overlay.remove(); document.removeEventListener("keydown", onKey); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const file = h("input", { type: "file", accept: ".xlsx,.csv,text/csv" });
@@ -1574,7 +1575,7 @@ function quickCreate(catalog, init = {}) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       act(slot, [save], async () => {
-        const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+        const body = Object.fromEntries(sent(inputs).map(([f, i]) => [f.name, i.get()]));
         const res = await api("POST", `/api/v1/catalogs/${enc(catalog)}`, body);
         toast(t("common.saved"));
         close(res.id);
@@ -1903,6 +1904,9 @@ function deadlineWatch(f, el, getValue) {
 // input — maydon turiga mos kiritish elementi: {el, get(), blank()}.
 // get() noto'g'ri yoki bo'sh qiymatda tushunarli xabar bilan xato tashlaydi
 // (barcha maydonlar bazada majburiy).
+// sent - yuboriladigan maydonlar: `locked` - foydalanuvçi köradi, lekin yoza olmaydi (server 403 beradi).
+const sent = (inputs) => inputs.filter(([f]) => !f.locked);
+
 function input(f, value, opts = {}) {
   const inp = buildInput(f, value, opts);
   const get = inp.get;
@@ -1951,7 +1955,7 @@ function charsOf(v) {
 
 function buildInput(f, value, opts) {
   const denied = refDenied(f);
-  const disabled = !!opts.disabled || denied;
+  const disabled = !!opts.disabled || denied || !!f.locked;
   const label = opts.label || lbl(f);
   const required = (v) => {
     if (!f.optional && String(v).trim() === "") throw emptyField(label); // faqat böş joy ham böş (server ham şunday)
@@ -2446,7 +2450,7 @@ function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
     // Körinişi (`view`, 2026-12-20; 1C "Вид"): label - matn, radio - radio tugmalar (faqat enum va bool).
     if (it.view === "label") el = fieldViewLabel(f, inp, el);
     else if (it.view === "radio" && (f.type === "enum" || f.type === "bool")) el = fieldViewRadio(f, inp, el);
-    if (it.readonly) for (const x of [el, ...el.querySelectorAll("input, select, textarea, button")]) if ("disabled" in x) x.disabled = true;
+    if (it.readonly || f.locked) for (const x of [el, ...el.querySelectorAll("input, select, textarea, button")]) if ("disabled" in x) x.disabled = true;
     if (it.width > 0) setFieldWidth(el, it.width);
     const label = titleOf(it, lbl(f));
     const hint = it.hint ? h("div", { class: "muted small field-hint" }, it.hint) : null;
@@ -3700,7 +3704,7 @@ async function catalogForm(name, id) {
     act(slot, [save], () => writing(inputs.map(([, i]) => i.el), async () => {
       // Ierarxik ma'lumotnoma guruhi (2026-12-01): nomdan boshqa maydonlar bo'sh qolishi mumkin.
       const grp = cat.hierarchical && inputByName.get("is_group") && inputByName.get("is_group").el.checked;
-      const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, grp && f.group_optional && i.blank() ? null : i.get()]));
+      const body = Object.fromEntries(sent(inputs).map(([f, i]) => [f.name, grp && f.group_optional && i.blank() ? null : i.get()]));
       if (id) {
         body.version = rec.version;
         await api("PUT", `/api/v1/catalogs/${enc(name)}/${enc(id)}`, body);
@@ -7889,7 +7893,7 @@ async function documentForm(name, id) {
   // capture - formadagi qiymatlar; missing (massiv) berilsa böş majburiy maydon xato emas, şu röyxatga qöşiladi.
   const capture = (missing) => {
     settleDate(); // tugma maydondan çiqmasdan bosilgan bölişi mumkin (klaviatura)
-    const inputs = headerInputs.filter(([f]) => !f.formula);
+    const inputs = sent(headerInputs).filter(([f]) => !f.formula);
     const miss = (f, inp) => missing.push({ el: inp.el, place: lbl(f) });
     const raw = missing && inputs.some(([f]) => f.required_when) ? Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) : null;
     return {
@@ -8497,7 +8501,7 @@ function infoWriteForm(ir) {
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [submit], async () => {
-      const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+      const body = Object.fromEntries(sent(inputs).map(([f, i]) => [f.name, i.get()]));
       if (period) body.period = period.get();
       await api("POST", `/api/v1/info-registers/${enc(ir.name)}`, body);
       toast(t("common.written"));

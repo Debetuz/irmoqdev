@@ -55,7 +55,7 @@ func (a *app) users(list [][2]string) map[string]string {
 		var login struct {
 			Token string `json:"token"`
 		}
-		send("/users", map[string]any{"name": u[0], "password": pass, "roles": []string{u[1]}}, &struct{}{})
+		send("/users", map[string]any{"name": u[0], "password": pass, "roles": strings.Split(u[1], ",")}, &struct{}{})
 		send("/auth/login", map[string]any{"username": u[0], "password": pass}, &login)
 		tokens[u[0]] = login.Token
 	}
