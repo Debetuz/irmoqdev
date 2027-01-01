@@ -240,3 +240,22 @@ func TestSet_NeverLoses(t *testing.T) {
 		t.Errorf("langarli röyxat: %v\n%s", err, out)
 	}
 }
+
+// Qatorlari CR yoki Unicode belgisi bilan tugagan fayl ham tahrirlanadi (yoki xato qaytadi), dastur yiqilmaydi.
+func TestSet_OtherLineEnds(t *testing.T) {
+	const src = "kind: document\nname: A\nnote: b # izoh\nbefore_write: |\n  a := 1\nbefore_delete: |\n  b := 2\n"
+	for _, eol := range []string{"\r", "\u2028", "\u0085", "\r\n"} {
+		for _, text := range []string{strings.ReplaceAll(src, "\n", eol), strings.Replace(src, "\n", eol, 3)} {
+			for _, code := range []string{"c := 3", ""} {
+				out, err := Set([]byte(text), []string{"before_write"}, code)
+				if err != nil {
+					continue
+				}
+				var v map[string]any
+				if err := yaml.Unmarshal(out, &v); err != nil || v["name"] != "A" || v["before_delete"] == nil || (v["before_write"] != nil) != (code != "") {
+					t.Errorf("%q, %q: %v %q", eol, code, err, out)
+				}
+			}
+		}
+	}
+}

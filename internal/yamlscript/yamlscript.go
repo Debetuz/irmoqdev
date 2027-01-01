@@ -11,6 +11,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -256,10 +257,7 @@ func (t *text) withBOM(out []byte) []byte {
 }
 
 func newText(raw []byte) *text {
-	t := &text{lines: strings.SplitAfter(string(raw), "\n"), eol: "\n", bom: bytes.HasPrefix(raw, []byte(bom))}
-	if n := len(t.lines); t.lines[n-1] == "" {
-		t.lines = t.lines[:n-1]
-	}
+	t := &text{lines: splitLines(string(raw)), eol: "\n", bom: bytes.HasPrefix(raw, []byte(bom))}
 	if len(t.lines) > 0 && strings.HasSuffix(t.lines[0], "\r\n") {
 		t.eol = "\r\n"
 	}
@@ -267,6 +265,23 @@ func newText(raw []byte) *text {
 	_ = dec.Decode(&next)
 	t.multi = !errors.Is(dec.Decode(&next), io.EOF)
 	return t
+}
+
+// splitLines - matn qatorlari YAML öquvçisi sanagandek: yolğiz CR va Unicode qator belgilari (NEL, LS, PS) ham qator tugatadi,
+// aks holda tugun qatori raqami röyxatdan taşqariga çiqardi.
+func splitLines(s string) []string {
+	var out []string
+	from := 0
+	for i, r := range s {
+		if r == '\n' || r == '\r' && !strings.HasPrefix(s[i+1:], "\n") || r == '\u0085' || r == '\u2028' || r == '\u2029' {
+			to := i + utf8.RuneLen(r)
+			out, from = append(out, s[from:to]), to
+		}
+	}
+	if from < len(s) {
+		out = append(out, s[from:])
+	}
+	return out
 }
 
 func indentOf(line string) int { return len(line) - len(strings.TrimLeft(line, " ")) }
