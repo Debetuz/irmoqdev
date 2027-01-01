@@ -7512,6 +7512,7 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **O71 ham şu qaror bilan yopildi:** `before_delete`, `before_unpost`, `before_write` dagi xabar aytiladi, `on_open` dagi sörov natijasi esa yöq.
 - **Çegara:** sörov natijasi, modul funksiyasi va qayta yozilgan özgaruvçi orqali kelgan qiymat aytilmaydi. Yolg'on ogohlantiriş ötkazib yuborilganidan
   yomonroq: odam hammasini öqimay qöyadi.
+
 ## Yopiliş, yangilaş va kutayotgan on_change çegaralari (2027-01-01)
 
 0.68.0 dan keyingi Codex tekşiruvi topilmalari.

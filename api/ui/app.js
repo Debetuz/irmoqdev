@@ -7575,7 +7575,10 @@ async function documentForm(name, id) {
     return ocQueue.length > 0 && !ocQueue[0].deferred;
   };
   const kickOnChange = (now) => { if (!ocRun && ocReady(now)) ocRun = drainOnChange().finally(() => { ocRun = null; }); };
-  const kickSoon = () => setTimeout(() => { if (onScreen()) kickOnChange(); }, 0); // fokus yangi katakka ötib bölgaç: Ctrl+Delete uni qator öçgandan keyin köçiradi
+  let kickTimer = 0;
+  const kickSoon = () => { // fokus yangi katakka ötib bölgaç: Ctrl+Delete uni qator öçgandan keyin köçiradi. Köp qator qöyilganda ham bitta tekşiruv
+    if (!kickTimer) kickTimer = setTimeout(() => { kickTimer = 0; if (onScreen()) kickOnChange(); }, 0);
+  };
   const runOnChange = (key, rowFields, rowMap, keep, open, first) => {
     const job = { key, rowFields, rowMap, keep, open, first, user: !apiQuiet };
     const same = (j) => j.key === key && j.rowMap === rowMap;
