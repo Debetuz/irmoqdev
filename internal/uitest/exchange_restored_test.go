@@ -27,8 +27,11 @@ func TestUI_ExchangeRestored(t *testing.T) {
 	msg["from"], msg["to"], msg["full"], msg["after"], msg["upto"] = "HQ", "B1", false, 5, 6
 	a.call("POST", "/exchange/Branches/nodes/HQ/import", msg, nil)
 
-	reply := map[string]any{"sent": []any{}, "received": []any{map[string]any{"applied": 1, "errors": []any{}, "post_errors": []any{},
-		"renumbered": []any{map[string]any{"document": "Sale", "id": "1", "old": "S-000007", "new": "S-000009"}}}}}
+	// Raqamni qaysi tomon almaştirgan bölsa ham (sinxronlaşni soğ' baza boşlasa tiklangani "sent" javobida aytadi).
+	side := func(id, was, now string) []any {
+		return []any{map[string]any{"applied": 1, "errors": []any{}, "post_errors": []any{}, "renumbered": []any{map[string]any{"document": "Sale", "id": id, "old": was, "new": now}}}}
+	}
+	reply := map[string]any{"sent": side("2", "S-000010", "S-000011"), "received": side("1", "S-000007", "S-000009")}
 	for _, lang := range []string{"uz-Cyrl", "uz-Latn", "ru", "en"} {
 		p.do(`localStorage.setItem("irmoq_lang", ` + js(lang) + `)`)
 		p.open("/#/")
@@ -38,7 +41,7 @@ func TestUI_ExchangeRestored(t *testing.T) {
 		  ? new Response(JSON.stringify(` + js(reply) + `), { status: 200, headers: { "Content-Type": "application/json" } }) : real(u, o); })()`)
 		p.click(lang+": sinxronlaş", byText("main button", `t("exchange.sync")`))
 		p.until(lang+": natija", `window.shown`)
-		if s := p.str(`window.shown`); !strings.Contains(s, "S-000007") || !strings.Contains(s, "S-000009") || strings.Contains(s, "exchange.") || strings.Contains(s, "{") {
+		if s := p.str(`window.shown`); !strings.Contains(s, "S-000007") || !strings.Contains(s, "S-000009") || !strings.Contains(s, "S-000010") || strings.Contains(s, "exchange.") || strings.Contains(s, "{") {
 			t.Errorf("%s: %q", lang, s)
 		}
 	}

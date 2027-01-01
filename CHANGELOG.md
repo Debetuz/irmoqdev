@@ -38,8 +38,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qaytmasdi, yangi hujjatlari esa narigi bazada «eski xabar» deb taşlanardi: ikkala tomonda ham «yuborilmagan: 0», xato yöq, kassa va qoldiq har xil.
   Endi baza buni özi sezadi (`-restore` belgisi yoki narigi bazaning xabaridan), avval töliq xabar oladi, keyin öz yangi hujjatlarini yuboradi. Almaşuv
   sahifasida «baza nusxadan tiklangan» belgisi turadi. HTTP orqali bitta «Sinxronlaş» yetarli; faylda ikki tomonga bittadan ortiqça fayl kerak.
+- Ikkala baza ham har xil vaqtdagi nusxadan tiklansa, eskiroq nusxa narigi bazada saqlanib qolgan yangi mazmunni almaştirmaydi; qaysi biri yangiligi
+  nomaʼlum bölsa, almaştirilgani uçraşgan tahrirlar röyxatida qoladi.
 - Hujjat raqami hisoblagiçi ham tiklanadi: ilgari keyingi hujjat band raqam olib, saqlanmay qolardi. Tiklangandan keyin band raqam bilan yozib
-  ulgurilgan hujjatga yangi raqam beriladi (tarixda va almaşuv natijasida körinadi), şuning uçun tiklagaç avval sinxronlang.
+  ulgurilgan hujjatga yangi raqam beriladi (tarixda va almaşuv natijasida, sinxronlaşni qaysi baza boşlasa ham körinadi), şuning uçun tiklagaç avval sinxronlang.
 - **Zaxiradan tiklaş eski maʼlumotni qaytarib qöymaydi (O129).** Buzilgan `.db` fayli qölda öçirilgan yoki nomi almaştirilgan, yonidagi `-wal` esa
   qolgan bölsa, SQLite uni tiklangan nusxa ustiga yozardi: dastur «baza tiklandi» derdi, baza esa yomon holatda oçilardi. Endi `-wal`, `-shm` va
   `-journal` har doim `.before-restore-...` nomiga suriladi; surib bölmasa tiklaş xato beradi va joriy baza joyida qoladi.

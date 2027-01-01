@@ -481,18 +481,23 @@ func TestExchange_RestoredMeet(t *testing.T) {
 	}
 }
 
+// numberedCashIn - CashIn hujjatiga raqamlaş qöşadi.
+func numberedCashIn(period string) func(fstest.MapFS) {
+	return func(fs fstest.MapFS) {
+		for name, f := range fs {
+			if strings.Contains(string(f.Data), "name: CashIn\n") {
+				fs[name] = &fstest.MapFile{Data: []byte(strings.Replace(string(f.Data), "name: CashIn\n", "name: CashIn\nnumbering: {prefix: \"K-\", base_prefix: true, period: "+period+"}\n", 1))}
+			}
+		}
+	}
+}
+
 // Hisoblagiç ham nusxadagi raqamga qaytadi, hujjatlar esa öz raqami bilan qaytib keladi: keyingi hujjat band raqam olmaydi. Tiklangandan keyin
 // şu raqam bilan yozib ulgurilgan hujjat almaşuvni töxtatmaydi: unga keyingi böş raqam beriladi, narigi baza biladigan hujjatniki qoladi.
 func TestExchange_RestoredNumbers(t *testing.T) {
 	for _, period := range []string{"none", "year", "month"} {
 		t.Run(period, func(t *testing.T) {
-			s := newBases(t, false, func(fs fstest.MapFS) {
-				for name, f := range fs {
-					if strings.Contains(string(f.Data), "name: CashIn\n") {
-						fs[name] = &fstest.MapFile{Data: []byte(strings.Replace(string(f.Data), "name: CashIn\n", "name: CashIn\nnumbering: {prefix: \"K-\", base_prefix: true, period: "+period+"}\n", 1))}
-					}
-				}
-			})
+			s := newBases(t, false, numberedCashIn(period))
 			for code, e := range map[string]*repostEnv{"HQ": s.hq, "B1": s.b1} {
 				e.ok("PUT", "exchange/base-prefix", map[string]any{"prefix": code})
 			}
@@ -556,5 +561,113 @@ func TestExchange_RestoredFullFileLater(t *testing.T) {
 	s.apply([2]string{"HQ", "B1"}, file)
 	if got := s.b1.itemTitle(it); got != "filial yangi" {
 		t.Errorf("eski töliq fayl yangi tahrirni bosdi: %s", got)
+	}
+}
+
+// mark - `-restore` qöyadigan belgi.
+func (e *repostEnv) mark() {
+	e.t.Helper()
+	if err := e.srv.Store.(storage.SettingsStore).SetSetting(e.t.Context(), storage.SettingRestored, "2027-01-02T00:00:00Z"); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// Ikkala baza ham tiklandi, nusxalari har xil vaqtniki: birinçi yuboruvçiniki eskiroq bölsa u narigisida saqlanib qolgan yangi mazmunni
+// almaştirmaydi. Tiklangandan keyin tahrirlangan bölsa ikkinçi mazmun uçraşuv yozuvida qoladi. Fayl `-restore` siz köçirilgan va oxirgi
+// tahrirga tasdiq kelmagan bölsa tiklangani raqamlardan bilinmaydi: bazalar baribir bir xil bölib qoladi, almaştirilgani esa yozuvda.
+func TestExchange_RestoredBothOlder(t *testing.T) {
+	for _, center := range []bool{false, true} {
+		for _, older := range []string{"B1", "HQ"} {
+			for _, editor := range []string{"B1", "HQ"} {
+				for _, acked := range []bool{true, false} { // tahrir olingani tasdiqlanganmi
+					for _, marked := range []bool{true, false} { // eskiroq nusxa `-restore` bilan tiklanganmi yoki fayl köçirilganmi
+						for _, after := range []bool{false, true} {
+							t.Run(fmt.Sprintf("markaz=%v/eski=%s/tahrir=%s/tasdiq=%v/belgi=%v/keyin=%v", center, older, editor, acked, marked, after), func(t *testing.T) {
+								t.Parallel()
+								s := newBases(t, center)
+								it := s.hq.create("catalogs/Items", map[string]any{"title": "asl"})
+								s.hq.create("catalogs/Items", map[string]any{"title": "boşqa"})
+								s.settle()
+								old, peer := s.at(older), "HQ"
+								if older == "HQ" {
+									peer = "B1"
+								}
+								fresh := s.at(peer)
+								r1 := old.backup()
+								s.at(editor).setItem(it, "yangi")
+								if acked {
+									s.settle()
+								} else {
+									d := [2]string{editor, "HQ"}
+									if editor == "HQ" {
+										d[1] = "B1"
+									}
+									s.apply(d, s.export(d))
+								}
+								r2 := fresh.backup()
+								r1()
+								r2()
+								if fresh.mark(); marked {
+									old.mark()
+								}
+								if after {
+									old.setItem(it, "tiklangandan keyin")
+								}
+								s.heal()
+								got := s.each("tovar", func(e *repostEnv) string { return e.itemTitle(it) })
+								kept, noted := strings.HasPrefix(got, "yangi yangi"), metCount(s.hq) > 0 && metCount(s.b1) > 0
+								known := marked || acked
+								if !after && known && (!kept || metCount(s.b1) > 0) {
+									t.Errorf("eski nusxa yangi mazmunni almaştirdi yoki ortiqça yozuv: %s, %d va %d", got, metCount(s.hq), metCount(s.b1))
+								}
+								// Yangi tahrir yöqolganining raqamini aynan qayta olsa buni belgisiz bilib bölmaydi.
+								if blind := !known && editor == older; !blind && !noted && (after || !kept) {
+									t.Errorf("izsiz almaştirildi: %s, uçraşuv yozuvlari %d va %d", got, metCount(s.hq), metCount(s.b1))
+								}
+							})
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// Ikkinçi tiklaş nusxasi birinçisidan keyingi qayta raqamlaşdan oldin olingan: band raqamning egasi şu xabarda boşqa raqam bilan
+// kelyapti. Avval takrorlangan raqam xatosi almaşuvni har safar töxtatardi.
+func TestExchange_RestoredNumbersTwice(t *testing.T) {
+	s := newBases(t, false, numberedCashIn("none"))
+	for code, e := range map[string]*repostEnv{"HQ": s.hq, "B1": s.b1} {
+		e.ok("PUT", "exchange/base-prefix", map[string]any{"prefix": code})
+	}
+	number := func(e *repostEnv, id string) string { return fmt.Sprint(e.get("CashIn", id)["number"]) }
+	s.b1.doc("CashIn", "1", twoJan2, true)
+	s.settle()
+	restore := s.b1.backup()
+	lost := s.b1.doc("CashIn", "2", twoJan2, true)
+	s.settle()
+	restore()
+	s.b1.mark()
+	mine := s.b1.doc("CashIn", "50", twoJan2, true)
+	if number(s.b1, mine) != number(s.hq, lost) {
+		t.Fatalf("test şarti: %s va %s", number(s.b1, mine), number(s.hq, lost))
+	}
+	again := s.b1.backup()
+	s.heal()
+	want := []string{number(s.hq, lost), number(s.hq, mine)}
+	if want[0] == want[1] {
+		t.Fatalf("test şarti: %v", want)
+	}
+	again()
+	s.b1.mark()
+	s.heal()
+	for i, id := range []string{lost, mine} {
+		if a, b := number(s.hq, id), number(s.b1, id); a != want[i] || b != want[i] {
+			t.Errorf("%d-hujjat raqami: markaz %s, filial %s, kutilgan %s", i, a, b, want[i])
+		}
+		s.b1.want("CashIn", id, "posted=true amount="+[]string{"2.00", "50.00"}[i])
+	}
+	if got := s.each("kassa", (*repostEnv).cash); got != "53.00 53.00" {
+		t.Errorf("kassa: %s", got)
 	}
 }

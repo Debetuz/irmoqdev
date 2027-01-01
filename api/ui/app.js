@@ -11695,7 +11695,7 @@ async function exchangeView() {
               const res = await api("POST", nbase + "/sync", {});
               const cnt = (list) => list.reduce((a, r) => a + r.applied, 0);
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
-              const lines = [...perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`), ...res.received.flatMap(renumbered)];
+              const lines = [...perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`), ...[...res.sent, ...res.received].flatMap(renumbered)];
               if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band: qolgan özgarişlar keyingi sinxronlaşda
               toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }) + metText(res.received.reduce((a, r) => a + (r.met || 0), 0)), lines.length ? "err" : undefined);
               if (lines.length) window.alert(lines.join("\n"));

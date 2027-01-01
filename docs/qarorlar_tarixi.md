@@ -7553,6 +7553,9 @@ Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiq
 - **Raqam davr bilan birga maʼno beradi** (`Log`). Davrsiz narigi baza qabul raqamini pasaytirsa, tiklaşdan oldin faylda qolgan xabarlar yana ötib ketardi.
 - **Avval oladi, keyin yuboradi.** Teskarisi markazning yangi mazmunini nusxadagi eskisi bilan bosardi: narigi baza öz tahririni tasdiqlangan deb
   biladi va uçraşuv sezmasdi. Ikkala baza tiklangan bölsa markaz, markazsiz - kodi kiçigi birinçi yuboradi.
+- **Birinçi yuborgan haq degani emas** (2027-01-02, `exNode.compare`). Nusxalar har xil vaqtniki: eskiroq baza birinçi yuborsa, yagona qolgan yangi
+  mazmunni jim almaştirardi. Kim eskiroqligini jurnal raqamlari aytadi (`Drift`): soat bazalarda har xil, jurnal yozuvlari esa tasdiqlangaç öçirilgan.
+  Bitta baza tiklanganda bu solişturuv işlatilmaydi: qoldirilgan mazmun narigi bazaga qayta ketmaydi, `-restore` siz nusxada bazalar ajralib qolardi.
 - **Töliq xabar, oraliq emas:** narigi bazaning jurnali tasdiqlangan qismni allaqaçon öçirgan.
 - **Tiklangandan keyingi mahalliy tahrir** narigi bazaniki bilan uçraşsa odatdagi qoida işlaydi va yozuvi qoladi. Narigi baza yozuvni nusxadan keyin
   özgartirganini bilib bölmaydi, şuning uçun uçraşuv ortiqça yozilişi mumkin - jim yöqotişdan yaxşi.
@@ -7587,3 +7590,12 @@ Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiq
 - **Sörov tili orqali** (`Register.X` böyiça `SUM ... GROUP BY`), alohida SQL emas: ikkala baza, aniq decimal va davr boşi u yerda bor. Yönaliş
   (`movement_kind`) ham guruhga kiradi, işora avvalgi `signRegisterResources` da qöyiladi.
 - **Sig'magan hol eski yölda** (harakatlarni öqib yiğiş, 100 000 çegarasi bilan): aniq vaqt böyiça guruh, qidiruv filtri, boşqa manbalar.
+
+## Codex tekşiruvidan keyin tuzatilmagan ikki taklif (2027-01-02)
+
+O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani ataylab:
+
+- **`http.get` tasdiq kutmaydi (O143).** Baʼzi tizimlarda GET ham maʼlumotni özgartiradi, lekin HTTP uni xavfsiz öqiş deb belgilaydi va narx yoki qoldiqni
+  söragan har bir asbob tasdiq kutib qolardi. Kerak bölsa `http_endpoints` ga «bu manzil özgartiradi» belgisi qöşiladi: bu sxema tilini kengaytiriş,
+  alohida loyiha qarori.
+- **Katta-kiçik harfi har xil yozilgan UUID hisobotda bitta guruh (O145).** Bu xato emas: PostgreSQL'da ham bitta qiymat, jami esa töğri.

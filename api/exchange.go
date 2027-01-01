@@ -99,6 +99,7 @@ type exNode struct {
 	Log      int64 `json:"log,omitempty"`      // jurnalimizning şu tugun biladigan davri
 	PeerLog  int64 `json:"peer_log,omitempty"` // tugun jurnalining davri, ReceivedUpto şu davrniki
 	Restored bool  `json:"restored,omitempty"` // şu baza eski nusxadan tiklangan: tugundan töliq xabar kutiladi
+	Drift    int64 `json:"drift,omitempty"`    // davr almaşganda: haqiqatan olganimiz ReceivedUpto dan qança farq qiladi (compare)
 	// Uçraşgan tahrirlar yozuvlari obyektlardan alohida tasdiqlanadi (exMet.Seq).
 	MetSeq      int64 `json:"met_seq,omitempty"`      // bizda tugunga atalgan oxirgi yozuv
 	MetAcked    int64 `json:"met_acked,omitempty"`    // tugun şu raqamgaça oldi
@@ -137,6 +138,7 @@ type exMessage struct {
 	Schema   string `json:"schema"`
 	Upto     int64  `json:"upto"`
 	Received int64  `json:"received"`
+	Drift    int64  `json:"drift,omitempty"` // exNode.Drift: yuboruvçi haqiqatan Received+Drift gaça olgan
 	// ReceivedFull — yuboruvchi qabul qiluvchidan to'liq xabarni allaqachon olgan.
 	ReceivedFull bool       `json:"received_full,omitempty"`
 	Full         bool       `json:"full,omitempty"`
@@ -810,7 +812,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	queued := &queueReader{s: s}
 	full = full || n.FullPending
 	msg := &exMessage{Format: exchangeFormat, Plan: plan.Name, From: self.Code, To: n.Code, Schema: s.reg().Version,
-		Received: n.ReceivedUpto, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}, Center: self.Center, MetReceived: n.MetReceived, exPeer: n.peer()}
+		Received: n.ReceivedUpto, Drift: n.Drift, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}, Center: self.Center, MetReceived: n.MetReceived, exPeer: n.peer()}
 	if self.Center || n.Center {
 		msg.Format = exchangeFormat2
 	}
@@ -1664,8 +1666,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 			res.Applied++
 		}
+		var freed map[string]bool
 		if node.Restored {
-			if res.Renumbered, err = s.returnNumbers(ctx, rd, tx, docs); err != nil {
+			if res.Renumbered, freed, err = s.returnNumbers(ctx, rd, tx, docs); err != nil {
 				return fmt.Errorf("hujjat raqamlari: %w", err)
 			}
 		}
@@ -1674,6 +1677,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			fields := exchangeFields(o.Fields, "id", "version", "updated_at")
 			fields["posted"] = false
 			version, ok := versions[o.ID] // yöq - yangi hujjat
+			if freed[o.ID] {
+				version++
+			}
 			if err := put(postgres.DocumentTable(doc.Name), o.ID, fields, ok, version); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", doc.Name, o.ID, err)
 			}
@@ -1692,6 +1698,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 		}
 		for _, x := range accepted {
+			if freed[x.u.ID] {
+				x.u.Version++
+			}
 			if err := x.u.save(ctx, tx); err != nil {
 				return err
 			}
@@ -1702,7 +1711,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			if n.ReceivedUpto != node.ReceivedUpto || n.PeerLog != node.PeerLog || n.Log != node.Log {
 				return fmt.Errorf("%s tugunidan şu payt boşqa xabar qabul qilindi: %w", n.Code, storage.ErrStaleState)
 			}
-			n.ReceivedUpto, n.GotFull, n.Restored = msg.Upto, n.GotFull || msg.Full, n.Restored && !msg.Full
+			n.ReceivedUpto, n.Drift, n.GotFull, n.Restored = msg.Upto, 0, n.GotFull || msg.Full, n.Restored && !msg.Full
 			res.Met, err = saveMets(ctx, tx, plan.Name, n, mets, msg)
 			return err
 		})

@@ -590,7 +590,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    A base restored from a backup (2027-01-01, `api/exchange_restored.go`)
    starts a new journal generation (`exNode.Log`), takes a FULL message from
    the other base first and sends no objects until then: its old content would
-   overwrite the newer one. Sequence numbers mean something only together with
+   overwrite the newer one. If both were restored, one sends first, but its
+   content wins only where it is not the older one (`exNode.compare`,
+   2027-01-02). Sequence numbers mean something only together with
    their generation: a new check or acknowledgement goes through `meet`,
    `knows`, `ackSince`. A restore command a user runs calls
    `sqlite.RestoreMarked`.
