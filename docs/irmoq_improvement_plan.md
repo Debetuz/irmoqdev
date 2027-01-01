@@ -404,8 +404,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O115 (2027-01-01). Örtaça. `[Opus 5.6, high]` Faqat yozişga (`write`) ruxsat bergan rol öqişdagi yaşirin maydonni oçib yuboradi: `hiddenSet` (`api/mask.go`) uni ham
   «oçiq rol» deb sanaydi. Bir foydalanuvçida ikki rol bölsa (biri öqiydi va maydonni yaşiradi, ikkinçisi faqat yozadi), maydon körinadi. Öqiş va yoziş uçun yaşirin
   maydonlar alohida hisoblanişi kerak (Codex, O113 tekşiruvi).
-- [ ] O116. Past. `[Opus 5.6, medium]` `row_access` SQL va Go'da (`rowScope.matches`, `api/rls.go`) bir xil solişturmaydi: maydon nomi katta harf bilan yozilsa SQL topadi, Go topmaydi;
+- [x] O116 (2027-01-01). Past. `[Opus 5.6, medium]` `row_access` SQL va Go'da (`rowScope.matches`, `api/rls.go`) bir xil solişturmaydi: maydon nomi katta harf bilan yozilsa SQL topadi, Go topmaydi;
   maydon böş va foydalanuvçi belgisi aynan `<nil>` matni bölsa Go mos deydi. Bitta umumiy solişturiş va nom tekşiruvi sxema yuklaşda (Codex, O113 tekşiruvi).
+  **Tuzatildi:** `rowCond.holds` va `equal` (`api/rls.go`): nom harfga bog'liq emas, böş qiymat mos kelmaydi. Qoida nomi sxema yuklaşda allaqaçon aniq tekşiriladi. Test: `api/rls_match_test.go`.
 - [x] O117 (2027-01-01). Örtaça. `[Opus 5.6, high]` Bir neça faylli sxema yozuvi bazadagi qatlam rejimida (`layerFiles`) bitta amal emas: örtada uzilsa bir qismi yozilgan
   qoladi, orqaga qaytariş (`undo`, `api/schemawrite.go`) xato bersa bu aytilmaydi. Papka rejimida bu hol `pending.json` bilan yopilgan. Yordam matnining
   tillari ham bittalab yoziladi (`api/configurator_help.go`). Yeçim: qatlam fayllari bitta tranzaksiyada, qaytariş xatosi javobda (Codex, O114 tekşiruvi).

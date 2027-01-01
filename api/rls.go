@@ -28,6 +28,40 @@ var rlsGroups = map[string]bool{metadata.PermCatalogs: true, metadata.PermDocume
 
 type rowCond struct{ Field, Value string }
 
+// equal - SQL'dagi `maydon = qiymat` bilan bir xil natija (O116): böş qiymat (NULL) heç narsaga teng emas.
+func (c rowCond) equal(v any) bool {
+	return v != nil && fmt.Sprint(v) == c.Value
+}
+
+// holds - fields şartga mosmi. Maydon nomida harfning katta-kiçikligi farq qilmaydi: baza ustun nomini kiçik harf bilan qaytaradi.
+// Bitta maydon ikki xil yozuvda kelsa, ikkalasi ham mos bölişi kerak.
+func (c rowCond) holds(fields map[string]any) bool {
+	found := false
+	for name, v := range fields {
+		if !strings.EqualFold(name, c.Field) {
+			continue
+		}
+		if !c.equal(v) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// rowField - maydon qiymati; aniq nomi ustun (yangi qiymat sxemadagi nom bilan, eskisi bazadan kiçik harf bilan keladi).
+func rowField(fields map[string]any, name string) (any, bool) {
+	if v, ok := fields[name]; ok {
+		return v, true
+	}
+	for k, v := range fields {
+		if strings.EqualFold(k, name) {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
 // rowScope — foydalanuvchining obyektdagi ko'rinish doirasi.
 type rowScope struct {
 	unrestricted bool
@@ -109,7 +143,7 @@ func (sc rowScope) matches(fields map[string]any) bool {
 	for _, set := range sc.sets {
 		ok := true
 		for _, c := range set {
-			if fmt.Sprint(fields[c.Field]) != c.Value {
+			if !c.holds(fields) {
 				ok = false
 				break
 			}
@@ -125,7 +159,7 @@ func (sc rowScope) matches(fields map[string]any) bool {
 func (sc rowScope) decidable(fields map[string]any) bool {
 	for _, set := range sc.sets {
 		for _, c := range set {
-			if _, ok := fields[c.Field]; !ok {
+			if _, ok := rowField(fields, c.Field); !ok {
 				return false
 			}
 		}
@@ -227,10 +261,10 @@ func (s *Server) rowWriteOK(r *http.Request, group, object string, before map[st
 	}
 	merged := make(map[string]any, len(before)+len(patch))
 	for k, v := range before {
-		merged[k] = v
+		merged[strings.ToLower(k)] = v
 	}
 	for k, v := range patch {
-		merged[k] = v
+		merged[strings.ToLower(k)] = v
 	}
 	return sc.matches(merged)
 }
@@ -317,12 +351,12 @@ func (s *Server) scopedFilter(w http.ResponseWriter, r *http.Request, group, obj
 	for k, v := range client {
 		out[k] = v
 	}
-	for k, v := range m {
-		if cur, has := out[k]; has && fmt.Sprint(cur) != fmt.Sprint(v) {
+	for _, c := range sc.sets[0] { // filterMap bir neça töplamni rad etgan
+		if cur, has := out[c.Field]; has && !c.equal(cur) {
 			writeJSON(w, http.StatusOK, emptyBody)
 			return nil, false
 		}
-		out[k] = v
+		out[c.Field] = c.Value
 	}
 	return out, true
 }

@@ -229,7 +229,7 @@ func (s *Server) scopeOf(group, object string, fields map[string]any) map[string
 		if out == nil {
 			out = map[string]any{}
 		}
-		out[f] = fields[f]
+		out[f], _ = rowField(fields, f)
 	}
 	return out
 }

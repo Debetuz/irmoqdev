@@ -14,6 +14,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Obyekt yordamining hamma tili birga saqlanadi: bittasi yozilmasa, qolgani ham yozilmaydi (papka rejimida ham).
 - Özgariş bekor qilinganda avvalgi holat tiklanmasa, xato matni buni aytadi: ilgari bu yaşirin qolardi.
 - Bekor qilingan özgariş mijoz nusxasi yetkazuvçining qaysi versiyasidan olinganini endi yöqotmaydi: ilgari keyingi yangilanişda ziddiyat körinmay qolişi mumkin edi.
+- **Qator çeklovi: nomida katta harf bor maydon (O116).** `row_access` qoidasi `Region` kabi maydonga qöyilsa, yozuv röyxatda körinib, oçilganda
+  «topilmadi» deyilardi. Endi röyxat va bitta yozuv bir xil tekşiriladi. Maydoni böş yozuv heç qanday foydalanuvçi belgisiga mos kelmaydi.
 
 ## 0.68.0 (2027-01-01)
 
