@@ -102,6 +102,32 @@ func TestUI_ConfigLateReplies(t *testing.T) {
 	if got := p.str(`ow.edit.print_forms[0].template`); got != "templates/b.xlsx" {
 		t.Errorf("blank: %s", got)
 	}
+
+	// Blank yuklanayotganda «Maket yasaş» bosildi: bosilgan paytdagi blankning maketi qöşiladi. Aksinça, maket kelgunça blank
+	// almaştirilsa, eskisining maketi qöşilmaydi.
+	p.do(`(() => { const ups = window.fetch; window.lays = []; window.fetch = (u, o) => (String(u).includes("/print-layout/") ? new Promise((ok) => lays.push(() => ok(new Response(JSON.stringify({ layout: {}, notes: [] }), { status: 200 })))) : ups(u, o)); })()`)
+	lay, forms := `document.querySelector('[data-pf-xlsx="layout"]')`, `String(ow.edit.print_forms.length)`
+	p.do(`void ow.loadXlsx(new File(["c"], "c.xlsx"))`)
+	p.click("maket", lay)
+	p.until("ikkalasi yölda", `ups.length === 3 && lays.length === 1`)
+	p.do(`ups[2]("templates/c.xlsx")`)
+	p.until("blank almaşdi", `ow.edit.print_forms[0].template === "templates/c.xlsx"`)
+	p.do(`lays[0]()`)
+	p.settle()
+	if got := p.str(forms); got != "2" {
+		t.Errorf("maket jim yöqoldi: %s ta şakl", got)
+	}
+	p.do(`document.querySelector("[data-pf='Blank']").click()`)
+	p.click("maket", lay)
+	p.do(`void ow.loadXlsx(new File(["d"], "d.xlsx"))`)
+	p.until("ikkalasi yölda", `ups.length === 4 && lays.length === 2`)
+	p.do(`ups[3]("templates/d.xlsx")`)
+	p.until("blank almaşdi", `ow.edit.print_forms[0].template === "templates/d.xlsx"`)
+	p.do(`lays[1]()`)
+	p.settle()
+	if got := p.str(forms); got != "2" {
+		t.Errorf("eski blankning maketi qöşildi: %s ta şakl", got)
+	}
 	p.do(`window.fetch = realFetch, ow.mainDirty = false`)
 
 	// Matn tabi serverdan yangilanayotganda yozilgan matn öçmaydi.

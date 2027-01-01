@@ -3464,7 +3464,9 @@ function owTemplates(pane) {
     // Keç kelgan javob: boşqa obyekt yoki vkladka oçilgan bölsa u yerdagi tahrirga tegilmaydi.
     const here = (pf) => strip.isConnected && ow.edit.print_forms === list && list.includes(pf);
     const picks = new WeakMap(); // şakl -> oxirgi tanlov (fayl yoki tur) raqami: oldingi faylning keçikkan javobi uni almaştirmaydi
-    const made = new WeakMap(); // şakl -> blankdan oxirgi maket yasaş raqami
+    // Amallar boşlangan tartibda raqamlanadi: blank maket yasaşdan KEYIN almaştirilgan bölsagina maket javobi taşlanadi.
+    let step = 0;
+    const made = new WeakMap(), swapped = new WeakMap(); // şakl -> oxirgi maket yasaş, blank yoki tur almaşişi raqami
     const pickNow = (pf) => { const n = (picks.get(pf) || 0) + 1; picks.set(pf, n); return () => here(pf) && picks.get(pf) === n; };
     const preview = printPreview(() => list[sel]);
     const drawStrip = () => {
@@ -3488,11 +3490,11 @@ function owTemplates(pane) {
       input.click();
     };
     const loadXlsx = async (pf, file) => {
-      const last = pickNow(pf);
+      const last = pickNow(pf), at = ++step;
       try {
         const path = await uploadAsset(file);
         if (!last()) return;
-        made.set(pf, (made.get(pf) || 0) + 1); // şu nomli fayl almaşgan bölişi mumkin
+        swapped.set(pf, at);
         setPfKind(pf, "excel", fields);
         pf.template = path;
         touch(); redraw();
@@ -3509,9 +3511,9 @@ function owTemplates(pane) {
       } catch (e) { setStatus(e.message, "err"); }
     };
     const xlsxToLayout = async (pf) => {
-      const from = pf.template, n = (made.get(pf) || 0) + 1; // blank almaşsa javob taşlanadi; rad etilgan yuklaş uni almaştirmaydi
-      made.set(pf, n);
-      const last = () => here(pf) && pf.template === from && made.get(pf) === n;
+      const at = ++step; // rad etilgan yuklaş blankni almaştirmaydi
+      made.set(pf, at);
+      const last = () => here(pf) && made.get(pf) === at && !(swapped.get(pf) > at);
       try {
         const d = await api("POST", `/api/v1/configurator/print-layout/${enc(ow.kind)}/${enc(ow.name)}`, { template: pf.template });
         if (!last()) return;
@@ -3567,7 +3569,7 @@ function owTemplates(pane) {
         const kind = pfKindOf(pf);
         const kindSel = el("select", { "data-pf-kind": "1", onchange: (ev) => {
           if (ev.target.value === "excel") { ev.target.value = kind; pickXlsx(pf); return; } // fayl tanlangaç almaşadi
-          pickNow(pf); setPfKind(pf, ev.target.value, fields); touch(); redraw();
+          pickNow(pf); swapped.set(pf, ++step); setPfKind(pf, ev.target.value, fields); touch(); redraw();
         } }, ["simple", "layout", "html", "excel"].map((k) => el("option", { value: k, selected: k === kind }, t("cfg.pf_kind_" + k))));
         const head = [
           el("h3", null, (pf.name || "?") + (pf.template ? " · Excel" : ""),
