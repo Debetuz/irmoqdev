@@ -424,6 +424,18 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   **Loyiha qarori (2027-01-01):** skript avvalgidek işlaydi, `irmoq check` ogohlantiradi. `businesslogic/hiddencheck.go`, `internal/schemacheck/hidden.go`,
   `storage.ColumnSources`. Aytilmaydi: sörov natijasi, modul funksiyasi yoki qayta yozilgan özgaruvçi orqali kelgan qiymat, yopiq maydonga yoziş.
   Test: `internal/schemacheck/hidden_test.go`.
+- [x] O132 (2027-01-02). Muhim. `[Opus 5.6, medium]` Hisoblar rejasi tarjimasi (`GET /chart-mappings/{name}/translate`) registr huquqini va `row_access` ni tekşirmaydi: `api/mappings.go`,
+  sinov `api/mapping_rights_test.go` (global tahlil, 2027-01-01).
+- [x] O133 (2027-01-02). Past. `[Opus 5.6, low]` `irmoq pack` va konfiguratsiya versiyalari `*.auth.json`, `*.oidc.json` fayllarini oladi: `internal/pack` (`SecretFile`).
+- [x] O134 (2027-01-02). Muhim. `[Opus 5.6, medium]` Uçta huquq teşigi: camelCase yaşirin maydon (`maskMap`), API tavsifi hamma nomlarni körsatadi (`api/openapi.go`, `api/schema.go`),
+  katta harfli id qator çeklovini chetlab ötadi (`canonicalID`). Sinov `api/rights_gaps_test.go`.
+- [x] O135 (2027-01-02). Muhim. `[Opus 5.6, medium]` Ötkazilgan hujjat faylini izsiz öçiriş mumkin: `attachmentGuard`, tarixda `file_add`, `file_delete`. Sinov `api/attachments_posted_test.go`.
+- [x] O136 (2027-01-02). Muhim. `[Opus 5.6, medium]` Kiriş çeklovi parallel sörovda işlamaydi, parol almaştiriş va 2FA da umuman yöq: urinişni oldindan band qiliş (`loginLimiter.begin`).
+  Sinov `api/login_parallel_test.go`.
+- [x] O137 (2027-01-02). Muhim. `[Opus 5.6, medium]` Sörov tanasiga umumiy çegara yöq: `api/bodylimit.go`, sinov `api/bodylimit_test.go`.
+- [x] O138 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Almaşuvda guruhlar aylanasi: `api/exchange_cycle.go`, sinov `api/exchange_cycle_test.go` (ikkala baza, markazli va markazsiz).
+- [x] O139 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Savdo: `Batches` da jamlanma yöq, sotuv tarix bilan sekinlaşadi. Ölçov: `docs/qarorlar_tarixi.md`.
+- [x] O140 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `&To` li hisobotda davrning oxirgi kuni tuşib qoladi: `lastDayInput` (`api/ui/app.js`), sinov `TestUI_ReportLastDayIncluded`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

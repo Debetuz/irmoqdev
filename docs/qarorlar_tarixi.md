@@ -7531,3 +7531,31 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   raqamidan keyin sana "töliq" körinadi. Saqlaş fokusga qaramaydi. Fokus köçgaç tekşiriladi (hodisadan keyin): Ctrl+Delete uni qöşni qatorga qator öçgandan keyin ötkazadi.
 - **Jonli yangilaş rejalangan manziliga bog'langan**; tayyor körinişga körinib turgan panelni köçiriş esa faqat qöyiş paytida (`view.onCommit`):
   köriniş taşlansa panel eski sahifada qoladi.
+
+## Huquq, çeklov va butunlik: global tahlildan 12 topilma (2027-01-02)
+
+O132-O140.
+
+- **Hujjat fayli (loyiha qarori).** Ötkazilgan hujjatga fayl qöşiladi, lekin öçirilmaydi, administrator ham: fayl hujjatning asosi, skaner nusxasi esa
+  odatda keyin keladi. Yopilgan davrda ikkalasi ham yopiq, qoralamada ham. Öçiriş hujjatni yolg'iz oladi (`docs.edit`): aks holda tekşiruv bilan
+  öçiriş orasida hujjat ötkazilib qolişi mumkin. Vazifada tarix ham, çeklov ham yöq.
+- **Uriniş tekşiruvdan oldin band qilinadi.** Xatolar va hozir tekşirilayotganlar birga 5 tadan oşmaydi. Ortiqçasi 429 emas, navbat oladi (5 soniyagaça):
+  bitta IP ortidagi ofis ertalab birga kiradi. Parol almaştiriş va 2FA hisob böyiça ham sanaladi, lekin alohida kalitda (`user:`): oçiq qolgan
+  sessiyadagi taxmin egasining kirişini boşqa IP'dan yopib qöymasin. Navbat `authFileMu` dan oldin kutiladi.
+- **Tana çegarasi bitta joyda** (`bodyLimitFor`), yangi yöl özi himoyalangan. Kattaroq kerak bölgan yöl şu röyxatga yoziladi, öz kiçik çegarasi
+  esa yölning özida qoladi.
+- **Guruhlar aylanasi: eng kiçik id yuqoriga çiqadi.** «Oxirgi kelgan yutadi» ikki bazada ikki xil natija berardi. Tanlov faqat aylananing öziga
+  bog'liq. Xabarni rad etiş ham töğri kelmasdi: har bir köçiriş öz bazasida töğri, rad etilgan xabar almaşuvni butunlay töxtatardi.
+  Tekşiruv hamma guruhlar böyiça (faqat kelganlari emas) va xabarning oxirgi qismida: oldin hosil bölgan aylana ham oçiladi.
+- **`Batches` jamlanmasi ölçov bilan yoqildi** (çegara 20% edi). 5 qatorli sotuvni ötkaziş, mediana, jamlanmasiz -> jamlanma bilan:
+
+  | Tovarda harakat | SQLite | PostgreSQL |
+  |---|---|---|
+  | 0 | 19 -> 18 ms | 25 -> 26 ms |
+  | 100 | 35 -> 24 ms | 28 -> 27 ms |
+  | 1 000 | 97 -> 29 ms | 44 -> 27 ms |
+  | 10 000 | 639 -> 27 ms | 170 -> 28 ms |
+
+- **Davr oxiri (loyiha qarori): oxirgi kun töliq kiradi.** Özgariş faqat formada: kun tanlanadi, sörovga keyingi kun boşi ketadi. `&To` ning maʼnosi
+  (kirmaydi) va hisobot matnlari özgarmadi, aks holda mijozlarning öz hisobotlari va saqlangan variantlari buzilardi. Bahosi: sörov hisobotida davr
+  oxiriga soat berib bölmaydi.
