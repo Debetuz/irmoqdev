@@ -81,8 +81,9 @@ bash scripts/check.sh quick   # iş davomida: yig'iş, vet, gofmt, özgargan tes
 bash scripts/check.sh full    # commitdan oldin: hamma test, brauzer, PostgreSQL (özi oçadi va yopadi)
 ```
 
-Faqat xatolar çiqadi. Çiqiş kodi 3 - yuk ostida yiqilib, yolg'iz ötgan test bor: hisobotda ayting. Qölda yuritsangiz va
-`IRMOQ_TEST_DATABASE_URL` bölmasa, PostgreSQL testlari ötkazib yuboriladi (SKIP) - buni ham ayting.
+Xatolar va har qismga bir qator yakun çiqadi. Çiqiş kodi 3 - yuk ostida yiqilib, yolg'iz ötgan test bor: hisobotda ayting; 4 - PostgreSQL topilmadi, uning
+testlari yurmadi: commit va reliz uçun yetarli emas. Qölda yuritsangiz va `IRMOQ_TEST_DATABASE_URL` bölmasa, PostgreSQL testlari
+ötkazib yuboriladi (SKIP) - buni ham ayting.
 
 ## Yangi qarorni qayerga yoziş
 
