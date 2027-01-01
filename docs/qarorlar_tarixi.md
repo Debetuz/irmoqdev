@@ -7505,6 +7505,8 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **Rad etilgan yöl:** skriptga maskalangan maʼlumot beriş. Tannarxga tayangan hisob-kitob rolga qarab boşqaça çiqardi yoki yiqilardi.
 - **Xato emas, ogohlantiriş:** baʼzan muallif buni ataylab qiladi (kassirga faqat yakuniy narx). Çiqiş kodi 0 qoladi.
 - **Faqat şu natijani köra oladigan rol aytiladi:** ötkazmaydigan rolga `post_question` matni, yangi hujjat yarata olmaydiganga «asosida» natijasi bormaydi.
+  Huquq serverdagidek hamma roldan yiğiladi, şuning uçun yaşirgan rol yana ikkita rol bilan birga qaraladi (`leaksTo`): biri yaşirib, boşqasi yozişga
+  yoki datasetga ruxsat bersa ham aytiladi. Maydonning özini oçadigan rol bilan birga esa yaşiradigan narsa qolmaydi.
 - **Nişon maydonini öşa rol ham yaşirsa - ogohlantiriş yöq.** Solişturiş (`cost > 5`) va `COUNT` ham qiymatni aytmaydi.
 - **Forma skriptlari va çop maketi tekşirilmaydi:** birinçisiga qiymatni forma beradi, ikkinçisiga yaşirin maydon olib taşlangan holda beriladi.
 - **Çegara:** sörov natijasi, modul funksiyasi va qayta yozilgan özgaruvçi orqali kelgan qiymat aytilmaydi. Yolg'on ogohlantiriş ötkazib yuborilganidan
