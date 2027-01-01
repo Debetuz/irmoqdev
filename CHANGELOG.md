@@ -5,6 +5,18 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Yangi**
+
+- **Telegram boti bir neça tilda (O124).** `telegram_bots` da `languages: [uz-Cyrl, ru]` yozilsa, bot `/start` da tilni özi söraydi va mijoz
+  tanlovini saqlaydi (telefonini hali yubormagan bölsa ham). Tilni istalgan paytda `/til` buyruği yoki menyudagi tugma almaştiradi. Telegram
+  ilovasining tili hisobga olinmaydi.
+- **Keraksiz tilni yopiş.** «Система -> Telegram» sahifasida har bot uçun tillar belgilanadi va asosiy til tanlanadi. Bitta til qolsa, bot til
+  haqida söramaydi. Yopilgan tilni ilgari tanlagan mijozga asosiy tilda yozadi.
+- Bot skriptida `message.lang`, `message.languages` va `message.lang_buttons` bor. `reply`, `telegram.send` va `telegram.broadcast` da matn örniga
+  `{"uz-Cyrl": "...", ru: "..."}` berilsa, har mijozga öz tilida ketadi. `languages` yozilmagan botlar avvalgidek işlaydi.
+
 ## 0.68.1 (2027-01-01)
 
 **Yangi**

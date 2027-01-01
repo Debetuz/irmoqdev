@@ -691,6 +691,7 @@ rawTask.kind 0.6.2
 rawTask.name 0.6.2
 rawTask.synonyms 0.6.2
 rawTelegramBot.handler 0.29.0
+rawTelegramBot.languages 0.69.0
 rawTelegramBot.link 0.29.0
 rawTelegramBot.name 0.29.0
 rawTelegramBot.notify 0.29.0

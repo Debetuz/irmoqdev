@@ -169,6 +169,7 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
   gap: 10px 16px; align-items: center;
 }
 .form-grid label { color: var(--muted); }
+.form-grid .tg-lang { display: inline-block; margin-right: 18px; }
 /* Forma joylashuvi guruhlari (2026-09-18, "Forma dizayneri") — N ustunli
    grid: har ustun o'zining label+input jufti (schema'dagi form.groups[].columns). */
 .form-grid.cols-2 { grid-template-columns: repeat(2, max-content minmax(0, 320px)); }

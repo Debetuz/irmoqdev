@@ -7531,3 +7531,21 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   raqamidan keyin sana "töliq" körinadi. Saqlaş fokusga qaramaydi. Fokus köçgaç tekşiriladi (hodisadan keyin): Ctrl+Delete uni qöşni qatorga qator öçgandan keyin ötkazadi.
 - **Jonli yangilaş rejalangan manziliga bog'langan**; tayyor körinişga körinib turgan panelni köçiriş esa faqat qöyiş paytida (`view.onCommit`):
   köriniş taşlansa panel eski sahifada qoladi.
+
+## Telegram boti tillari (2027-01-01)
+
+Loyiha qarori: bot ikki tilda işlasin, til tanlaş platformaning özida bölsin, foydalanuvçi keraksiz tilni sozlamada yopa olsin.
+
+- **Sabab:** skript tilni `message.from.language` dan olardi. Bu Telegram ilovasining tili, özbek mijozlarning köpida u rusça: bot ular bilan rusça
+  gaplaşardi. Platformaning öz xabarlari esa hammaga server tilida ketardi.
+- **Eʼlon ixtiyoriy** (`languages:`): skript qaysi tillarda yoza olişini faqat muallif biladi. Yozilmagan botda heç narsa özgarmaydi, `lang:` tugmasi va
+  `/til` ham skriptga boradi.
+- **Tanlov `tgLink` da emas, alohida kalitda** (`telegram_lang/<bot>/<chat>`): til telefon yuborilişidan OLDIN söraladi, u paytda bog'laniş yöq.
+  Çat bog'lanişi öçirilsa ham til qoladi.
+- **Bazada yopilgan tillar saqlanadi, oçiqlari emas:** konfiguratsiya yangilanib til qöşilsa, u özi oçiq keladi. Mijozning eski tanlovi öçirilmaydi,
+  til qayta oçilsa tiklanadi.
+- **Til yuboriş paytida tanlanadi** (`TelegramSend.In`, `tgOutbox`, `tgBroadcastPlan`): `telegram.send` ni çaqirgan skript mijoz tilini bilmaydi.
+- **Birinçi tanlovdan keyin `event: "start"`, keyingilarida `"language"`:** skript salomlaşişni takrorlamasligi mumkin. Kod bilan (`/start <kod>`) bog'langan
+  çatda ham avval til söraladi, skript `"linked"` emas, `"start"` oladi.
+- **Bog'langan, lekin til tanlamagan mijozning xabari töxtatilmaydi:** asosiy tilda javob oladi. Bog'lanmagani uçun avval til söraladi.
+- **`/til` Telegram menyusiga qöşiladi** (`setMyCommands`), administrator BotFather'da yozgan boşqa buyruqlar saqlanadi.

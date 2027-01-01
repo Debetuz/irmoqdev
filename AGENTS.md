@@ -755,6 +755,13 @@ and vet steps. Failed tests are printed as annotations on the run page.
     the sender's own, and only then may the script call
     `telegram.link_chat(id)` (refused otherwise, linked after the processor
     commits). Never link by a number the user typed.
+    Bot languages (O124, `languages: [uz-Cyrl, ru]`): the platform asks, stores
+    the choice per chat (`telegram_lang/<bot>/<chat>`, unlinked chats too) and
+    handles `lang:` buttons and `/til` itself; the administrator may close a
+    language, and a closed one is never used for sending. Platform texts go
+    through `tgTL(lang, ...)` with the chat's language, never the server's; a
+    script reads `message.lang`, not `message.from.language`. A bot without
+    `languages` must behave exactly as before.
 
 51. **A chart is a specification, not SQL (2026-12-08, BI-0, docs/bi.md).**
     Dashboards read data through datasets (`kind: dataset`): a read-only
