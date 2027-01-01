@@ -16,6 +16,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   haqida söramaydi. Yopilgan tilni ilgari tanlagan mijozga asosiy tilda yozadi.
 - Bot skriptida `message.lang`, `message.languages` va `message.lang_buttons` bor. `reply`, `telegram.send` va `telegram.broadcast` da matn örniga
   `{"uz-Cyrl": "...", ru: "..."}` berilsa, har mijozga öz tilida ketadi. `languages` yozilmagan botlar avvalgidek işlaydi.
+- **Telefon roboti (O148).** Mijoz qönğiroq qiladi, ovozli SI özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, mijoz summani eşitib rozi
+  bölsa buyurtma **qoralamasini** yozadi. Konfiguratsiyada `phone_lines:` bilan eʼlon qilinadi, robotning gapi va qoidalari Tengo'da (`call`), yöriqnoma
+  `docs/phone.md` da. Alohida dastur, port oçiş yoki kutubxona kerak emas; eʼlon qilinmasa heç narsa özgarmaydi.
+- **«Настройки -> Телефонный робот»**: operator va SI maʼlumoti, kunlik çeklovlar (daqiqa, bitta raqam, yaşirin raqamlar, summa), operator raqamisiz
+  **mikrofon bilan sinaş**. **«Журнал звонков»** da suhbat matni, yozilgan buyurtma, vaqti va sarfi; körişga alohida `phone_calls` huquqi.
+- SIP paroli va SI kaliti bazada şifrlangan, şifr kaliti bazadan taşqarida: baza nusxasi ular bilan birga ketmaydi.
+- **Savdo:** tayyor robot - tovar qidiradi, butun buyurtma narxini hisoblaydi, mijoz buyurtmasi qoralamasini yozadi (`docs/savdo_telefon_roboti.md`).
+- Haqiqiy telefon operatorida hali sinalmagan: birinçi kunlari operatorda sotuvçiga yönaltirişni yoqib qöying.
 
 **Tuzatildi**
 

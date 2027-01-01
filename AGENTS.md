@@ -1414,6 +1414,37 @@ and vet steps. Failed tests are printed as annotations on the run page.
     hides something new. `TestEdit_NetworkSilent` and `TestSilentNetwork`
     show it.
 
+89. **A phone robot trusts neither the caller nor the model (2027-01-02).**
+    `phone_lines:` lets a stranger talk to the base through a voice model, so
+    the promise lives in Go, not in the prompt (`docs/phone.md`):
+    - A tool that writes runs only after an offer was made by a script, spoken
+      to the end and answered by the caller (`phoneOffer` in
+      `api/phone_tools.go`), one at a time. When the answer to COMMIT is lost,
+      the robot says neither "saved" nor "not saved" and the staff are told. The script gets that offer back from
+      `call.offered`; what the model remembers about prices is never used.
+    - Scripts of a line read and write with its role (`phoneScopes`,
+      `phoneWrites`): an object the role cannot read is an error,
+      `query.privileged` included. Records are only added, documents only as
+      drafts. Telegram and outgoing HTTP calls are refused.
+    - The model gets what the script passed to `call.reply` and nothing else:
+      no database id (short numbers from `call.ref`), no error text.
+    - Every new tool, event or transport keeps the limits that end a call and
+      a day (minutes, calls of one number, hidden numbers, money), and a
+      failure of the robot never stops the program: a panic ends one call,
+      three in a row stop the line.
+    - One server answers a line (`irmoq_phone_lease`, the clock of the
+      database). A server that cannot renew its lease takes no new call.
+    - Passwords and keys are stored through `internal/vault`, never as plain
+      text, and no API answer, log or error returns them.
+    - A program without `phone_lines:` has no port, no table and no goroutine.
+      SIP, audio and WebSocket code stays pure Go in `internal/` and knows
+      nothing about goods, orders or a country.
+    `TestPhone_Order`, `TestPhone_PriceChanged`, `TestPhone_WhileSaving`,
+    `TestPhone_Unsure`, `TestPhone_NotSaved`, `TestPhone_Rights`,
+    `TestPhone_RowAccess`, `TestPhone_Limits`, `TestPhone_Panic`,
+    `TestPhone_ToolPanic`, `TestPhoneLine_Lease`, `TestPhoneLine_LeaseLost`
+    and `TestPhoneAPI_Rights` show it.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this
@@ -1469,6 +1500,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
 | `api/` | HTTP/JSON API — thin layer on top of `metadata`+`storage/postgres`+`businesslogic`+`posting`+`document`. Covers 12 of 13 `kind:` types (2026-10-02: also Task, Processor, ChartOfCharacteristics as a field type, ChartOfCalculations + CalculationRegister, ChartOfAccountsMapping runtime; only `subconto_type` is a dictionary) — the ones with real storage backing (Catalog, Register, Document, ChartOfAccounts, AccountingRegister, InformationRegister — the last without `audit_trail`) — read `api/README.md` and its `doc.go` before assuming an endpoint exists. Also serves `/configurator` (2026-09-18): a schema-editing dev tool, separate from the runtime UI, that reads/writes the same YAML files (not a runtime metadata store) and works only with `Server.SchemaDir` set (`cmd/irmoqapi -schema`, not `standalone`). Catalog/Document YAML may carry an optional presentation-only `form:` section (header field groups, tabular column order — `metadata/form.go`), edited from the configurator's form designer; it never affects storage. Reports (`kind: report`, 2026-09-18, `metadata/report.go`, `api/reports.go`) are read-only definitions over one source (Register/Catalog/Document/InformationRegister) with `group_by`/`totals`/`sort`/`format`; grouping and decimal sums run server-side in Go with exact decimals — no tables, no storage contract change. Documents may also declare `print_forms:` (structured, no HTML templates — printing/PDF goes through the browser). UI text is translated via key catalogs (`api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json`, English is the source; `api/i18n_test.go` enforces identical keys/placeholders); extra languages are packs `<schema>/i18n/<tag>.json`; default language `-lang` (ru). Business names (documents, fields, reports, dashboards) carry `synonyms: {ru: .., uz-Cyrl: .., uz-Latn: .., en: ..}` (1C "Synonym"; documents also `section_synonyms:` and `state_synonyms:`, enum fields `value_synonyms:`) — display-only, chain language -> en -> title -> identifier; identifiers are never translated (`metadata/synonyms.go`, `lbl()` in `api/ui/app.js`). API errors carry a stable `code` (`classify` in `api/response.go`); the UI shows the translated `err.<code>` headline — add new codes to `errorCodes` and all 4 catalogs. `kind: dashboard` (2026-09-18) is a list of widgets that each call an existing report (table / chart / single total) — no logic of its own. |
 | `internal/llm/` (2026-12-01) | LLM client with a tool-use loop: `anthropic` protocol (official Go SDK, default model `claude-opus-5-5`, server-side refusal fallbacks on Anthropic's own endpoint) and `openai` protocol (stdlib HTTP `/chat/completions` - DeepSeek, OpenAI, local Ollama / LM Studio). Knows nothing about IRMOQ; tools are supplied by the caller. Read `docs/ai_assistant.md`. |
 | `internal/mcpserver/` (2026-12-01) | `irmoq mcp -schema <dir> [-overlay <dir>] [-db <file.db>]`: MCP server over stdio for external AI agents - `check`, `describe`, `query`, `langref`, `check_script`. Read-only; the schema is reloaded from disk on every call. |
+| `internal/sip/`, `internal/voice/` (2027-01-02) | Phone line: registration at a SIP operator, incoming calls over UDP, RTP, SDP (`sip`); G.711 and resampling between 8, 16 and 24 kHz (`voice`). Pure Go, no TLS/SRTP. Used only by `api/phone*.go`. |
+| `internal/ws/` (2027-01-02) | Small WebSocket client and server (RFC 6455) for the live voice model (`internal/llm/live.go`) and the microphone test (`api/phone_mic.go`). |
+| `internal/vault/` (2027-01-02) | Encrypts secrets kept in the database (AES-256-GCM); the key lives outside it: a per-user file protected by Windows, or `IRMOQ_SECRET_KEY`. |
+| `storage/callsql/` (2027-01-02) | `irmoq_calls`: journal of phone calls, minutes and cost, shared by both backends. |
 | `cmd/irmoqdemo/` | Small demo binary proving `metadata`+`storage` work end to end. Its `schema/` subfolder doubles as a real, working example of a *user* schema repository — including `schema/AGENTS.md`, the accountant-facing rules template (narrower than this file, no Go). |
 | `cmd/irmoqapi/` | Runs the `api` package's HTTP server against PostgreSQL or a SQLite file (`-schema`, `-backend postgres\|sqlite`, `-db`, `-addr`, `-apply-ddl` flags). |
 | `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run, refuses a file created with a different schema version) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |
