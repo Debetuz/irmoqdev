@@ -106,6 +106,25 @@ func TestLoad_NeededPlatform_ScriptNames(t *testing.T) {
 	}
 }
 
+// Bot tili nomlari (O124): eski platformada message.lang yöq va skript işlayotganda yiqiladi. message.from.language esa eski nom.
+func TestLoad_NeededPlatform_BotLanguage(t *testing.T) {
+	for script, want := range map[string]string{
+		`reply({ru: "a"}[message.lang])`:                          "0.70.0",
+		`for l in message.lang_buttons { log(l[0]) }`:             "0.70.0",
+		`if len(message.languages) > 1 { log("x") }`:              "0.70.0",
+		`log(message.from.language)`:                              "0.6.2",
+		`reply("message.lang") // message.lang hali işlatilmagan`: "0.6.2",
+	} {
+		reg, err := loadFiles(map[string]string{"processors/job.yaml": "kind: processor\nname: Job\nscript_inline: |\n  " + script + "\n"})
+		if err != nil {
+			t.Fatalf("%s: %v", script, err)
+		}
+		if n := reg.NeededPlatform; (n.Version == "0.70.0") != (want == "0.70.0") {
+			t.Errorf("%s: %+v, kutilgan %s", script, n, want)
+		}
+	}
+}
+
 // Faqat skript kalitlari tekşiriladi (2026-12-28, Codex topilmasi): tarjima yoki izohdagi "query.privileged" sözi
 // konfiguratsiyaga keraksiz 0.61.0 talabini qöyardi. Har skript kaliti esa avvalgidek körinadi.
 func TestLoad_NeededPlatform_ScriptKeysOnly(t *testing.T) {
