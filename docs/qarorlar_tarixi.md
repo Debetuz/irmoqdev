@@ -7524,3 +7524,7 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   `ctx.Err()` ni, dataset esa öqiş xatosini alohida tekşiradi.
 - **Bekor qiliş va yozişga ötiş bitta qulf ostida** (`enterWrite`): foydalanuvçiga «bekor qilindi» deyilgan iş yozmaydi.
 - **Sinxronlaş bekor bölgandan keyingi xato turiga qarab ajratiladi**, ctx holatiga qarab emas: boşlangan hujjat oxirigaça yoziladi va haqiqiy xato beradi.
+- **Kutayotgan on_change navbat boşida turadi** (`deferred`), alohida röyxatda emas: undan keyingilari ham kutadi. Aks holda keyingi maydonning hisobi
+  oldinga ötar, kutgani esa uning natijasini eski tartibda bosib ketardi.
+- **Jonli yangilaş rejalangan manziliga bog'langan**; tayyor körinişga körinib turgan panelni köçiriş esa faqat qöyiş paytida (`view.onCommit`):
+  köriniş taşlansa panel eski sahifada qoladi.

@@ -4947,9 +4947,9 @@ async function documentList(name) {
     }),
     fixedBar,
     docListFilter(doc, pkey, counts),
-    content,
-    gr ? gr.node : null);
+    content);
   view.syncRows = syncBar;
+  if (gr) view.onCommit = () => view.append(gr.node); // panel hozir eski körinişda: bunisi qöyilmay qolsa undan yöqolmasin
   return view;
 }
 
@@ -7563,17 +7563,24 @@ async function documentForm(name, id) {
     sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
   });
   const rowGone = (job) => !!job.rowMap && !job.rowMap.get(job.rowFields[0].name).el.isConnected; // öçirilgan qator
-  // held - natijasi qatorlarni almaştiradigan, lekin jadvalda sana çala yozilayotgani uçun qöyilmagan işlar: sana tugallangaç
-  // yoki tozalangaç qayta söraladi (har safar darhol qayta sörasak, sana tugaguniça sörovlar uzluksiz ketardi).
-  const held = [];
+  // deferred - natijasi qatorlarni almaştiradigan, lekin jadvalda sana çala yozilayotgani uçun qöyilmagan iş: navbat boşida
+  // turadi, sana tugallangaç yoki tozalangaç qayta söraladi (har safar darhol qayta sörasak, sana tugaguniça sörovlar uzluksiz
+  // ketardi). Undan keyingilari ham kutadi: oldinga ötsa eski natijasi yangisining ustiga tuşardi.
+  const stalled = () => ocQueue[0].deferred && editors.some((e) => e.half());
+  const kickOnChange = () => { if (!ocRun && ocQueue.length && !stalled()) ocRun = drainOnChange().finally(() => { ocRun = null; }); };
   const runOnChange = (key, rowFields, rowMap, keep, open, first) => {
     const job = { key, rowFields, rowMap, keep, open, first, user: !apiQuiet };
     const same = (j) => j.key === key && j.rowMap === rowMap;
-    for (const old of [ocLost, held]) if (old.some(same)) old.splice(old.findIndex(same), 1); // örnini şu yangisi bosadi
-    if (ocQueue.some(same)) return; // hali yuborilmagan: yangi qiymatlarni özi öqiydi
+    if (ocLost.some(same)) ocLost.splice(ocLost.findIndex(same), 1); // örnini şu yangisi bosadi
+    const at = ocQueue.findIndex(same);
+    if (at >= 0) { // hali yuborilmagan: yangi qiymatlarni özi öqiydi. Kutayotgani (deferred) örnida yangisiga almaşadi va darhol söraladi: uning natijasi boşqaça bölişi mumkin
+      if (ocQueue[at].deferred) ocQueue[at] = job;
+      kickOnChange();
+      return;
+    }
     if (ocNow && same(ocNow) && ocNow.text === JSON.stringify(ocBody(job))) return; // Enter "change"ni ikki marta beradi
     ocQueue.push(job);
-    if (!ocRun) ocRun = drainOnChange().finally(() => { ocRun = null; });
+    kickOnChange();
   };
   // on_open (1C ПриОткрытии): forma sahifaga qöyilgaç bir marta, on_change navbatida. Yangi hujjatni töldiradi, saqlanganida
   // faqat xabar beradi. Konfigurator körinişida işlamaydi. opening - navbatga qöyilgunça: saqlaş uni ham kutadi.
@@ -7582,10 +7589,6 @@ async function documentForm(name, id) {
     if (!openKey || state.openedForm !== openKey) runOnChange("", null, null, null, true);
     done();
   })) : null;
-  const releaseHeld = () => {
-    if (!held.length || editors.some((e) => e.half())) return;
-    for (const j of held.splice(0)) runOnChange(j.key, j.rowFields, j.rowMap, j.keep, j.open, j.first);
-  };
   const replaced = (job) => ocQueue.some((j) => j.key === job.key && j.rowMap === job.rowMap); // şu maydon uçun yangisi navbatda
   // formCells - formadagi xom qiymatlar: {header, rows: jadval -> (qator -> kataklari)}. Javobsiz qolgan işning `first` i şunday.
   const formCells = (body, entries) => ({
@@ -7616,8 +7619,9 @@ async function documentForm(name, id) {
   };
   let ocClash = null; // qayta söralgan natija foydalanuvçi yozganini öçirardi: qöyilmadi, saqlaş töxtaydi
   const drainOnChange = async () => {
-    while (ocQueue.length) {
+    while (ocQueue.length && !stalled()) {
       const job = ocNow = ocQueue.shift();
+      job.deferred = false;
       try {
         if (!rowGone(job)) await sendOnChange(job);
       } catch (err) {
@@ -7658,14 +7662,14 @@ async function documentForm(name, id) {
       for (const e of [...clash, ...lost]) delete secs[e.name];
     } else {
       if (replaced(job)) return;
-      if (clash.some((e) => e.half())) {
-        if (!held.some((j) => j.key === job.key && j.rowMap === job.rowMap)) held.push(job);
+      if (clash.length) { // qayta söraladi, navbatdagi örnida
+        job.deferred = clash.some((e) => e.half());
+        ocQueue.unshift(job);
         return;
       }
-      if (clash.length) { ocQueue.push(job); return; }
       if (lost.length) throw Object.assign(new Error(t("doc.on_change_conflict")), { clash: true });
     }
-    const waiting = [...ocQueue, ...ocLost, ...held].filter((j) => j.first);
+    const waiting = [...ocQueue, ...ocLost].filter((j) => j.first);
     const from = waiting.length && formCells(ocBody({}), allEntries());
     const firstRow = first && job.rowMap && [...first.rows.get(job.key.split(".")[0])].find(([x]) => x.rowMap === job.rowMap);
     const later = []; // havola: qiymat element tayyor bölgaç qöyiladi
@@ -7728,6 +7732,7 @@ async function documentForm(name, id) {
     };
     const tick = async () => {
       if (document.hidden) return; // woke davom ettiradi
+      kickOnChange(); // sana tugallangan, lekin fokus hali unda: avval kutib turgan on_change
       if (busy() || (timerLine.length && timerLine[0] !== c)) {
         if (!timerLine.includes(c)) timerLine.push(c);
         soon();
@@ -7800,9 +7805,9 @@ async function documentForm(name, id) {
   const onChangeDone = async (write) => {
     if (opening) await opening;
     ocClash = null;
-    releaseHeld();
     for (let again = false; ;) {
       for (const e of editors) await e.settled();
+      kickOnChange(); // kutiş davomida çala sana tugallangan bölişi mumkin
       if (ocRun) { await ocRun; continue; }
       if (!write) return;
       if (ocClash) throw ocClash;
@@ -7831,7 +7836,7 @@ async function documentForm(name, id) {
     pick: (doc.pick || []).find((p) => p.section === sec.name) || autoPick(sec),
     format: (doc.list_format || []).filter((r) => r.section === sec.name),
   }));
-  for (const e of editors) e.el.addEventListener("focusout", releaseHeld);
+  for (const e of editors) e.el.addEventListener("focusout", kickOnChange);
   // Hisoblanadigan maydonlar (2026-12-07, formula): kiritish o'zgarganda server hisoblaydi (forma qiymatiga
   // tayanmaydi - saqlashda ham qayta hisoblanadi); 300 ms kutib, oxirgi so'rov natijasi qo'yiladi. Kiritiş özgargan zahoti
   // yöldagi sörovning javobi eskiradi (computeSeq).
@@ -12802,6 +12807,7 @@ function onHashChange() {
   }
   dirtyGuard = null;
   copySeq++;
+  clearTimeout(live.refreshTimer); // oldingi sahifaning yangilanişi
   lastHash = location.hash;
   if (state.ownerPrefill && state.ownerPrefill.hash !== location.hash) state.ownerPrefill = null; // B70
   render();
@@ -13123,7 +13129,7 @@ async function fixedFilterBar(fields, filter) {
 }
 
 async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (jonli yangilaş: foydalanuvçi yozyapti)
-  const seq = ++state.renderSeq;
+  const seq = ++state.renderSeq, hash = location.hash;
   const [kind, name, id, extra] = routeParts();
   const key = kind ? `${kind}/${name}` : "";
   const qi = location.hash.indexOf("?");
@@ -13202,7 +13208,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
     view = h("div", null, pageHead(t("common.error"), ""), errorBox(err));
   }
   if (seq !== state.renderSeq) return; // foydalanuvchi boshqa sahifaga o'tib ulgurdi
-  if (hold && hold()) { liveScheduleRefresh(); return; }
+  if (hold && hold()) { liveScheduleRefresh(hash); return; }
   if (!failed) { // 0.31: buyruqlar paneli (konfiguratsiyadagi command_panel)
     const pv = kind === "formpreview";
     const cpKind = pv ? String(name || "").replace(/^cmd-/, "") : kind;
@@ -13219,6 +13225,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
   const activeTab = document.querySelector("#ptabs .ptab.active");
   if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "nearest" }); // tor ekranda faol forma ko'rinsin
   const gridKey = document.activeElement && document.activeElement.dataset.grid;
+  if (view.onCommit) view.onCommit();
   $main.replaceChildren(view);
   const sameGrid = gridKey && [...$main.querySelectorAll("[data-grid]")].find((x) => x.dataset.grid === gridKey);
   if (sameGrid) sameGrid.focus({ preventScroll: true });
@@ -13601,18 +13608,21 @@ function liveRefreshList(kind, object) {
   if (!routeParts()[2]) liveDispatch("change", { kind, object });
 }
 
-// liveScheduleRefresh - ochiq RO'YXATNI qayta chizish (yig'ib, 600 ms dan keyin; oyna yoki forma ochiq bo'lsa kutiladi).
-function liveScheduleRefresh() {
+// liveScheduleRefresh - ochiq RO'YXATNI qayta chizish (yig'ib, 600 ms dan keyin; oyna yoki forma ochiq bo'lsa kutiladi). hash -
+// yangilanadigan sahifa: orada boşqasiga ötilgan bölsa unga tegilmaydi (kassada yiğilgan çek yöqolardi).
+function liveScheduleRefresh(hash = location.hash) {
   clearTimeout(live.refreshTimer);
   live.refreshTimer = setTimeout(async () => {
+    if (location.hash !== hash) return;
     const id = routeParts()[2];
     if (id) return; // formada avtomatik yangilanmaydi
     // Foydalanuvchi filtr yozyapti, oyna ochiq yoki sana çala (qayta çizişda yöqolardi) - keyinroq. Maʼlumot kelguniça ham boşlaşi mumkin.
     const busy = () => !!(document.querySelector(".overlay") || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && $main.contains(document.activeElement)) || halfIn($main));
-    if (busy()) { liveScheduleRefresh(); return; }
+    if (busy()) { liveScheduleRefresh(hash); return; }
     const y = window.scrollY;
     const my = $main.scrollTop;
     await render(busy);
+    if (location.hash !== hash) return;
     window.scrollTo(0, y);
     $main.scrollTop = my;
   }, 600);

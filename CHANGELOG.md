@@ -40,6 +40,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Dataset.** Yangilaş bekor bölsa yoki uning maʼlumotini öqib bölmasa, avval yuklangan nusxa «yuklanmagan» bölib qolmaydi.
 - **1C bilan sinxronlaş.** Sinxronlaş töxtatilganda hujjat yozişdagi haqiqiy xato hisobotda qoladi, tekşiruv rejimi esa «töxtatildi» deb körsatadi.
 - **Windows xizmatini öçiriş.** Töxtatiş buyruği qabul qilinmasa, sababi darhol aytiladi: ilgari 12 daqiqa kutilardi.
+- **Hujjat formasi.** Jadvalda sana çala yozilib turganda kutayotgan hisob navbatdagi örnini saqlaydi va saqlaşdan oldin bajariladi: ilgari
+  keyingi maydonning hisobi oldinga ötib, natijani eskisi bosib ketişi mumkin edi.
+- **Röyxatning jonli yangilanişi** boşqa sahifaga ötilgaç uni qayta çizmaydi (kassada yiğilgan çek yöqolişi mumkin edi), foydalanuvçi sana yozayotgani
+  uçun kutib turganda esa guruhlab ötkaziş xabarlarini olib ketmaydi.
 
 ## 0.68.0 (2027-01-01)
 
