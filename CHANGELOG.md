@@ -16,6 +16,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Bekor qilingan özgariş mijoz nusxasi yetkazuvçining qaysi versiyasidan olinganini endi yöqotmaydi: ilgari keyingi yangilanişda ziddiyat körinmay qolişi mumkin edi.
 - **Qator çeklovi: nomida katta harf bor maydon (O116).** `row_access` qoidasi `Region` kabi maydonga qöyilsa, yozuv röyxatda körinib, oçilganda
   «topilmadi» deyilardi. Endi röyxat va bitta yozuv bir xil tekşiriladi. Maydoni böş yozuv heç qanday foydalanuvçi belgisiga mos kelmaydi.
+- **Baza almaşinuvi «asosida kiritilgan» bog'lanişni ham olib ötadi (O118).** Ilgari qabul qilgan bazada ikkala hujjat bor, hujjatlar daraxti esa böş
+  edi. Avval almaşingan hujjatlarning bog'lanişi töliq almaşuvda ötadi. Ikkala bazada ham yangi platforma bölişi kerak: eskisi bog'lanişni tuşirib qoldiradi.
 
 ## 0.68.0 (2027-01-01)
 

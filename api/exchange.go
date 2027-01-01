@@ -116,6 +116,13 @@ type exObject struct {
 	// Seq - yuboruvçi bazadagi oxirgi özgarişi raqami (qabul qiluvçining özidan kelgani kirmaydi, 0 - Upto gaça özgarmagan).
 	// Qayta ötkaziş ham kirmaydi: u tahrir emas. Yöq - eski platforma yuborgan.
 	Seq *int64 `json:"seq,omitempty"`
+	// BasedOn - hujjat asos qilib olgan hujjatlar (irmoq_doc_links, O118). Mazmunga kirmaydi (canon): faqat qöşiladi, tahrir emas.
+	BasedOn []exLink `json:"based_on,omitempty"`
+}
+
+type exLink struct {
+	Doc string `json:"doc"`
+	ID  string `json:"id"`
 }
 
 type exMessage struct {
@@ -918,6 +925,9 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			msg.Objects = append(msg.Objects, *obj)
 		}
 	}
+	if err := s.exchangeLinks(ctx, plan, msg.Objects); err != nil {
+		return nil, err
+	}
 	now := time.Now().UTC()
 	_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
 		n.SentUpto, n.LastExport = max(n.SentUpto, msg.Upto), &now // töliqdan keyingi birinçi sahifa kiçikroq bölişi mumkin
@@ -929,6 +939,52 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 		return nil, err
 	}
 	return msg, nil
+}
+
+// exchangeLinks - hujjatlarga asosini yozadi. Rejaga kirmagan ota qabul qiluvçida heç qaçon bölmaydi, u yuborilmaydi.
+func (s *Server) exchangeLinks(ctx context.Context, plan *metadata.ExchangePlanDef, objs []exObject) error {
+	ls, ok := s.Store.(storage.DocLinkStore)
+	if !ok {
+		return nil
+	}
+	at := map[storage.DocKey]int{}
+	var ids []string
+	for i, o := range objs {
+		if o.Kind == "document" {
+			at[storage.DocKey{Doc: o.Object, ID: o.ID}] = i
+			ids = append(ids, o.ID)
+		}
+	}
+	for part := range slices.Chunk(ids, 500) {
+		links, err := ls.DocLinks(ctx, part)
+		if err != nil {
+			return err
+		}
+		for _, l := range links {
+			i, ok := at[l.Child]
+			// Bolasi boşqa bölakda bölsa, bog'laniş öşa bölakda ham keladi.
+			if ok && slices.Contains(part, l.Child.ID) && plan.Has("document", l.Parent.Doc) {
+				objs[i].BasedOn = append(objs[i].BasedOn, exLink{l.Parent.Doc, l.Parent.ID})
+			}
+		}
+	}
+	return nil
+}
+
+// saveLinks - xabardagi bog'lanişlar; mazmuni özgarmagan hujjatniki ham: 0.68 gaça ular almaşinmagan.
+func saveLinks(ctx context.Context, tx storage.Tx, objs []exObject) error {
+	lt, ok := tx.(storage.DocLinkTx)
+	if !ok {
+		return nil
+	}
+	for _, o := range objs {
+		for _, l := range o.BasedOn {
+			if err := lt.PutDocLink(ctx, storage.DocLink{Child: storage.DocKey{Doc: o.Object, ID: o.ID}, Parent: storage.DocKey{Doc: l.Doc, ID: l.ID}}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // exchangeCurrent - obyektning hozirgi holati bazadan; butunlay öçirilgan bölsa nil. Hujjat almaşuvning oraliq holatisiz öqiladi
@@ -1334,12 +1390,24 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	}
 	defer release()
 	reg := s.reg()
+	linked := false
 	for _, o := range msg.Objects {
 		if !plan.Has(o.Kind, o.Object) {
 			return fmt.Errorf("xabarda rejaga kirmagan obyekt: %s.%s", o.Kind, o.Object)
 		}
 		if !exchangeIDRe.MatchString(o.ID) {
 			return fmt.Errorf("xabarda noto'g'ri id (%s.%s %q)", o.Kind, o.Object, o.ID)
+		}
+		for _, l := range o.BasedOn {
+			if o.Kind != "document" || !plan.Has("document", l.Doc) || !exchangeIDRe.MatchString(l.ID) {
+				return fmt.Errorf("xabarda notöğri bog'laniş (%s.%s %s: asosi %s %q)", o.Kind, o.Object, o.ID, l.Doc, l.ID)
+			}
+		}
+		linked = linked || len(o.BasedOn) > 0
+	}
+	if ls, ok := s.Store.(storage.DocLinkStore); ok && linked { // jadval tranzaksiyadan oldin yaratiladi
+		if err := ls.EnsureDocLinks(ctx); err != nil {
+			return err
 		}
 	}
 	// Mazmuni shu bazadagidek obyektlar qo'llanmaydi (qayta yozilmaydi, hujjat qayta o'tkazilmaydi): to'liq
@@ -1607,7 +1675,10 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			res.Met, err = saveMets(ctx, tx, plan.Name, n, mets, msg)
 			return err
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return saveLinks(ctx, tx, msg.Objects) // tugun qulfi ostida: ikki server bir xil bog'lanişlarni turli tartibda yozmaydi
 	})
 	if err != nil {
 		if noReply(err) { // xabar yozilgan bölişi mumkin: qaysi yozuvlar bazada bölsa, öşalar bajariladi

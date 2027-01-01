@@ -412,8 +412,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   tillari ham bittalab yoziladi (`api/configurator_help.go`). Yeçim: qatlam fayllari bitta tranzaksiyada, qaytariş xatosi javobda (Codex, O114 tekşiruvi).
   **Tuzatildi:** `ChangeConfigLayerFiles` (ikkala baza) bir neça faylni bitta tranzaksiyada yozadi; `schemaFiles.prepare` avvalgi qatorlarni aynan
   tiklaydi, qaytariş xatosi javobga qöşiladi; yordam matni ham şu yöldan. Testlar: `api/schemawrite_layer_test.go` (ikkala bazada), `internal/testutil/configlayer.go`.
-- [ ] O118. Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
+- [x] O118 (2027-01-01). Past. `[Opus 5.6, medium]` Baza almaşinuvi (`api/exchange.go`) hujjatlar orasidagi boğlanişni (`irmoq_doc_links`, «asosida kiritilgan») olib ötmaydi:
   qabul qilgan bazada hujjatlar bor, tuzilma daraxti esa böş (Codex, 0.68.0 tekşiruvi).
+  **Tuzatildi:** xabarda `based_on` (`exchangeLinks`, `saveLinks`), faqat rejadagi hujjatlar orasida. Test: `api/exchange_links_test.go`.
 - [ ] O119. Örtaça. `[Opus 5.6, high]` Yaşirin maydon (`hidden_fields`) skript va dataset orqali körinişi mumkin: «asosida kiritiş» skripti manbadagi yaşirin
   qiymatni oçiq maydonga köçiradi; `post_question`, `reject` va `user_message` matni uni aytadi; `row_access.datasets` qoidasi bor datasetda yaşirin ustun
   ham öqiladi; `before_write` foydalanuvçi bergan qiymatni yopiq maydonga yozadi. Hozir bu konfiguratsiya muallifining tanlovi deb olinadi. Oldin loyiha

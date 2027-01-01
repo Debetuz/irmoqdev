@@ -7489,3 +7489,11 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **Qaytariş xatosi asosiy xatoga qöşiladi**, örnini bosmaydi: foydalanuvçi avval nima uçun rad etilganini, keyin holat tiklanmaganini köradi.
 - **Yordam matni sxema tekşiruvidan ötmaydi**: u sxemaga kirmaydi, tekşiruv esa boşqa fayldagi xato tufayli uni saqlaşga yöl qöymasdi.
 - «Yetkazuvçi variantini oliş» avval sxemani tekşiradi, keyin nusxani öçiradi: öçirib, xatoda qaytarişning hojati yöq.
+
+## Almaşinuvda hujjatlar bog'lanişi (O118, 2027-01-01)
+
+- **Bog'laniş mazmun emas.** U solişturişga kirmaydi (`canon`): eski bazalar yangilangaç hamma hujjat «özgargan» bölib körinmaydi va qayta ötkazilmaydi.
+- **Faqat qöşiladi.** «Şu hujjat undan yaratilgan» degan fakt özgarmaydi, şuning uçun xabarda yöqligi öçiriş degani emas, uçraşgan tahrirda esa
+  qaysi tomon tanlanişidan qatʼi nazar yoziladi.
+- **Rejaga kirmagan ota yuborilmaydi**: u hujjat narigi bazada heç qaçon bölmaydi.
+- **Format raqami oşirilmadi.** Eski platforma notaniş maydonni tuşirib qoldiradi, hujjatlar avvalgidek almaşinadi; keyin töliq almaşuv yetişmaganini qöşadi.
