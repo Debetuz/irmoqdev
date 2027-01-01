@@ -54,6 +54,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tekşiruvi buzilgan tartibni körmasdi.
 - **Yozilgani savolsiz yöqolmaydi (O151).** Ötkazilgan hujjatda miqdor özgartirilib, saqlamasdan «Отменить проведение», «Пометить на удаление» yoki
   «Ввести на основании» bosilsa, dastur avval söraydi. Ilgari forma bazadagi holatiga jimgina qaytardi.
+- **Kassa savati yöqolmaydi (O151).** Kassir boşqa sahifaga ötib qaytsa yoki sahifani yangilasa, savat va tanlangan kassa joyida turadi; oyna
+  yopilayotganda dastur söraydi. Tölov paytida aloqa uzilsa, qayta uriniş ikkinçi çek yaratmaydi. Konstantalar sahifasi ham saqlanmagan qiymatni
+  savolsiz öçirmaydi.
 
 ## 0.69.0 (2027-01-02)
 

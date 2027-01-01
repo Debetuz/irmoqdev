@@ -211,10 +211,8 @@ func TestUI_PosDialogStaysOnItsPage(t *testing.T) {
 	}
 
 	p.open("/#/pos/PosReceipt")
-	p.until("kassir ekrani", `!!`+posSearch)
-	p.pickRef("kassa", posTerminal, "Kassa-1")
-	p.posAdd("Olma", "1")
-	p.posTotal("25000")
+	p.until("savat joyida", `!!`+posSearch+` && document.querySelectorAll(".pos-table tbody tr").length === 1`)
+	p.posTotal("50000")
 	p.click("tölov", posPay)
 	p.until("tölov oynasi", `!!`+posDialog)
 	p.do(`location.hash = "#/catalog/Items"`)
@@ -272,4 +270,97 @@ func TestUI_PosRetryAfterEdit(t *testing.T) {
 	if len(docs) != 1 || docs[0]["posted"] != true || docs[0]["cash"] != "14000.00" || docs[0]["total"] != "14000.00" {
 		t.Errorf("çek: %v", docs)
 	}
+}
+
+// Savat boşqa sahifaga ötganda, sahifa yangilanganda va tölov paytida çiqib ketilganda yöqolmaydi va ikki marta sotilmaydi.
+func TestUI_PosCartKept(t *testing.T) {
+	a, p := posApp(t)
+	p.expectError("400", "409", "422")
+	leave := func() {
+		t.Helper()
+		p.do(`location.hash = "#/catalog/Items"`)
+		p.until("boşqa sahifa", `!document.querySelector(".pos") && !!document.querySelector("main h1")`)
+	}
+	back := func(rows string) {
+		t.Helper()
+		p.do(`location.hash = "#/pos/PosReceipt"`)
+		p.until(rows+" qatorli savat", `!!`+posSearch+` && document.querySelectorAll(".pos-table tbody tr").length === `+rows)
+	}
+	receipts := func() (out []map[string]any) {
+		t.Helper()
+		a.call("GET", "/documents/PosReceipt", nil, &out)
+		return out
+	}
+	confirm := byText(".pos-pay-dialog button", `t("pos.confirm_pay")`)
+	pay := func() {
+		t.Helper()
+		p.click("tölov", posPay)
+		p.click("tasdiq", confirm)
+	}
+	p.pickRef("kassa", posTerminal, "Kassa-1")
+	p.posAdd("Olma", "1")
+	p.posAdd("Nok", "2")
+	p.posTotal("32000")
+	leave()
+	back("2")
+	p.posTotal("32000")
+	if p.str(posTerminal+`.value`) != "Kassa-1" {
+		t.Error("kassa tanlovi yöqoldi")
+	}
+	if len(p.dialog) != 0 {
+		t.Errorf("savat saqlanadi, savol kerak emas: %q", p.dialog)
+	}
+	p.do(`window.onbeforeunload = null; window.old = true; setTimeout(() => location.reload(), 0)`)
+	p.until("sahifa yangilandi", `!window.old && document.querySelectorAll(".pos-table tbody tr").length === 2`)
+	p.posTotal("32000")
+
+	// Javob yetib kelmadi, lekin çek bazada yaratilgan: qaytadan tölov ikkinçi çek oçmaydi.
+	lose := `(() => { const real = window.fetch; let n = 0; window.fetch = async (u, o) => {
+	  const r = await real(u, o); if (o && o.method === "POST" && String(u).endsWith("/documents/PosReceipt") && !n++) throw new TypeError("uzildi"); return r; }; })()`
+	p.do(lose)
+	pay()
+	p.until("aloqa uzildi", `!!document.querySelector(".pos-status .alert.err")`)
+	if n := len(receipts()); n != 1 {
+		t.Fatalf("yaratilgan çeklar: %d", n)
+	}
+	leave()
+	back("2")
+	p.posTotal("32000")
+
+	// Tölov ketayotganda sahifadan çiqib qaytildi: natija kutiladi, savat böş oçiladi.
+	p.do(`(() => { const real = window.fetch; window.fetch = async (u, o) => { if (String(u).endsWith("/post")) await new Promise((r) => setTimeout(r, 900)); return real(u, o); }; })()`)
+	pay()
+	p.until("yuborilyapti", `document.querySelector(".pos-status").textContent.includes(t("pos.sending"))`)
+	leave()
+	back("0")
+	if docs := receipts(); len(docs) != 1 || docs[0]["posted"] != true || docs[0]["total"] != "32000.00" {
+		t.Errorf("bitta ötkazilgan çek kutilgan: %v", docs)
+	}
+
+	// Saqlangan, lekin ötmagan çek hujjat formasidan ötkazilgan bölsa, savat qaytmaydi.
+	p.posAdd("Olma", "1")
+	p.do(`(() => { const real = window.fetch; let n = 0; window.fetch = async (u, o) => { if (String(u).endsWith("/post") && !n++) throw new TypeError("uzildi"); return real(u, o); }; })()`)
+	pay()
+	p.until("ötmadi", `!!document.querySelector(".pos-status .alert.err")`)
+	for _, d := range receipts() {
+		if d["posted"] != true {
+			a.call("POST", "/documents/PosReceipt/"+d["id"].(string)+"/post", map[string]any{}, nil)
+		}
+	}
+	leave()
+	back("0")
+}
+
+// Konstantalar sahifasida yozilgani ham savolsiz yöqolmaydi.
+func TestUI_ConstantsUnsaved(t *testing.T) {
+	a, _ := savdoApp(t)
+	p := savdoPage(t, a)
+	p.open("/#/constants")
+	in := `document.querySelector("main .form-grid input:not([type=hidden]):not([type=checkbox]):not(.ref-text)")`
+	p.until("konstantalar", `!!`+in)
+	p.fill("qiymat", in, "7")
+	p.confirms(false)
+	p.do(`location.hash = "#/catalog/Items"`)
+	p.until("söraldi, sahifa joyida", `window.asked.length === 1 && location.hash === "#/constants" && `+in+`.value === "7"`)
+	p.confirmed("form.unsaved")
 }

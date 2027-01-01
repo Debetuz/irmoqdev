@@ -441,6 +441,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O150 (2027-01-02). Muhim. `[Opus 5.6, high]` Ketma-ketlik belgisi va tarix hodisasi amaldan keyin, alohida tranzaksiyada yozilardi: yiqilsa belgi ham,
   hodisa ham yöqolardi. Endi hujjatning öz tranzaksiyasida: `storage.LockSettings`, `storage.LogAction`, `internal/sequence`. Sinov `api/event_tx_test.go` (M9,
   T7).
+- [x] O151 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Yozilgani savolsiz yöqoladi: bekor qiliş, belgilaş va asosida kiritiş (`discardOk`), konstantalar
+  sahifasi, kassa savati (`posCart`, `sessionStorage`; yangi çek Idempotency-Key bilan). Sinov `internal/uitest/unsaved_test.go`, `pos_test.go` (Q1, Q4).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

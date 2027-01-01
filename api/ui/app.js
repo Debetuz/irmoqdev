@@ -503,7 +503,7 @@ const CLIENT_ID = "c" + Math.random().toString(36).slice(2, 12) + Date.now().toS
 // Foydalanuvçi emas, sahifaning özi yuborgan sörov (forma taymeri va uning ortidan ketadiganlari): sessiya muddatini
 // uzaytirmaydi va kiriş oynasini oçmaydi. bg.messages berilsa xabarlar darhol körsatilmaydi, çaqiruvçiga qaytadi; bg.signal -
 // sörovni uziş uçun (AbortSignal), bg.limit - eng köp kutiş (ms; kiriş oynasidan keyingi qayta sörovda boşidan sanaladi);
-// bg.user - foydalanuvçining öz sörovi, faqat uzişi bor.
+// bg.user - foydalanuvçining öz sörovi, faqat uzişi bor; bg.key - takroriy sörov kaliti (Idempotency-Key).
 let apiQuiet = false;
 // quietly - fn ichida (kutişsiz) yuborilgan hamma sörov fon sörovi bölib ketadi: yangi havola nomi, rasm, formula hisobi.
 function quietly(fn, quiet = true) {
@@ -534,6 +534,7 @@ async function api(method, path, body, bg) {
   if (token) opts.headers["Authorization"] = "Bearer " + token;
   opts.headers["X-Irmoq-Client"] = CLIENT_ID; // B72: o'z o'zgarishimiz jonli hodisada qaytib kelmasin
   if (quiet) opts.headers["X-Irmoq-Background"] = "1";
+  if (bg && bg.key) opts.headers["Idempotency-Key"] = bg.key; // takrorlangan sörov ikkinçi yozuv yaratmaydi
   if (bg && (bg.signal || bg.limit)) opts.signal = bg.signal || AbortSignal.timeout(bg.limit);
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
@@ -13170,7 +13171,8 @@ function onHashChange() {
   render();
   if (state.repostStopped) showRepostNotice(); // navbatni bittalab ham tugatişadi: eslatma eskirib qolmasin
 }
-window.addEventListener("beforeunload", (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
+// Kassa savati boşqa sahifaga ötganda saqlanadi, oyna yopilganda esa yöqoladi.
+window.addEventListener("beforeunload", (e) => { if (isDirty() || $main.querySelector('.pos[data-cart="1"]')) { e.preventDefault(); e.returnValue = ""; } });
 // Klavishlar (2026-12-01): Ctrl+S — saqlash, Ctrl+Enter — saqlash va o'tkazish (formadagi tugmalar).
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -13589,7 +13591,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
   syncRowBars(); // sahifa tayyorlanguniça qator amali tugagan bölişi mumkin
   if (!failed) attachHelp(kind, name); // B80: "?" - shu obyekt uchun yordam
   // Formalar (hujjat, ma'lumotnoma elementi, topshiriq) — saqlanmagan o'zgarishlarni kuzatish (2026-12-01).
-  if (id && (kind === "document" || kind === "catalog" || kind === "task")) watchDirty($main);
+  if (id && (kind === "document" || kind === "catalog" || kind === "task") || kind === "constants" && !failed) watchDirty($main);
   else dirtyGuard = null;
   editingForm(!failed && kind === "document" && view.editable ? { doc: name, id } : null);
 }
@@ -14183,8 +14185,13 @@ async function posView(name) {
   const watched = new Set(doc.on_change || []);
   const ext = doc.post_external;
   const st = state.pos || (state.pos = new Map());
-  const keep = st.get(name) || {};
-  st.set(name, keep);
+  const cartKey = `irmoq_pos:${(state.meta.me || {}).name || ""}:${name}`;
+  const desk = st.get(cartKey) || {}; // owner - savatni saqlaydigan oxirgi körinişi, paying - ketayotgan tölov
+  st.set(cartKey, desk);
+  await desk.paying; // sahifadan çiqib qaytildi: çekning natijasini kutadi, aks holda savat ikkinçi marta sotilardi
+  const owner = desk.owner = {};
+  const cart = await posCart(cartKey, name);
+  const keep = cart.head || {};
 
   const constVals = headFs.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
   const headInputs = headFs.map((f) => {
@@ -14198,11 +14205,18 @@ async function posView(name) {
   const root = h("div", { class: "pos" });
   const at = location.hash;
   const onPage = () => root.isConnected && location.hash === at;
-  let rows = []; // [{vals: {maydon: xom qiymat}, label}]
+  let rows = cart.rows || []; // [{vals: {maydon: xom qiymat}, label}]
   let sel = -1;
   let total = "0";
-  let docId = null; // saqlangan, lekin hali ötkazilmagan çek (qayta uriniş uçun)
-  let sent = ""; // öşa çekning bazadagi mazmuni (content): savat keyin özgargan bölsa qayta saqlanadi
+  let docId = cart.docId || null; // saqlangan, lekin hali ötkazilmagan çek (qayta uriniş uçun)
+  let sent = cart.sent || ""; // öşa çekning bazadagi mazmuni (content): savat keyin özgargan bölsa qayta saqlanadi
+  // stored - savat va tepadagi maydonlar şu oynada saqlanadi: boşqa sahifaga ötib qaytilganda yoki sahifa yangilanganda turadi.
+  let draft = cart.draft || null; // javobi hali kelmagan yangi çek {key, body, text}: qayta urinişda aynan şu sörov takrorlanadi
+  const stored = () => {
+    if (desk.owner !== owner) return; // sahifaning yangi körinişi oçilgan
+    try { sessionStorage.setItem(cartKey, JSON.stringify({ head: keep, rows: rows.map(({ vals, label }) => ({ vals, label })), docId, sent, draft })); } catch { /* töla */ }
+    root.dataset.cart = rows.length ? "1" : "";
+  };
   let busy = false;
   const qScale = qtyF.scale || 0;
   const aScale = (totalF || amountF || qtyF).scale || 0;
@@ -14285,6 +14299,7 @@ async function posView(name) {
     });
     if (tbody.children.length !== rows.length || rows.some((r, i) => tbody.children[i] !== r.el.tr)) tbody.replaceChildren(...rows.map((r) => r.el.tr));
     payBtn.disabled = busy || !rows.length;
+    stored();
   }
 
   function setQty(r, v) {
@@ -14403,7 +14418,7 @@ async function posView(name) {
     markField((priceF && f.field === priceF.name && tr.querySelector(".pos-price")) || (f.field === qtyF.name && tr.querySelector(".pos-qty")) || tr.children[1]);
   }
   const reset = () => {
-    rows = []; sel = -1; total = "0"; docId = null; sent = "";
+    rows = []; sel = -1; total = "0"; docId = null; sent = ""; draft = null;
     search.value = "";
     drawRows(); drawTotal();
     search.focus();
@@ -14507,16 +14522,31 @@ async function posView(name) {
   // nomaʼlum çekka tegilmaydi: çek çiqqan bölişi mumkin, buni keyingi qadam aytadi.
   async function saveReceipt(payVals) {
     const body = content(payVals), text = JSON.stringify(body);
-    if (docId && text === sent) return;
     const url = `/api/v1/documents/${enc(name)}`;
-    if (docId && ext && (await api("GET", `${url}/${enc(docId)}/external`)).status === "pending") return;
+    if (!docId) {
+      draft = draft || { key: CLIENT_ID + "-" + Date.now().toString(36), text, body: { ...body, header: { ...body.header, date: fromLocalInput(nowLocalInput()) } } };
+      stored();
+      try {
+        docId = (await api("POST", url, draft.body, { user: true, key: draft.key })).id;
+        sent = draft.text;
+        draft = null;
+      } catch (err) {
+        if (!noAnswer(err)) draft = null; // rad etildi: çek yaratilmagan
+        throw err;
+      } finally {
+        stored();
+      }
+    }
+    if (text === sent) return;
+    if (ext && (await api("GET", `${url}/${enc(docId)}/external`)).status === "pending") return;
     body.header.date = fromLocalInput(nowLocalInput());
-    if (docId) await api("PUT", `${url}/${enc(docId)}`, body);
-    else docId = (await api("POST", url, body)).id;
+    await api("PUT", `${url}/${enc(docId)}`, body);
     sent = text;
+    stored();
   }
 
-  async function pay(payVals, change) {
+  const pay = (payVals, change) => (desk.paying = sell(payVals, change));
+  async function sell(payVals, change) {
     busy = true; drawRows();
     clearFieldMarks();
     let failed = null;
@@ -14528,6 +14558,7 @@ async function posView(name) {
       const id = docId;
       const changeMsg = /^0+(\.0+)?$/.test(change) ? "" : " " + t("pos.change", { sum: fmtDec(change) });
       reset();
+      if (!onPage()) toast(t("pos.done") + changeMsg);
       setStatus(t("pos.done") + changeMsg, "ok", h("a", { class: "btn small", href: `#/document/${enc(name)}/${enc(id)}` }, t("pos.open_doc")));
       if (pos.print) window.open(`${location.pathname}#/print/${enc(name)}/${enc(id)}/${enc(pos.print)}`, "_blank");
     } catch (err) {
@@ -14547,6 +14578,7 @@ async function posView(name) {
         actions.push(h("button", { type: "button", class: "btn small", onclick: again }, t("pos.retry")));
       }
       box.append(...actions);
+      if (!onPage()) toast(err, "err");
       setStatus(err, "err", box);
       failed = err;
     } finally {
@@ -14586,9 +14618,26 @@ async function posView(name) {
         h("div", { class: "pos-total-label" }, t("pos.total")), totalEl, payBtn, clearBtn,
         h("p", { class: "muted small pos-keys" }, t("pos.keys")))),
     status);
-  drawRows(); drawTotal();
+  drawTotal();
+  recompute();
   setTimeout(() => search.focus(), 0);
   return root;
+}
+
+// posCart - oldin yiğilgan savat (sessionStorage: faqat şu oyna, kalitida foydalanuvçi nomi). Uning saqlangan çeki orada hujjat
+// formasidan ötkazilgan bölsa savat sotilgan, öçirişga belgilangan bölsa çek yangidan yaratiladi.
+async function posCart(key, doc) {
+  let c = {};
+  try { c = JSON.parse(sessionStorage.getItem(key) || "{}") || {}; } catch { /* buzilgan yozuv */ }
+  if (!c.docId) return c;
+  try {
+    const d = (await api("GET", `/api/v1/documents/${enc(doc)}/${enc(c.docId)}`)).header;
+    if (d.posted) return { head: c.head };
+    if (!d.deleted) return c;
+  } catch (err) {
+    if (err.status !== 404) return c;
+  }
+  return { ...c, docId: null, sent: "" };
 }
 
 // Faollik signali (2026-12-12): brauzerda oçilgan dastur (WebView2 yöq) ham oyna yopilgaç tugaşi uçun server
