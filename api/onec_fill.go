@@ -292,7 +292,7 @@ func (s *Server) handleDocumentBasedOnOneC(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"header": res.Header, "sections": res.Sections,
+		"header": maskMap(res.Header, s.hiddenFor(r, metadata.PermDocuments, target.Name)), "sections": res.Sections,
 		"based_on":       map[string]any{"onec": def.Source, "object": def.Object, "key": key, "number": asString(src["Number"])},
 		"missing_policy": def.Missing,
 		"pending":        nonNilSlice(rv.pending),

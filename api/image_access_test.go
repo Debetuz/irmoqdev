@@ -313,11 +313,13 @@ func TestImageNames_FieldNamedLikeWrapper(t *testing.T) {
 	}
 	id := func(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
 	doc := docImageNames(&metadata.DocumentDef{HeaderFields: img("fields", "header", "sections", "photo"), TabularOrder: []string{"rows"},
-		TabularSections: map[string][]metadata.FieldDef{"rows": img("scan")}})
+		TabularSections: map[string][]metadata.FieldDef{"rows": img("scan", "rows")}})
 	rows := map[string][]map[string]any{"rows": {{"scan": id(3), "photo": id(4)}}}
 	head := map[string]any{"photo": id(1), "fields": id(2), "note": id(5)}
+	change := map[string]any{"rows": map[string]any{"replace": true, "rows": rows["rows"]}}
 	want := map[string]bool{id(1): true, id(2): true, id(3): true}
-	for what, v := range map[string]any{"versiya": versionData{Fields: head, Sections: rows}, "forma": map[string]any{"header": head, "sections": rows}} {
+	for what, v := range map[string]any{"versiya": versionData{Fields: head, Sections: rows}, "asosida kiritiş": map[string]any{"header": head, "sections": rows},
+		"forma": map[string]any{"header": head, "sections": change}} {
 		if got := doc.recordIDs(v); !maps.Equal(got, want) {
 			t.Errorf("%s: %v", what, got)
 		}

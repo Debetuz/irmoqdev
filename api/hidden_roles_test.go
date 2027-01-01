@@ -164,16 +164,17 @@ func lockedDraftReg(t *testing.T) *metadata.SchemaRegistry {
 	t.Helper()
 	f := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	role := func(name, actions, hidden string) *fstest.MapFile {
-		return f("kind: role\nname: " + name + "\npermissions:\n  catalogs: {Goods: " + actions + ", Plain: " + actions + "}\n  documents: {Deal: " + actions + "}\n" + hidden)
+		return f("kind: role\nname: " + name + "\npermissions:\n  catalogs: {Goods: " + actions + ", Plain: " + actions + ", Terms: " + actions + "}\n  documents: {Deal: " + actions + "}\n" + hidden)
 	}
 	const attrs = "attributes:\n  - {name: title, type: string, length: 50}\n  - {name: cost, type: int64}\n"
 	reg, err := metadata.LoadFS(fstest.MapFS{
 		"catalogs/goods.yaml": f("kind: catalog\nname: Goods\n" + attrs + "before_write: |\n  if object.title != \"böş\" { set({cost: 100}) }\n"),
+		"catalogs/terms.yaml": f("kind: catalog\nname: Terms\n" + attrs + "  - {name: note, type: string, length: 20, optional: true, required_when: [{field: cost, equals: 100}]}\nbefore_write: |\n  set({cost: 100})\n"),
 		"catalogs/plain.yaml": f("kind: catalog\nname: Plain\n" + attrs),
 		"documents/deal.yaml": f("kind: document\nname: Deal\nheader:\n  - {name: title, type: string, length: 50}\n  - {name: cost, type: int64, optional: true}\n" +
 			"on_open: |\n  set_header({title: \"ochildi\", cost: 5})\non_change:\n  title: |\n    set_header({cost: 6})\n" +
 			"based_on:\n  - source: Deal\n    script_inline: |\n      fill.header.set({title: source.title, cost: 7})\n"),
-		"roles/masked.yaml": role("Masked", "[read, write]", "hidden_fields:\n  catalogs: {Goods: [cost], Plain: [cost]}\n  documents: {Deal: [cost]}\n"),
+		"roles/masked.yaml": role("Masked", "[read, write]", "hidden_fields:\n  catalogs: {Goods: [cost], Plain: [cost], Terms: [cost]}\n  documents: {Deal: [cost]}\n"),
 		"roles/reader.yaml": role("Reader", "[read]", ""),
 	}, ".")
 	if err != nil {
@@ -233,5 +234,9 @@ func runLockedScripts(t *testing.T, ts *httptest.Server) {
 			}
 		}
 	}
+	// Skript töldirgan qiymat boşqa maydonni majburiy qiladi.
+	tok := rbacLogin(t, ts.URL, "masked", pw)
+	call("catalogs/Terms", tok, map[string]any{"title": "a"}, http.StatusBadRequest)
+	call("catalogs/Terms", tok, map[string]any{"title": "a", "note": "izoh"}, http.StatusCreated)
 	call("catalogs/Goods", admin, map[string]any{"title": "a"}, http.StatusBadRequest) // özi yoza oladi: avvalgidek
 }

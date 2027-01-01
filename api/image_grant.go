@@ -161,6 +161,9 @@ func (n imageNames) recordIDs(v any) map[string]bool {
 			continue
 		}
 		for sec, rows := range secs {
+			if change, ok := rows.(map[string]any); ok { // on_change javobi: {replace, rows}
+				rows = change["rows"]
+			}
 			maps.Copy(out, n.ids(rows, sec))
 		}
 	}

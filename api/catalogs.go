@@ -110,6 +110,10 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
+		if err := catalogRequiredWhen(cat, fields); err != nil { // şart skript töldirgan maydonga boğliq bölişi mumkin
+			writeError(w, err)
+			return
+		}
 	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
 	resp := maskMap(expandChars(recordJSON(rec), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name))

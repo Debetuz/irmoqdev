@@ -17,9 +17,9 @@ func TestOneCChoices_ClosedDocument(t *testing.T) {
 		f := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 		reg, err := metadata.LoadFS(fstest.MapFS{
 			"app.yaml": f("kind: app\nonec_sources:\n  - {name: buh, synonyms: {en: Accounting}}\n"),
-			"documents/ship.yaml": f("kind: document\nname: Ship\nheader:\n  - {name: region, type: string, length: 5}\n  - {name: onec_id, type: string, length: 36, optional: true}\n" +
-				"based_on:\n  - onec: buh\n    object: Document_Ship\n    list: {number: Number, date: Date}\n    key: onec_id\n    script_inline: |\n      fill.header.set({region: \"N\"})\n"),
-			"roles/north.yaml": f("kind: role\nname: North\npermissions:\n  documents: {Ship: [read, write]}\nrow_access:\n  documents:\n    Ship:\n      - {field: region, user_attr: region}\n"),
+			"documents/ship.yaml": f("kind: document\nname: Ship\nheader:\n  - {name: region, type: string, length: 5}\n  - {name: onec_id, type: string, length: 36, optional: true}\n  - {name: cost, type: int64, optional: true}\n" +
+				"based_on:\n  - onec: buh\n    object: Document_Ship\n    list: {number: Number, date: Date}\n    key: onec_id\n    script_inline: |\n      fill.header.set({region: \"N\", cost: 7})\n"),
+			"roles/north.yaml": f("kind: role\nname: North\npermissions:\n  documents: {Ship: [read, write]}\nrow_access:\n  documents:\n    Ship:\n      - {field: region, user_attr: region}\nhidden_fields:\n  documents: {Ship: [cost]}\n"),
 		}, ".")
 		if err != nil {
 			t.Fatal(err)
@@ -78,6 +78,9 @@ func TestOneCChoices_ClosedDocument(t *testing.T) {
 					t.Errorf("%s, %s: %v", u.who, key, im)
 				}
 				draft := call("POST", "documents/Ship/based-on", u.token, map[string]any{"onec": "buh", "object": "Document_Ship", "key": key}, http.StatusOK)
+				if _, ok := draft["header"].(map[string]any)["cost"]; ok != (u.token == admin) { // hidden_fields
+					t.Errorf("%s, %s qoralamasi: %v", u.who, key, draft["header"])
+				}
 				if dup, _ := draft["duplicates"].([]any); (len(dup) == 1) != u.sees[key] {
 					t.Errorf("%s, %s qoralamasi: takror hujjatlar %v", u.who, key, dup)
 				}
