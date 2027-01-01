@@ -613,9 +613,7 @@ func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {
 			if out[i].Type == "timestamp" {
 				out[i].Default = builtinDateParam(out[i].Name, time.Now())
 				out[i].DefaultNow = out[i].Name == "Now"
-				if syn, ok := builtinDateParamSynonyms[out[i].Name]; ok && len(out[i].Synonyms) == 0 {
-					out[i].Synonyms = syn
-				}
+				out[i].Synonyms = metadata.MergeSynonyms(builtinDateParamSynonyms[out[i].Name], out[i].Synonyms)
 			}
 		}
 		return out

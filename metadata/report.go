@@ -133,6 +133,21 @@ func (r *ReportDef) Field(name string) (FieldDef, bool) {
 	return f, ok
 }
 
+// ReportPeriodField - registr manbasidagi implicit davr ustuni.
+func ReportPeriodField() FieldDef {
+	return FieldDef{Name: "period", Type: TypeTimestamp, Synonyms: LocalizedString{"en": "Period", "ru": "Период", "uz-Cyrl": "Давр", "uz-Latn": "Davr"}}
+}
+
+// ReportMovementField - registr manbasidagi implicit yöʼnaliş ustuni.
+func ReportMovementField() FieldDef {
+	return FieldDef{Name: MovementKindColumn, Type: TypeEnum, Values: MovementKinds,
+		Synonyms: LocalizedString{"en": "Movement kind", "ru": "Вид движения", "uz-Cyrl": "Ҳаракат тури", "uz-Latn": "Harakat turi"},
+		ValueSynonyms: map[string]LocalizedString{
+			MovementReceipt: {"en": "Receipt", "ru": "Приход", "uz-Cyrl": "Кирим", "uz-Latn": "Kirim"},
+			MovementExpense: {"en": "Expense", "ru": "Расход", "uz-Cyrl": "Чиқим", "uz-Latn": "Çiqim"},
+		}}
+}
+
 // GroupByRaw — group_by YAML'dagidek: davr bo'yicha guruhlanganlar `nom:bucket`.
 func (r *ReportDef) GroupByRaw() []string {
 	out := make([]string, len(r.GroupBy))
@@ -433,18 +448,13 @@ func linkReport(el errorList, reg *SchemaRegistry, r *ReportDef) {
 		r.order = append(r.order, f.Name)
 	}
 	if implicitPeriod {
-		r.fields["period"] = FieldDef{Name: "period", Type: TypeTimestamp, Synonyms: LocalizedString{"en": "Period", "ru": "Период", "uz-Cyrl": "Давр", "uz-Latn": "Davr"}}
+		r.fields["period"] = ReportPeriodField()
 		r.order = append(r.order, "period")
 	}
 	if r.SourceKind == "register" {
 		// Yo'nalish (2026-09-19): registr manbasida implicit maydon; resurslar
 		// hisobotda yo'nalish bo'yicha ISHORALANGAN ko'rinadi (expense = manfiy).
-		r.fields[MovementKindColumn] = FieldDef{Name: MovementKindColumn, Type: TypeEnum, Values: MovementKinds,
-			Synonyms: LocalizedString{"en": "Movement kind", "ru": "Вид движения", "uz-Cyrl": "Ҳаракат тури", "uz-Latn": "Harakat turi"},
-			ValueSynonyms: map[string]LocalizedString{
-				MovementReceipt: {"en": "Receipt", "ru": "Приход", "uz-Cyrl": "Кирим", "uz-Latn": "Kirim"},
-				MovementExpense: {"en": "Expense", "ru": "Расход", "uz-Cyrl": "Чиқим", "uz-Latn": "Çiqim"},
-			}}
+		r.fields[MovementKindColumn] = ReportMovementField()
 		r.order = append(r.order, MovementKindColumn)
 	}
 	linkReportCalcs(el, r)

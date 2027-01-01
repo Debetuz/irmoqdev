@@ -290,11 +290,13 @@ sarlavhaga, undan xaridorga havola bo'yicha o'tish, hisoblangan `SUM(quantity * 
 
 **Konfigurator.** Hisobot konstruktorida manba tanlagichida `(query)` varianti: manba ustunlari o'rniga so'rov matni maydoni, format/diagramma qoidalarida
 ustun saqlanmagan so'rovdan olingan röyxatdan tanlanadi (O120, `POST /configurator/reports/{nom}/preview`). Shu bilan birga tuzatildi: konstruktor faylni to'liq qayta
-yozgani uchun hisobotning `synonyms:` bo'limini JIMGINA o'chirib yuborardi — endi saqlab qoladi (tahrirlamaydi).
+yozgani uchun hisobotning `synonyms:` bo'limini JIMGINA o'chirib yuborardi — endi saqlab qoladi. O121'dan (2027-01-01) hisobot nomi, ustun va parametr
+nomlari shu yerda tillar bo'yicha yoziladi; so'rovli hisobotda ustunlar tarkibi va tartibi so'rovning o'zida qoladi.
 
 **Ustun sarlavhalari (2026-09-24).** So'rov ustuni `AS` nomi bilan keladi va hech qanday maydon sinonimini meros olmaydi, shuning uchun hisobot YAML'ida
 `column_synonyms: {<ustun>: {ru: ..., uz-Latn: ...}}` — kalitlar hisobot ustunlari ekani tekshiriladi (`query:` hisobotida finalize'dan keyin), UI esa
-odatdagi `lbl()` orqali ko'rsatadi. Manbali hisobotda ham ishlaydi (maydon sinonimini almashtiradi). Konstruktor uni ham saqlab qoladi.
+odatdagi `lbl()` orqali ko'rsatadi. Manbali hisobotda ham ishlaydi: berilgan tillar maydon sinonimi ustiga qöyiladi, qolgan tillarda maydonning o'z nomi
+turadi (`param_synonyms` ham shunday).
 
 **Parametr nomlari (2026-12-16, 0.41.0).** `param_synonyms: {<Parametr>: {ru: ..., uz-Cyrl: ...}}` — `&Parametr`ning filtr formasidagi nomi
 (aks holda identifikator, masalan `Counterparty`, ko'rinadi). Faqat `query:` hisobotida; kalit so'rovda ishlatilgan parametr bo'lishi shart,

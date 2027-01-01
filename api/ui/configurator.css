@@ -167,6 +167,13 @@ body {
 .ow-pane #form-designer:has(.rd-split), .ow-pane .rd-split { overflow: visible; }
 .rd-note { white-space: pre-line; margin: 0 0 10px; }
 .rd-row select.rd-gone { border-color: var(--err); color: var(--err); }
+.rd-names-wrap { overflow-x: auto; }
+.rd-names { border-collapse: collapse; font-size: 12px; width: 100%; }
+.rd-names th { text-align: left; color: var(--muted); font-weight: 400; padding: 2px 4px; }
+.rd-names td { padding: 2px 4px; border-bottom: 1px solid var(--border); }
+.rd-names input[type=text] { width: 100%; min-width: 64px; box-sizing: border-box; background: var(--input); border: 1px solid var(--border); color: var(--text); border-radius: 3px; padding: 3px 5px; }
+.rd-names code, .rd-moves { white-space: nowrap; width: 1%; }
+.rd-names tr.rd-stale td { color: var(--err); }
 .toolbar button[aria-pressed="true"] { outline: 1px solid var(--accent); }
 
 /* Versiyalar tarixi (B54) */

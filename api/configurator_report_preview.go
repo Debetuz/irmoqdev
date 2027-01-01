@@ -48,7 +48,7 @@ func (s *Server) handleReportPreview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	text, err := mergeReport(old, reportFile{Kind: "report", Name: name, reportPayload: body.Report}, reportParams(sf, old, body.Report.Query))
+	text, err := mergeReport(old, reportFile{Kind: "report", Name: name, reportPayload: body.Report}, reportParams(sf, old, body.Report))
 	if err != nil {
 		writeError(w, fmt.Errorf("YAML yig'ilmadi: %w", err))
 		return

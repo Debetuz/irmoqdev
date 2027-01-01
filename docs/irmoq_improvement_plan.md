@@ -421,6 +421,10 @@ Hisobot konstruktori (2027-01-01):
   ustun nomi esa qölda yoziladi. Tayyor belgisi: fayl va baza özgarmaydi, köriş natijasi saqlagandan keyingi bilan bir xil.
   Bajarildi: `api/configurator_report_preview.go`, `metadata.ParseReportSpec`, UI'da `rdDefine` va `rdPreview`. Testlar: `TestConfiguratorReport_Preview*`,
   `TestParseReportSpec`, `TestUI_ReportPreview`.
+- [x] O121. (2027-01-01) Örtaça. `[Sonnet 5.6, high]` Hisobot dizaynerida nomlar va tartib: ustun va parametr nomlari faqat YAML'da yozilardi. Tayyor belgisi:
+  YAML'ga qöl tekkizmasdan hisobot 4 tilda töğri nomlanadi, izohlar joyida qoladi.
+  Bajarildi: `mergeNames` (izoh va yozilişni saqlaydi), `metadata.MergeSynonyms`, UI'da `rdColumnsBlock` va parametr jadvali. Testlar:
+  `TestConfiguratorReport_NamesKeepComments`, `TestConfiguratorReport_ParamNames`, `TestLoadFS_Report_SynonymsOverOwn`, `TestUI_ReportNames`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

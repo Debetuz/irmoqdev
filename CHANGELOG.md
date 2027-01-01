@@ -15,9 +15,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Ustunlar röyxatdan tanlanadi (O120).** Sörovli hisobotda rang qoidasi va diagramma ustuni endi qölda yozilmaydi: röyxat sörov matnidan
   olinadi va u özgargan zahoti yangilanadi, parametrlar ham. Sörovdan olib taşlangan ustunga qöyilgan qoida qizil bölib qoladi, özi öçib
   ketmaydi. Sörov xatosi qatori bilan aytiladi va muharrirda belgilanadi. Hali qöllanmagan yangi maydon işlatilsa, avval ▶ bosiş kerakligi aytiladi.
+- **Nomlar 4 tilda, ustunlar körinişi va tartibi (O121).** Hisobot konstruktorida «Ustunlar» jadvali: körinsinmi, texnik nom, har tildagi nom va
+  ↑↓. Parametrlar uçun ham şunday jadval, hisobot nomi ham tillarda yoziladi. Böş katakda maydonning öz nomi kulrang turadi. Hamma röyxatda
+  «Miqdor (quantity)» köriniş. Sörovli hisobotda tarkib va tartib sörovning özida, jadvalda faqat nomlar. YAML'dagi izohlar joyida qoladi.
 
 **Tuzatildi**
 
+- **`column_synonyms` va `param_synonyms` maydonning öz nomini öçirmaydi.** Faqat bitta tilda nom berilsa, qolgan tillarda maydon sinonimi
+  va platformaning sana nomlari yöqolib, texnik nom chiqardi. Endi berilgan tillar öz nomi ustiga qöyiladi.
 - **Hisobot konstruktorida tanlov haqiqiy qiymatni körsatadi.** Tartib, qoida yoki diagramma hisoblanadigan körsatkiçga yoxud harakat turiga
   qöyilgan bölsa, röyxat uning örniga birinçi maydonni körsatardi.
 

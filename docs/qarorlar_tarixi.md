@@ -7492,3 +7492,13 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
 - **Yöqolgan ustun qoidani öçirmaydi.** Sörovni tahrirlayotganda ustun vaqtinça yöqoladi; qoida jim öçsa, qaytgan ustun rangsiz qolardi. Sörovning özi
   xato bölganda oxirgi maʼlum röyxat turadi, aks holda har tugatilmagan matnda hamma qoida qizarardi.
 - **Foydalanuvçi sozlamasi öqilmaydi va yozilmaydi**: köriş hisobotning özini körsatadi, administratorning şaxsiy ustun tartibini emas.
+
+## Hisobot dizaynerida nomlar va tartib (O121, 2027-01-01)
+
+- **Berilgan til maydonning öz nomi ustiga qöyiladi, uni almaştirmaydi.** Dizaynerda bitta katak töldirilib, qolgani böş qoldiriladi; avvalgi almaştirişda
+  qolgan tillarda texnik nom chiqardi. Öz nomini olib taşlaş imkoni kerak emas: boşqa nom - şu tilni yoziş bilan beriladi.
+- **Nomlar va ustunlar içma-iç birlaştiriladi** (`mergeNames`): ilgari özgargan kalit butunlay qayta yozilib, içidagi izohlar va `{...}` köriniş
+  yöqolardi. Boşqa kalitlar (format, sort, chart) avvalgidek butunlay almaşadi: röyxat elementini tanib oladigan nomi yöq.
+- **`param_synonyms` yuborilmasa fayldagisi qoladi, böş bölsa olib taşlanadi**: eski mijoz (va AI yordamçi) uni bilmaydi, saqlaganda öçib ketmasin.
+- **Sörovli hisobotda ustun tartibi va körinişi jadvalda yöq**: ular sörov matnida, ikki joydan boşqarilsa qaysi biri ustunligi tuşunarsiz bölardi.
+- **Tartib tanlanmagandagidek bölsa `columns:` yozilmaydi**: manbaga yangi maydon qöşilsa hisobotda özi paydo bölaveradi.

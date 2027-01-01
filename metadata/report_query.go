@@ -133,13 +133,13 @@ func ParseReportSpec(reg *SchemaRegistry, data []byte) (*ReportDef, error) {
 }
 
 // applyParamSynonyms - param_synonyms kalitlari so'rov parametrlariga mos bo'lishi shart;
-// mos parametrning sinonimi almashtiriladi (filtr formasida shu nom ko'rinadi).
+// berilgan tillar parametr nomiga qöyiladi (filtr formasida shu nom ko'rinadi).
 func applyParamSynonyms(el errorList, r *ReportDef) {
 	for _, name := range sortedKeys(r.ParamSynonyms) {
 		found := false
 		for i := range r.queryParams {
 			if r.queryParams[i].Name == name {
-				r.queryParams[i].Synonyms = r.ParamSynonyms[name]
+				r.queryParams[i].Synonyms = MergeSynonyms(r.queryParams[i].Synonyms, r.ParamSynonyms[name])
 				found = true
 			}
 		}
@@ -155,14 +155,14 @@ func applyParamSynonyms(el errorList, r *ReportDef) {
 // chaqiriladi (ikkalasi ham r.fields/EffectiveColumns ustida ishlaydi).
 func checkReportPresentation(el errorList, r *ReportDef) {
 	// Ustun sarlavhalari (2026-09-24): kalit hisobot maydoni bo'lishi shart;
-	// mos maydonning sinonimi ALMASHTIRILADI (UI `lbl()` shuni ko'rsatadi).
+	// berilgan tillar maydon sinonimi ustiga qöyiladi (UI `lbl()` shuni ko'rsatadi).
 	for _, name := range sortedKeys(r.ColumnSynonyms) {
 		f, ok := r.fields[name]
 		if !ok {
 			el.addf("column_synonyms."+name, "Report.%s: column_synonyms'da %q — bunday ustun yo'q", r.Name, name)
 			continue
 		}
-		f.Synonyms = r.ColumnSynonyms[name]
+		f.Synonyms = MergeSynonyms(f.Synonyms, r.ColumnSynonyms[name])
 		r.fields[name] = f
 	}
 	for i, f := range r.Format {
