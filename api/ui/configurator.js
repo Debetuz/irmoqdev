@@ -2453,7 +2453,7 @@ const feSynonyms = (m) => Object.fromEntries(Object.entries(m.synonyms).filter((
 
 // feParts - alohida saqlanadigan qismlar: fields, synonyms, script_inline (şu muharrirda tahrirlanadiganlari).
 // was - maydonning fayldagi nomi: nomi almaşgan maydon id va boşqa sozlamalarini yöqotmaydi.
-const feParts = (m) => ({ fields: m.fields.map((f) => ({ ...feSaved(f), was: m.was.get(f) })), ...(m.inWin || m.section ? {} : { synonyms: feSynonyms(m) }),
+const feParts = (m) => ({ fields: m.fields.map((f) => ({ ...feSaved(f), was: m.was.get(f) || "" })), ...(m.inWin || m.section ? {} : { synonyms: feSynonyms(m) }),
   ...(m.kind === "processor" && !m.scriptFile && m.script != null ? { script_inline: m.script } : {}) });
 
 async function saveFieldsEditor() {

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
 	"sort"
@@ -40,22 +39,15 @@ func setTopKey(m *yaml.Node, key string, value any) error {
 	case string:
 		empty = v == ""
 	}
-	idx := mapKey(m, key)
 	if empty {
-		if idx >= 0 {
-			m.Content = append(m.Content[:idx], m.Content[idx+2:]...)
-		}
+		setYAMLKey(m, key, nil)
 		return nil
 	}
 	val := &yaml.Node{}
 	if err := val.Encode(value); err != nil {
 		return err
 	}
-	if idx >= 0 {
-		m.Content[idx+1] = val
-	} else {
-		m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, val)
-	}
+	setYAMLKey(m, key, val)
 	return nil
 }
 
@@ -240,9 +232,9 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, fmt.Errorf("fayl o'qilmadi: %w", err))
 		return
 	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(old, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		writeError(w, fmt.Errorf("mavjud YAML tahlil qilinmadi"))
+	doc, err := parseYAMLMap(old)
+	if err != nil {
+		writeError(w, err)
 		return
 	}
 	var writes []string
@@ -255,7 +247,7 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 	if p.HiddenFields != nil {
 		writes = append(writes, "hidden_fields")
 	}
-	if err := topRevs(&doc, roleRevKeys...).check(p.Rev, full, writes...); err != nil {
+	if err := topRevs(doc, roleRevKeys...).check(p.Rev, full, writes...); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -298,19 +290,16 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
+	text, err := yamlText(doc)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	_ = enc.Close()
-	if err := writeSchemaFile(sf, full, buf.Bytes(), "rol sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
+	if err := writeSchemaFile(sf, full, text, "rol sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rev": topRevs(&doc, roleRevKeys...).only(writes...), "note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, map[string]any{"rev": topRevs(doc, roleRevKeys...).only(writes...), "note": "Rol yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
 }
 
 // roleLedgerInfo — buxgalteriya registri -> sxemadagi hisoblar (kod/nom) va subkonto turlari (qoida tanlovlari uchun).

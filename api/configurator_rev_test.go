@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Dizaynerlar eskirgan nusxani saqlamaydi: boşqa oynada shu qism özgargan bölsa 409, boşqa qism xalaqit bermaydi (O114).
@@ -222,4 +224,130 @@ func revHelpers(t *testing.T) (call revCall, get func(url string) map[string]any
 		}
 	}
 	return call, get, edit, write, dir
+}
+
+// Langar yoki `<<` orqali kelgan qism ham haqiqatan öçadi, özgarganda esa qolgan kalitlari va unga ulangan joylar qoladi.
+func TestConfigurator_InheritedParts(t *testing.T) {
+	call, get, _, write, dir := revHelpers(t)
+	read := func(rel string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		return string(b)
+	}
+	has := func(what, text string, want, no []string) {
+		t.Helper()
+		for _, s := range want {
+			if !strings.Contains(text, s) {
+				t.Errorf("%s: %q yöq:\n%s", what, s, text)
+			}
+		}
+		for _, s := range no {
+			if strings.Contains(text, s) {
+				t.Errorf("%s: %q qolib ketdi:\n%s", what, s, text)
+			}
+		}
+	}
+
+	write("roles/heir.yaml", "<<:\n  permissions:\n    documents:\n      Sale: [read]\n  name: Heir\nkind: role\n")
+	call("rol", http.MethodPut, "roles/Heir", 200, map[string]any{"permissions": map[string]any{}, "rev": get("roles/Heir")["rev"]})
+	has("huquq", read("roles/heir.yaml"), []string{"name: Heir"}, []string{"read", "permissions"})
+
+	write("reports/Sales.yaml", "<<: {title: Meros}\nkind: report\nname: Sales\ntitle: A\nquery: SELECT s.number AS n FROM Document.Sale AS s\n")
+	g := get("reports/Sales")
+	rep := g["report"].(map[string]any)
+	rep["rev"] = g["rev"]
+	delete(rep, "title")
+	call("hisobot", http.MethodPut, "reports/Sales", 200, rep)
+	has("sarlavha", read("reports/Sales.yaml"), nil, []string{"title"})
+
+	const ui = "{theme: blue, density: compact}"
+	for _, src := range []string{"kind: app\n<<: {ui: " + ui + "}\n", "kind: app\nui: {<<: " + ui + "}\n"} {
+		write("app.yaml", src)
+		call("sozlama", http.MethodPut, "app-ui", 200, map[string]any{"theme": "", "old": map[string]any{"theme": "blue"}})
+		if v := get("app-ui")["values"].(map[string]any); v["density"] != "compact" || v["theme"] != nil && v["theme"] != "" {
+			t.Errorf("app ui: %v\n%s", v, read("app.yaml"))
+		}
+		call("oxirgi sozlama", http.MethodPut, "app-ui", 200, map[string]any{"density": "", "old": map[string]any{"density": "compact"}})
+		has("böş app ui", read("app.yaml"), nil, []string{"compact", "ui:"})
+	}
+
+	const head = "kind: document\nname: Things\nheader:\n  - {name: title, type: string, length: 20}\n"
+	const form = "{gap: 6, html: [{name: b, template: \"<b>x</b>\"}], groups: [{title: G, fields: [title]}]}"
+	shape := func() string { // amaldagi forma: `<<` oçilgan, mahalliy kalit ustun
+		var v map[string]any
+		_ = yaml.Unmarshal([]byte(read("documents/things.yaml")), &v)
+		b, _ := yaml.Marshal(v["form"])
+		return string(b)
+	}
+	for _, src := range []string{head + "<<: {form: " + form + "}\n", head + "form:\n  <<: " + form + "\n"} {
+		write("documents/things.yaml", src)
+		rev := get("documents/Things/form")["rev"]
+		call("oraliq", http.MethodPut, "documents/Things/form", 200, map[string]any{"gap": 10, "rev": rev})
+		has("oraliq", shape(), []string{"gap: 10", "title: G", "<b>x</b>"}, nil)
+		call("tozalaş", http.MethodDelete, "documents/Things/form", 200, nil)
+		has("tozalangan forma", shape(), []string{"<b>x</b>"}, []string{"title: G", "gap"})
+	}
+	// Özini öz içiga olgan langar serverni aylantirib qöymaydi.
+	write("catalogs/loop.yaml", "kind: catalog\nname: Loop\nattributes: &a [*a]\n")
+	call("aylanma langar", http.MethodPut, "catalogs/Loop/form", 400, map[string]any{"gap": 10})
+}
+
+// Sörovdan parametr olib taşlansa, uning sinonimi ham ketadi; qolganiniki qoladi. Buzuq fayl esa ustidan yozilmaydi.
+func TestConfigurator_ReportParams(t *testing.T) {
+	call, get, _, write, dir := revHelpers(t)
+	write("reports/Sales.yaml", "kind: report\nname: Sales\nquery: SELECT s.number AS n FROM Document.Sale AS s WHERE s.number = &No OR s.number = &Two\nparam_synonyms:\n  No: {ru: Номер}\n  Two: {ru: Второй}\n")
+	save := func(query string) string {
+		t.Helper()
+		g := get("reports/Sales")
+		rep := g["report"].(map[string]any)
+		rep["query"], rep["rev"] = query, g["rev"]
+		call(query, http.MethodPut, "reports/Sales", 200, rep)
+		b, _ := os.ReadFile(filepath.Join(dir, "reports", "Sales.yaml"))
+		return string(b)
+	}
+	if got := save("SELECT s.number AS n FROM Document.Sale AS s WHERE s.number = &No"); !strings.Contains(got, "Номер") || strings.Contains(got, "Второй") {
+		t.Errorf("bitta parametr:\n%s", got)
+	}
+	if got := save("SELECT s.number AS n FROM Document.Sale AS s"); strings.Contains(got, "param_synonyms") {
+		t.Errorf("parametrsiz sörov:\n%s", got)
+	}
+	const bad = "kind: report\nname: [\n# muhim matn\n"
+	write("reports/Bad.yaml", bad)
+	call("buzuq fayl", http.MethodPut, "reports/Bad", 400, map[string]any{"query": "SELECT s.number AS n FROM Document.Sale AS s"})
+	if b, _ := os.ReadFile(filepath.Join(dir, "reports", "Bad.yaml")); string(b) != bad {
+		t.Errorf("buzuq fayl almaşdi:\n%s", b)
+	}
+}
+
+// Yangi maydon fayldagi şu nomli eski maydonning sozlamalarini olmaydi, bitta tugun ikki maydonga berilmaydi.
+func TestConfigurator_NewFieldIsNew(t *testing.T) {
+	call, get, _, write, dir := revHelpers(t)
+	const src = "kind: catalog\nname: Things\nattributes:\n  - {name: title, type: string, length: 20}\n  - {name: note, id: n1, type: string, length: 30, synonyms: {ru: Заметка}}\n"
+	for _, c := range []struct {
+		name string
+		was  any
+	}{{"yangi", ""}, {"eski mijoz", nil}} {
+		write("catalogs/things.yaml", src)
+		g := get("fields/catalog/Things")
+		list := g["fields"].([]any)
+		old := list[1].(map[string]any)
+		old["was"], old["name"] = "note", "remark"
+		fresh := map[string]any{"name": "note", "type": "string", "length": 30}
+		if c.was != nil {
+			fresh["was"] = c.was
+		}
+		call(c.name, http.MethodPut, "fields/catalog/Things", 200, map[string]any{"fields": append(list, fresh), "rev": g["rev"]})
+		b, _ := os.ReadFile(filepath.Join(dir, "catalogs", "things.yaml"))
+		if got := string(b); strings.Count(got, "id: n1") != 1 || strings.Count(got, "Заметка") != 1 || !strings.Contains(got, "name: note") {
+			t.Errorf("%s:\n%s", c.name, got)
+		}
+	}
+	// Maydon öçirilib, örniga şu nomli yangisi qöşildi.
+	write("catalogs/things.yaml", src)
+	list := get("fields/catalog/Things")["fields"].([]any)
+	list[1].(map[string]any)["was"] = ""
+	call("qayta qöşilgan", http.MethodPut, "fields/catalog/Things", 200, map[string]any{"fields": list})
+	if b, _ := os.ReadFile(filepath.Join(dir, "catalogs", "things.yaml")); strings.Contains(string(b), "n1") {
+		t.Errorf("öçirilgan maydon sozlamasi qaytdi:\n%s", b)
+	}
+	call("maydonsiz yangi tabel qismi", http.MethodPut, "fields/document/Sale?section=extra", 400, map[string]any{"fields": []any{}})
 }

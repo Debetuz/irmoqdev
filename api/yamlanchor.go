@@ -1,6 +1,8 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 
 	"gopkg.in/yaml.v3"
@@ -14,15 +16,48 @@ func yamlScalar(tag, v string) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: tag, Value: v}
 }
 
-// setYAMLKey - xaritadagi kalit; v = nil bölsa olib taşlanadi.
+// parseYAMLMap - tahrir uçun oçilgan fayl: yuqorisi xarita va hamma havolasi töliq oçiladi (özini öz içiga olgan langarda
+// yamlFlat tugamas edi, uni faqat qiymatga oçiş topadi).
+func parseYAMLMap(raw []byte) (*yaml.Node, error) {
+	var whole any
+	if err := yaml.Unmarshal(raw, &whole); err != nil {
+		return nil, fmt.Errorf("mavjud YAML tahlil qilinmadi: %w", err)
+	}
+	doc := &yaml.Node{}
+	if err := yaml.Unmarshal(raw, doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("mavjud YAML tahlil qilinmadi: xarita kutilgan")
+	}
+	return doc, nil
+}
+
+// yamlPin - kalit qiymatining joyida özgartirsa böladigan xaritasi: langar yoki `<<` orqali olingani hujjatning öziga
+// köçiriladi, unga ulangan boşqa joylar eski holida qoladi. Xarita bölmasa - böş xarita.
+func yamlPin(m *yaml.Node, k string) *yaml.Node {
+	v := yamlValue(m, k)
+	if v == nil || v.Kind != yaml.MappingNode {
+		v = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	}
+	v = yamlOwn(v)
+	setYAMLKey(m, k, v)
+	return v
+}
+
+// setYAMLKey - xaritadagi kalit; v = nil bölsa olib taşlanadi. Kalit `<<` orqali ham kelayotgan bölsa xarita langardan ajraladi:
+// aks holda öçirilgan qiymat meros bölib qaytardi.
 func setYAMLKey(m *yaml.Node, k string, v *yaml.Node) {
 	j := mapKey(m, k)
 	switch {
-	case j >= 0 && v == nil:
-		m.Content = append(m.Content[:j], m.Content[j+2:]...)
+	case v == nil:
+		if j >= 0 {
+			m.Content = slices.Delete(slices.Clone(m.Content), j, j+2)
+		}
+		if own := yamlOwn(m); mapKey(own, k) >= 0 {
+			m.Content = own.Content
+			setYAMLKey(m, k, nil)
+		}
 	case j >= 0:
 		m.Content[j+1] = v
-	case v != nil:
+	default:
 		m.Content = append(m.Content, yamlScalar("!!str", k), v)
 	}
 }

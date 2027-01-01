@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -138,24 +137,14 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
-	doc := &yaml.Node{}
-	if err := yaml.Unmarshal(old, doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		writeError(w, fmt.Errorf("%s: YAML tahlil qilinmadi", p))
+	doc, err := parseYAMLMap(old)
+	if err != nil {
+		writeError(w, fmt.Errorf("%s: %w", p, err))
 		return
 	}
 	top := doc.Content[0]
-	var ui *yaml.Node
-	if i := mapKey(top, "ui"); i >= 0 && top.Content[i+1].Kind == yaml.MappingNode {
-		ui = top.Content[i+1]
-	} else {
-		ui = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-		if i >= 0 {
-			top.Content[i+1] = ui
-		} else {
-			top.Content = append(top.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "ui"}, ui)
-		}
-	}
 	values, _ := yamlTopValue(doc, "ui").(map[string]any)
+	ui := yamlPin(top, "ui")
 	for _, k := range sortedMapKeys(toAnyMap(body)) {
 		if old, ok := was[k]; ok && appUIText(values[k]) != appUIText(old) {
 			writeError(w, fmt.Errorf("%w: %s faylidagi ui.%s siz oçganingizdan keyin özgargan", storage.ErrStaleState, p, k))
@@ -167,19 +156,14 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	if len(ui.Content) == 0 { // bo'sh ui: - olib tashlanadi
-		if i := mapKey(top, "ui"); i >= 0 {
-			top.Content = append(top.Content[:i], top.Content[i+2:]...)
-		}
+		setYAMLKey(top, "ui", nil)
 	}
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(doc); err != nil {
+	text, err := yamlText(doc)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	_ = enc.Close()
-	if err := writeSchemaFile(sf, p, buf.Bytes(), "o'zgarish sxemaga mos emas (bekor qilindi)"); err != nil {
+	if err := writeSchemaFile(sf, p, text, "o'zgarish sxemaga mos emas (bekor qilindi)"); err != nil {
 		writeError(w, err)
 		return
 	}

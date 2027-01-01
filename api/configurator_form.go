@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -60,35 +59,14 @@ func formRevs(doc *yaml.Node) partRevs {
 
 // setYAMLFormGap - `form` tuguni içida `gap` ni yozadi yoki (gap nil) olib taşlaydi; böş qolgan `form` öçadi.
 func setYAMLFormGap(mapping *yaml.Node, gap *int) error {
-	find := func(m *yaml.Node, key string) int {
-		for i := 0; i+1 < len(m.Content); i += 2 {
-			if m.Content[i].Value == key {
-				return i
-			}
-		}
-		return -1
+	if gap == nil && yamlValue(mapping, "form") == nil {
+		return nil
 	}
-	fi := find(mapping, "form")
-	if fi < 0 || mapping.Content[fi+1].Kind != yaml.MappingNode {
-		if gap == nil {
-			return nil
-		}
-		form := &yaml.Node{Kind: yaml.MappingNode}
-		if fi >= 0 {
-			mapping.Content[fi+1] = form // `form:` qiymatsiz yozilgan
-		} else {
-			mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "form"}, form)
-			fi = len(mapping.Content) - 2
-		}
-	}
-	form := mapping.Content[fi+1]
-	gi := find(form, "gap")
+	form := yamlPin(mapping, "form")
 	if gap == nil {
-		if gi >= 0 {
-			form.Content = append(form.Content[:gi], form.Content[gi+2:]...)
-		}
+		setYAMLKey(form, "gap", nil)
 		if len(form.Content) == 0 {
-			mapping.Content = append(mapping.Content[:fi], mapping.Content[fi+2:]...)
+			setYAMLKey(mapping, "form", nil)
 		}
 		return nil
 	}
@@ -96,12 +74,10 @@ func setYAMLFormGap(mapping *yaml.Node, gap *int) error {
 	if err := val.Encode(*gap); err != nil {
 		return fmt.Errorf("oraliq kodlanmadi: %w", err)
 	}
-	if gi >= 0 {
-		val.LineComment = form.Content[gi+1].LineComment
-		form.Content[gi+1] = val
-	} else {
-		form.Content = append(form.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "gap"}, val)
+	if i := mapKey(form, "gap"); i >= 0 {
+		val.LineComment = form.Content[i+1].LineComment
 	}
+	setYAMLKey(form, "gap", val)
 	return nil
 }
 
@@ -296,12 +272,9 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload, rev 
 		return nil, fmt.Errorf("fayl o'qilmadi: %w", err)
 	}
 
-	var doc yaml.Node
-	if err := yaml.Unmarshal(old, &doc); err != nil {
-		return nil, fmt.Errorf("mavjud YAML tahlil qilinmadi: %w", err)
-	}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("kutilmagan YAML tuzilishi: %s", full)
+	doc, err := parseYAMLMap(old)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", full, err)
 	}
 	writes := []string{"form", "gap"}
 	switch {
@@ -310,35 +283,23 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload, rev 
 	case payload != nil && payload.KeepGap:
 		writes = writes[:1]
 		payload.Gap = nil
-		if form, _ := yamlTopValue(&doc, "form").(map[string]any); form["gap"] != nil {
+		if form, _ := yamlTopValue(doc, "form").(map[string]any); form["gap"] != nil {
 			if gap, ok := form["gap"].(int); ok {
 				payload.Gap = &gap
 			}
 		}
 	}
-	if err := formRevs(&doc).check(rev, full, writes...); err != nil {
+	if err := formRevs(doc).check(rev, full, writes...); err != nil {
 		return nil, err
 	}
 	mapping := doc.Content[0]
 
-	idx := -1
-	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == "form" {
-			idx = i
-			break
-		}
-	}
 	// HTML bloklar (form.html, 2026-12-07) dizaynerga tegişli emas - o'zgarişsiz saqlanadi.
-	var htmlKey, htmlVal *yaml.Node
-	if idx >= 0 && mapping.Content[idx+1].Kind == yaml.MappingNode {
-		fm := mapping.Content[idx+1]
-		for i := 0; i+1 < len(fm.Content); i += 2 {
-			if fm.Content[i].Value == "html" {
-				htmlKey, htmlVal = fm.Content[i], fm.Content[i+1]
-			}
-		}
+	var html *yaml.Node
+	if form := yamlValue(mapping, "form"); form != nil && form.Kind == yaml.MappingNode {
+		html = yamlValue(form, "html")
 	}
-	if payload == nil && htmlKey != nil {
+	if payload == nil && html != nil {
 		payload = &formPayload{Groups: []formGroupPayload{}} // tozalaş: faqat html qoladi
 	}
 	switch {
@@ -346,41 +307,26 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload, rev 
 		if err := setYAMLFormGap(mapping, payload.Gap); err != nil {
 			return nil, err
 		}
-	case payload == nil && idx >= 0:
-		mapping.Content = append(mapping.Content[:idx], mapping.Content[idx+2:]...)
 	case payload == nil:
-		// form: allaqachon yo'q — o'chirishga hojat yo'q.
+		setYAMLKey(mapping, "form", nil)
 	default:
 		valueNode := &yaml.Node{}
 		if err := valueNode.Encode(payload); err != nil {
 			return nil, fmt.Errorf("forma kodlanmadi: %w", err)
 		}
-		if htmlKey != nil {
-			valueNode.Content = append(valueNode.Content, htmlKey, htmlVal)
+		if html != nil {
+			setYAMLKey(valueNode, "html", html)
 		}
-		if idx >= 0 {
-			mapping.Content[idx+1] = valueNode
-		} else {
-			keyNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "form"}
-			mapping.Content = append(mapping.Content, keyNode, valueNode)
-		}
+		setYAMLKey(mapping, "form", valueNode)
 	}
-
-	// Chekinish 2 (loyiha YAML fayllari shunday yozilgan; yaml.v3 standarti 4
-	// bo'lib, butun faylni qayta formatlab, keraksiz diff hosil qilardi).
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
+	text, err := yamlText(doc)
+	if err != nil {
 		return nil, fmt.Errorf("YAML yig'ilmadi: %w", err)
 	}
-	if err := enc.Close(); err != nil {
-		return nil, fmt.Errorf("YAML yig'ilmadi: %w", err)
-	}
-	if err := writeSchemaFile(sf, full, buf.Bytes(), "forma sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
+	if err := writeSchemaFile(sf, full, text, "forma sxemaga mos emas (o'zgarish bekor qilindi)"); err != nil {
 		return nil, err
 	}
-	return formRevs(&doc).only(writes...), nil
+	return formRevs(doc).only(writes...), nil
 }
 
 func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, folder string) {

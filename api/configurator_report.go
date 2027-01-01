@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"net/http"
@@ -146,14 +147,23 @@ func reportTarget(sf schemaFiles, name string) (rel string, old []byte, err erro
 
 // mergeReport - hisobotning yangi matni. Bor faylda faqat özgargan kalitlar almaşadi: izohlar, tartib va konstruktor bilmaydigan
 // kalitlar (param_synonyms) qoladi.
-func mergeReport(old []byte, next reportFile) ([]byte, error) {
-	var fresh, doc yaml.Node
+// params - yangi sörov parametrlari (nil - nomaʼlum): sörovda qolmagan parametrning sinonimi olib taşlanadi, aks holda fayl
+// yuklanmaydi, konstruktorda esa uni tuzatadigan joy yöq.
+func mergeReport(old []byte, next reportFile, params map[string]bool) ([]byte, error) {
+	var fresh yaml.Node
 	if err := fresh.Encode(next); err != nil {
 		return nil, err
 	}
-	var whole map[string]any
-	if old == nil || yaml.Unmarshal(old, &whole) != nil || yaml.Unmarshal(old, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+	if len(bytes.TrimSpace(old)) == 0 {
 		return yamlText(&yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{&fresh}})
+	}
+	doc, err := parseYAMLMap(old) // buzuq fayl ustidan yozilmaydi: undagi matn izsiz yöqolardi
+	if err != nil {
+		return nil, err
+	}
+	var whole map[string]any
+	if err := doc.Decode(&whole); err != nil {
+		return nil, err
 	}
 	keys := reportKeys
 	if next.Query == "" {
@@ -170,7 +180,37 @@ func mergeReport(old []byte, next reportFile) ([]byte, error) {
 			setYAMLKey(top, k, v)
 		}
 	}
-	return yamlText(&doc)
+	if syn := yamlValue(top, "param_synonyms"); syn != nil && syn.Kind == yaml.MappingNode && params != nil {
+		for i, own := 0, yamlOwn(syn); i+1 < len(own.Content); i += 2 {
+			if k := own.Content[i].Value; !params[k] {
+				setYAMLKey(yamlPin(top, "param_synonyms"), k, nil)
+			}
+		}
+		if len(yamlValue(top, "param_synonyms").Content) == 0 {
+			setYAMLKey(top, "param_synonyms", nil)
+		}
+	}
+	return yamlText(doc)
+}
+
+// reportParams - sörov parametrlari; faylda param_synonyms bölmasa yoki sörov hali xato bölsa - nil (xatoni yoziş aytadi).
+func reportParams(sf schemaFiles, old []byte, src string) map[string]bool {
+	if src == "" || !bytes.Contains(old, []byte("param_synonyms")) {
+		return nil
+	}
+	reg, err := sf.Load()
+	if err != nil {
+		return nil
+	}
+	sch, err := metadata.ReportQueryFields(src, reg)
+	if err != nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, p := range sch.Params {
+		out[p.Name] = true
+	}
+	return out
 }
 
 // reportKeys - konstruktor yozadigan kalitlar (reportFile).
@@ -320,7 +360,7 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 	if isNew {
 		rel = "reports/" + name + ".yaml"
 	}
-	text, err := mergeReport(old, reportFile{Kind: "report", Name: name, reportPayload: p})
+	text, err := mergeReport(old, reportFile{Kind: "report", Name: name, reportPayload: p}, reportParams(sf, old, p.Query))
 	if err != nil {
 		writeError(w, fmt.Errorf("YAML yig'ilmadi: %w", err))
 		return

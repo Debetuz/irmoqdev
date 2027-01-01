@@ -37,9 +37,19 @@ type fieldEditPayload struct {
 	Scale     int      `json:"scale,omitempty"`
 	Ref       string   `json:"ref,omitempty"`
 	Values    []string `json:"values,omitempty"`
-	Was       string   `json:"was,omitempty"` // PUT: fayldagi nomi. Nomi almaşgan maydon öz tugunida qoladi: id, sinonim va boşqa sozlamalari bilan
+	// Was - PUT: fayldagi nomi. Nomi almaşgan maydon öz tugunida qoladi: id, sinonim va boşqa sozlamalari bilan. "" - yangi maydon:
+	// nomi fayldagi boşqa (öçirilgan yoki nomi almaşgan) maydonniki bölsa ham uning sozlamalarini olmaydi. nil - eski mijoz: nomi böyiça.
+	Was *string `json:"was,omitempty"`
 
 	broken error // diskdagi qiymatlardan biri öqilmadi (fieldPayloads)
+}
+
+// was - fayldagi nomi; "" - yangi maydon.
+func (f fieldEditPayload) was() string {
+	if f.Was != nil {
+		return *f.Was
+	}
+	return f.Name
 }
 
 // fieldEdit - tahrirlanadigan röyxat. Hujjatda `?section=<qism>` bölsa u `tabular_sections.<qism>` da.
@@ -75,7 +85,7 @@ func fieldEditFile(s *Server, r *http.Request, create bool) (*fieldEdit, error) 
 	if !ok {
 		return nil, fmt.Errorf("bu turdagi obyektning maydonlari tahrirlanmaydi")
 	}
-	e := &fieldEdit{sf: sf, key: target.key, section: r.URL.Query().Get("section"), doc: &yaml.Node{}}
+	e := &fieldEdit{sf: sf, key: target.key, section: r.URL.Query().Get("section")}
 	if e.full, err = findFile(sf, target.folder, r.PathValue("name")); err != nil {
 		return nil, err
 	}
@@ -83,12 +93,8 @@ func fieldEditFile(s *Server, r *http.Request, create bool) (*fieldEdit, error) 
 	if err != nil {
 		return nil, err
 	}
-	var whole any // özini öz içiga olgan langarni (`&a [*a]`) faqat töliq oçiş topadi
-	if err := yaml.Unmarshal(raw, &whole); err != nil {
-		return nil, fmt.Errorf("mavjud YAML tahlil qilinmadi: %w", err)
-	}
-	if err := yaml.Unmarshal(raw, e.doc); err != nil || len(e.doc.Content) == 0 || e.doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("mavjud YAML tahlil qilinmadi")
+	if e.doc, err = parseYAMLMap(raw); err != nil {
+		return nil, err
 	}
 	e.top = e.doc.Content[0]
 	if e.section == "" {
@@ -252,18 +258,20 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 	}
 	var retyped []*retypedField
 	// Nomi ham, joyi ham almaşgan maydonlarda röyxat körinişi avvalgidek qolişi mumkin: eski nomi ham solişturiladi.
-	untouched := func(f, c fieldEditPayload) bool { return f.same(c) && cmp.Or(f.Was, f.Name) == c.Name }
-	if body.Fields != nil && (bogus || !slices.EqualFunc(body.Fields, current, untouched)) {
+	untouched := func(f, c fieldEditPayload) bool { return f.same(c) && f.was() == c.Name }
+	fresh := e.section != "" && e.list == nil // yangi tabel qismi maydonsiz ham tekşiruvga boradi: jim "saqlandi" deyilmaydi
+	if body.Fields != nil && (bogus || fresh || !slices.EqualFunc(body.Fields, current, untouched)) {
 		seq := yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		var items []*yaml.Node
 		if e.list != nil {
 			items, seq = e.list.Content, *e.list
 			seq.Anchor, seq.Content = "", nil
 		}
+		used := map[int]bool{} // bitta tugun ikki maydonga berilmaydi: id takrorlanardi
 		for _, f := range body.Fields {
 			n, old := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, fieldEditPayload{}
-			if i := slices.IndexFunc(current, func(c fieldEditPayload) bool { return c.Name == cmp.Or(f.Was, f.Name) }); i >= 0 {
-				n, old = items[i], current[i]
+			if i := slices.IndexFunc(current, func(c fieldEditPayload) bool { return c.Name == f.was() }); i >= 0 && !used[i] {
+				n, old, used[i] = items[i], current[i], true
 			} else {
 				setYAMLKey(n, "name", yamlScalar("!!str", f.Name))
 			}
@@ -397,10 +405,6 @@ func editFieldNode(n *yaml.Node, old, f fieldEditPayload) *yaml.Node {
 			return
 		}
 		setYAMLKey(n, k, nil)
-		if yamlValue(n, k) != nil { // meros qiymatni olib taşlab bölmaydi: maydon langardan ajraladi
-			n = yamlOwn(n)
-			setYAMLKey(n, k, nil)
-		}
 	}
 	set("name", f.Name == old.Name || old.Name == "", false, f.Name)
 	set("type", canonicalType(f.Type) == old.Type, f.Type == "", f.Type)

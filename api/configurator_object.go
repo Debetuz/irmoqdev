@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -103,10 +102,7 @@ func objectFile(s *Server, r *http.Request) (full string, doc *yaml.Node, raw []
 	if raw, err = sf.Read(full); err != nil {
 		return
 	}
-	doc = &yaml.Node{}
-	if err = yaml.Unmarshal(raw, doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		err = fmt.Errorf("mavjud YAML tahlil qilinmadi")
-	}
+	doc, err = parseYAMLMap(raw)
 	return
 }
 
@@ -231,15 +227,12 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	}
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(doc); err != nil {
+	text, err := yamlText(doc)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	_ = enc.Close()
-	if err := writeSchemaFile(sf, full, buf.Bytes(), "o'zgarish sxemaga mos emas (bekor qilindi)"); err != nil {
+	if err := writeSchemaFile(sf, full, text, "o'zgarish sxemaga mos emas (bekor qilindi)"); err != nil {
 		writeError(w, err)
 		return
 	}
