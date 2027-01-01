@@ -1129,6 +1129,7 @@
   "report.variant_name": "Название варианта",
   "report.variant_delete": "Удалить вариант",
   "report.preset_day": "Сегодня",
+  "report.last_day_hint": "Последний день входит в период полностью",
   "report.period": "Период",
   "report.period_reversed": "Начало периода позже его конца",
   "report.preset_month": "Этот месяц",

@@ -1129,6 +1129,7 @@
   "report.variant_name": "Вариант номи",
   "report.variant_delete": "Вариантни ўчириш",
   "report.preset_day": "Бугун",
+  "report.last_day_hint": "Охирги кун даврга тўлиқ киради",
   "report.period": "Давр",
   "report.period_reversed": "Давр боши тугашидан кейин турибди",
   "report.preset_month": "Шу ой",

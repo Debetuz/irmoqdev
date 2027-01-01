@@ -1129,6 +1129,7 @@
   "report.variant_name": "Variant nomi",
   "report.variant_delete": "Variantni öçiriş",
   "report.preset_day": "Bugun",
+  "report.last_day_hint": "Oxirgi kun davrga töliq kiradi",
   "report.period": "Davr",
   "report.period_reversed": "Davr boşi tugaşidan keyin turibdi",
   "report.preset_month": "Şu oy",

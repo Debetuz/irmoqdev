@@ -31,6 +31,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   darajaga çiqadi, hamma baza bir xil holatga keladi va uçraşuv almaşuv sahifasida körinadi. Avval hosil bölgan aylana ham keyingi almaşuvda oçiladi.
 - Savdo: partiyalar registriga jamlanma yoqildi - sotuv ötkaziş tarix uzaygan sari sekinlaşmaydi. 5 qatorli sotuv, tovarda 10 000 harakat: SQLite'da
   639 ms örniga 27 ms, PostgreSQL'da 170 ms örniga 28 ms; böş bazada farq yöq. Mavjud bazada jamlanma birinçi işga tuşişda özi töladi.
+- Davr bilan işlaydigan hisobotlarda (yalpi foyda, pul oqimi, kurs farqlari va boşqalar) davr oxiri endi oddiy kun bölib tanlanadi va u kun töliq
+  kiradi: «31.12» tanlansa, 31-dekabr hujjatlari ham körinadi. Ilgari oxirgi kun jimgina tuşib qolardi. Saqlangan sozlamalar özgarmaydi, faqat haqiqiy
+  oxirgi kuni bilan körinadi; API'da `&To` avvalgidek keyingi kun boşi.
 
 ## 0.68.1 (2027-01-01)
 

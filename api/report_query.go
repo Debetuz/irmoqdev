@@ -193,6 +193,7 @@ func builtinDateParam(name string, now time.Time) string {
 
 // builtinDateParamSynonyms — o'rnatilgan sana parametrlarining filtr formasidagi nomi (2026-12-01; avval
 // identifikator "From"/"To" ko'rinardi).
+// Davr oxiri formada oxirgi kun bölib kiritiladi (lastDayInput, api/ui/app.js), API'da esa u keyingi kun boşi (kirmaydi).
 var builtinDateParamSynonyms = map[string]map[string]string{
 	"Now":            {"en": "Now", "ru": "Момент", "uz-Cyrl": "Ҳозир", "uz-Latn": "Hozir"},
 	"Today":          {"en": "Date", "ru": "Дата", "uz-Cyrl": "Сана", "uz-Latn": "Sana"},
@@ -200,10 +201,10 @@ var builtinDateParamSynonyms = map[string]map[string]string{
 	"From":           {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
 	"DateFrom":       {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
 	"Begin":          {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
-	"NextMonthStart": {"en": "Period to (exclusive)", "ru": "Период по (не включая)", "uz-Cyrl": "Давр охири (кирмайди)", "uz-Latn": "Davr oxiri (kirmaydi)"},
-	"To":             {"en": "Period to (exclusive)", "ru": "Период по (не включая)", "uz-Cyrl": "Давр охири (кирмайди)", "uz-Latn": "Davr oxiri (kirmaydi)"},
-	"DateTo":         {"en": "Period to (exclusive)", "ru": "Период по (не включая)", "uz-Cyrl": "Давр охири (кирмайди)", "uz-Latn": "Davr oxiri (kirmaydi)"},
-	"End":            {"en": "Period to (exclusive)", "ru": "Период по (не включая)", "uz-Cyrl": "Давр охири (кирмайди)", "uz-Latn": "Davr oxiri (kirmaydi)"},
+	"NextMonthStart": {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
+	"To":             {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
+	"DateTo":         {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
+	"End":            {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
 	"QuarterStart":   {"en": "Quarter start", "ru": "Начало квартала", "uz-Cyrl": "Чорак боши", "uz-Latn": "Çorak boşi"},
 	"YearStart":      {"en": "Year start", "ru": "Начало года", "uz-Cyrl": "Йил боши", "uz-Latn": "Yil boşi"},
 }

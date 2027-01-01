@@ -2065,6 +2065,7 @@ function buildInput(f, value, opts) {
     });
     return { el, get: () => (f.optional && el.value === "" ? null : required(el.value)), blank: () => el.value === "" };
   }
+  if (f.type === "timestamp" && f.last_day) return lastDayInput(value, label, disabled);
   if (f.type === "timestamp") {
     const el = h("input", { type: "datetime-local", step: "1", disabled });
     el.value = toLocalInput(value);
@@ -9158,9 +9159,29 @@ async function drillDown(reg, filter) {
 const DRILL_LIMIT = 200;
 const plainText = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
 
-// So'rov hisobotidagi davr parametrlari: From - oy boşi, To - keyingi oy boşi (kirmaydi).
+// So'rov hisobotidagi davr parametrlari: From - oy boşi, To - keyingi oy boşi (kirmaydi; formada - oxirgi kun, lastDayInput).
 const DATE_FROM_PARAMS = ["From", "DateFrom", "Begin", "MonthStart"];
 const DATE_TO_PARAMS = ["To", "DateTo", "End", "NextMonthStart"];
+
+// lastDayOf - sörov hisobotidagi davr oxiri oddiy kun bölib kiritiladi.
+const lastDayOf = (rep, f) => (rep.query && f.type === "timestamp" && DATE_TO_PARAMS.includes(f.name) ? { ...f, last_day: true } : f);
+
+// lastDayInput - davrning oxirgi kuni, u davrga töliq kiradi (loyiha qarori, 2027-01-02). Hisobotlarda şart `< &To`, şuning
+// uçun sörovga keyingi kun boşi ketadi. Avval öşa çegaraning özi yozilar edi: "31.12" tanlagan odam 31-dekabr hujjatlarini
+// körmasdi. Saqlangan eski qiymat ham haqiqiy oxirgi kuni bilan körinadi (01.01 00:00 -> 31.12).
+function lastDayInput(value, label, disabled) {
+  const el = h("input", { type: "date", disabled, title: t("report.last_day_hint") });
+  const put = (v) => {
+    const at = Date.parse(toLocalInput(v) + "Z");
+    el.value = Number.isNaN(at) ? "" : new Date(at - 1000).toISOString().slice(0, 10);
+  };
+  put(value);
+  return { el, put, blank: () => el.value === "" && !halfDate(el), get: () => {
+    const v = dateVal(el, label);
+    if (!v) throw emptyField(label);
+    return new Date(Date.parse(v + "T00:00:00Z") + 86400000).toISOString().replace(/\.\d+Z$/, "Z");
+  } };
+}
 
 // builtinDate - örnatilgan sana parametrining HOZIRGI standarti (röyxat serverdagi builtinDateParam bilan bir xil).
 // Serverniki sahifa yuklangan paytda olinadi: dastur yarim tundan ötib oçiq qolsa "bugun" va "oy boşi" eskirardi.
@@ -9212,7 +9233,7 @@ async function reportView(name) {
     .map((f, i) => [f, i]).sort((x, y) => ffRank(x[0].name) - ffRank(y[0].name) || x[1] - y[1]).map((x) => x[0]);
   const entries = [];
   const filterRows = [];
-  for (const f of filters) {
+  for (const f of filters.map((x) => lastDayOf(rep, x))) {
     if (f.type === "timestamp" && !rep.query) {
       const fromE = { param: f.name + "__from", label: t("common.from", { field: lbl(f) }), inp: input(f, savedF[f.name + "__from"], { label: t("common.from", { field: lbl(f) }) }) };
       const toE = { param: f.name + "__to", label: t("common.to", { field: lbl(f) }), inp: input(f, savedF[f.name + "__to"], { label: t("common.to", { field: lbl(f) }) }) };
@@ -9265,7 +9286,7 @@ async function reportView(name) {
   // sanaga tegilmaydi. Davrning bir tomoni qölda qöyilgan bölsa, ikkinçisi ham joyida qoladi (davr teskari bölmasin).
   const untouched = (e) => e.auto !== undefined && !e.chosen && e.inp.el.value === e.auto;
   const isAuto = (e) => untouched(e) && (!toE || (e !== fromE && e !== toE) || (untouched(fromE) && untouched(toE)));
-  const syncDates = () => { for (const e of entries.filter(isAuto)) { e.inp.el.value = toLocalInput(builtinDate(e.param)); e.auto = e.inp.el.value; } };
+  const syncDates = () => { for (const e of entries.filter(isAuto)) { if (e.inp.put) e.inp.put(builtinDate(e.param)); else e.inp.el.value = toLocalInput(builtinDate(e.param)); e.auto = e.inp.el.value; } };
   // Sozlamaga yoziladigan holat: avtomatik sana yozilmaydi, aks holda u şu yerda muzlab qolardi.
   const snapshot = () => {
     const snap = { hidden: st.hidden || [], order: st.order || [], dates: 1,
@@ -9279,7 +9300,7 @@ async function reportView(name) {
   const load = () => act(slot, [run], async () => {
     syncDates();
     const vals = given(); // natijadagi havolalar ham şu qiymatlar bilan: javob kelguniça maydon özgarişi mumkin
-    if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && fromE.inp.el.value > toE.inp.el.value) {
+    if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && (rep.query ? fromE.inp.get() >= toE.inp.get() : fromE.inp.get() > toE.inp.get())) {
       const err = new Error(t("report.period_reversed"));
       err.el = fromE.inp.el;
       throw err;
