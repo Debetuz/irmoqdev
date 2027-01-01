@@ -443,6 +443,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   T7).
 - [x] O151 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Yozilgani savolsiz yöqoladi: bekor qiliş, belgilaş va asosida kiritiş (`discardOk`), konstantalar
   sahifasi, kassa savati (`posCart`, `sessionStorage`; yangi çek Idempotency-Key bilan). Sinov `internal/uitest/unsaved_test.go`, `pos_test.go` (Q1, Q4).
+- [x] O152 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Birinçi murojaatda yaratiladigan xizmat jadvallari (fayllar, takroriy sörov kaliti, versiyalar, almaşuv
+  jurnali, tarix): birinçi sörov uzilsa xato dastur qayta oçilguniça eslanardi, ikki server bir vaqtda yaratsa töqnaşardi. `storage.LazyTable`, sinov
+  `storage/postgres/lazytable_test.go` (O150 ning Codex tekşiruvi).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

@@ -17,33 +17,18 @@ const eventsDDL = "CREATE TABLE IF NOT EXISTS irmoq_events (id TEXT PRIMARY KEY,
 const eventsScope = "ALTER TABLE irmoq_events ADD COLUMN scope TEXT NOT NULL DEFAULT ''"
 const eventsIdx = "CREATE INDEX IF NOT EXISTS idx_irmoq_events_object ON irmoq_events (object_id)"
 
-// EnsureEvents - storage.EventPreparer. Xatosi eslab qolinmaydi: band baza yoki uzilgan sörov keyingi amallarni ham tarixsiz
-// qoldirmasin.
+// EnsureEvents - storage.EventPreparer.
 func (e *Engine) EnsureEvents(ctx context.Context) error {
-	if e.eventsOK.Load() {
-		return nil
-	}
-	e.eventsMu.Lock()
-	defer e.eventsMu.Unlock()
-	if e.eventsOK.Load() {
-		return nil
-	}
-	for _, q := range []string{eventsDDL, eventsIdx} {
-		if _, err := e.db.ExecContext(ctx, q); err != nil {
+	return e.eventsTable.Ensure(func() error {
+		if err := e.execAll(ctx, eventsDDL, eventsIdx); err != nil {
+			return err
+		}
+		has := false
+		if err := e.db.QueryRowContext(ctx, "SELECT COUNT(*) > 0 FROM pragma_table_info('irmoq_events') WHERE name = 'scope'").Scan(&has); err != nil || has {
 			return translateError(err)
 		}
-	}
-	has := false
-	if err := e.db.QueryRowContext(ctx, "SELECT COUNT(*) > 0 FROM pragma_table_info('irmoq_events') WHERE name = 'scope'").Scan(&has); err != nil {
-		return translateError(err)
-	}
-	if !has {
-		if _, err := e.db.ExecContext(ctx, eventsScope); err != nil {
-			return translateError(err)
-		}
-	}
-	e.eventsOK.Store(true)
-	return nil
+		return e.execAll(ctx, eventsScope)
+	})
 }
 
 // AppendEvent — storage.EventLog.

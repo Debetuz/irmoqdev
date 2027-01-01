@@ -19,12 +19,10 @@ const versionsDDL = "CREATE TABLE IF NOT EXISTS " + storage.VersionsTable + " (i
 	"UNIQUE (object_id, version))"
 
 func (e *Engine) ensureVersions(ctx context.Context) error {
-	e.histOnce.Do(func() {
-		if _, err := e.db.ExecContext(ctx, versionsDDL); err != nil {
-			e.histErr = fmt.Errorf("postgres: %s yaratilmadi: %w", storage.VersionsTable, translateError(err))
-		}
-	})
-	return e.histErr
+	if err := e.createLazy(ctx, &e.versionsTable, "to_regclass('"+storage.VersionsTable+"') IS NOT NULL", versionsDDL); err != nil {
+		return fmt.Errorf("postgres: %s yaratilmadi: %w", storage.VersionsTable, err)
+	}
+	return nil
 }
 
 // writeVersions — Commit'dan oldin, shu tranzaksiyada (qarang sqlite tengdoshi). Bir obyektga parallel

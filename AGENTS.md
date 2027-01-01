@@ -1383,7 +1383,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `irmoq_events` after the document row, both through the same `Tx`. If
     either fails, the operation is rolled back; never write them afterwards
     with a warning in the log. The events table is created before the
-    transaction (`storage.EventPreparer`). When the mark moved while a
+    transaction (`storage.EventPreparer`); every table created on first use
+    goes through `storage.LazyTable`, not `sync.Once`, which remembers the
+    error of a cancelled request until restart. When the mark moved while a
     transaction held the shared lock, `LockSettings` answers
     `ErrTxRestart` and the next attempt takes the exclusive one. Code that
     changes an object row calls `LogAction`; who and why comes from the

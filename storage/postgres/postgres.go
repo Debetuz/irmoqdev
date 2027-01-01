@@ -32,12 +32,6 @@ type Engine struct {
 	// conf — ConfigureTotals sozlamalari (jamlanma, audit, tarix): bitta atomik körsatkiç (tekşiruv M11, 2026-12-20) -
 	// Konfigurator "▶" ularni işlayotgan server ustida almaştiradi; tranzaksiya oçilganda surat olinadi.
 	conf atomic.Pointer[totalsConfig]
-	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
-	attachOnce sync.Once
-	attachErr  error
-	// idemOnce — irmoq_idempotency jadvali bir marta yaratiladi (idempotency.go, B59).
-	idemOnce sync.Once
-	idemErr  error
 	// docLinksMu, docLinksOK — irmoq_doc_links jadvali bir marta yaratiladi (doclinks.go).
 	docLinksMu sync.Mutex
 	docLinksOK bool
@@ -50,13 +44,8 @@ type Engine struct {
 	// settingsMu/settingsOK — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsMu sync.Mutex
 	settingsOK atomic.Bool
-	// eventsMu/eventsOK — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
-	eventsMu sync.Mutex
-	eventsOK atomic.Bool
-	histOnce sync.Once
-	histErr  error
-	chgOnce  sync.Once
-	chgErr   error
+	// Birinçi murojaatda yaratiladigan xizmat jadvallari.
+	attachTable, idemTable, eventsTable, versionsTable, changesTable storage.LazyTable
 }
 
 // Open — dsn bo'yicha ulanadi va tayyor Engine qaytaradi (Ping bilan

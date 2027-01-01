@@ -21,12 +21,10 @@ const versionsDDL = "CREATE TABLE IF NOT EXISTS " + storage.VersionsTable + " (i
 // ensureVersions — jadval bir marta yaratiladi (tranzaksiyadan TASHQARIDA: SQLite'da ochiq yozuv
 // tranzaksiyasi bor paytda boshqa ulanishdan DDL qulfni kutib qoladi).
 func (e *Engine) ensureVersions(ctx context.Context) error {
-	e.histOnce.Do(func() {
-		if _, err := e.db.ExecContext(ctx, versionsDDL); err != nil {
-			e.histErr = fmt.Errorf("sqlite: %s yaratilmadi: %w", storage.VersionsTable, translateError(err))
-		}
-	})
-	return e.histErr
+	if err := e.createLazy(ctx, &e.versionsTable, versionsDDL); err != nil {
+		return fmt.Errorf("sqlite: %s yaratilmadi: %w", storage.VersionsTable, err)
+	}
+	return nil
 }
 
 // writeVersions — Commit'dan oldin, shu tranzaksiyada: o'zgargan har obyektning to'liq holati oxirgi

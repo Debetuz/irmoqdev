@@ -27,12 +27,7 @@ const attachmentsDDL = `CREATE TABLE IF NOT EXISTS irmoq_attachments (
 const attachmentsIndexDDL = "CREATE INDEX IF NOT EXISTS idx_irmoq_attachments_owner ON irmoq_attachments (owner_table, object_id)"
 
 func (e *Engine) ensureAttachments(ctx context.Context) error {
-	e.attachOnce.Do(func() {
-		if _, e.attachErr = e.db.ExecContext(ctx, attachmentsDDL); e.attachErr == nil {
-			_, e.attachErr = e.db.ExecContext(ctx, attachmentsIndexDDL)
-		}
-	})
-	return e.attachErr
+	return e.createLazy(ctx, &e.attachTable, attachmentsDDL, attachmentsIndexDDL)
 }
 
 const attachmentCols = "id, owner_table, object_id, file_name, content_type, size, sha256, created_at, created_by"

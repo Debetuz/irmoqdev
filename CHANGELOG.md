@@ -57,6 +57,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Kassa savati yöqolmaydi (O151).** Kassir boşqa sahifaga ötib qaytsa yoki sahifani yangilasa, savat va tanlangan kassa joyida turadi; oyna
   yopilayotganda dastur söraydi. Tölov paytida aloqa uzilsa, qayta uriniş ikkinçi çek yaratmaydi. Konstantalar sahifasi ham saqlanmagan qiymatni
   savolsiz öçirmaydi.
+- **Uzilgan birinçi sörov fayl, tarix va takroriy sörovni buzmaydi (O152).** Yangi bazada birinçi fayl yoki Idempotency-Key li sörov öşa payt uzilsa,
+  şu imkoniyat dastur qayta oçilguniça xato berardi. Bitta PostgreSQL bazaga ulangan ikki server jadvalni bir vaqtda yaratsa ham xato bölardi.
 
 ## 0.69.0 (2027-01-02)
 
