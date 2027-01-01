@@ -7515,3 +7515,17 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   Özgarmagan `drill` va `chart` baytma-bayt qoladi.
 - **Bitta qiymat va qatorlar - bitta formaning ikki holati.** «+ Qator» mavjud qiymatni birinçi qator qiladi, hamma qator olib taşlansa
   `value` ga qaytadi. Öq yozuvi faqat u çiziladigan holatda (qatorlar yoki bitta yuza) taklif qilinadi.
+
+## Manbali hisobotda oraliq jamilar (O126, 2027-01-01)
+
+- **Yangi körinish yozilmadi.** Server manbali hisobotga ham sörovdagi TOTALS daraxtini (`query_totals`) beradi, ekran, CSV va Excel uni
+  avvaldan bir xil çizadi. Oxirgi guruhlaş maydoni daraja emas: har guruhida bitta qator bölib, jami uni takrorlardi.
+- **Har tugun öz qatorlaridan hisoblanadi, bolalaridan emas** (`reportTotals`, umumiy jami ham şu funksiyada): foiz yiğindilardan qayta
+  çiqadi, qoldiq çetki davrlardan olinadi.
+- **Qoldiqning çeti har ölçov birikmasiniki, umumiy davrniki emas.** Umumiy birinçi davr olinsa, harakati keyin boşlangan tovarning boşlanğiç
+  qoldiği yöqolardi va guruhlar yiğindisi umumiyga teng çiqmasdi. Davr taşqi daraja bölsa, oylar qoldiği yiğindisi umumiyga teng emas:
+  bu qoldiqning maʼnosi.
+- **Öçiq opsiya yaşirgan maydon daraja bölmaydi**: Savdo'dagi `StockByItem` `[item, variant]` böyiça guruhlangan, xarakteristikasiz bazada
+  har tovar ikki marta turardi.
+- **Guruhlar hisobot tartibida turadi**, son böyiça tartibda öz jamisi bilan solişturiladi, birinçi qatori bilan emas.
+- **Yiğiş faqat körinişga tegadi** (çopga ham), fayllarda hamma qator bor. Svod jadvalda va dashbordda daraxt yöq.

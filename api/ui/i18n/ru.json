@@ -228,7 +228,7 @@
   "cfg.rd.fill_gaps": "Заполнять периоды без движений",
   "cfg.rd.format": "Условное оформление",
   "cfg.rd.group": "Группировка (group_by)",
-  "cfg.rd.group_hint": "кроме decimal",
+  "cfg.rd.group_hint": "кроме decimal; если полей два и больше - итоги на каждом уровне, уровни в порядке отметки",
   "cfg.rd.no_fields": "(нет подходящих полей)",
   "cfg.rd.period": "Период",
   "cfg.play": "▶ Перезагрузить схему и открыть",
@@ -659,6 +659,12 @@
   "report.kicker": "Отчёт: {source}",
   "report.print": "Печать / PDF",
   "report.source_rows": "Строк источника: {n}",
+
+  "report.tree_toggle": "Свернуть или развернуть",
+
+  "report.tree_close": "Свернуть группы",
+
+  "report.tree_open": "Развернуть группы",
   "report.to_report": "→ отчёт",
   "status.draft": "Черновик",
   "status.incomplete": "Заполнен не полностью",
@@ -1124,7 +1130,7 @@
   "report.xlsx": "Скачать Excel",
   "report.setup": "Настройки",
   "report.setup_grouping": "Группировка",
-  "report.setup_grouping_hint": "Отметьте поля группировки; ничего не отмечено — строки без группировки.",
+  "report.setup_grouping_hint": "Отметьте поля группировки; ничего не отмечено - строки без группировки. Если полей два и больше, итоги выводятся на каждом уровне, ↑↓ - порядок уровней.",
   "report.setup_measures": "Показатели (суммируются)",
   "report.setup_pivot": "Развернуть в колонки (сводная)",
   "report.variant": "Вариант отчёта",

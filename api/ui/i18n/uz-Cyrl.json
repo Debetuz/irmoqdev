@@ -228,7 +228,7 @@
   "cfg.rd.fill_gaps": "Ҳаракатсиз даврларни тўлдириш",
   "cfg.rd.format": "Шартли форматлаш",
   "cfg.rd.group": "Гуруҳлаш (group_by)",
-  "cfg.rd.group_hint": "decimal эмас",
+  "cfg.rd.group_hint": "decimal эмас; икки ва ундан кўп майдонда ҳар даражада жами, даражалар - белгилаш тартибида",
   "cfg.rd.no_fields": "(мос майдон йўқ)",
   "cfg.rd.period": "Давр",
   "cfg.play": "▶ Схемани қайта юклаб, очиш",
@@ -659,6 +659,12 @@
   "report.kicker": "Ҳисобот: {source}",
   "report.print": "Чоп этиш / PDF",
   "report.source_rows": "Манба қаторлари: {n}",
+
+  "report.tree_toggle": "Йиғиш ёки ёйиш",
+
+  "report.tree_close": "Гуруҳларни йиғиш",
+
+  "report.tree_open": "Гуруҳларни ёйиш",
   "report.to_report": "→ ҳисобот",
   "status.draft": "Қоралама",
   "status.incomplete": "Тўлиқ эмас",
@@ -1124,7 +1130,7 @@
   "report.xlsx": "Excel файлини юклаб олиш",
   "report.setup": "Созлаш",
   "report.setup_grouping": "Гуруҳлаш",
-  "report.setup_grouping_hint": "Гуруҳлаш майдонларини белгиланг; ҳеч нарса белгиланмаса — қаторлар гуруҳланмайди.",
+  "report.setup_grouping_hint": "Гуруҳлаш майдонларини белгиланг; ҳеч нарса белгиланмаса - қаторлар гуруҳланмайди. Икки ва ундан кўп майдонда ҳар даражада жами чиқади, ↑↓ - даражалар тартиби.",
   "report.setup_measures": "Кўрсаткичлар (жамланади)",
   "report.setup_pivot": "Устунларга ёйиш (свод жадвал)",
   "report.variant": "Ҳисобот варианти",

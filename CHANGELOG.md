@@ -22,6 +22,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qaysi ustun qaysi tanlovga ötişi röyxatdan tanlanadi; nomi bir xillari özi boğlanadi. Diagrammada 6 tagaça qator, har biriga turi
   (ustun, çiziq, yuza) va öqi (çap, öng), ustma-ust holati va öq yozuvi. «Köriş» da natija darrov çiqadi, qator bosilsa ötilmaydi, nima
   oçilişi yozib körsatiladi. Saqlaganda bu bölimlardagi izoh va yoziliş joyida qoladi.
+- **Oraliq jamilar (O126).** Manbali hisobot ikki va undan köp maydon böyiça guruhlansa, har darajada jami çiqadi, guruh bosilsa yiğiladi va
+  yoyiladi. Foiz va nisbat har darajada qayta hisoblanadi, qoldiq yiğilmaydi: boşi birinçi davrdan, oxiri sönggisidan olinadi. Ekran, CSV
+  va Excel qatorlari bir xil, yiğilgan guruh faylda töliq turadi. Darajalar tartibi «Sozlaş» da ↑↓ bilan almaşadi. Sörovli hisobotdagi
+  TOTALS daraxti ham yiğiladi va endi şartli rangni körsatadi.
 
 **Tuzatildi**
 
@@ -29,6 +33,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   va platformaning sana nomlari yöqolib, texnik nom chiqardi. Endi berilgan tillar öz nomi ustiga qöyiladi.
 - **Hisobot konstruktorida tanlov haqiqiy qiymatni körsatadi.** Tartib, qoida yoki diagramma hisoblanadigan körsatkiçga yoxud harakat turiga
   qöyilgan bölsa, röyxat uning örniga birinçi maydonni körsatardi.
+- **Qoldiqning umumiy jamisi töliq.** Aylanma hisobotida boşlanğiç qoldiq faqat eng birinçi davrdan, oxirgisi faqat eng sönggisidan
+  olinardi: birinçi davrda yoki oxirgisida harakati bölmagan tovarning qoldiği jamiga kirmasdi («Harakatsiz davrlarni töldiriş» yoqilmaganda).
 
 ## 0.68.0 (2027-01-01)
 

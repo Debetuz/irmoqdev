@@ -8997,22 +8997,29 @@ function renderReport(res, refs, opts = {}) {
     const pad = (d) => `padding-left:${d * 18 + 6}px`;
     const { cols, name, list, overall, total } = totalsRows(res, shown, tr);
     const totalCell = (f, v) => h("td", { class: isNum(total(f)) ? "num" : null }, cellOf(total(f), v));
+    const drawn = first(list), fold = treeFold(drawn);
     const levelCols = new Set(); // yuqorida uçragan guruhlar ustunlari: batafsil qator öşalarning tagida çekinadi
-    const rows = first(list).map(({ level, label, key, hier, depth, cells }) => {
+    const rows = drawn.map(({ level, label, key, hier, depth, cells, at }, i) => {
       if (level) {
         levelCols.add(level.name);
-        return h("tr", { class: "group-row" + (hier ? " hier" : "") }, cols.map((f) => (f === label ? h("td", { style: pad(depth) }, key === null ? "" : fmt(level, key, refs)) : totalCell(f, cells[f.name]))));
+        return h("tr", { class: "group-row" + (hier ? " hier" : ""), onclick: () => fold.toggle(i) },
+          cols.map((f) => (f === label ? h("td", { style: pad(depth) }, fold.button(i), key === null ? "" : fmt(level, key, refs)) : totalCell(f, cells[f.name]))));
       }
+      const styles = (res.rows[at] || {}).styles || {};
       return h("tr", opts.onRow ? { class: "clickable", title: t("report.drill_hint"), onclick: () => opts.onRow({ cells }) } : null, cols.map((f, i) => {
         const indent = (levelCols.has(f.name) || (i === 0 && !cols.some((x) => levelCols.has(x.name)))) && depth ? { style: pad(depth) } : {};
-        return h("td", { class: isNum(f) ? "num" : null, ...indent }, cellOf(f, cells[f.name]));
+        const style = styles[f.name];
+        return h("td", { class: [isNum(f) ? "num" : "", style ? "cell-" + style : ""].join(" ").trim() || null, ...indent }, cellOf(f, cells[f.name]));
       }));
     });
+    fold.rows(rows);
     const tfoot = overall ? h("tfoot", null, h("tr", null, cols.map((f) => (f === name ? h("td", null, t("common.total")) : totalCell(f, overall[f.name]))))) : null;
     return h("div", null,
       res.chart && showChart ? reportChart(res, refs) : null,
       showTable ? cut(list) : null,
-      showTable ? h("div", { class: "table-wrap" }, h("table", { class: "grid report tree" }, h("thead", null, reportHead(cols)), h("tbody", null, rows), tfoot)) : null);
+      showTable ? fold.bar : null,
+      showTable ? h("div", { class: "table-wrap" }, h("table", { class: "grid report tree" }, h("thead", null, reportHead(cols)), h("tbody", null, rows), tfoot)) : null,
+      showTable && res.source !== "query" && res.source_rows != null ? h("p", { class: "muted" }, t("report.source_rows", { n: res.source_rows })) : null);
   }
   const foot = res.totals
     ? h("tfoot", null, h("tr", null, shown.map((f, i) => {
@@ -9027,6 +9034,31 @@ function renderReport(res, refs, opts = {}) {
     showTable ? h("p", { class: "muted" }, t("report.source_rows", { n: res.source_rows })) : null);
 }
 
+// treeFold - jamlanma daraxtini yiğiş va yoyiş: guruh qatori bosilsa ostidagilar yaşirinadi. Faqat körinişga tegadi (çopga ham),
+// CSV va Excel'da hamma qator turadi. list - totalsRows qatorlari; ostidagilar - şu qatordan keyingi çuqurroq qatorlar.
+function treeFold(list) {
+  const closed = new Set(), buttons = new Map();
+  let trs = [];
+  const draw = () => {
+    let under = Infinity;
+    list.forEach((x, i) => {
+      if (x.depth <= under) under = Infinity;
+      trs[i].hidden = x.depth > under;
+      if (under === Infinity && closed.has(i)) under = x.depth;
+    });
+    for (const [i, b] of buttons) b.setAttribute("aria-expanded", String(!closed.has(i)));
+  };
+  const all = (close) => { closed.clear(); if (close) for (const i of buttons.keys()) closed.add(i); draw(); };
+  return {
+    button: (i) => { const b = h("button", { type: "button", class: "tree-toggle", "aria-expanded": "true", title: t("report.tree_toggle") }); buttons.set(i, b); return b; },
+    toggle: (i) => { if (closed.has(i)) closed.delete(i); else closed.add(i); draw(); },
+    rows: (els) => { trs = els; },
+    bar: list.some((x) => x.level) ? h("div", { class: "tree-bar print-hide" },
+      h("button", { type: "button", class: "btn small", "data-tree": "close", onclick: () => all(true) }, t("report.tree_close")),
+      h("button", { type: "button", class: "btn small", "data-tree": "open", onclick: () => all(false) }, t("report.tree_open"))) : null,
+  };
+}
+
 // allColumns - natija ustunlari va jamlanmalarning öz ustunlari: COUNT(*) yoki bir ustunning ikkinçi jamlanmasi natijada yöq
 // ustunda turadi (api/report_query.go, placeTotals).
 function allColumns(res) {
@@ -9035,7 +9067,7 @@ function allColumns(res) {
 }
 
 // totalsRows - TOTALS daraxti qatorlari ekran, CSV va çop uçun bir xil (Excel fayli - api/report_xlsx.go, walkQueryTotals):
-// guruh qatori - {level, key, label, hier, cells: jami}, ostida guruhlar va batafsil qatorlar ({cells}). overall - umumiy jami,
+// guruh qatori - {level, key, label, hier, cells: jami}, ostida guruhlar va batafsil qatorlar ({cells, at: res.rows dagi örni}). overall - umumiy jami,
 // total(ustun) - uning jami katagidagi turi. name - nom ustuni ("Jami" sözi va ustuni yaşirilgan guruh nomi): jamlanmasi yöq
 // birinçi ustun; hammasida jamlanma bölsa oldiga qöşiladi (cols), aks holda nom jamini bosib ketardi. label - guruhning öz ustuni.
 // Foydalanuvçi jamlanma turgan natija ustunini yaşirgan, u hisoblangan boşqa ustun esa körinib turgan bölsa, jamlanma öşanga
@@ -9061,7 +9093,7 @@ function totalsRows(res, shown, tr) {
   const walk = (n, depth) => {
     const items = [...(n.children || []).map((c) => [c.first, c, null]), ...(n.rows || []).map((r, i) => [(n.row_idx || [])[i] ?? 0, null, r])]
       .sort((a, b) => a[0] - b[0]);
-    for (const [, c, r] of items) {
+    for (const [at, c, r] of items) {
       if (c) {
         const cells = totalAt(c);
         list.push({
@@ -9070,7 +9102,7 @@ function totalsRows(res, shown, tr) {
         });
         walk(c, depth + 1);
       } else {
-        list.push({ depth, cells: Object.fromEntries(tr.columns.map((cc, i) => [cc.name, r[i]])) });
+        list.push({ depth, at, cells: Object.fromEntries(tr.columns.map((cc, i) => [cc.name, r[i]])) });
       }
     }
   };
@@ -9356,7 +9388,16 @@ async function reportView(name, draft = null) {
       drawSetup(); load();
     };
     const groupable = (rep.filters || []).filter((f) => f.name !== "moment" && f.type !== "bool");
-    const gRows = groupable.map((f) => {
+    const picked = [...cur.keys()]; // belgilanganlari yuqorida, tartibi - darajalar tartibi
+    const rank = (f) => { const i = picked.indexOf(f.name); return i < 0 ? picked.length : i; };
+    const move = (i, d) => () => {
+      const list = [...cur];
+      [list[i], list[i + d]] = [list[i + d], list[i]];
+      cur.clear();
+      for (const [n, b] of list) cur.set(n, b);
+      apply();
+    };
+    const gRows = [...groupable].sort((a, b) => rank(a) - rank(b)).map((f) => {
       const cb = h("input", { type: "checkbox", checked: cur.has(f.name) });
       let bucket = null;
       if (f.type === "timestamp") {
@@ -9365,7 +9406,9 @@ async function reportView(name, draft = null) {
         bucket.addEventListener("change", () => { if (cur.has(f.name)) { cur.set(f.name, bucket.value); apply(); } });
       }
       cb.addEventListener("change", () => { if (cb.checked) cur.set(f.name, bucket ? bucket.value : ""); else cur.delete(f.name); apply(); });
-      return h("div", { class: "setup-row" }, cb, h("span", null, lbl(f)), bucket);
+      const i = picked.indexOf(f.name);
+      const moves = i < 0 || picked.length < 2 ? [] : [[-1, "↑"], [1, "↓"]].map(([d, sign]) => h("button", { type: "button", class: "icon-btn", "data-group-move": `${f.name}:${d}`, disabled: !picked[i + d], onclick: move(i, d) }, sign));
+      return h("div", { class: "setup-row" }, cb, h("span", null, lbl(f)), bucket, moves);
     });
     const mRows = (rep.measures || []).map((f) => {
       const cb = h("input", { type: "checkbox", checked: tot.has(f.name) });

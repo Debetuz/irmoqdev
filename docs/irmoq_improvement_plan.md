@@ -429,6 +429,10 @@ Hisobot konstruktori (2027-01-01):
   yozilardi. Tayyor belgisi: YAML'da yoziladigan hamma oçiliş va diagramma sozlamasi dizaynerda ham bor, natija köriş oynasida darrov körinadi.
   Bajarildi: `rdDrillBlock`, `rdChartBlock` (qatorlar), `drillTargets`, köriş oynasida `drillPreview`; `mergeNames` drill va chart izohini saqlaydi.
   Testlar: `TestConfiguratorReport_DrillTargets`, `TestConfiguratorReport_DrillChartKeepComments`, `TestUI_ReportDrillChart`.
+- [x] O126. (2027-01-01) Katta. `[Opus 5.6, high]` Manbali hisobotda oraliq jamilar: jami faqat oxirida çiqardi. Tayyor belgisi: oraliq jamilar
+  yiğindisi umumiy jamiga teng, ekran, Excel va CSV bir xil.
+  Bajarildi: `reportTree` (javobda sörovdagi kabi `query_totals`), `reportTotals`, `overrideEdgeTotals` ölçov birikmasi böyiça, UI'da
+  `treeFold` va guruhlaş tartibi. Testlar: `TestReportTree_*`, `TestSQLite_ReportTree`, `TestIntegration_ReportTree`, `TestUI_ReportTree`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

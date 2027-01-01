@@ -228,7 +228,7 @@
   "cfg.rd.fill_gaps": "Fill empty periods",
   "cfg.rd.format": "Conditional formatting",
   "cfg.rd.group": "Grouping (group_by)",
-  "cfg.rd.group_hint": "not decimal",
+  "cfg.rd.group_hint": "not decimal; two or more fields give a subtotal per level, levels follow the order you tick them",
   "cfg.rd.no_fields": "(no matching fields)",
   "cfg.rd.period": "Period",
   "cfg.play": "▶ Reload schema and open",
@@ -659,6 +659,12 @@
   "report.kicker": "Report: {source}",
   "report.print": "Print / PDF",
   "report.source_rows": "Source rows: {n}",
+
+  "report.tree_toggle": "Collapse or expand",
+
+  "report.tree_close": "Collapse groups",
+
+  "report.tree_open": "Expand groups",
   "report.to_report": "→ report",
   "status.draft": "Draft",
   "status.incomplete": "Incomplete",
@@ -1124,7 +1130,7 @@
   "report.xlsx": "Download Excel",
   "report.setup": "Settings",
   "report.setup_grouping": "Grouping",
-  "report.setup_grouping_hint": "Pick fields to group rows by; nothing selected — rows without grouping.",
+  "report.setup_grouping_hint": "Pick fields to group rows by; nothing selected - rows without grouping. With two or more fields every level gets a subtotal, ↑↓ sets the level order.",
   "report.setup_measures": "Totals (summed)",
   "report.setup_pivot": "Spread into columns (pivot)",
   "report.variant": "Report variant",

@@ -188,13 +188,26 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 		}
 	}
 
-	res, err := buildReportResult(rep, recs)
+	s.writeReportResult(w, r, rep, recs, nil)
+}
+
+// writeReportResult - manbali hisobotning javobi; dims - RegisterTurnover registrining ölçovlari (qoldiq jamisi uçun).
+func (s *Server) writeReportResult(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef, recs []storage.Record, dims []string) {
+	res, rows, err := buildReportResult(rep, recs, dims)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	s.pivotLabels(r.Context(), res)
-	s.hideReportColumns(r.Context(), rep, res)
+	hidden := s.hideReportColumns(r.Context(), rep, res)
+	tree, err := reportTree(rep, rows, recs, dims, hidden)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if tree != nil {
+		res["query_totals"] = tree
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -266,7 +279,8 @@ func reportRangeFilters(rep *metadata.ReportDef, in url.Values) ([]storage.Condi
 	return conds, rest, nil
 }
 
-func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[string]any, error) {
+// buildReportResult - javob va uning qatorlari (javobdagi tartibda, hamma maydoni bilan); svod jadvalda qatorlar nil.
+func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, dims []string) (map[string]any, []map[string]any, error) {
 	cols := rep.EffectiveColumns()
 	colDefs := make([]metadata.FieldDef, len(cols))
 	for i, c := range cols {
@@ -280,7 +294,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 	if rep.Grouped() {
 		var err error
 		if rows, err = groupReportRows(rep, recs); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	} else {
 		rows = make([]map[string]any, len(recs))
@@ -290,7 +304,8 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 	}
 
 	if rep.PivotField != "" && rep.Grouped() {
-		return buildPivotResult(rep, rows, len(recs))
+		res, err := buildPivotResult(rep, rows, len(recs))
+		return res, nil, err
 	}
 	if len(rep.Calculated) > 0 {
 		for _, row := range rows {
@@ -299,7 +314,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 	}
 
 	if err := sortReportRows(rep, rows); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	out := make([]reportRow, len(rows))
@@ -310,7 +325,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 		}
 		styles, err := reportStyles(rep, row)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out[i] = reportRow{Cells: cells, Styles: styles}
 	}
@@ -318,21 +333,15 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 	var totals map[string]any
 	if len(rep.Totals) > 0 {
 		var err error
-		if totals, err = sumReport(rep, rows); err != nil {
-			return nil, err
-		}
-		if err := overrideEdgeTotals(rep, recs, totals); err != nil {
-			return nil, err
-		}
-		if len(rep.Calculated) > 0 {
-			applyReportCalcs(rep, totals) // jami qatorida — yig'indilardan (nisbat yig'ilmaydi)
+		if totals, err = reportTotals(rep, rows, recs, dims); err != nil {
+			return nil, nil, err
 		}
 	}
 	return map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": rep.Source, "grouped": rep.Grouped(),
 		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": len(recs),
 		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep),
-	}, nil
+	}, rows, nil
 }
 
 // sumReport — Totals maydonlarining yig'indisi (aniq decimal/int).
@@ -374,11 +383,7 @@ func groupReportRows(rep *metadata.ReportDef, recs []storage.Record) ([]map[stri
 	groups := map[string]*acc{}
 	var order []string
 	for _, rec := range recs {
-		var kb strings.Builder
-		for _, g := range rep.GroupBy {
-			fmt.Fprintf(&kb, "%v\x00", groupValue(rep, g, rec.Fields[g]))
-		}
-		key := kb.String()
+		key := reportGroupKey(rep, rec.Fields)
 		a, ok := groups[key]
 		if !ok {
 			a = &acc{row: map[string]any{}, dec: map[string]decimal.Decimal{}, ints: map[string]int64{}}

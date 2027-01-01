@@ -2177,7 +2177,8 @@ function rdChecks(kind, title, hint, names, selected) {
     el("h3", null, title, hint ? el("span", { class: "muted" }, " — " + hint) : null),
     el("div", { class: "rd-checks" }, names.length
       ? names.map((n) => el("label", { class: "rd-check" },
-        el("input", { type: "checkbox", value: n, ...(selected.includes(n) ? { checked: "" } : {}), onchange: () => rdToggle(kind === "group" ? "group_by" : kind, n) }), rdLabel(n)))
+        el("input", { type: "checkbox", value: n, ...(selected.includes(n) ? { checked: "" } : {}), onchange: () => rdToggle(kind === "group" ? "group_by" : kind, n) }),
+        kind === "group" && selected.length > 1 && selected.includes(n) ? `${selected.indexOf(n) + 1}. ${rdLabel(n)}` : rdLabel(n)))
       : el("span", { class: "muted" }, t("cfg.rd.no_fields"))));
 }
 

@@ -1503,6 +1503,11 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 /* So'rov hisobotidagi TOTALS guruh qatorlari (2026-12-16; 1C OSV kabi). */
 table.report.tree tr.group-row td { font-weight: 600; background: var(--hover); }
 table.report.tree tfoot td { font-weight: 700; }
+table.report.tree tr.group-row { cursor: pointer; }
+.tree-toggle { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 6px 0 0; min-width: 18px; }
+.tree-toggle::before { content: "▾"; }
+.tree-toggle[aria-expanded="false"]::before { content: "▸"; }
+.tree-bar { display: flex; gap: 8px; padding: 8px 12px; }
 table.report th.th-group { text-align: center; border-bottom: 1px solid var(--border); }
 
 /* Manzildagi qat'iy отбор (2026-12-18): "Отбор: Покупатель = Ali [Снять отбор]" */
