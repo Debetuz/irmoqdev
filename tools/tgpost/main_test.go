@@ -5,9 +5,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Debetuz/irmoqdev/version"
 )
+
+// twoLang - tört tillik qoidadan (2027-01-01) oldin kanalga çiqqan postlar.
+var twoLang = []string{"001-irmoqdev-nima", "002-qanday-yasaladi", "003-ilk-dastur"}
 
 // Repozitoriydagi har post yaroqli: sarlavhasi, uzunligi, rasmi. Reliz posti sanasiz (uni reliz yuboradi).
 func TestRepoPosts(t *testing.T) {
@@ -23,7 +29,13 @@ func TestRepoPosts(t *testing.T) {
 		if rel := strings.HasPrefix(p.name, "v"); rel == (p.date != "") {
 			t.Errorf("%s: sana = %q (reliz postida sana bölmaydi, boşqasida şart)", p.name, p.date)
 		}
-		if strings.Contains(p.cyr+p.lat, "IRMOQ") {
+		if old := strings.HasPrefix(p.name, "v") && version.Compare(strings.TrimPrefix(p.name, "v"), "0.67.0") < 0; p.ru == "" && !old && !slices.Contains(twoLang, p.name) {
+			t.Errorf("%s: matn tört tilda kerak (özbek kirill, yangi lotin, rus, ingliz)", p.name)
+		}
+		if all := p.cyr + p.lat + p.ru + p.en; strings.ContainsAny(all, "\u2013\u2014") || strings.ContainsAny(p.ru, "ёЁ") {
+			t.Errorf("%s: uzun tire yoki rusça matnda \"ё\" bor", p.name)
+		}
+		if strings.Contains(p.cyr+p.lat+p.ru+p.en, "IRMOQ") {
 			t.Errorf("%s: platforma nomi postda IrmoqDev deb yoziladi", p.name)
 		}
 		if s := strings.ToLower(p.cyr + p.lat); strings.Contains(s, "ярат") || strings.Contains(s, "yarat") {
@@ -37,6 +49,12 @@ func TestRepoPosts(t *testing.T) {
 				t.Errorf("%s: %v", p.name, err)
 			}
 		}
+	}
+}
+
+func TestToHTML(t *testing.T) {
+	if got, want := toHTML("**А & Б** `x<y` [ўқиш](https://a.b/c_d.md?x=1&y=2)"), `<b>А &amp; Б</b> <code>x&lt;y</code> <a href="https://a.b/c_d.md?x=1&amp;y=2">ўқиш</a>`; got != want {
+		t.Errorf("%s\nkutilgan %s", got, want)
 	}
 }
 
@@ -71,7 +89,9 @@ func TestParsePost_Errors(t *testing.T) {
 		"böş": "sana: 2026-12-28\n---\n", "rasm izohi uzun": "rasm: a.png\nrasm_lotin: b.png\n---\n" + strings.Repeat("ў", maxCaption+1) + "\n===\na",
 		"lotini yöq": "sana: 2026-12-28\n---\nматн", "tartib teskari": "sana: 2026-12-28\n---\nmatn\n===\nматн",
 		"lotin rasmi yöq": "rasm: a.png\n---\nа\n===\na", "xabar raqami": "xabar: ikki\n---\nа\n===\na",
-		"xabar soni": "rasm: a.png\nrasm_lotin: b.png\nxabar: 2\n---\nа\n===\na",
+		"uç til": "---\nа\n===\na\n===\nб", "rusça örnida özbekça": "---\nа\n===\na\n===\nқ\n===\nb", "inglizçasi kirillda": "---\nа\n===\na\n===\nб\n===\nб",
+		"rus örniga lotin rasmi": "rasm: a.png\nrasm_lotin: b.png\n---\nа\n===\na\n===\nб\n===\nb",
+		"xabar soni":             "rasm: a.png\nrasm_lotin: b.png\nxabar: 2\n---\nа\n===\na",
 	} {
 		if _, err := parsePost("x", s); err == nil {
 			t.Errorf("%s: xato kutilgan edi", name)
@@ -118,7 +138,7 @@ func TestSend(t *testing.T) {
 		t.Errorf("%s %q %q", path, text, photo)
 	}
 	silent = nil
-	if err := s.send(post{name: "x", cyr: "салом", lat: "salom", image: "a.png", imageLat: "b.png"}); err != nil {
+	if err := s.send(post{name: "x", cyr: "салом", lat: "salom", image: "a.png", image2: "b.png"}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(silent, ",") != "false,true" || path != "/botSIR/sendPhoto" || text != "salom" || photo != "b.png" {
@@ -126,7 +146,7 @@ func TestSend(t *testing.T) {
 	}
 	// Çiqqan post: yangi xabar emas, kanaldagi 2- va 3-xabar tuzatiladi.
 	sent = nil
-	if err := s.send(post{name: "x", cyr: "**салом**", lat: "salom", image: "a.png", imageLat: "b.png", ids: []int{2, 3}}); err != nil {
+	if err := s.send(post{name: "x", cyr: "**салом**", lat: "salom", image: "a.png", image2: "b.png", ids: []int{2, 3}}); err != nil {
 		t.Fatal(err)
 	}
 	want := `2 a.png {"caption":"\u003cb\u003eсалом\u003c/b\u003e","media":"attach://photo","parse_mode":"HTML","type":"photo"}|` +

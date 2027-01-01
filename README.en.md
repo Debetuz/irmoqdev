@@ -7,7 +7,7 @@
 <kbd><b>English</b></kbd>
 </p>
 
-News and guides (in Uzbek): Telegram channel [t.me/irmoqdev](https://t.me/irmoqdev)
+News: [what changed in each version](docs/news/README.en.md) · Telegram channel [t.me/irmoqdev](https://t.me/irmoqdev) (in Uzbek and Russian)
 
 A platform built on Go + [Tengo](https://github.com/d5/tengo) + PostgreSQL/SQLite that reimplements the business
 logic of 1C:Enterprise (metadata, registers, document posting, accounting entries) in the open and in a form that

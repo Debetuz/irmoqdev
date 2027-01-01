@@ -23,7 +23,7 @@ import (
 // Reliz posti rasmi: tayyor andoza, raqam esa yuborişda tegdan yoziladi - har reliz uçun rasm çizilmaydi.
 const (
 	coverCyr   = "docs/images/telegram/reliz_kirill.jpg"
-	coverLat   = "docs/images/telegram/reliz_lotin.jpg"
+	coverRus   = "docs/images/telegram/reliz_rus.jpg"
 	coverSince = "0.68.0" // oldingi postlar matnli çiqqan
 	coverFont  = "internal/printdoc/fonts/DejaVuSans-Bold.ttf"
 )
@@ -44,7 +44,7 @@ func (p *post) addCover() {
 		if version.Compare(ver, coverSince) < 0 {
 			return
 		}
-		p.image, p.imageLat = coverCyr, coverLat
+		p.image, p.image2 = coverCyr, coverRus
 	}
 	p.version = ver
 }

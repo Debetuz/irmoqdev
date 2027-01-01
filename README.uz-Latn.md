@@ -7,7 +7,7 @@
 <kbd><a href="README.en.md">English</a></kbd>
 </p>
 
-Yangiliklar va qöllanmalar: Telegram kanal [t.me/irmoqdev](https://t.me/irmoqdev)
+Yangiliklar: [har versiyada nima özgardi](docs/news/README.uz-Latn.md) · Telegram kanal [t.me/irmoqdev](https://t.me/irmoqdev) (özbekça va rusça)
 
 Go + [Tengo](https://github.com/d5/tengo) + PostgreSQL/SQLite platformasi: 1S:Predpriyatiyening
 biznes mantiğini (metamaʼlumot, registrlar, hujjatni ötkaziş, provodkalar) oçiq va SI-agentlar

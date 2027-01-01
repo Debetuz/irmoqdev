@@ -1441,8 +1441,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
   itself follows rule 5 above regardless.
 - Platform version lives in `version/version.go` (semver). When a set of
   user-visible platform features is finished, bump MINOR (fixes: PATCH),
-  add the section to `CHANGELOG.md` (the test in `version/` checks it) and
-  tag `vX.Y.Z`. The schema hash shown in the UI is the *configuration*
+  add the section to `CHANGELOG.md` (the test in `version/` checks it),
+  write the news in four languages in `telegram/vX.Y.Z.md`, run
+  `go run ./tools/tgpost -news` (`telegram/README.md`; the tests in
+  `tools/tgpost` check both) and tag `vX.Y.Z`. The schema hash shown in the UI is the *configuration*
   version, not the platform version.
 
 ## Repository layout

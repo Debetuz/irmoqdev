@@ -14,6 +14,8 @@ var readmeFiles = []string{"README.md", "README.uz-Latn.md", "README.ru.md", "RE
 
 var readmeLink = regexp.MustCompile(`\]\(([^)\s]+)\)|href="([^"]+)"`)
 
+var readmeLangExt = regexp.MustCompile(`\.(uz-Latn|ru|en)\.md$`)
+
 type readmeShape struct {
 	sections int      // "## " bölimlari
 	fences   []string // kod bloklarining tili, tartibi bilan
@@ -55,8 +57,8 @@ func readReadme(t *testing.T, name string) readmeShape {
 					t.Errorf("%s: havoladagi fayl yöq: %s", name, link)
 				}
 			}
-			// Qöllanmaning lotinça nusxasi asosiy nusxa bilan bir havola hisoblanadi.
-			s.links = append(s.links, strings.Replace(link, ".uz-Latn.md", ".md", 1))
+			// Qöllanma yoki yangilik sahifasining til nusxasi asosiysi bilan bir havola hisoblanadi.
+			s.links = append(s.links, readmeLangExt.ReplaceAllString(link, ".md"))
 		}
 	}
 	slices.Sort(s.links)

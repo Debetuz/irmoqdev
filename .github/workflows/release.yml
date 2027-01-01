@@ -52,9 +52,14 @@ jobs:
           $env:CC = $gcc
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Reliz matni (CHANGELOG bölimi)
+      - name: Reliz matni (tört tilda yangilik va CHANGELOG bölimi)
         shell: pwsh
         run: |
+          # 0.68.0 dan oldingi tegda (qölda qayta yiğiş) tgpost'da -notes yöq: faqat CHANGELOG bölimi.
+          if (Test-Path tools/tgpost/news.go) {
+            go run ./tools/tgpost -notes $env:TAG -out dist/notes.md
+            exit $LASTEXITCODE
+          }
           $ver = $env:TAG.TrimStart("v")
           $lines = Get-Content CHANGELOG.md -Encoding utf8
           $out = @(); $on = $false
@@ -69,7 +74,7 @@ jobs:
         with:
           fail_on_unmatched_files: ${{ github.event_name == 'push' }}   # fayl tuşib qolsa reliz jim çiqmasin (eski tegda Savdo yöq)
           tag_name: ${{ env.TAG }}
-          name: IRMOQ ${{ env.TAG }}
+          name: IrmoqDev ${{ env.TAG }}
           body_path: dist/notes.md
           files: |
             dist/irmoq-*-windows-amd64.zip

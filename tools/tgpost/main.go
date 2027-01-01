@@ -3,6 +3,8 @@
 //	tgpost -date 2026-12-28      şu sanaga belgilangan postlar
 //	tgpost -file 001-irmoqdev-nima  bitta post, sanasidan qatʼi nazar
 //	tgpost -release v0.59.0      telegram/v0.59.0.md; fayl bölmasa qisqa xabar
+//	tgpost -notes v0.68.0 -out dist/notes.md  GitHub relizi matni: tört tilda yangilik va CHANGELOG bölimi
+//	tgpost -news                 docs/news/ sahifalarini (tört til) postlardan qayta yiğadi
 //
 // Kalit faqat muhitdan: TELEGRAM_BOT_TOKEN; bölmasa heç narsa yuborilmaydi. Kanal: TELEGRAM_CHANNEL (@irmoqdev).
 package main
@@ -36,13 +38,23 @@ const (
 	now        = "hozir" // sana örnida: şu qator main'ga push qilinganda yuboriladi (telegram.yml), keyin takrorlanmaydi
 )
 
-// post - bitta post ikki yozuvda: cyr (özbek kirill) va lat (yangi lotin).
-// image, imageLat - şu yozuvdagi interfeys rasmi. ids - kanaldagi xabarlar raqami: post allaqaçon çiqqan bölsa yangisi
+// post - bitta yangilik tört tilda: cyr (özbek kirill), lat (yangi lotin), ru, en. Kanalga kirill va rusçasi ketadi, GitHub'ga
+// törttalasi. 2027-01-01 gaça çiqqan postlarda faqat cyr va lat bor, ular kanalda ham şunday turibdi.
+// image - kirill, image2 - ikkinçi xabardagi til (rus, eski postda lotin) interfeysi rasmi. ids - kanaldagi xabarlar raqami: post allaqaçon çiqqan bölsa yangisi
 // yuborilmaydi, şu xabarlar tuzatiladi.
 type post struct {
-	name, date, image, imageLat, cyr, lat string
-	version                               string // reliz posti: rasmga yoziladigan raqam
-	ids                                   []int
+	name, date, image, image2 string
+	cyr, lat, ru, en          string
+	version                   string // reliz posti: rasmga yoziladigan raqam
+	ids                       []int
+}
+
+// second - kanaldagi ikkinçi til.
+func (p post) second() string {
+	if p.ru != "" {
+		return p.ru
+	}
+	return p.lat
 }
 
 // message - Telegram'ga ketadigan bitta xabar.
@@ -53,12 +65,12 @@ type message struct {
 	id          int    // 0 - yangi xabar, aks holda tuzatiladigan xabar raqami
 }
 
-// messages - rasmsiz post bitta xabar. Rasmli post ikkita: kirill matni kirill interfeys rasmi bilan, keyin lotin matni
-// lotin interfeys rasmi bilan (bildirişnomasiz).
+// messages - rasmsiz post bitta xabar. Rasmli post ikkita: kirill matni kirill interfeys rasmi bilan, keyin ikkinçi til
+// öz interfeysi rasmi bilan (bildirişnomasiz).
 func (p post) messages() []message {
-	out := []message{{text: p.cyr + "\n\n➖➖➖\n\n" + p.lat}}
+	out := []message{{text: p.cyr + "\n\n➖➖➖\n\n" + p.second()}}
 	if p.image != "" {
-		out = []message{{text: p.cyr, image: p.image, version: p.version}, {text: p.lat, image: p.imageLat, version: p.version, silent: true}}
+		out = []message{{text: p.cyr, image: p.image, version: p.version}, {text: p.second(), image: p.image2, version: p.version, silent: true}}
 	}
 	for i := range min(len(out), len(p.ids)) {
 		out[i].id = p.ids[i]
@@ -70,12 +82,24 @@ func hasCyrillic(s string) bool {
 	return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Cyrillic, r) })
 }
 
-// parsePost - "sana:", "rasm:", "rasm_lotin:" va "xabar:" qatorlari, "---", kirill matn, "===", yangi lotin matn. Ikkala yozuv ham şart.
+// uzbekCyr - rus alifbosida yöq harflar: tillar tartibi adaşganini şundan bilamiz.
+func uzbekCyr(s string) bool { return strings.ContainsAny(s, "ўқғҳЎҚҒҲ") }
+
+// parsePost - "sana:", "rasm:", "rasm_rus:" va "xabar:" qatorlari, "---", keyin "===" bilan ajratilgan matnlar: özbek kirill,
+// yangi lotin, rus, ingliz. Ikki matnli (kirill, lotin) va "rasm_lotin:" li fayl - 2027-01-01 gaça çiqqan post.
 func parsePost(name, src string) (post, error) {
 	p := post{name: name}
 	head, body, ok := strings.Cut("\n"+strings.ReplaceAll(src, "\r\n", "\n"), "\n---\n")
 	if !ok {
 		return p, fmt.Errorf("%s: sarlavhadan keyin --- qatori yöq", name)
+	}
+	texts := strings.Split(body, "\n===\n")
+	for i := range texts {
+		texts[i] = strings.TrimSpace(texts[i])
+	}
+	second := "rasm_rus"
+	if len(texts) == 2 {
+		second = "rasm_lotin"
 	}
 	for _, line := range strings.Split(strings.TrimSpace(head), "\n") {
 		if line == "" { // sarlavhasiz post (reliz)
@@ -94,8 +118,8 @@ func parsePost(name, src string) (post, error) {
 			p.date = v
 		case "rasm":
 			p.image = v
-		case "rasm_lotin":
-			p.imageLat = v
+		case second:
+			p.image2 = v
 		case "xabar":
 			for _, x := range strings.Split(v, ",") {
 				id, err := strconv.Atoi(strings.TrimSpace(x))
@@ -105,16 +129,26 @@ func parsePost(name, src string) (post, error) {
 				p.ids = append(p.ids, id)
 			}
 		default:
-			return p, fmt.Errorf("%s: nomaʼlum qator %q (sana, rasm, rasm_lotin, xabar)", name, line)
+			return p, fmt.Errorf("%s: nomaʼlum qator %q (sana, rasm, %s, xabar)", name, line, second)
 		}
 	}
-	if (p.image == "") != (p.imageLat == "") {
-		return p, fmt.Errorf("%s: rasm (kirill interfeys) va rasm_lotin (lotin interfeys) birga beriladi", name)
+	if (p.image == "") != (p.image2 == "") {
+		return p, fmt.Errorf("%s: rasm (kirill interfeys) va %s birga beriladi", name, second)
 	}
-	cyr, lat, _ := strings.Cut(body, "\n===\n")
-	p.cyr, p.lat = strings.TrimSpace(cyr), strings.TrimSpace(lat)
+	p.cyr = texts[0]
+	switch len(texts) {
+	case 2:
+		p.lat = texts[1]
+	case 4:
+		p.lat, p.ru, p.en = texts[1], texts[2], texts[3]
+		if !hasCyrillic(p.ru) || uzbekCyr(p.ru) || p.en == "" || hasCyrillic(p.en) {
+			return p, fmt.Errorf("%s: uçinçi matn rusça, törtinçisi inglizça bölişi kerak", name)
+		}
+	default:
+		return p, fmt.Errorf("%s: %d ta matn bor, === bilan ajratilgan 4 ta kerak: özbek kirill, yangi lotin, rus, ingliz", name, len(texts))
+	}
 	if !hasCyrillic(p.cyr) || p.lat == "" || hasCyrillic(p.lat) {
-		return p, fmt.Errorf("%s: avval kirill, === qatoridan keyin yangi lotin matn kerak", name)
+		return p, fmt.Errorf("%s: birinçi matn özbek kirill, ikkinçisi yangi lotin bölişi kerak", name)
 	}
 	p.addCover()
 	return p, p.check()
@@ -172,11 +206,12 @@ func readAll(dir string) ([]post, error) {
 var (
 	boldRe = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
 	codeRe = regexp.MustCompile("`([^`\n]+)`")
+	linkRe = regexp.MustCompile(`\[([^\]\n]+)\]\((https?://[^)\s"]+)\)`)
 )
 
-// toHTML - **qalin** va `kod` Telegram HTML'iga, qolgani oddiy matn.
+// toHTML - **qalin**, `kod` va [matn](havola) Telegram HTML'iga, qolgani oddiy matn.
 func toHTML(s string) string {
-	s = html.EscapeString(s)
+	s = linkRe.ReplaceAllString(html.EscapeString(s), `<a href="$2">$1</a>`)
 	return codeRe.ReplaceAllString(boldRe.ReplaceAllString(s, "<b>$1</b>"), "<code>$1</code>")
 }
 
@@ -270,6 +305,18 @@ func (s sender) sendMessage(p message) error {
 	return nil
 }
 
+// plainRelease - telegram/ da fayli yöq reliz uçun qisqa xabar.
+func plainRelease(tag string) post {
+	ver, link := strings.TrimPrefix(tag, "v"), repoURL+"/releases/tag/"+tag
+	p := post{name: tag,
+		cyr: fmt.Sprintf("**IrmoqDev %s чиқди**\n\nЎзгаришлар рўйхати ва юклаб олиш: %s", ver, link),
+		lat: fmt.Sprintf("**IrmoqDev %s çiqdi**\n\nÖzgarişlar röyxati va yuklab oliş: %s", ver, link),
+		ru:  fmt.Sprintf("**Вышел IrmoqDev %s**\n\nСписок изменений и загрузка: %s", ver, link),
+		en:  fmt.Sprintf("**IrmoqDev %s is out**\n\nChange list and download: %s", ver, link)}
+	p.addCover()
+	return p
+}
+
 // pick - buyruqqa mos postlar.
 func pick(dir, date, file, release string) ([]post, error) {
 	switch {
@@ -279,11 +326,7 @@ func pick(dir, date, file, release string) ([]post, error) {
 	case release != "":
 		p, err := readPost(dir, release)
 		if errors.Is(err, os.ErrNotExist) {
-			ver, link := strings.TrimPrefix(release, "v"), repoURL+"/releases/tag/"+release
-			p, err = post{name: release,
-				cyr: fmt.Sprintf("**IrmoqDev %s чиқди**\n\nЎзгаришлар рўйхати ва юклаб олиш: %s", ver, link),
-				lat: fmt.Sprintf("**IrmoqDev %s çiqdi**\n\nÖzgarişlar röyxati va yuklab oliş: %s", ver, link)}, nil
-			p.addCover()
+			p, err = plainRelease(release), nil
 		}
 		return []post{p}, err
 	case date != "":
@@ -303,8 +346,21 @@ func run() error {
 	date := flag.String("date", "", "şu sanaga belgilangan postlar (YYYY-MM-DD)")
 	file := flag.String("file", "", "bitta post nomi")
 	release := flag.String("release", "", "reliz tegi (v0.59.0)")
+	notes := flag.String("notes", "", "GitHub relizi matni kerak bölgan teg (-out fayliga)")
+	out := flag.String("out", "", "-notes natijasi fayli")
+	news := flag.Bool("news", false, "docs/news/ sahifalarini qayta yiğiş")
 	root := flag.String("root", ".", "repozitoriy ildizi")
 	flag.Parse()
+	switch {
+	case *news:
+		return writeNews(*root)
+	case *notes != "":
+		text, err := releaseNotes(*root, *notes)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(*out, []byte(text), 0o644)
+	}
 	posts, err := pick(filepath.Join(*root, "telegram"), *date, *file, *release)
 	if err != nil {
 		return err

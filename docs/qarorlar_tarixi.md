@@ -7469,3 +7469,13 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   yozilmaydigan maydon esa formada faqat saqlangan qiymatni körsatadi. Aks holda forma saqlanmaydigan sonni va undan hisoblangan yig'indini körsatardi.
 - **Majburiy, lekin foydalanuvçi yoza olmaydigan** maʼlumotnoma maydonini `before_write` töldira oladi: u skriptdan keyin tekşiriladi.
 - **Skript va dataset muallifi oçgan qiymat** (O119) hozirça uning tanlovi: skript töliq yozuvni köradi, çunki hisob-kitob unga tayanadi.
+
+## Yangiliklar tört tilda: bitta manba, ikki joy (2027-01-01)
+
+- **Loyiha qarori.** GitHub'dagi har yangilik tört tilda (özbek kirill, yangi lotin, rus, ingliz), kanalda esa özbek kirill va rus. Avval kanalda
+  kirill va lotin edi, GitHub relizida faqat lotinça CHANGELOG bölimi turardi.
+- **Manba bitta - `telegram/` dagi post.** Kanal, reliz sahifasi va `docs/news/` şundan yiğiladi: alohida fayllarda tillar bir-biridan orqada qolardi.
+- **CHANGELOG tarjima qilinmaydi.** U dasturçi uçun batafsil (bitta versiya 100 qatorgaça), törtta nusxasi har relizda eng köp vaqt olardi. Reliz sahifasida
+  u yig'ilgan holda turadi; kengligi böyiça bölingan qatorlar biriktiriladi, çunki GitHub reliz matnida har qator oxirini yangi qator qiladi.
+- **`docs/news/` bugungi kunga bog'liq emas**: sanasi oxirgi relizdan keyingi post unga keyingi relizda tuşadi. Aks holda sahifa testi kun almaşişi bilan yiqilardi.
+- Sahifada va relizda loyiha nomi - IrmoqDev. Buyruq va fayl nomlari (`irmoq.exe`, `IRMOQ_...`) özgarmaydi.

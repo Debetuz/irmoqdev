@@ -7,7 +7,7 @@
 <kbd><a href="README.en.md">English</a></kbd>
 </p>
 
-Новости и руководства (на узбекском): Telegram-канал [t.me/irmoqdev](https://t.me/irmoqdev)
+Новости: [что нового в каждой версии](docs/news/README.ru.md) · Telegram-канал [t.me/irmoqdev](https://t.me/irmoqdev) (на узбекском и русском)
 
 Платформа на Go + [Tengo](https://github.com/d5/tengo) + PostgreSQL/SQLite, которая заново реализует
 бизнес-логику 1С:Предприятия (метаданные, регистры, проведение документов, проводки) в открытом виде,

@@ -20,21 +20,21 @@ func TestReleasePostHasCover(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const body = "---\nматн\n===\nmatn"
+	const body = "---\nматн\n===\nmatn\n===\nтекст\n===\ntext"
 	write("v0.68.0", body)
 	write("v0.67.0", body)
-	write("v0.69.0", "rasm: a.png\nrasm_lotin: b.png\n"+body)
-	write("v0.70.0", "---\n"+strings.Repeat("ў", maxCaption+1)+"\n===\nmatn")
+	write("v0.69.0", "rasm: a.png\nrasm_rus: b.png\n"+body)
+	write("v0.70.0", "---\n"+strings.Repeat("ў", maxCaption+1)+"\n===\nmatn\n===\nтекст\n===\ntext")
 	for name, want := range map[string]string{
-		"v0.68.0": coverCyr + "|" + coverLat + "|0.68.0", "v0.67.0": "||", "v0.69.0": "a.png|b.png|0.69.0",
-		"v9.9.9": coverCyr + "|" + coverLat + "|9.9.9", // faylsiz reliz
+		"v0.68.0": coverCyr + "|" + coverRus + "|0.68.0", "v0.67.0": "||", "v0.69.0": "a.png|b.png|0.69.0",
+		"v9.9.9": coverCyr + "|" + coverRus + "|9.9.9", // faylsiz reliz
 	} {
 		got, err := pick(dir, "", "", name)
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		if p := got[0]; p.image+"|"+p.imageLat+"|"+p.version != want {
-			t.Errorf("%s: %s|%s|%s, kutilgan %s", name, p.image, p.imageLat, p.version, want)
+		if p := got[0]; p.image+"|"+p.image2+"|"+p.version != want {
+			t.Errorf("%s: %s|%s|%s, kutilgan %s", name, p.image, p.image2, p.version, want)
 		}
 	}
 	if _, err := pick(dir, "", "", "v0.70.0"); err == nil || !strings.Contains(err.Error(), "ruxsat 1024") {
@@ -51,7 +51,7 @@ func rgba(src image.Image) *image.RGBA {
 // Raqam haqiqiy rasmning böş joyiga tuşadi: undan taşqarida heç narsa özgarmaydi.
 func TestCover(t *testing.T) {
 	root := filepath.Join("..", "..")
-	for _, name := range []string{coverCyr, coverLat} {
+	for _, name := range []string{coverCyr, coverRus} {
 		src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
@@ -114,12 +114,12 @@ func TestSendReleaseCover(t *testing.T) {
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer srv.Close()
-	p := post{name: "v0.68.0", cyr: "матн", lat: "matn"}
+	p := post{name: "v0.68.0", cyr: "матн", lat: "matn", ru: "текст", en: "text"}
 	p.addCover()
 	if err := (sender{base: srv.URL, token: "K", channel: "@kanal", root: root}).send(p); err != nil {
 		t.Fatal(err)
 	}
-	if want := "/botK/sendPhoto reliz_kirill.png png матн|/botK/sendPhoto reliz_lotin.png png matn"; strings.Join(got, "|") != want {
+	if want := "/botK/sendPhoto reliz_kirill.png png матн|/botK/sendPhoto reliz_rus.png png текст"; strings.Join(got, "|") != want {
 		t.Errorf("%s\nkutilgan %s", strings.Join(got, "|"), want)
 	}
 }

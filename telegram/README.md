@@ -1,6 +1,15 @@
-# Telegram kanal postlari
+# Yangiliklar: Telegram kanal va GitHub
 
-Kanal: https://t.me/irmoqdev. Bu papkadagi har fayl - bitta post. Yuboradi: `.github/workflows/telegram.yml` (`tools/tgpost`).
+Bu papkadagi har fayl - bitta yangilik, **tört tilda**: özbek kirill, yangi lotin, rus, ingliz (loyiha qarori, 2027-01-01).
+
+| Qayerda | Qaysi tilda | Kim qöyadi |
+|---|---|---|
+| Kanal https://t.me/irmoqdev | özbek kirill va rus | `.github/workflows/telegram.yml`, relizda `release.yml` |
+| GitHub relizi sahifasi | törttalasi, ostida CHANGELOG bölimi | `release.yml` (`tgpost -notes`) |
+| `docs/news/` sahifalari (README'dan havola) | törttalasi, har til öz sahifasida | `go run ./tools/tgpost -news`, natijasi commit qilinadi |
+
+Yangilik yozilgaç yoki tuzatilgaç `go run ./tools/tgpost -news` ni yuriting: `go test ./tools/tgpost` eskirgan sahifani aytadi.
+CHANGELOG özi faqat yangi lotinda qoladi.
 
 | Fayl | Qaçon yuboriladi |
 |---|---|
@@ -14,7 +23,7 @@ Kanal: https://t.me/irmoqdev. Bu papkadagi har fayl - bitta post. Yuboradi: `.gi
 ```
 sana: 2026-12-28
 rasm: docs/images/telegram/sotuv_kirill.png
-rasm_lotin: docs/images/telegram/sotuv_lotin.png
+rasm_rus: docs/images/telegram/sotuv_rus.png
 ---
 **Сарлавҳа**
 
@@ -23,16 +32,29 @@ rasm_lotin: docs/images/telegram/sotuv_lotin.png
 **Sarlavha**
 
 Matn. `buyruq` ham mumkin.
+===
+**Заголовок**
+
+Текст. `команда` тоже можно.
+===
+**Title**
+
+Text. A `command` works too.
 ```
 
-- Har post doim ikki yozuvda: avval özbek kirill, `===` qatoridan keyin yangi lotin. Bittasi yöq bölsa xato.
-- Rasmsiz post bitta xabar bölib ketadi (ikkala matn birga 4096 belgigaça). Rasmli post ikki xabar: kirill matni
-  va lotin matni, har biri öz rasmi bilan (matn 1024 belgigaça); lotini bildirişnomasiz.
-- **Reliz posti 0.68.0 dan boşlab rasmli:** `rasm` yozilmaydi, `reliz_kirill.jpg` va `reliz_lotin.jpg` andozasiga reliz raqamini
-  `tools/tgpost` tegdan özi yozadi. Şuning uçun har yozuvdagi matn 1024 belgidan oşmasin (`go test ./tools/tgpost` aytadi).
+- Matnlar tartibi özgarmaydi, orasida `===` qatori: özbek kirill, yangi lotin, rus, ingliz. Bittasi yöq yoki joyi almaşgan bölsa xato.
+  Ikki tilli fayllar (`v0.66.0` gaça va `001`-`003`) - qoidadan oldin çiqqan postlar, ularga tegilmaydi.
+- Kanalga kirill va rusçasi ketadi. Rasmsiz post bitta xabar (ikkala matn birga 4096 belgigaça). Rasmli post ikki xabar: kirill
+  va rusça matn, har biri öz rasmi bilan (matn 1024 belgigaça); rusçasi bildirişnomasiz. Lotin va inglizçada çegara yöq.
+- Rusça matnda «ё» örniga «е», hamma tilda uzun tire örniga oddiy «-».
+- GitHub'da `🔹` va `✅` bilan boşlangan qatorlar röyxatga aylanadi, `.../releases` havolasi bilan tugagan qator tuşib qoladi
+  (u sahifaning özida bor).
+- `docs/news/` ga reliz va sanali postlar tuşadi; sanasi oxirgi relizdan keyingi post keyingi reliz bilan qöşiladi. `sana: hozir`
+  va `qölda` postda sana yöq, u sahifaga tuşmaydi.
+- **Reliz posti 0.68.0 dan boşlab rasmli:** `rasm` yozilmaydi, `reliz_kirill.jpg` va `reliz_rus.jpg` andozasiga reliz raqamini
+  `tools/tgpost` tegdan özi yozadi. Şuning uçun kirill va rusça matn 1024 belgidan oşmasin (`go test ./tools/tgpost` aytadi).
   Körib çiqiş: `IRMOQ_COVER_DIR=<papka> go test -run TestCover ./tools/tgpost`. Andoza almaşsa, çiziq ostidagi joy böş qolsin.
-- `rasm` - kirill matn uçun, interfeys özbek kirillda; `rasm_lotin` - lotin matn uçun, interfeys yangi lotinda. Rusça
-  interfeys rasmi qöyilmaydi. Rasm yangi platformada yiğilgan dasturdan, öylab topilgan maʼlumot bilan olinadi.
+- `rasm` - kirill matn uçun, interfeys özbek kirillda; `rasm_rus` - rusça matn uçun, interfeys rusça. Rasm yangi platformada yiğilgan dasturdan, öylab topilgan maʼlumot bilan olinadi.
 - Post çiqqaç uni tuzatiş uçun `xabar:` qatoriga kanaldagi xabar raqamlari yoziladi (havola oxiridagi son:
   `t.me/irmoqdev/2`): rasmsiz postda bitta, rasmlida ikkita.
 - `go test ./tools/tgpost` hamma faylni tekşiradi.
