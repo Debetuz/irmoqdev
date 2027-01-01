@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -250,12 +251,21 @@ func (s *Server) handleOneCSyncAll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": errOneCBusy.Error(), "code": "duplicate"})
 		return
 	}
-	job := &onecAllJob{ID: uuid.NewString(), Source: name, DryRun: dry, Post: post, From: from, To: to, State: "running",
+	id := uuid.NewString()
+	ctx, end, err := s.beginBackground(r, "onec", name, id) // sörov tugasa ham davom etadi, dastur yopilişda kutadi
+	if err != nil {
+		if !dry {
+			s.onecBulk.Unlock()
+		}
+		writeError(w, err)
+		return
+	}
+	job := &onecAllJob{ID: id, Source: name, DryRun: dry, Post: post, From: from, To: to, State: "running",
 		Stage: "catalogs", Steps: 1 + len(docs), Started: time.Now(), Catalogs: []onecSyncReport{}, Documents: []*onecAllDocReport{}}
 	s.onecJobs.add(job)
-	// Fon ishi so'rov tugagach ham davom etadi: kontekst bekor qilinmaydi, foydalanuvchi va mijoz belgisi saqlanadi.
-	r2 := r.Clone(context.WithoutCancel(r.Context()))
+	r2 := r.Clone(ctx)
 	go func() {
+		defer end()
 		if !dry {
 			defer s.onecBulk.Unlock()
 		}
@@ -265,7 +275,11 @@ func (s *Server) handleOneCSyncAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string, docs []onecPlanDoc, docDefs []map[string]any) {
+	ctx := r.Context()
 	finish := func(state, msg string) {
+		if state == "failed" && errors.Is(context.Cause(ctx), errJobShutdown) {
+			msg = errJobShutdown.Error()
+		}
 		job.update(func() {
 			now := time.Now()
 			job.State, job.Stage, job.Current, job.Error, job.Finished = state, "done", "", msg, &now
@@ -276,7 +290,6 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 			finish("failed", fmt.Sprint("ichki xato: ", p))
 		}
 	}()
-	ctx := r.Context()
 	// 1) Ma'lumotnomalar.
 	run := &onecSyncRun{ids: map[string]map[string]string{}}
 	for _, n := range cats {
@@ -318,6 +331,10 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 		req := onecDocSyncReq{OneC: job.Source, Object: pd.Object, From: job.From, To: job.To, Defaults: docDefs[i], DryRun: job.DryRun, Post: job.Post}
 		base := 0
 		for round := 0; ; round++ {
+			if err := ctx.Err(); err != nil { // dastur yopilmoqda: olingan hujjatlar joyida, qolgani keyingi safar
+				finish("failed", err.Error())
+				return
+			}
 			out, err := s.onecDocSync(r, doc, req, func(done, total int) {
 				job.update(func() { job.CurDone, job.CurTotal = base+done, base+total })
 			})
@@ -335,6 +352,10 @@ func (s *Server) runOneCSyncAll(r *http.Request, job *onecAllJob, cats []string,
 			base += intOf(out["new"]) - remaining
 		}
 		job.update(func() { job.Step = 2 + i })
+	}
+	if err := ctx.Err(); err != nil {
+		finish("failed", err.Error())
+		return
 	}
 	finish("done", "")
 }

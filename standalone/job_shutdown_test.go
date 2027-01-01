@@ -236,3 +236,55 @@ func TestWaitUpdateExit(t *testing.T) {
 		t.Errorf("çegara: %v", d)
 	}
 }
+
+// runBackground - Slow işlovi foydalanuvçi sörovi bilan fonda boşlanadi va yopiliş paytida hali ketmoqda.
+func runBackground(t *testing.T, url string) {
+	t.Helper()
+	resp, err := http.Post(url+"/api/v1/processors/Slow/run", "application/json", strings.NewReader(`{"params":{}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var j map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&j); err != nil || resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("fon işi: %d %v %v", resp.StatusCode, j, err)
+	}
+	st, err := http.Get(fmt.Sprintf("%s/api/v1/background/%v", url, j["job"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Body.Close()
+	if err := json.NewDecoder(st.Body).Decode(&j); err != nil || j["state"] != "running" {
+		t.Fatalf("iş yopilişdan oldin tugadi - uni uzunroq qiling: %v %v", j, err)
+	}
+}
+
+// O92: foydalanuvçi boşlagan fon işi ham baza yopilişidan oldin tugaydi. Avval u kutilmasdi, natijasi yöqolardi.
+func TestRun_ShutdownWaitsForBackground(t *testing.T) {
+	for _, c := range []struct {
+		name, script string
+		grace        time.Duration
+		items        int
+	}{
+		{"kutiladi", "for i := 0; i < 10000000; i++ {}\ncatalogs.Items.add({title: \"fon\"})", time.Minute, 1},
+		{"ulgurmasa töxtatiladi", "catalogs.Items.add({title: \"fon\"})\nfor true {}", 50 * time.Millisecond, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			old := jobGrace
+			jobGrace = c.grace
+			defer func() { jobGrace = old }()
+			fs := everyMinute(c.script)
+			delete(fs, "scheduled/tick.yaml")
+			db := filepath.Join(testutil.TempDir(t), "app.db")
+			url, stop := startApp(t, fs, db)
+			runBackground(t, url)
+			if err := stop(); err != nil {
+				t.Fatalf("yopiliş: %v", err)
+			}
+			var n int
+			if err := openDB(t, db).DB().QueryRow("SELECT count(*) FROM catalog_items").Scan(&n); err != nil || n != c.items {
+				t.Errorf("yozilgan elementlar: %d %v, kutilgan %d", n, err, c.items)
+			}
+		})
+	}
+}

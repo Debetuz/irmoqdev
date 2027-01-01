@@ -7214,3 +7214,19 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
 - **`check.sh`**: oldingi uzilgan tekşiruvdan qolgan PostgreSQL yopilmasa testlar yuradi, lekin natija "yiqildi" böladi. Hook öçirişga
   tayyorlangan, nusxasi esa papkada qolgan faylni ham körinadi: tekşiruv nusxada (snapshot) boradi. Yangi qulf bilan birga eski
   versiyaning papkasi (`irmoq-check.lock`) ham olinadi: hali yangilanmagan worktree'dagi tekşiruv ham kutadi.
+
+## Dastur yopilganda fon işi (2027-01-01)
+
+O92, O80 ning davomi. Foydalanuvçi boşlagan fon işi (`api/bgjobs.go`) öz röyxatida edi, `Server.Shutdown` esa uni bilmasdi: baza iş ustida
+yopilar, işlov natijasi yöqolardi.
+
+- **Alohida kutiş emas, mavjud röyxat.** Fon işi ham `jobState.begin` dan ötadi: kutiş, muddat (`JobShutdownGrace`), bekor qiliş va
+  yopilayotganda rad etiş (503 `busy`) reglament işiniki bilan bir xil. «Dastur böşmi» (`IdleFor`) va «yangilaş mumkinmi»
+  (`WorkRunning`) ham faqat şu röyxatga qaraydi.
+- **1C bilan «hammasini sinxronlaş» ham kirdi**: reja bandida u yöq edi. U ketayotganda dastur özini böş deb hisoblab yopilişi yoki
+  yangilanişi mumkin edi. Yopilişda hujjatlar orasida töxtaydi: olingani joyida, qolgani keyingi safar olinadi.
+- **Eksport kutilmaydi, darhol bekor böladi**: fayli faqat xotirada, dastur bilan birga yöqoladi. Uni kutiş foydasiz.
+- **Qoralamalarni ötkaziş hujjatlar orasida töxtaydi**: boşlangan hujjat oxirigaça boradi, qolgani qoralama bölib turadi.
+- **Çegara**: fon işining holati xotirada, qayta işga tuşgandan keyin u röyxatda körinmaydi.
+- Test: `api/shutdown_test.go` (`TestShutdown_Background`, `_ExportStopsAtOnce`, `_OneCSyncAll`), `standalone/job_shutdown_test.go`
+  (`TestRun_ShutdownWaitsForBackground`).

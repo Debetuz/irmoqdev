@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -265,3 +266,90 @@ func TestDatasetRefresh_AtShutdown(t *testing.T) {
 }
 
 var _ storage.SettingsStore = (*jobStore)(nil)
+
+// O92: fon işlari yopilişda. Muddati ötgan işlov töxtatiladi va heç narsa yozmaydi, yangi fon işi boşlanmaydi.
+func TestShutdown_Background(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s; endlessProcessor(s) })
+	run := ts.URL + "/api/v1/processors/OpeningStock/run"
+	params := bgParams(t, ts)
+	resp, out := doJSON(t, http.MethodPost, run, params)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("run: %d %v", resp.StatusCode, out)
+	}
+	id := out["job"].(string)
+	waitJob(t, ts, id, func(j map[string]any) bool { return j["message"] == "aylanmoqda" })
+	if err := srv.shutdown(&http.Server{}, time.Second, time.Minute, 50*time.Millisecond, t.Logf); err == nil || !strings.Contains(err.Error(), "processor:OpeningStock") {
+		t.Errorf("tugamagan fon işi: %v", err)
+	}
+	if err := srv.Shutdown(&http.Server{}, time.Second, 10*time.Millisecond, t.Logf); err != nil {
+		t.Errorf("yopiliş: %v", err)
+	}
+	if _, j := doJSON(t, http.MethodGet, ts.URL+"/api/v1/background/"+id, nil); j["state"] != "canceled" {
+		t.Errorf("Shutdown iş tugamasdan qaytdi: %v", j)
+	}
+	if _, items := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/catalogs/Items", nil); len(items) != 0 {
+		t.Errorf("töxtatilgan iş yozmasligi kerak: %v", items)
+	}
+	for _, c := range []struct {
+		url  string
+		body any
+	}{{run, params}, {ts.URL + "/api/v1/reports/StockByItem/export", nil}} {
+		if resp, b := doJSON(t, http.MethodPost, c.url, c.body); resp.StatusCode != http.StatusServiceUnavailable || b["code"] != "busy" {
+			t.Errorf("yopilayotganda %s: %d %v", c.url, resp.StatusCode, b)
+		}
+	}
+	if srv.WorkRunning() {
+		t.Error("rad etilgan iş röyxatda qoldi")
+	}
+}
+
+// Eksport fayli faqat xotirada: dastur yopilsa u baribir yöqoladi, şuning uçun muddat kutilmaydi.
+func TestShutdown_ExportStopsAtOnce(t *testing.T) {
+	var srv *Server
+	testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s })
+	r := httptest.NewRequest(http.MethodPost, "/", nil)
+	if _, err := srv.startBgJob(r, bgKindExport, "StockByItem", func(ctx context.Context, _ *bgJob) (map[string]any, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	if err := srv.shutdown(&http.Server{}, time.Second, time.Minute, 30*time.Second, t.Logf); err != nil || time.Since(started) > 10*time.Second {
+		t.Errorf("yopiliş: %v, %v", err, time.Since(started))
+	}
+}
+
+// 1C bilan "hammasini sinxronlaş" ham fon işi: u ketayotganda dastur böş emas, yopilişda 1C javobi kutilmaydi.
+func TestShutdown_OneCSyncAll(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteSavdoWith(t, func(s *Server) { srv = s })
+	asked := make(chan struct{}, 100)
+	one := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { asked <- struct{}{}; <-r.Context().Done() }))
+	defer one.Close()
+	base := ts.URL + "/api/v1/onec/"
+	if resp, b := doJSON(t, http.MethodPut, base+"sources/buh", map[string]any{"url": one.URL + "/Buh"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ulaniş: %d %v", resp.StatusCode, b)
+	}
+	body := map[string]any{"from": "2026-02-01", "to": "2026-02-28"}
+	resp, b := doJSON(t, http.MethodPost, base+"sources/buh/sync-all", body)
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("sync-all: %d %v", resp.StatusCode, b)
+	}
+	<-asked
+	if !srv.WorkRunning() || srv.IdleFor() != 0 {
+		t.Error("sinxronlaş ketayotganda dastur böş deb körindi")
+	}
+	if err := srv.Shutdown(&http.Server{}, time.Second, 10*time.Millisecond, t.Logf); err != nil {
+		t.Errorf("yopiliş: %v", err)
+	}
+	if _, st := doJSON(t, http.MethodGet, fmt.Sprintf("%ssync-all/%v", base, b["job"]), nil); st["state"] != "failed" || !strings.Contains(fmt.Sprint(st["error"]), errJobShutdown.Error()) {
+		t.Errorf("sinxronlaş: %v %v", st["state"], st["error"])
+	}
+	for range 2 { // rad etilgan sörov sinxronlaş qulfini uşlab qolmaydi
+		if resp, b := doJSON(t, http.MethodPost, base+"sources/buh/sync-all", body); resp.StatusCode != http.StatusServiceUnavailable {
+			t.Errorf("yopilayotganda: %d %v", resp.StatusCode, b)
+		}
+	}
+}

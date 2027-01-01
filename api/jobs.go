@@ -51,7 +51,7 @@ type jobRun struct {
 
 type jobState struct {
 	mu       sync.Mutex
-	running  map[string]context.CancelCauseFunc // ketayotgan işlar; dataset yangilaş - "dataset:<Nom>"
+	running  map[string]context.CancelCauseFunc // ketayotgan işlar; dataset yangilaş - "dataset:<Nom>", fon işi - "<tur>:<obyekt>#<id>"
 	stopping bool                               // dastur yopilmoqda (shutdown.go)
 	mem      map[string]string                  // SettingsStore bo'lmaganda (test soxtalari)
 }

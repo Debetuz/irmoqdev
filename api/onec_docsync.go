@@ -256,6 +256,9 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		rv := &onecResolver{s: s, ctx: r.Context()}
 		ok := 0
 		for i, row := range fresh {
+			if r.Context().Err() != nil {
+				break
+			}
 			if progress != nil {
 				progress(i, len(fresh))
 			}
@@ -284,6 +287,9 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		posted := 0
 		touched := map[string]bool{}
 		for i, row := range fresh {
+			if r.Context().Err() != nil { // qolgan hujjatlar xato deb sanalmaydi: ular keyingi safar olinadi
+				break
+			}
 			if progress != nil {
 				progress(i, len(fresh))
 			}

@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Dastur yopilganda fon işi yöqolmaydi (O92).** Avval fondagi işlov, qoralamalarni ommaviy ötkaziş yoki 1C bilan «hammasini
+  sinxronlaş» ketayotganda dastur yopilsa, iş uzilib, natijasi yöqolardi. Endi dastur uning tugaşini 10 soniyagaça kutadi, ulgurmasa
+  töxtatadi: boşlangan yozuv oxirigaça boradi, hujjatlar faqat orasida töxtaydi. Hisobot eksporti kutilmaydi, uni qayta boşlaş
+  kerak. 1C bilan sinxronlaş ketayotganda dastur özini böş deb hisoblab yopilmaydi va yangilanmaydi.
+
 ## 0.67.0 (2027-01-01)
 
 **Yangi**

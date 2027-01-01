@@ -15,7 +15,7 @@ import (
 // Dasturni yopiş (O80, 2026-12-31): baza yopilişidan OLDIN boşlangan yozuvlar tugaydi. standalone.Run va server buyrug'i
 // (internal/apicmd) uçun bitta yöl.
 
-// JobShutdownGrace - ketayotgan reglament işiga tugaş uçun beriladigan muddat.
+// JobShutdownGrace - ketayotgan reglament va fon işiga tugaş uçun beriladigan muddat.
 const JobShutdownGrace = 10 * time.Second
 
 // answerGrace - iş tugagaç uning sörovi javobini yozib böliş uçun eng kam muddat.
@@ -27,10 +27,11 @@ var (
 	errWorkRunning  = errors.New("reglament yoki fon işi bajarilmoqda, tugaşini kuting")
 )
 
-// Shutdown - yangi sörov va işlarni töxtatadi, boşlanganini kutadi: oçiq sörovlarni grace, reglament işlarini jobGrace
-// (ikkalasi yopiliş boşlangan paytdan). Undan keyin iş bekor qilinadi: hisoblayotgan skript heç narsa yozmaydi, tarixda
-// sababi qoladi. Yozayotgani va qayta ötkaziş RepostShutdownWait gaça kutiladi: yarmida uzilsa hujjatlar ötkazilmagan holda
-// qoladi. Şundan keyin ham tugamagan iş bölsa - xato. Bazani çaqiruvçi yopadi.
+// Shutdown - yangi sörov va işlarni töxtatadi, boşlanganini kutadi: oçiq sörovlarni grace, reglament va fon işlarini jobGrace
+// (ikkalasi yopiliş boşlangan paytdan). Undan keyin iş bekor qilinadi: hisoblayotgan skript heç narsa yozmaydi, reglament
+// tarixida sababi qoladi. Eksport darhol bekor böladi: fayli xotirada, dastur bilan birga baribir yöqoladi. Yozayotgani va
+// qayta ötkaziş RepostShutdownWait gaça kutiladi: yarmida uzilsa hujjatlar ötkazilmagan holda qoladi. Şundan keyin ham
+// tugamagan iş bölsa - xato. Bazani çaqiruvçi yopadi.
 func (s *Server) Shutdown(hs *http.Server, grace, jobGrace time.Duration, logf func(string, ...any)) error {
 	return s.shutdown(hs, grace, jobGrace, RepostShutdownWait, logf)
 }
@@ -38,6 +39,7 @@ func (s *Server) Shutdown(hs *http.Server, grace, jobGrace time.Duration, logf f
 func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration, logf func(string, ...any)) error {
 	end := time.Now().Add(limit)
 	s.jobs().refuse()
+	s.bgJobs.cancelKind(bgKindExport)
 	stopJobs := time.AfterFunc(jobGrace, func() { s.jobs().cancelAll(errJobShutdown) })
 	defer stopJobs.Stop()
 	shut := func(grace time.Duration) error {
@@ -72,7 +74,7 @@ func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration,
 	return err
 }
 
-// unfinished - yopilişda kutiladigan işlar: reglament işlari, dataset yangilaş, hujjatlarni qayta ötkaziş.
+// unfinished - yopilişda kutiladigan işlar: reglament va fon işlari, dataset yangilaş, hujjatlarni qayta ötkaziş.
 func (s *Server) unfinished() []string {
 	out := s.jobs().names()
 	if s.RepostRunning() {
@@ -82,7 +84,7 @@ func (s *Server) unfinished() []string {
 }
 
 // WorkRunning - reglament, dataset, qayta ötkaziş yoki fon işi ketmoqda: dasturni yangilaş (qayta işga tuşiriş) mumkin emas.
-func (s *Server) WorkRunning() bool { return len(s.unfinished()) > 0 || s.bgJobs.busy() }
+func (s *Server) WorkRunning() bool { return len(s.unfinished()) > 0 }
 
 type jobCtxKey struct{}
 
@@ -113,6 +115,12 @@ func (st *jobState) begin(ctx context.Context, name string) (_ context.Context, 
 		delete(st.running, name)
 		st.mu.Unlock()
 	}, nil
+}
+
+// beginBackground - foydalanuvçi sörovi bilan fonda boşlangan iş (begin): sörov tugasa ham davom etadi, foydalanuvçi va
+// ruxsatlar ctx da qoladi. Bir xil iş bir neçta bölişi mumkin, şuning uçun nomida id ham bor.
+func (s *Server) beginBackground(r *http.Request, kind, object, id string) (context.Context, func(), error) {
+	return s.jobs().begin(context.WithoutCancel(r.Context()), kind+":"+object+"#"+id)
 }
 
 func (st *jobState) refuse() {
