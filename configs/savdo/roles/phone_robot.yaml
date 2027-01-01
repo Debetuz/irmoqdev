@@ -1,0 +1,20 @@
+kind: role
+name: PhoneRobot
+description: Телефон роботи (app.yaml phone_lines) - фақат сотиш учун керак бўлган маълумот; буюртма қораламасини ёзади
+synonyms: {ru: "Телефонный робот", uz-Cyrl: "Телефон роботи", uz-Latn: "Telefon roboti", en: "Phone robot"}
+# Robot bilan notaniş odam gaplaşadi (O148): qarz, tannarx, kirim hujjati, pul va hisobotlar bu rolda yöq.
+# hidden_fields qöyilmaydi - telefon liniyasi roli uni qabul qilmaydi.
+permissions:
+  catalogs:
+    Items: [read]
+    Units: [read]
+    ItemVariants: [read]
+    Warehouses: [read]
+    Counterparties: [read, write]   # raqam böyiça tanib oliş; yoziladigani faqat umumiy "Телефон: янги мижоз"
+  documents:
+    CustomerOrder: [write]   # faqat yangi qoralama; öqiy olmaydi
+  registers:
+    Stock: [read]
+    Reserves: [read]
+  info_registers:
+    Prices: [read]

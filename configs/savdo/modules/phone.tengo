@@ -1,0 +1,261 @@
+// Telefon roboti (processors/phone_*.yaml, O148) uçun umumiy hisob. Modul global'larni körmaydi - query, constants va
+// decimal argument bilan beriladi. Robot bilan kim gaplaşayotgani nomaʼlum (raqamni soxtalaştirsa böladi), şuning uçun
+// bu yerda qarz, tannarx, kirim hujjati va taʼminotçi umuman öqilmaydi: narx faqat "Tovar narxlari" registridan.
+
+text := import("text")
+variants := import("variants")
+
+// shared - tanilmagan va yaşirin raqamli hamma xaridorga bitta kontragent: notaniş odam maʼlumotnomani soxta yozuvlar
+// bilan töldirolmaydi. Kim ekani buyurtma izohida, xodim kerak bölsa haqiqiy kartoçka oçadi.
+shared := "Телефон: янги мижоз"
+
+find_limit := 10
+// Guruhlar sotilmaydi (Tovarlar ierarxik).
+items_sql := "SELECT i.id AS id, i.title AS title, i.unit.title AS unit FROM Catalog.Items AS i WHERE i.deleted = FALSE AND (i.is_group = FALSE OR i.is_group IS NULL)"
+
+blank := func(v) { return is_undefined(v) || v == "" }
+
+// cut - bitta qator, n belgigaça. Tengo'da len va kesma bayt böyiça: kirill harfi ortasidan bölinib qolardi.
+cut := func(s, n) {
+	if is_undefined(s) { return "" }
+	out := ""
+	i := 0
+	for c in text.join(text.fields(string(s)), " ") {
+		if i == n { break }
+		out += string(c)
+		i++
+	}
+	return out
+}
+
+runes := func(s) {
+	n := 0
+	for c in s { n++ }
+	return n
+}
+
+digits := func(s) {
+	out := ""
+	if is_undefined(s) { return out }
+	for c in s { if c >= '0' && c <= '9' { out += string(c) } }
+	return out
+}
+
+// same_number - oxirgi 9 raqam teng (+998 90 123 45 67 va 901234567).
+same_number := func(a, b) {
+	x := digits(a)
+	y := digits(b)
+	return len(x) >= 9 && len(y) >= 9 && x[len(x)-9:] == y[len(y)-9:]
+}
+
+// customers - raqami mos, öçirilmagan kontragentlar (umumiy "yangi mijoz" hisobga olinmaydi). LIKE - kiçraytiriş uçun:
+// raqam qanday yozilgan bölsa ham (probel, qavs, tire) oxirgi 9 raqami tartib bilan uçraydi.
+customers := func(query, phone) {
+	d := digits(phone)
+	if len(d) < 9 { return [] }
+	pattern := "%"
+	for c in d[len(d)-9:] { pattern += string(c) + "%" }
+	found := []
+	for r in query.run("SELECT x.id AS id, x.title AS title, x.phone AS phone FROM Catalog.Counterparties AS x WHERE x.deleted = FALSE AND x.phone LIKE &P AND x.title <> &S ORDER BY x.title", {P: pattern, S: shared}) {
+		if same_number(r.phone, phone) { found = append(found, r) }
+	}
+	return found
+}
+
+// setup - sotiş uçun sozlama: asosiy narx turi va ombor (asosiysi, u tanlanmagan bölsa yagonasi). Yetişmasa {problem}.
+setup := func(query, constants) {
+	if blank(constants.main_price_type) { return {problem: "Асосий нарх тури танланмаган: Созламалар -> Умумий созламалар -> Асосий нарх тури"} }
+	sql := "SELECT w.id AS id, w.org AS org FROM Catalog.Warehouses AS w WHERE w.deleted = FALSE"
+	found := []
+	if blank(constants.main_warehouse) {
+		found = query.run(sql + " LIMIT 2", {})
+	} else {
+		found = query.run(sql + " AND w.id = &Id", {Id: constants.main_warehouse})
+	}
+	if len(found) != 1 { return {problem: "Асосий омбор танланмаган: Созламалар -> Умумий созламалар -> Асосий омбор"} }
+	org := constants.main_organization
+	if constants.use_organizations == true && !blank(found[0].org) { org = found[0].org }
+	return {warehouse: found[0].id, org: org, price_type: constants.main_price_type}
+}
+
+unit := func(r) {
+	if blank(r.unit) { return "дона" }
+	return r.unit
+}
+
+// items - röyxat uçun birinçi n ta tovar.
+items := func(query, n) {
+	out := []
+	for r in query.run(items_sql + " ORDER BY i.title LIMIT " + string(n), {}) {
+		out = append(out, {id: r.id, title: cut(r.title, 80), unit: unit(r)})
+	}
+	return out
+}
+
+// prices - asosiy narx turidagi amaldagi narxlar {tovar: narx}. Narxi belgilanmagan (yoki 0) tovar natijada yöq: kirim
+// narxi + ustama olinmaydi - buning uçun robotga kirim hujjatlarini öqiş huquqi kerak bölardi.
+prices := func(query, decimal, type, ids) {
+	out := {}
+	if len(ids) == 0 { return out }
+	for r in query.run("SELECT p.item AS item, p.price AS price FROM InfoRegister.Prices.SliceLast(&Now, price_type = &T AND item IN (&Items)) AS p", {T: type, Items: ids}) {
+		if r.price > decimal("0") { out[r.item] = r.price }
+	}
+	return out
+}
+
+// free - böş qoldiq: ombordagi qoldiq minus xaridor buyurtmalari rezervi (buyurtma ötkazilişidagi tekşiruv bilan bir xil).
+free := func(query, decimal, shop, item) {
+	cond := "item = &I AND warehouse = &W"
+	args := {I: item, W: shop.warehouse}
+	if !blank(shop.org) {
+		cond += " AND org = &O"
+		args.O = shop.org
+	}
+	q := decimal("0")
+	for r in query.run("SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, " + cond + ") AS s", args) { q = q + r.q }
+	for r in query.run("SELECT s.quantity_balance AS q FROM Register.Reserves.Balance(NULL, " + cond + ") AS s", args) { q = q - r.q }
+	if q < decimal("0") { return decimal("0") }
+	return q
+}
+
+// fold - izlaş uçun: kiçik harf va öxşaş harflar bitta (mijoz gapini SI qanday yozişi nomaʼlum).
+fold := func(s) {
+	s = text.to_lower(s)
+	for p in [["ў", "у"], ["қ", "к"], ["ғ", "г"], ["ҳ", "х"], ["ё", "е"], ["ъ", ""], ["ь", ""], ["ʼ", ""], ["ʻ", ""], ["’", ""], ["‘", ""], ["'", ""]] {
+		s = text.replace(s, p[0], p[1], -1)
+	}
+	return s
+}
+
+// find - nomi böyiça izlaş: hamma söz uçrasa (tartibi farqsiz); bunday tovar bölmasa eng köp sözi mos kelganlari.
+// LIKE registrga sezgir, şuning uçun solişturiş şu yerda (birinçi 10000 tovar - query çegarasi).
+find := func(query, decimal, shop, wanted) {
+	words := text.fields(fold(wanted))
+	if len(words) == 0 { return {items: [], exact: false, more: false} }
+	full := []
+	part := []
+	best := 0
+	for r in query.run(items_sql + " ORDER BY i.title LIMIT 10000", {}) {
+		t := fold(r.title)
+		n := 0
+		long := false
+		for w in words {
+			if text.contains(t, w) {
+				n++
+				if runes(w) >= 3 { long = true }
+			}
+		}
+		if n == len(words) {
+			if len(full) <= find_limit { full = append(full, r) }
+		} else if long && n >= best {
+			if n > best {
+				best = n
+				part = []
+			}
+			if len(part) <= find_limit { part = append(part, r) }
+		}
+	}
+	exact := len(full) > 0
+	list := exact ? full : part
+	more := len(list) > find_limit
+	if more { list = list[:find_limit] }
+	ids := []
+	for r in list { ids = append(ids, r.id) }
+	price := prices(query, decimal, shop.price_type, ids)
+	out := []
+	for r in list {
+		line := {id: r.id, title: r.title, unit: unit(r), in_stock: free(query, decimal, shop, r.id) > decimal("0")}
+		if !is_undefined(price[r.id]) { line.price = price[r.id] }
+		out = append(out, line)
+	}
+	return {items: out, exact: exact, more: more}
+}
+
+// quote - butun buyurtma hisobi: asked = [{item, quantity}]. Bir tovar bir neçta qatorda kelsa jamlanadi (qoldiq umumiy
+// miqdor böyiça). ready - hamma qatorni buyurtma qilsa böladi. Miqdor va narx asosiy birlikda.
+quote := func(query, constants, decimal, shop, asked) {
+	zero := decimal("0")
+	ids := []
+	qty := {}
+	bad := {}
+	for a in asked {
+		q := decimal(string(a.quantity))
+		if is_undefined(qty[a.item]) {
+			ids = append(ids, a.item)
+			qty[a.item] = zero
+		}
+		if q <= zero { bad[a.item] = true } else { qty[a.item] = qty[a.item] + q }
+	}
+	info := {}
+	for r in query.run(items_sql + " AND i.id IN (&Ids)", {Ids: ids}) { info[r.id] = r }
+	price := prices(query, decimal, shop.price_type, ids)
+	varied := variants.with_variants(query, constants, ids)
+	total := zero
+	ready := len(ids) > 0
+	rows := []
+	for id in ids {
+		if is_undefined(info[id]) {
+			rows = append(rows, {item: id, problem: "not_found"})
+			ready = false
+			continue
+		}
+		q := qty[id]
+		row := {item: id, title: info[id].title, unit: unit(info[id]), quantity: q}
+		if bad[id] {
+			row.problem = "bad_quantity"
+		} else if varied[id] {
+			row.problem = "needs_seller"
+		} else if is_undefined(price[id]) {
+			row.problem = "no_price"
+		} else {
+			row.price = price[id]
+			left := free(query, decimal, shop, id)
+			if q > left {
+				row.problem = "not_enough"
+				row.available = left
+			} else {
+				row.amount = (q * price[id]).round(2)
+				total = total + row.amount
+			}
+		}
+		if !is_undefined(row.problem) { ready = false }
+		rows = append(rows, row)
+	}
+	return {rows: rows, total: total, ready: ready}
+}
+
+// reply_rows - quote natijasi SI ga: nom, miqdor, narx, summa va muammo. ref - call.ref (bazadagi id SI ga bormaydi).
+reply_rows := func(ref, quoted) {
+	out := []
+	for r in quoted {
+		if r.problem == "not_found" {
+			out = append(out, {problem: r.problem})
+			continue
+		}
+		line := {item: ref("Catalog.Items", r.item), name: r.title, unit: r.unit, quantity: string(r.quantity)}
+		for k in ["price", "amount", "available"] { if !is_undefined(r[k]) { line[k] = string(r[k]) } }
+		if !is_undefined(r.problem) { line.problem = r.problem }
+		out = append(out, line)
+	}
+	return out
+}
+
+// offer_of - platforma saqlaydigan taklif: yoziş asbobi aynan şuni oladi va qayta hisoblab solişturadi.
+offer_of := func(q) {
+	rows := []
+	for r in q.rows { rows = append(rows, {item: r.item, quantity: string(r.quantity), price: string(r.price), amount: string(r.amount)}) }
+	return {rows: rows, total: string(q.total)}
+}
+
+// same_offer - hozirgi hisob mijozga aytilgan taklif bilan bir xilmi.
+same_offer := func(q, offered) {
+	if !q.ready || string(q.total) != offered.total || len(q.rows) != len(offered.rows) { return false }
+	for i, r in offer_of(q).rows {
+		o := offered.rows[i]
+		if r.item != o.item || r.quantity != o.quantity || r.price != o.price || r.amount != o.amount { return false }
+	}
+	return true
+}
+
+export {shared: shared, cut: cut, digits: digits, same_number: same_number, customers: customers, setup: setup,
+	items: items, find: find, quote: quote, reply_rows: reply_rows, offer_of: offer_of, same_offer: same_offer}

@@ -1,0 +1,12 @@
+kind: processor
+name: PhoneQuote
+synonyms: {ru: "Телефонный робот: расчёт", uz-Cyrl: "Телефон роботи: ҳисоб", uz-Latn: "Telefon roboti: hisob", en: "Phone robot: quote"}
+# Telefon asbobi (offer: true): butun buyurtmaning narxi, summasi va böş qoldiği. Hamma qatorni buyurtma qilsa bölsagina
+# taklif beriladi - platforma uni saqlaydi va mijoz javobidan keyin yoziş asbobiga aynan şuni beradi.
+script_inline: |
+  phone := import("phone")
+  shop := phone.setup(query, constants)
+  if !is_undefined(shop.problem) { reject("the shop is not set up; say that the seller will call back") }
+  q := phone.quote(query, constants, decimal, shop, call.rows)
+  call.reply({rows: phone.reply_rows(call.ref, q.rows), total: string(q.total), ready: q.ready})
+  if q.ready { call.offer(phone.offer_of(q)) }

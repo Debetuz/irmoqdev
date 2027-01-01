@@ -1,0 +1,73 @@
+kind: processor
+name: PhoneOrder
+synonyms: {ru: "Телефонный робот: заказ", uz-Cyrl: "Телефон роботи: буюртма", uz-Latn: "Telefon roboti: buyurtma", en: "Phone robot: order"}
+# Telefon asbobi (needs_offer: true): mijoz rozi bölgan taklifdan xaridor buyurtmasi QORALAMASI. Ötkazmaydi: xodim tekşiradi.
+# Narx yoki qoldiq özgargan bölsa heç narsa yozilmaydi - yangi summa aytiladi.
+params:
+  - name: name
+    synonyms: {ru: "Имя покупателя, как он назвался", uz-Cyrl: "Харидор ўзи айтган исм", uz-Latn: "Xaridor özi aytgan ism", en: "Name the customer told"}
+    type: string
+    length: 200
+    optional: true
+  - name: phone
+    synonyms: {ru: "Номер для обратного звонка, названный покупателем", uz-Cyrl: "Харидор айтган қайта қўнғироқ рақами", uz-Latn: "Xaridor aytgan qayta qönğiroq raqami", en: "Call-back number told by the customer"}
+    type: string
+    length: 50
+    optional: true
+  - name: due
+    synonyms: {ru: "Желаемое время доставки", uz-Cyrl: "Истаган етказиш вақти", uz-Latn: "Istagan yetkaziş vaqti", en: "Wanted delivery time"}
+    type: string
+    length: 200
+    optional: true
+script_inline: |
+  phone := import("phone")
+  text := import("text")
+  shop := phone.setup(query, constants)
+  if !is_undefined(shop.problem) { reject("the shop is not set up; say that the seller will call back") }
+  q := phone.quote(query, constants, decimal, shop, call.offered.rows)
+  hidden := len(phone.digits(call.phone)) < 9
+  told := phone.cut(params.phone, 50)
+  if !phone.same_offer(q, call.offered) {
+    call.reply({rows: phone.reply_rows(call.ref, q.rows), total: string(q.total), ready: q.ready,
+      note: q.ready ? "the price or stock has changed" : "nothing was saved: tell the problem and call PhoneQuote again"})
+    if q.ready { call.offer(phone.offer_of(q)) }
+  } else if hidden && len(phone.digits(told)) < 7 {
+    // Yaşirin raqam: xodim qayta qönğiroq qila olmaydi. Rozilik küçda qoladi.
+    call.reply({need: "ask for a phone number to call back, repeat it once, then call PhoneOrder with it as phone"})
+  } else {
+    // Tanilgan xaridor - faqat operator raqami bitta kontragentga mos kelsa. Aks holda umumiy "yangi mijoz": oğzaki aytilgan
+    // ism va raqam boyiça heç kim tanilmaydi va yangi kartoçka oçilmaydi.
+    found := phone.customers(query, call.phone)
+    customer := ""
+    if len(found) == 1 {
+      customer = found[0].id
+    } else {
+      same := query.run("SELECT x.id AS id FROM Catalog.Counterparties AS x WHERE x.deleted = FALSE AND x.title = &T LIMIT 1", {T: phone.shared})
+      customer = len(same) > 0 ? same[0].id : catalogs.Counterparties.add({title: phone.shared})
+    }
+
+    // Izoh 500 belgi: ogohlantiriş boşida, kesilsa oxiri kesiladi.
+    note := []
+    if call.test { note = append(note, "СИНОВ (микрофон орқали)") }
+    if len(found) == 1 && told != "" && !phone.same_number(told, found[0].phone) {
+      note = append(note, "ДИҚҚАТ: айтилган рақам карточкадагидан бошқа - карточкадаги рақамга қўнғироқ қилинг")
+    }
+    if len(found) > 1 {
+      names := []
+      for f in found { names = append(names, f.title) }
+      note = append(note, "Бу рақам бир нечта контрагентда: " + phone.cut(text.join(names, ", "), 120))
+    }
+    name := phone.cut(params.name, 60)
+    if name != "" { note = append(note, "Исми (ўзи айтган): " + name) }
+    note = append(note, "Рақам (оператордан): " + (call.phone == "" ? "яширин" : call.phone))
+    if told != "" { note = append(note, "Қайта қўнғироқ учун айтган рақами: " + told) }
+    due := phone.cut(params.due, 100)
+    if due != "" { note = append(note, "Муддат: " + due) }
+    answer := phone.cut(call.answer, 100)
+    if answer != "" { note = append(note, "Мижоз жавоби: " + answer) }
+
+    header := {customer: customer, warehouse: shop.warehouse, price_type: shop.price_type, comment: phone.cut(text.join(note, "; "), 500)}
+    if !is_undefined(shop.org) && shop.org != "" { header.org = shop.org }
+    documents.CustomerOrder.add({header: header, sections: {rows: phone.offer_of(q).rows}})
+    call.reply({total: string(q.total)})
+  }
