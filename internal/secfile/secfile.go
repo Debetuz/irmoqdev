@@ -33,7 +33,9 @@ func Check(path string) error {
 func WriteLike(path, model string, data []byte) error {
 	tmp := path + ".tmp"
 	// Ruxsat maʼlumotdan OLDIN qöyiladi: fayl oçiq holda bir lahza ham turmasin. Eski .tmp qolgan bölsa uning ruxsatlari ham.
-	_ = os.Remove(tmp)
+	if st, err := os.Lstat(tmp); err == nil && !st.IsDir() {
+		_ = os.Remove(tmp)
+	}
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
