@@ -7754,3 +7754,14 @@ xato bilan butun ofisni taşqarida qoldirardi. Loyiha qarori - ikkala yöl ham:
 - Bayroqsiz holatda hujumçi bitta hisobni nomi böyiça töxtatib turişi va köp hisobga bittadan parol sinaşi mumkin. Internetga oçilgan
   baza uçun bayroqni yozing va ikki bosqiçli kirişni yoqing.
 - Foydalanuvçi yaratilmagan bazaga proksi orqali kiriş avvalgidek rad etiladi (`lanGuard`): bayroq bunga taʼsir qilmaydi.
+
+## SSO kirişi uni boşlagan brauzerga bog'langan (2027-01-02)
+
+Sessiya tokeni manzilda (`#oidc_token=...`) qaytardi va sahifa uni sözsiz qabul qilardi: begona odam öz tokeni bilan havola yuborsa, oçgan
+kişi sezdirmay uning hisobiga ötib qolardi va yozganlari öşa hisobga tuşardi. Boşlangan, lekin tugallanmagan kiriş havolasi bilan ham şunday.
+
+- Kiriş boşlanganda brauzerga faqat SSO yöllariga yuboriladigan, skriptga körinmaydigan cookie beriladi; IdP'dan qaytiş şu cookie bilan
+  kelişi şart. Token manzilga yozilmaydi: sahifa uni `POST /api/v1/auth/oidc/session` bilan bir marta oladi.
+- Sahifa boşqa nom bilan oçilgan bölsa (`localhost`, IdP esa domenga qaytaradi), kiriş avval `redirect_url` dagi manzilga ötadi: cookie
+  öşa yerda kerak. Proksi `Host` ni almaştirsa aylanib qolmasligi uçun bu bir marta qilinadi.
+- Sahifa xotirasidagi belgi (sessionStorage) tanlanmadi: IdP portalidagi tugma kirişni töğridan-töğri boşlaydi, sahifa bundan bexabar.

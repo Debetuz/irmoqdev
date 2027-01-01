@@ -1,12 +1,4 @@
 "use strict";
-// SSO (OIDC): server kirishdan keyin tokenni `#oidc_token=...` bilan qaytaradi — saqlab, manzildan olib tashlaymiz.
-(function () {
-  const m = /^#oidc_token=(.+)$/.exec(location.hash);
-  if (!m) return;
-  try { localStorage.setItem("irmoq_token", decodeURIComponent(m[1])); } catch (x) { /* saqlab bo'lmadi */ }
-  history.replaceState(null, "", location.pathname + location.search + "#/");
-})();
-
 // IRMOQ o'rnatilgan veb-interfeysi (2026-09-14).
 //
 // Butun interfeys sxemadan quriladi: GET /api/v1/metadata javobidagi maydon
@@ -13995,7 +13987,19 @@ function liveStaleBanner() {
   $main.prepend(bar);
 }
 
+// takeSSO - SSO kirişidan qaytiş (`#sso`): tokenni server faqat kirişni boşlagan brauzerga beradi (api/oidc.go). Begona havolada
+// javob 401 - joriy kiriş özgarmaydi.
+async function takeSSO() {
+  if (location.hash !== "#sso") return;
+  history.replaceState(null, "", location.pathname + location.search + "#/");
+  try {
+    const r = await fetch("/api/v1/auth/oidc/session", { method: "POST" });
+    if (r.ok) localStorage.setItem("irmoq_token", (await r.json()).token);
+  } catch { /* kiriş sahifasi çiqadi */ }
+}
+
 async function init() {
+  await takeSSO();
   await initI18n();
   setupLanguageSelect();
   setupZoom();

@@ -82,6 +82,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   127.0.0.1` yozilsa, çeklov har mijozning öz manzili böyiça işlaydi - internetga oçilgan baza uçun şu tavsiya etiladi.
 - **Boşqa odamning xato matni oçilmaydi (O164).** Xato kodini (`E-3F7A2C`) bilgan yoki taxmin qilgan har qanday foydalanuvçi «Xato haqida xabar beriş»
   orqali boşqa xodimning xato matnini öqiy olardi. Endi uni faqat xatoni olgan foydalanuvçi va administrator köradi.
+- **Havola orqali begona hisobga kiritib qöyiş yopildi (O165).** `#oidc_token=...` li havolani oçgan odam sezdirmay boşqa hisobga ötib qolardi, SSO
+  sozlanmagan bölsa ham. Endi SSO kirişi faqat uni boşlagan brauzerda tugaydi, token manzilda körinmaydi. `oidc.json` ni özgartiriş kerak emas.
 
 ## 0.69.0 (2027-01-02)
 

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -73,6 +74,25 @@ func (f *fakeIdP) sign(claims map[string]any) string {
 	return head + "." + body + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
+// ssoBrowser - alohida brauzer: cookie saqlaydi, yönaltirişga özi ergaşmaydi.
+func ssoBrowser() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// ssoSession - sahifa kirişdan keyin oladigan token.
+func ssoSession(t *testing.T, c *http.Client, base string) (int, string) {
+	t.Helper()
+	resp, err := c.Post(base+"/api/v1/auth/oidc/session", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var m map[string]string
+	_ = json.NewDecoder(resp.Body).Decode(&m)
+	return resp.StatusCode, m["token"]
+}
+
 func TestOIDC_Flow(t *testing.T) {
 	dir := t.TempDir()
 	authPath := filepath.Join(dir, "auth.json")
@@ -88,7 +108,7 @@ func TestOIDC_Flow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "oidc.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	noRedirect := ssoBrowser()
 
 	// Status: yoqilgan.
 	if _, st := rbacCall(t, "GET", base+"/api/v1/auth/oidc/status", "", nil); st["enabled"] != true || st["name"] != "Test SSO" {
@@ -132,12 +152,30 @@ func TestOIDC_Flow(t *testing.T) {
 	rbacCall(t, "POST", base+"/api/v1/users", "", map[string]any{"name": "boss", "password": "correct-horse-1"})
 	admin := rbacLogin(t, base, "boss", "correct-horse-1")
 
-	// 1) To'g'ri oqim: auto_create -> Storekeeper roli, token fragment'da.
+	// Boşqa brauzer: begona odam boşlagan kiriş havolasi uning hisobiga kiritib qöymaydi (O165).
+	stranger := noRedirect
+	victim := ssoBrowser()
+	link := start()
+	noRedirect = victim
+	if r := callback(link, "good-code"); r.StatusCode != http.StatusBadRequest {
+		t.Errorf("begona havola: %d %s", r.StatusCode, r.Header.Get("Location"))
+	}
+	noRedirect = stranger
+
+	// 1) To'g'ri oqim: auto_create -> Storekeeper roli, tokenni faqat şu brauzer, bir marta oladi; manzilda token yöq.
 	r := callback(start(), "good-code")
-	if r.StatusCode != http.StatusFound || !strings.HasPrefix(r.Header.Get("Location"), "/#oidc_token=") {
+	if r.StatusCode != http.StatusFound || r.Header.Get("Location") != "/#sso" {
 		t.Fatalf("callback: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
-	tok, _ := url.QueryUnescape(strings.TrimPrefix(r.Header.Get("Location"), "/#oidc_token="))
+	for _, c := range []*http.Client{victim, http.DefaultClient} {
+		if code, got := ssoSession(t, c, base); code != http.StatusUnauthorized || got != "" {
+			t.Errorf("token boşqa brauzerga berildi: %d", code)
+		}
+	}
+	_, tok := ssoSession(t, noRedirect, base)
+	if code, again := ssoSession(t, noRedirect, base); code != http.StatusUnauthorized || again != "" {
+		t.Errorf("token ikkinçi marta berildi: %d", code)
+	}
 	if _, me := rbacCall(t, "GET", base+"/api/v1/auth/me", tok, nil); me["name"] != "ali@example.com" || me["admin"] != false {
 		t.Errorf("me: %v", me)
 	}
@@ -184,6 +222,34 @@ func TestOIDC_Flow(t *testing.T) {
 	idp.claim = map[string]any{"email": "ali@example.com", "email_verified": true}
 	if r := callback(start(), "good-code"); r.StatusCode != http.StatusForbidden {
 		t.Errorf("bloklangan: %d", r.StatusCode)
+	}
+}
+
+// Sahifa boşqa nom bilan oçilsa (localhost), kiriş IdP qaytaradigan manzilda boşlanadi: cookie öşa yerda kerak.
+func TestOIDC_CanonicalHost(t *testing.T) {
+	idp := newFakeIdP(t)
+	dir := t.TempDir()
+	ts := testServerSQLiteDemoWith(t, nil, func(s *Server) { s.AuthPath = filepath.Join(dir, "auth.json") })
+	raw, _ := json.Marshal(map[string]any{"issuer": idp.srv.URL, "client_id": "irmoq", "redirect_url": "https://erp.example/api/v1/auth/oidc/callback"})
+	if err := os.WriteFile(filepath.Join(dir, "oidc.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) *http.Response {
+		t.Helper()
+		resp, err := ssoBrowser().Get(ts.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	const here = "/api/v1/auth/oidc/login?here=1"
+	if r := get("/api/v1/auth/oidc/login"); r.Header.Get("Location") != "https://erp.example"+here {
+		t.Errorf("asosiy manzilga ötmadi: %s", r.Header.Get("Location"))
+	}
+	r := get(here) // proksi Host'ni almaştirgan: aylanib qolmaydi
+	if !strings.HasPrefix(r.Header.Get("Location"), idp.srv.URL+"/authorize") || len(r.Cookies()) != 1 || !r.Cookies()[0].Secure || !r.Cookies()[0].HttpOnly {
+		t.Errorf("%s %v", r.Header.Get("Location"), r.Cookies())
 	}
 }
 

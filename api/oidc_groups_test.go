@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -30,7 +29,7 @@ func TestOIDC_GroupRoleMap(t *testing.T) {
 	rbacCall(t, "POST", base+"/api/v1/users", "", map[string]any{"name": "boss", "password": "correct-horse-1"})
 	admin := rbacLogin(t, base, "boss", "correct-horse-1")
 
-	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	noRedirect := ssoBrowser()
 	sso := func(groups any) int {
 		t.Helper()
 		idp.claim = map[string]any{"email": "g@example.com", "email_verified": true, "groups": groups}
@@ -46,7 +45,7 @@ func TestOIDC_GroupRoleMap(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		if resp.StatusCode == http.StatusFound && strings.HasPrefix(resp.Header.Get("Location"), "/#oidc_token=") {
+		if resp.StatusCode == http.StatusFound && resp.Header.Get("Location") == "/#sso" {
 			return http.StatusOK
 		}
 		return resp.StatusCode

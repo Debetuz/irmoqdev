@@ -417,6 +417,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/auth/oidc/status", s.handleOIDCStatus)
 	mux.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
 	mux.HandleFunc("GET /api/v1/auth/oidc/callback", s.handleOIDCCallback)
+	mux.HandleFunc("POST /api/v1/auth/oidc/session", s.handleOIDCSession)
 	mux.HandleFunc("POST /api/v1/auth/totp/setup", s.withAuth(s.handleTOTPSetup))
 	mux.HandleFunc("POST /api/v1/auth/totp/enable", s.withAuth(s.handleTOTPEnable))
 	mux.HandleFunc("POST /api/v1/auth/totp/disable", s.withAuth(s.handleTOTPDisable))

@@ -34,7 +34,9 @@ import (
 //
 // Oqim: GET /auth/oidc/login -> IdP -> GET /auth/oidc/callback (kod almashinuvi, ID token imzosi RS256 + JWKS,
 // iss/aud/exp/nonce tekshiruvi) -> mavjud foydalanuvchi (nomi = username_claim) YOKI auto_create bo'lsa default_roles
-// bilan yangi (parolsiz: Hash bo'sh — parol bilan kirib bo'lmaydi) -> sessiya tokeni UI'ga `#oidc_token=` orqali.
+// bilan yangi (parolsiz: Hash bo'sh — parol bilan kirib bo'lmaydi) -> sessiya tokeni
+// UI'ga POST /auth/oidc/session javobida. Oqim uni boşlagan brauzerga cookie bilan bog'langan (O165): aks holda begona havola odamni
+// boşqa hisobga sezdirmay kiritib qöyardi. Token manzilda uzatilmaydi.
 // Ruxsatlar baribir IRMOQ rollari bilan (RBAC/RLS); SSO faqat "kim ekanini" tasdiqlaydi.
 // Bloklangan (disabled) foydalanuvchi SSO bilan ham kira olmaydi. Autentifikatsiya yoqilmagan (foydalanuvchilar
 // yo'q) bo'lsa SSO rad etiladi — birinchi foydalanuvchi (admin) parol bilan yaratiladi.
@@ -102,12 +104,31 @@ func (s *Server) loadOIDC() (*oidcConfig, error) {
 
 type oidcFlow struct {
 	verifier, nonce string
+	browser         string // oqimni boşlagan brauzer (oidcCookie)
 	expires         time.Time
+}
+
+// oidcDone - tugagan kiriş: shu brauzerning sahifasi sessiyani bir marta olib ketadi.
+type oidcDone struct {
+	token   string
+	expires time.Time
+}
+
+// oidcCookie - brauzer belgisi; faqat SSO yöllariga yuboriladi va skriptga körinmaydi.
+const oidcCookie = "irmoq_sso"
+
+func oidcBrowser(r *http.Request) string {
+	c, err := r.Cookie(oidcCookie)
+	if err != nil || len(c.Value) < 20 {
+		return ""
+	}
+	return c.Value
 }
 
 type oidcState struct {
 	mu    sync.Mutex
 	flows map[string]oidcFlow
+	done  map[string]oidcDone // kalit - brauzer belgisi
 
 	discMu sync.Mutex
 	disc   *oidcDiscovery
@@ -289,10 +310,30 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "SSO sozlanmagan", http.StatusNotFound)
 		return
 	}
+	back, err := url.Parse(c.RedirectURL)
+	if err != nil {
+		http.Error(w, "redirect_url: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Sahifa boşqa nom bilan oçilgan (localhost, IdP esa domenga qaytaradi): cookie qaytiş manzilida qolişi uçun avval öşa yerga.
+	// Proksi Host'ni almaştirgan bölişi mumkin, şuning uçun faqat bir marta.
+	if !strings.EqualFold(back.Host, r.Host) && !r.URL.Query().Has("here") {
+		http.Redirect(w, r, back.Scheme+"://"+back.Host+"/api/v1/auth/oidc/login?here=1", http.StatusFound)
+		return
+	}
 	d, err := s.oidcDiscover(r.Context(), c)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
+	}
+	browser := oidcBrowser(r)
+	if browser == "" {
+		if browser, err = randToken(24); err != nil {
+			http.Error(w, "tasodifiy qiymat olinmadi", http.StatusInternalServerError)
+			return
+		}
+		// Lax: IdP'dan qaytiş boşqa saytdan keladi, Strict cookie u yerda yuborilmaydi.
+		http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: browser, Path: "/api/v1/auth/oidc", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: back.Scheme == "https"})
 	}
 	state, err1 := randToken(24)
 	nonce, err2 := randToken(24)
@@ -311,7 +352,7 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 			delete(s.oidc.flows, k)
 		}
 	}
-	s.oidc.flows[state] = oidcFlow{verifier: verifier, nonce: nonce, expires: now.Add(10 * time.Minute)}
+	s.oidc.flows[state] = oidcFlow{verifier: verifier, nonce: nonce, browser: browser, expires: now.Add(10 * time.Minute)}
 	s.oidc.mu.Unlock()
 
 	ch := sha256.Sum256([]byte(verifier))
@@ -347,7 +388,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	flow, ok := s.oidc.flows[q.Get("state")]
 	delete(s.oidc.flows, q.Get("state")) // bir martalik
 	s.oidc.mu.Unlock()
-	if !ok || s.loginNow().After(flow.expires) || q.Get("code") == "" {
+	if !ok || flow.browser != oidcBrowser(r) || s.loginNow().After(flow.expires) || q.Get("code") == "" {
 		oidcFail(w, http.StatusBadRequest, "state yaroqsiz yoki muddati o'tgan")
 		return
 	}
@@ -472,7 +513,19 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recheckLive() // guruhlardan kelgan rol özgargan bölişi mumkin
-	http.Redirect(w, r, "/#oidc_token="+url.QueryEscape(token), http.StatusFound)
+	s.oidc.mu.Lock()
+	if s.oidc.done == nil {
+		s.oidc.done = map[string]oidcDone{}
+	}
+	now := s.loginNow()
+	for k, x := range s.oidc.done {
+		if now.After(x.expires) {
+			delete(s.oidc.done, k)
+		}
+	}
+	s.oidc.done[flow.browser] = oidcDone{token: token, expires: now.Add(time.Minute)}
+	s.oidc.mu.Unlock()
+	http.Redirect(w, r, "/#sso", http.StatusFound)
 }
 
 // mapGroupRoles — ID token'dagi guruhlar (matn yoki matnlar massivi) -> IRMOQ rollari (takrorsiz, tartiblangan).
@@ -509,4 +562,19 @@ func (s *Server) mapGroupRoles(c *oidcConfig, claims map[string]any) ([]string, 
 	}
 	sort.Strings(roles)
 	return roles, nil
+}
+
+// POST /api/v1/auth/oidc/session - tugagan SSO kirişining tokeni, faqat uni boşlagan brauzerga va bir marta.
+func (s *Server) handleOIDCSession(w http.ResponseWriter, r *http.Request) {
+	browser := oidcBrowser(r)
+	s.oidc.mu.Lock()
+	x, ok := s.oidc.done[browser]
+	delete(s.oidc.done, browser)
+	s.oidc.mu.Unlock()
+	if !ok || s.loginNow().After(x.expires) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "tugallangan SSO kirişi yöq", "code": "auth_required"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"token": x.token})
 }
