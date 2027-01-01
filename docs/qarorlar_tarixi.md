@@ -7714,10 +7714,16 @@ O132-O140.
 
 ## Almaşuvda yuboriş va oliş xatolari alohida (2027-01-01)
 
-- **Yuboriş ogohlantirişi oliş xatosi bilan bosilmaydi.** Ogohlantiriş bölsa, oliş qanday yiqilsa ham javob 200: `busy` - yuboriş,
-  `receive_error` - oliş. Ogohlantiriş bölmasa, xato avvalgidek HTTP xatosi bölib qaytadi.
+- **Yuboriş ogohlantirişi oliş xatosi bilan bosilmaydi.** Ogohlantiriş bölsa, oliş qanday yiqilsa ham javob 200: `busy` - faqat yuboriş,
+  `receive_error` - faqat oliş (narigi bazadagi band hujjat ham). Ogohlantiriş bölmasa, xato avvalgidek HTTP xatosi bölib qaytadi.
 - **«Yetib bormadi» faqat yuboriladigan narsa bölsa aytiladi.** Töla jurnal sahifasi (`More`) buni bildirmaydi: unda faqat narigi bazadan
-  kelgan yozuvlar bölişi mumkin, şuning uçun davomi tekşiriladi (`exchangeQueuedAfter`).
-- **Tugunda har xato kodi bilan saqlanadi** (`last_errors`): jadval ularni foydalanuvçi tilida körsatadi. Umumiy matni sababni
-  aytmaydigan kodda (aloqa xatosi, `exchange_config`) texnik matn qoladi.
+  kelgan yoki butunlay öçirilgan obyektlar bölişi mumkin, şuning uçun davomi tekşiriladi (`exchangeQueuedAfter`).
+- **Tugunda har yönaliş xatosi sababi bilan saqlanadi** (`send_error`, `receive_error`, `errorCause` şaklida): jadval ularni `explainError`
+  bilan tarjima qiladi, texnik matn «Batafsil» ostida (AGENTS 63). Aloqa yöqligi va versiya farqi umumiy kod ostida sababini yöqotardi,
+  şuning uçun ularga öz kodi berildi: `exchange_unreachable`, `exchange_version`.
+- **Qayta işlatilgan raqam tasdiqlanmaydi.** Nusxadan tiklangan baza raqamlarni qaytadan beradi. Uning xabari narigi baza allaqaçon olgan
+  raqamda aynan tugasa, javob oddiy «takroriy xabar» ga öxşaydi, aslida esa özgarişlar heç kimga yetmagan. Belgisi: xabar ötkazib
+  yuborilgan, biz esa bu raqamlarni ilgari yubormagan edik. Unda `SentUpto` orqaga qaytariladi va `exchange_undelivered` aytiladi.
+- **Çegarasi:** fayl orqali almaşuv, narigi baza özi boşlagan sinxronlaş va javobi yölda yöqolgan xabar takrorlanganda bu belgi işlamaydi.
+  Töliq yeçim - jurnal avlodi (O128).
 - Test: `api/exchange_sync_warn_test.go`.

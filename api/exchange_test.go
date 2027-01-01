@@ -205,7 +205,7 @@ func runExchange(t *testing.T, hq, br *httptest.Server) {
 	}
 	msg["to"], msg["schema"] = "B1", "boshqa"
 	raw3, _ := json.Marshal(msg)
-	if code, b := exCall(t, "POST", B+"/exchange/Branches/nodes/HQ/import", json.RawMessage(raw3)); code != http.StatusConflict || b["code"] != "exchange_config" {
+	if code, b := exCall(t, "POST", B+"/exchange/Branches/nodes/HQ/import", json.RawMessage(raw3)); code != http.StatusConflict || b["code"] != "exchange_version" {
 		t.Fatalf("boshqa sxema: %d %v", code, b)
 	}
 	// Filial javob xabari tasdiq beradi.

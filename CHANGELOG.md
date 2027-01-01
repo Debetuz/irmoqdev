@@ -17,7 +17,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sinxronlaş muvaffaqiyatli körinardi, özgarişlar esa navbatda qolardi. Endi sababi va nima qiliş kerakligi çiqadi (API'da
   `busy.code` = `exchange_undelivered`), narigi bazaning özgarişlari baribir olinadi.
 - Yuborilgan xabar qabul qilinmagan, keyin oliş ham yiqilgan bölsa, ikkalasi ham aytiladi (API'da `busy` va `receive_error`).
-- Almaşuv jadvalida yuboriş va oliş xatosi alohida, tanlangan tilda körinadi (`last_errors`).
+- Almaşuv jadvalida yuboriş va oliş xatosi alohida, tanlangan tilda körinadi, texnik matn esa «Batafsil» ostida (API'da `send_error` va
+  `receive_error`). Aloqa yöqligi va konfiguratsiya versiyasi farqi öz matniga ega (`exchange_unreachable`, `exchange_version`).
+- **Nusxadan tiklangan baza özgarişlari sinxronlaşda jim yöqolmaydi.** Uning yangi raqamlari narigi baza allaqaçon olgan raqamlar bilan
+  aynan tenglaşib qolsa, qabul qilinmagan özgarişlar tasdiqlangan deb jurnaldan öçib ketardi. Endi ular navbatda qoladi va bu aytiladi.
 
 ## 0.70.0 (2027-01-02)
 

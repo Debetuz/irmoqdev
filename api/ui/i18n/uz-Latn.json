@@ -1736,6 +1736,8 @@
   "err.exchange_reset": "Özgarişlar jurnali qayta boşlangan: töliq yuboring",
   "err.exchange_busy": "Hujjat hozir qabul qilinyapti, özgarişlar yuborilmadi. 10-15 daqiqadan keyin qayta sinxronlang",
   "err.exchange_undelivered": "Narigi baza özgarişlarni qabul qilmadi, ular navbatda qoldi. Qayta sinxronlang. Takrorlansa, administratorga ayting: bazalardan biri eski nusxadan tiklangan bölişi mumkin",
+  "err.exchange_version": "Ikki bazaning konfigurasiya versiyasi farq qiladi. Ikkala bazani bir xil versiyaga yangilang",
+  "err.exchange_unreachable": "Narigi bazaga ulanib bölmadi. Manzilini va u yerda dastur işlab turganini tekşiring",
   "err.exchange_no_center": "Uç va undan köp baza faqat markaz orqali almaşadi. Boş bazada «Bu baza - markaz» belgisini qöying, qolgan bazalar faqat unga ulansin",
   "err.exchange_two_centers": "Ikkala baza ham markaz deb belgilangan. «Bu baza - markaz» belgisini bittasida qoldiring",
   "nav.exchange": "Maʼlumot almaşuvi",

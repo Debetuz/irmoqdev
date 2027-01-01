@@ -65,18 +65,18 @@ func TestExchange_TwoServersSyncWhileBusy(t *testing.T) {
 		e.br.halfEdit062("CashIn", busy, nil)
 		e.two.ok("PUT", "exchange/Branches/nodes/HQ", map[string]any{"url": e.hq.ts.URL})
 		e.hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": e.two.ts.URL})
-		sync := func(from *repostEnv, node, list string) {
+		sync := func(from *repostEnv, node, list, side string) {
 			t.Helper()
 			fine := e.hq.doc("CashIn", "3", "2026-02-02T09:00:00Z", true)
 			late := e.hq.doc("CashIn", "4", twoJan2, true)
 			e.lock("2026-01-31")
 			r := from.ok("POST", "exchange/Branches/nodes/"+node+"/sync", map[string]any{})
 			e.lock("")
-			b, _ := r["busy"].(map[string]any)
+			b, _ := r[side].(map[string]any)
 			info, _ := b["info"].(map[string]any)
 			d, _ := info["document"].(map[string]any)
 			if b["code"] != "exchange_busy" || !strings.Contains(fmt.Sprint(b["error"]), "CashIn") || d["name"] != "CashIn" || d["id"] != busy {
-				t.Errorf("%s, band: %v", node, r["busy"])
+				t.Errorf("%s, band: %v", node, r)
 			}
 			res := r[list].([]any)[0].(map[string]any)
 			if failed := fmt.Sprint(res["post_errors"]); !strings.Contains(failed, "id:"+late) {
@@ -88,8 +88,8 @@ func TestExchange_TwoServersSyncWhileBusy(t *testing.T) {
 				t.Errorf("%s: %v %+v", node, err, n)
 			}
 		}
-		sync(e.two, "HQ", "received")
-		sync(e.hq, "B1", "sent")
+		sync(e.two, "HQ", "received", "busy")
+		sync(e.hq, "B1", "sent", "receive_error")
 	})
 }
 

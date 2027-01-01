@@ -1739,6 +1739,8 @@
   "err.exchange_reset": "The change log was reset: send a full exchange",
   "err.exchange_busy": "A document is being received right now, changes were not sent. Synchronize again in 10-15 minutes",
   "err.exchange_undelivered": "The other base did not accept the changes, they stay in the queue. Synchronize again. If it repeats, tell the administrator: one of the bases may have been restored from an old backup",
+  "err.exchange_version": "The configuration versions of the two bases differ. Update both bases to the same version",
+  "err.exchange_unreachable": "Could not connect to the other base. Check its address and that the program is running there",
   "err.exchange_no_center": "Three or more bases exchange data only through a center. Tick \"This base is the center\" in the main base and connect the others only to it",
   "err.exchange_two_centers": "Both bases are marked as the center. Keep \"This base is the center\" ticked in only one of them",
   "nav.exchange": "Data exchange",

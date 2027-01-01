@@ -11988,15 +11988,15 @@ async function metBlock(plan, pbase, reload) {
     plan.met.length > 1 ? cmdTag("met-seen-all", h("button", { type: "button", class: "btn", onclick: () => seen("") }, t("exchange.met_seen_all"))) : null);
 }
 
-// Tugunning saqlangan xatolari (yuboriş, keyin oliş) foydalanuvçi tilida, texnik matn title'da. exchange_config va boşqa
-// kodlarning umumiy matni sababni aytmaydi (masalan, konfiguratsiya versiyasi farqi, aloqa uzilgani): ularda texnik matn qoladi.
-function exchangeNodeErrors(n) {
-  const list = n.last_errors || (n.last_error ? [{ error: n.last_error }] : []);
-  return list.map((e, i) => {
-    const own = /^exchange_/.test(e.code || "") && e.code !== "exchange_config";
-    const text = own ? t("err." + e.code) : e.error;
-    return h("div", { class: "err", title: own ? e.error : null }, i ? t("exchange.receive_failed", { error: text }) : text);
-  });
+// Tugunning saqlangan xatolari (yuboriş va oliş) foydalanuvçi tilida, texnik matn «Batafsil» ostida.
+async function exchangeNodeErrors(n) {
+  const list = [n.send_error, n.receive_error].filter(Boolean);
+  if (!list.length && n.last_error) list.push({ error: n.last_error }); // eski yozuvda sababi yöq
+  return Promise.all(list.map(async (e) => {
+    const err = await apiError(e);
+    const text = e === n.receive_error ? t("exchange.receive_failed", { error: errText(err) }) : errText(err);
+    return h("div", { class: "err" }, text, errTech(err));
+  }));
 }
 
 // Almashuv rejalari (2026-12-07): shu bazaning kodi va raqam prefiksi, tugunlar, sinxronlash, fayl orqali
@@ -12013,6 +12013,7 @@ async function exchangeView() {
     } }, t("common.save")),
     h("p", { class: "muted" }, t("exchange.base_prefix_hint"))));
   for (const plan of data.plans) {
+    const errors = new Map(await Promise.all(plan.nodes.map(async (n) => [n, await exchangeNodeErrors(n)])));
     const enc2 = (s) => encodeURIComponent(s);
     const pbase = `/api/v1/exchange/${enc2(plan.name)}`;
     const code = h("input", { value: plan.self.code || "", size: 10, maxlength: 32 });
@@ -12036,7 +12037,7 @@ async function exchangeView() {
         h("td", null, h("b", null, n.code), n.center ? h("span", { class: "badge ok" }, t("exchange.center_badge")) : null, n.title ? h("div", { class: "muted" }, n.title) : null),
         h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
         h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null),
-        h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", exchangeNodeErrors(n)),
+        h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", errors.get(n)),
         h("td", null,
           n.url ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
             e.target.disabled = true;
@@ -12046,7 +12047,7 @@ async function exchangeView() {
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
               const lines = perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`);
               if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band yoki xabar qabul qilinmadi: özgarişlar navbatda
-              if (res.receive_error) lines.splice(1, 0, t("exchange.receive_failed", { error: (await explainError(res.receive_error)).text }));
+              if (res.receive_error) lines.splice(res.busy ? 1 : 0, 0, t("exchange.receive_failed", { error: (await explainError(res.receive_error)).text }));
               toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }) + metText(res.received.reduce((a, r) => a + (r.met || 0), 0)), lines.length ? "err" : undefined);
               if (lines.length) window.alert(lines.join("\n"));
             } catch (err) { toast(err, "err"); }
