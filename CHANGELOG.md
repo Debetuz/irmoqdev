@@ -106,6 +106,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   ötayotgan paytga töğri kelsa, hujjat ötardi, lekin tarixida «ötkazildi» yozuvi qolmasdi.
 - **Fon işlovini qayta ötkaziş tugaşini kutayotganda ham bekor qiliş mumkin.** Avval u şu paytda «yozilmoqda» deb körinar, tugmasi
   yopiq bölardi.
+- **Ikki baza bir vaqtda sinxronlaşni boşlasa, endi bir-birini kutib qolmaydi (O84).** Avval ikkalasi ham 5 daqiqagaça turib, xato
+  bilan töxtardi. Maʼlumot buzilmasdi, lekin almaşuv bajarilmasdi.
 
 ## 0.67.0 (2027-01-01)
 

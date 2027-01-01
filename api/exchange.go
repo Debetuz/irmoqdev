@@ -564,8 +564,7 @@ func (s *Server) handleExchangeSelf(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.exchangeMu.Lock()
-	defer s.exchangeMu.Unlock()
+	defer s.lockExchangeConfig()()
 	var body exSelf
 	if _, err := s.loadJSONSetting(r.Context(), selfKey(plan.Name), &body); err != nil {
 		writeError(w, err)
@@ -645,8 +644,7 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("qiymat juda uzun"))
 		return
 	}
-	s.exchangeMu.Lock()
-	defer s.exchangeMu.Unlock()
+	defer s.lockExchangeConfig()()
 	ctx := r.Context()
 	var self exSelf
 	if _, err := s.loadJSONSetting(ctx, selfKey(plan.Name), &self); err != nil {
@@ -718,8 +716,7 @@ func (s *Server) handleExchangeNodeDelete(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	s.exchangeMu.Lock()
-	defer s.exchangeMu.Unlock()
+	defer s.lockExchangeConfig()()
 	if _, err := s.exchangeNode(r.Context(), plan.Name, r.PathValue("code")); err != nil {
 		writeError(w, err)
 		return
@@ -1702,11 +1699,25 @@ func (o exObject) canon() string {
 // HTTP orqali sinxronlash (boshqa IRMOQ bazasi bilan)
 // ---------------------------------------------------------------------------
 
+// exchangeLateRetries - eskirgan xabar neça marta qayta tuziladi; undan keyin özgarişlar keyingi sinxronlaşda ketadi.
+const exchangeLateRetries = 3
+
 var exchangeHTTP = &http.Client{
 	Timeout: 5 * time.Minute,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		return errors.New("yo'naltirishga ruxsat yo'q")
 	},
+}
+
+// lockExchangeConfig - sinxronlaş va almaşuv sozlamasi (şu baza, tugunlar) navbati. Sinxronlaş tarmoq sörovida exchangeMu ni
+// boşatadi, lekin tugun manzili öşanda ham özgarmasligi kerak: eski bazadan kelgan xabar yangisiniki bölib yozilardi.
+func (s *Server) lockExchangeConfig() (unlock func()) {
+	s.exchangeSyncMu.Lock()
+	s.exchangeMu.Lock()
+	return func() {
+		s.exchangeMu.Unlock()
+		s.exchangeSyncMu.Unlock()
+	}
 }
 
 func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
@@ -1716,8 +1727,7 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := r.PathValue("code")
-	s.exchangeMu.Lock()
-	defer s.exchangeMu.Unlock()
+	defer s.lockExchangeConfig()()
 	ctx := r.Context()
 	out, err := s.exchangeSync(ctx, principalName(r), plan, code)
 	_, _ = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
@@ -1739,7 +1749,15 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 
 // exchangeSync - yuboradi, keyin oladi. Band hujjat (errExchangeBusy) faqat öz yönalişini töxtatadi: natija xato bilan BIRGA
 // qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati (post_errors) yöqolardi. Boşqa xatoda natija nil.
+//
+// exchangeMu ostida çaqiriladi, lekin narigi baza javobini kutganda qulf boşatiladi (O84): şu payt narigi bazaning öz xabari
+// qabul qilinişi mumkin. Şuning uçun tugun holati har qadamda bazadan qayta öqiladi.
 func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string) (map[string]any, error) {
+	call := func(method, u, token string, body []byte, out any) error {
+		s.exchangeMu.Unlock()
+		defer s.exchangeMu.Lock()
+		return exchangeCall(ctx, method, u, token, body, out)
+	}
 	self, err := s.exchangeSelf(ctx, plan.Name)
 	if err != nil {
 		return nil, err
@@ -1761,7 +1779,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		var lr struct {
 			Token string `json:"token"`
 		}
-		if err := exchangeCall(ctx, http.MethodPost, strings.TrimRight(n.URL, "/")+"/api/v1/auth/login", "", b, &lr); err != nil {
+		if err := call(http.MethodPost, strings.TrimRight(n.URL, "/")+"/api/v1/auth/login", "", b, &lr); err != nil {
 			return nil, fmt.Errorf("%s: kirish: %w", n.Code, err)
 		}
 		token = lr.Token
@@ -1770,6 +1788,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
 	sent := []any{}
 	var busy error
+	late := 0
 	for i := 0; i < 50; i++ {
 		msg, err := s.exchangeBuild(ctx, plan, code, false)
 		if errors.Is(err, errExchangeBusy) {
@@ -1784,7 +1803,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 			return nil, err
 		}
 		var res exResult
-		if err := exchangeCall(ctx, http.MethodPost, base+"/import", token, b, &res); err != nil {
+		if err := call(http.MethodPost, base+"/import", token, b, &res); err != nil {
 			return nil, fmt.Errorf("%s: yuborish: %w", n.Code, err)
 		}
 		sent = append(sent, res)
@@ -1796,6 +1815,11 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			return nil, err
 		}
+		// Xabar yölda ekan narigi baza bizga öz xabarini yetkazdi va bizniki eskirdi: yangisi tuziladi.
+		if res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull) && late < exchangeLateRetries {
+			late++
+			continue
+		}
 		if !msg.More {
 			break
 		}
@@ -1805,7 +1829,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	received := []any{}
 	for i := 0; i < 50; i++ {
 		var msg exMessage
-		err := exchangeCall(ctx, http.MethodGet, base+"/export", token, nil, &msg)
+		err := call(http.MethodGet, base+"/export", token, nil, &msg)
 		if errors.Is(err, errExchangeBusy) {
 			busy = fmt.Errorf("%s: %w", n.Code, err)
 			break

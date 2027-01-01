@@ -81,8 +81,11 @@ type Server struct {
 	// externalMu - post_external holatini tekşiriş va "pending" yoziş ketma-ket (K1, external.go).
 	externalMu sync.Mutex
 	// exchangeMu / basePfx — almashuv rejalari (2026-12-07, exchange.go).
-	exchangeMu sync.Mutex
-	basePfx    basePrefixCache
+	// exchangeMu tarmoq sörovi paytida uşlanmaydi: narigi baza ham şu payt bizga xabar yuborayotgan bölişi mumkin (O84).
+	// exchangeSyncMu - /sync va tugun sozlamalari navbati (lockExchangeConfig); xabar qabul qiliş va beriş uni kutmaydi.
+	exchangeMu     sync.Mutex
+	exchangeSyncMu sync.Mutex
+	basePfx        basePrefixCache
 	// bgJobs - fon ishlari (2026-12-07, bgjobs.go): fon ishlovlari, holati va bekor qilish.
 	bgJobs bgJobStore
 	// internal - server ichidan foydalanuvchi nomidan API chaqiruvi uchun marshrutlar (2026-12-08, internal_call.go).

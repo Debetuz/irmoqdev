@@ -6998,7 +6998,7 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
   bor edi. Yeçimi - pastdagi «Almaşuvda markaz baza» bölimi (O85).
 - **Tekşiruv.** `api/exchange_three_test.go`: uçraşişlarning hamma tartibi (1-3 marta) va tasodifiy yurişlar.
 - **Rad etilgan**: vaqt tamğasi böyiça tanlaş - bazalar soati har xil, va mavjud qoida özgarardi.
-- **Oçiq qoldi (O84)**: ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi.
+- **Bir vaqtda boşlangan `/sync` (O84)**: pastdagi «Bir vaqtda boşlangan sinxronlaş» bölimi.
 
 ## Balansdan taşqari hisoblar (2026-12-31)
 
@@ -7368,6 +7368,23 @@ yopilar, işlov natijasi yöqolardi.
 - Test: `api/shutdown_test.go` (`TestShutdown_Background`, `_ExportStopsAtOnce`, `_OneCSyncAll`, `_OneCCatalogWriteFinishes`, `_ProcessorWaitingForRepost`,
   `TestBulkPost_CanceledKeepsEvent`), `standalone/job_shutdown_test.go`
   (`TestRun_ShutdownWaitsForBackground`).
+
+## Bir vaqtda boşlangan sinxronlaş (2027-01-01)
+
+O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, har biri narigisining javobini öz `exchangeMu` si ostida kutardi, narigi baza esa xabarni
+qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) tugagunça turib, xato bilan oçilardi.
+
+- **Tarmoq sörovi paytida qulf uşlanmaydi** (`exchangeSync`). Şu payt narigi bazaning xabari qabul qilinişi mumkin, şuning uçun tugun
+  holati har qadamda bazadan qayta öqiladi. Bitta bazadagi ikki server avvaldan ham umumiy qulfsiz işlaydi: himoya tranzaksiyada.
+- **`/sync` lar va almaşuv sozlamalari özaro navbatda** (`lockExchangeConfig`: avval `exchangeSyncMu`, keyin `exchangeMu`), xabar qabul qiliş
+  va beriş bu navbatni kutmaydi. Sozlama ham kutmasa, sinxronlaş yarmida manzil almaşib, eski bazaning xabari yangi tugunniki bölib
+  yozilardi (Codex tekşiruvi). Narxi avvalgidek: narigi baza javob bermasa, sozlamani saqlaş sörov muddatigaça kutadi.
+- **Xabarlar endi HTTP orqali ham yölda uçraşişi mumkin.** Ikkala bazada tahrirlangan yozuv uçun mavjud qoida: markaz bölsa markazniki
+  qoladi, bölmasa farq keyingi uçraşmagan almaşuvda yöqoladi («Uç baza almaşuvi», «Almaşuvda markaz baza»).
+- **Eskirgan xabar öşa sinxronlaşning özida qayta tuziladi** (`exchangeLateRetries`, 3 marta): aks holda narigi baza uni ötkazib yuborar,
+  sinxronlaş esa muvaffaqiyatli körinardi. Özgarişlar yöqolmasdi, lekin faqat keyingi safar yetib borardi.
+- **Rad etilgan**: bandda darhol rad etiş (409) - jadval böyiça bir vaqtda boşlanadigan ikki baza har safar bir-birini rad etardi.
+- Test: `api/exchange_sync_both_test.go`.
 
 ## Dizaynerlar eskirgan nusxani saqlamaydi (O114, 2027-01-01)
 
