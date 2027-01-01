@@ -80,6 +80,38 @@ attributes:
 	}
 }
 
+// Olib taşlanadigan kalit havola (`*p`), xuddi şu kalitning qiymati meros (`<<`) bölsa ham ikkalasi ketadi.
+func TestConfiguratorFields_TypeChangeAliasKey(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	file := filepath.Join(dir, "documents", "zz_linked.yaml")
+	const doc = `kind: document
+name: ZzLinked
+synonyms: {en: &p formula}
+header:
+  - &base {name: a, type: int, formula: "1"}
+  - <<: *base
+    name: b
+    *p : "2"
+`
+	if err := os.WriteFile(file, []byte(doc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	url := ts.URL + "/api/v1/configurator/fields/document/ZzLinked"
+	_, b := doJSON(t, http.MethodGet, url, nil)
+	fields, _ := b["fields"].([]any)
+	if len(fields) != 2 {
+		t.Fatalf("maydonlar: %v", b)
+	}
+	fields[1].(map[string]any)["type"] = "bool"
+	if resp, b := doJSON(t, http.MethodPut, url, map[string]any{"fields": fields}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT: %d %v", resp.StatusCode, b)
+	}
+	got, _ := os.ReadFile(file)
+	if strings.Count(string(got), `"1"`) != 1 || strings.Contains(string(got), `"2"`) {
+		t.Errorf("birinçi maydon formulasi qolib, ikkinçisiniki ketişi kerak:\n%s", got)
+	}
+}
+
 // Formula, konstantadan standart qiymat va şartlar ham turga boğliq: yangi turga töğri kelmasa saqlaşga xalaqit bermaydi, töğri
 // kelsa joyida qoladi. Nima olib taşlangani javobda aytiladi. "datetime" va "timestamp" - bitta tur.
 func TestConfiguratorFields_TypeChangeDependencies(t *testing.T) {

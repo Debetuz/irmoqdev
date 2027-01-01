@@ -446,7 +446,7 @@ func (f *retypedField) apply() {
 	}
 	f.node.Content = nil
 	for i := 0; i+1 < len(src); i += 2 {
-		if !f.gone[src[i].Value] {
+		if !f.gone[yamlKey(src[i])] {
 			f.node.Content = append(f.node.Content, src[i], src[i+1])
 		}
 	}
@@ -462,7 +462,7 @@ func dropStaleKeys(fields []*retypedField, check func() error) (dropped []string
 	for _, f := range fields {
 		f.split()
 		for i := 0; i+1 < len(f.all); i += 2 {
-			if k := f.all[i].Value; !slices.Contains(ownFieldKeys, k) {
+			if k := yamlKey(f.all[i]); !slices.Contains(ownFieldKeys, k) {
 				f.gone[k] = true
 			}
 		}

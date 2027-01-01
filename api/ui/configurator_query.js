@@ -440,7 +440,7 @@ async function openQueryConstructor(onInsert, text, loadedQuery) {
     const now = new Date();
     parBox.replaceChildren(...names.map((n) => {
       const list = qcListParam(q, text, n), date = !list && paramType(n).startsWith("timestamp"); // sanalar röyxati - JSON matn
-      if (list && dated.has(n)) params[n] = ""; // sana maydoni röyxatga almaşdi
+      if (list && dated.has(n) && !/^\s*\[/.test(params[n])) params[n] = ""; // sana maydoni röyxatga almaşdi, yozilgan röyxat qoladi
       if (date) dated.add(n); else dated.delete(n);
       if (params[n] === undefined) params[n] = !date ? "" : n === "From" ? day(new Date(now.getFullYear(), now.getMonth(), 1)) : day(now);
       return el("label", { class: "rd-check" }, "&" + n, el("input", { type: date ? "date" : "text", placeholder: list, value: params[n], "data-qc-param": n, onchange: (e) => { params[n] = e.target.value; } }));

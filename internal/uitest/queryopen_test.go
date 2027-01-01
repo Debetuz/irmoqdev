@@ -389,4 +389,28 @@ func TestUI_QueryConstructorRowsParam(t *testing.T) {
 	}
 	p.click("qöyiş", `document.querySelector("[data-qc-insert]")`)
 	p.until("matn öziniki", `window.put === `+js(query))
+
+	// Sana ustuni: amal IN, =, yana IN bölsa yozilgan sanalar röyxati qoladi, sana maydonining öz qiymati esa tozalanadi.
+	const dates = "SELECT s.number AS n FROM Document.Sale AS s WHERE s.date IN (&Days)"
+	p.until("sanalar", `(window.second ||= qcLoad(`+js(dates)+`).then((r) => { openQueryConstructor(() => true, `+js(dates)+`, r.q); })) && !!document.querySelector('[data-qc-param="Days"]')`)
+	days, op := `document.querySelector('[data-qc-param="Days"]')`, `document.querySelector('[data-qc-op="s.date"]')`
+	set := func(el, v string) {
+		p.do(`((e) => { e.value = ` + js(v) + `; e.dispatchEvent(new Event("change")); })(` + el + `)`)
+	}
+	const list = `["2026-01-01T12:00:00Z"]`
+	set(days, list)
+	set(op, "=")
+	if got := p.str(days + `.type`); got != "date" {
+		t.Fatalf("sana maydoni kutilgan: %s", got)
+	}
+	set(op, "IN")
+	if got := p.str(days + `.value`); got != list {
+		t.Errorf("röyxat öçdi: %q", got)
+	}
+	set(op, "=")
+	set(days, "2026-02-03")
+	set(op, "IN")
+	if got := p.str(days + `.value`); got != "" {
+		t.Errorf("sana röyxatda qoldi: %q", got)
+	}
 }
