@@ -11,7 +11,7 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
-## 0.69.0 (2027-01-01)
+## 0.69.0 (2027-01-02)
 
 Hisobot Konfiguratorda töliq tayyorlanadi: köriş, nomlar, diagramma, oraliq jamilar va tanlov
 

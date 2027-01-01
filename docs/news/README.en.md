@@ -11,7 +11,7 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
-## 0.69.0 (2027-01-01)
+## 0.69.0 (2027-01-02)
 
 Reports are prepared entirely in the Configurator: preview, names, charts, subtotals and filters
 
