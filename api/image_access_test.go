@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -291,9 +292,38 @@ func TestImageGrants_Limit(t *testing.T) {
 	if !g.has(a, "5", now) || len(g.m) != imageGrantMax {
 		t.Errorf("takroriy ruxsat boşqalarnikini öçirdi: %d", len(g.m))
 	}
+	now = now.Add(imageGrantTTL / 2)
+	add(a, 5, 1) // keş töla: bor ruxsat uzayadi
+	if !g.has(a, "5", now.Add(imageGrantTTL*3/4)) {
+		t.Error("qayta berilgan ruxsat uzaymadi")
+	}
 	add(b, 0, imageGrantMax+50)
 	if len(g.m) > imageGrantMax {
 		t.Errorf("çegara %d, ruxsat %d ta", imageGrantMax, len(g.m))
+	}
+}
+
+// Maydon nomi javob tuzilişidagi kalit bilan bir xil bölişi mumkin.
+func TestImageNames_FieldNamedLikeWrapper(t *testing.T) {
+	img := func(names ...string) (out []metadata.FieldDef) {
+		for _, n := range names {
+			out = append(out, metadata.FieldDef{Name: n, Type: metadata.TypeString, Format: metadata.FormatImage})
+		}
+		return out
+	}
+	id := func(n int) string { return fmt.Sprintf("00000000-0000-0000-0000-%012d", n) }
+	doc := docImageNames(&metadata.DocumentDef{HeaderFields: img("fields", "header", "sections", "photo"), TabularOrder: []string{"rows"},
+		TabularSections: map[string][]metadata.FieldDef{"rows": img("scan")}})
+	rows := map[string][]map[string]any{"rows": {{"scan": id(3), "photo": id(4)}}}
+	head := map[string]any{"photo": id(1), "fields": id(2), "note": id(5)}
+	want := map[string]bool{id(1): true, id(2): true, id(3): true}
+	for what, v := range map[string]any{"versiya": versionData{Fields: head, Sections: rows}, "forma": map[string]any{"header": head, "sections": rows}} {
+		if got := doc.recordIDs(v); !maps.Equal(got, want) {
+			t.Errorf("%s: %v", what, got)
+		}
+	}
+	if got := doc.recordIDs([]map[string]any{head}); !maps.Equal(got, map[string]bool{id(1): true, id(2): true}) {
+		t.Errorf("qatorlar: %v", got)
 	}
 }
 

@@ -52,10 +52,11 @@ func (g *imageGrants) add(p *principal, ids map[string]bool, now time.Time) {
 		}
 	}
 	for id := range ids {
-		if len(g.m) >= imageGrantMax {
-			return
+		k := imageGrantKey{p.accountKey(), id}
+		if _, ok := g.m[k]; !ok && len(g.m) >= imageGrantMax {
+			continue // joy yöq; bor ruxsat esa uzayadi
 		}
-		g.m[imageGrantKey{p.accountKey(), id}] = imageGrant{now.Add(imageGrantTTL), p}
+		g.m[k] = imageGrant{now.Add(imageGrantTTL), p}
 	}
 }
 
@@ -69,8 +70,7 @@ func (g *imageGrants) has(p *principal, id string, now time.Time) bool {
 // imageNames - rasm turişi mumkin bölgan maydonlar. Kalit - maydon nomi, tabel qismida "qism.maydon"; qiymat - xususiyatlar
 // rejasining rasm turidagi xususiyatlari, nil - maydonning özi rasm.
 type imageNames struct {
-	fields   map[string][]string
-	sections map[string]bool
+	fields map[string][]string
 }
 
 func (n *imageNames) add(prefix string, fields []metadata.FieldDef) {
@@ -91,7 +91,7 @@ func (n *imageNames) add(prefix string, fields []metadata.FieldDef) {
 }
 
 func imageNamesOf(fields []metadata.FieldDef) imageNames {
-	n := imageNames{fields: map[string][]string{}, sections: map[string]bool{}}
+	n := imageNames{fields: map[string][]string{}}
 	n.add("", fields)
 	return n
 }
@@ -99,7 +99,6 @@ func imageNamesOf(fields []metadata.FieldDef) imageNames {
 func docImageNames(d *metadata.DocumentDef) imageNames {
 	n := imageNamesOf(d.HeaderFields)
 	for _, sec := range d.TabularOrder {
-		n.sections[sec] = true
 		n.add(sec+".", d.TabularSections[sec])
 	}
 	return n
@@ -121,11 +120,7 @@ func (n imageNames) ids(v any, section string) map[string]bool {
 				chars, image := n.fields[prefix+k]
 				switch {
 				case !image:
-					if n.sections[k] && prefix == "" {
-						walk(c, k+".")
-					} else {
-						walk(c, prefix)
-					}
+					walk(c, prefix)
 				case chars == nil:
 					take(c)
 				default:
@@ -148,6 +143,27 @@ func (n imageNames) ids(v any, section string) map[string]bool {
 		section += "."
 	}
 	walk(jsonTree(v), section)
+	return out
+}
+
+// recordIDs - v ning eng yuqori kalitlari maydon emas, javob tuzilişi bölsa: {header yoki fields, sections: {qism: qatorlar}}.
+// Maydon ham `fields` yoki `header` deb nomlanişi mumkin. Röyxat - qatorlar.
+func (n imageNames) recordIDs(v any) map[string]bool {
+	m, ok := jsonTree(v).(map[string]any)
+	if !ok {
+		return n.ids(v, "")
+	}
+	out := map[string]bool{}
+	for k, c := range m {
+		secs, ok := c.(map[string]any)
+		if k != "sections" || !ok {
+			maps.Copy(out, n.ids(c, ""))
+			continue
+		}
+		for sec, rows := range secs {
+			maps.Copy(out, n.ids(rows, sec))
+		}
+	}
 	return out
 }
 
@@ -197,7 +213,7 @@ func (s *Server) grantRowImages(r *http.Request, names imageNames, v any, sectio
 	if p == nil || p.Admin || len(names.fields) == 0 {
 		return
 	}
-	ids := names.ids(v, "")
+	ids := names.recordIDs(v)
 	if section != "" {
 		maps.Copy(ids, names.ids(row, section))
 	}

@@ -7394,7 +7394,8 @@ Sabab: iş vaqti tabelida 31 kun ustuni bor, har matn katagi 140 px edi - jadval
 - **Vaqtinça ruxsat huquq bilan birga tugaydi** (`imageGrant.who`, `sameRights`), id esa faqat rasm turadigan joydan olinadi (`imageNames`: sarlavha va har
   tabel qismi alohida). Brauzer keşi bitta tokenniki: hisob almaşsa taşlanadi.
 - **Codex topilmalaridan rad etilgani:** heç qayerda turmagan rasm hamma rasm maydonini köra oladigan foydalanuvçiga berilişi (u şundoq ham hammasini
-  köradi); maketda yoki işlovda skript bergan rasm (bu matn kabi skript muallifining tanlovi); xususiyat içidagi xususiyatlar rejasi (qiymatning özi ham öqilmaydi).
+  köradi); maketda yoki işlovda skript bergan rasm (bu matn kabi skript muallifining tanlovi); xususiyat içidagi xususiyatlar rejasi (qiymatning özi ham öqilmaydi);
+  0.68.0 dan oldin API orqali katta harfda yozilgan rasm belgisi (endi yozişda kiçik harfga aylanadi, rasm yuklaş ham kiçik harfda beradi).
 - **Ataylab qolgani:** idʼni bilgan va biror rasm maydoniga yoza oladigan kişi uni öz yozuviga qöyib, rasmni oçişi mumkin. Saqlaşda rad etiş skript yoki
   «asosida kiritiş» töldirgan rasmni ham tösardi; qöyilgani tarixi yoqilgan (`history`) obyektda körinadi.
 
