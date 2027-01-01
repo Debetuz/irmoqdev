@@ -24,7 +24,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Qator çeklovi: nomida katta harf bor maydon (O116).** `row_access` qoidasi `Region` kabi maydonga qöyilsa, yozuv röyxatda körinib, oçilganda
   «topilmadi» deyilardi. Endi röyxat va bitta yozuv bir xil tekşiriladi. Maydoni böş yozuv heç qanday foydalanuvçi belgisiga mos kelmaydi.
 - **Baza almaşinuvi «asosida kiritilgan» bog'lanişni ham olib ötadi (O118).** Ilgari qabul qilgan bazada ikkala hujjat bor, hujjatlar daraxti esa böş
-  edi. Avval almaşingan hujjatlarning bog'lanişi töliq almaşuvda ötadi. Ikkala bazada ham yangi platforma bölişi kerak: eskisi bog'lanişni tuşirib qoldiradi.
+  edi. Avval almaşingan hujjatlarning bog'lanişi töliq almaşuvda ötadi. Ikkala bazada ham yangi platforma bölişi kerak: eskisi bog'lanişni tuşirib qoldiradi. Markaz orqali almaşilsa,
+  töliq almaşuvni har bir filial bilan alohida bajaring.
+- **Qator çeklovi: bitta maydonga ikki şart (O116 tekşiruvi).** Rolda bir registr ölçovi uçun ikki xil qiymat talab qilinsa, davr böyiça aylanma hisoboti
+  oxirgi şartnigina qöllab, qolgan qatorlarni körsatardi. Endi zid şartlarda natija böş.
 
 ## 0.68.0 (2027-01-01)
 

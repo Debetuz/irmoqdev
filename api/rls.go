@@ -324,6 +324,9 @@ func (sc rowScope) filterMap() (m map[string]any, deny bool, err error) {
 	case 1:
 		m = make(map[string]any, len(sc.sets[0]))
 		for _, c := range sc.sets[0] {
+			if cur, has := m[c.Field]; has && !c.equal(cur) {
+				return nil, true, nil // bir maydonga ikki xil qiymat talab qilingan: unga mos qator yöq
+			}
 			m[c.Field] = c.Value
 		}
 		return m, false, nil

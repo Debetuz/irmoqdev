@@ -79,3 +79,15 @@ func rvEvents(t *testing.T, url, token string) int {
 	}
 	return len(rows)
 }
+
+// Bir maydonga ikki xil qiymat talab qilingan rol registr hisobotida heç narsa körmaydi: ilgari oxirgi şart avvalgisini bosardi.
+func TestRowScope_FilterMapConflict(t *testing.T) {
+	sc := rowScope{sets: [][]rowCond{{{Field: "Region", Value: "N"}, {Field: "Region", Value: "S"}}}}
+	if m, deny, err := sc.filterMap(); err != nil || !deny {
+		t.Errorf("zid şartlar: %v %v %v", m, deny, err)
+	}
+	sc.sets[0][1].Value = "N"
+	if m, deny, err := sc.filterMap(); err != nil || deny || m["Region"] != "N" {
+		t.Errorf("bir xil şartlar: %v %v %v", m, deny, err)
+	}
+}
