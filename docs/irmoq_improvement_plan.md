@@ -361,9 +361,8 @@ Konfigurator va til (2026-12-31):
   tananing oxirgi qatoriga yoziladi (`businesslogic/debuginstr.go`: sarlavhaga töxtaş nuqtasi qöyilmaydi).
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
-- [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
-  baza javobini kutiş paytida ham uşlab turiladi, narigi baza esa şu qulfni kutadi. 5 daqiqalik sörov muddati tugagaç xato bilan
-  oçiladi, maʼlumot buzilmaydi (sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: tarmoq sörovi paytida qulf qöyib yuboriladi.
+- [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
+  kutiş paytida ham uşlab turilardi. Endi tarmoq sörovi paytida qulf boş (2027-01-01, tarix «Bir vaqtda boşlangan sinxronlaş»).
 - [x] O85. Almaşuvda xabarlar har safar uçraşsa qiymatlar örin almaşaverardi, markazsiz uç bazali halqada ham. Endi uç va undan köp
   baza faqat markaz orqali ulanadi, uçraşuvda markazniki qoladi (`api/exchange_center.go`, tarix «Almaşuvda markaz baza»).
   Belgisiz ikki bazada eski qoida ataylab qoldirildi.
