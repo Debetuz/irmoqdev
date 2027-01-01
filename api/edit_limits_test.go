@@ -74,7 +74,17 @@ func TestEdit_SlowScript(t *testing.T) {
 				e.srv.editTest.limits = tc.limits
 				var other chan timed
 				e.srv.editWritten = sync.OnceFunc(func() { other = e.timed("POST", "documents/Move/"+same+"/post", map[string]any{}) }) // öşa qoldiq kaliti
-				a := <-e.timed("POST", "documents/Move/"+id+"/repost", moveBody(tc.note, moveDay, rvRow("receipt", "A", "x", "9", "90")))
+				edit := func() timed {
+					return <-e.timed("POST", "documents/Move/"+id+"/repost", moveBody(tc.note, moveDay, rvRow("receipt", "A", "x", "9", "90")))
+				}
+				a := edit()
+				for n := 1; n < 10 && other == nil; n++ { // yuk ostida muddat skriptgaça tugadi: hujjat özgarmagan, qaytadan
+					busyText(t, "skriptgaça", a, "")
+					a = edit()
+				}
+				if other == nil {
+					t.Fatalf("tahrir skriptgaça yetmadi: %d %v", a.code, a.body)
+				}
 				busyText(t, "tahrir", a, "ötkazişdan çiqaring, özgartiring va qayta ötkazing")
 				if a.took > tc.most {
 					t.Errorf("tahrir %v da töxtadi, kutilgan %v gaça", a.took, tc.most)
