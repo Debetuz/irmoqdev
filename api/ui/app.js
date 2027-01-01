@@ -3416,7 +3416,7 @@ function deletionMarkButton(path, deleted, slot, confirmText, onDone, posted) {
   const b = h("button", { type: "button", class: "btn " + (deleted ? "" : "danger") },
     deleted ? t("deletion.unmark") : t("deletion.mark"));
   b.addEventListener("click", () => {
-    if (!deleted && confirmText && !window.confirm(confirmText)) return;
+    if (!discardOk() || !deleted && confirmText && !window.confirm(confirmText)) return;
     act(slot, [b], async () => {
       let res;
       try {
@@ -8033,7 +8033,7 @@ async function documentForm(name, id) {
     : [];
   const basedOnButtons = basedOnTargets.map((tgt) => {
     const b = cmdTag("based_on:" + tgt.name, h("button", { type: "button", class: "btn" }, t("doc.based_on", { doc: lbl(tgt) })));
-    b.addEventListener("click", () => act(slot, [b], async () => {
+    b.addEventListener("click", () => discardOk() && act(slot, [b], async () => {
       const res = await api("POST", `/api/v1/documents/${enc(tgt.name)}/based-on`, { source: name, source_id: id });
       done(() => {
         state.prefill = { doc: tgt.name, header: res.header, sections: res.sections, basedOn: res.based_on };
@@ -8114,6 +8114,7 @@ async function documentForm(name, id) {
       edit ? cmdTag("post_close", button(t("doc.post_and_close"), "", write(() => repostFlow(true)))) : null,
       h("span", { class: "spacer" }),
       doc.can_unpost !== false ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
+        if (!discardOk()) return;
         const res = await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         toast(t("doc.unposted_toast"));
         warnPastShort(name, id, res);
@@ -13066,9 +13067,13 @@ function watchDirty(root) {
 }
 function isDirty() {
   const g = dirtyGuard;
-  if (!g || g.snap === null || !document.body.contains(g.root)) return false;
+  if (!g || !document.body.contains(g.root)) return false;
+  if (g.snap === null) return g.typed.size > 0; // surat hali olinmagan
   return [...formSnapshot(g.root).values()].join("\u0001") !== [...g.snap.values()].join("\u0001");
 }
+// discardOk - amal formani bazadagi holatidan qayta oçadi (bekor qiliş, belgilaş) yoki undan çiqadi (asosida kiritiş): yozilgani
+// yöqolişi avval söraladi. Avval bu amallar savolsiz bajarilib, saqlanmagan miqdor jimgina eskisiga qaytardi (2027-01-02).
+const discardOk = () => !isDirty() || window.confirm(t("form.unsaved_action"));
 // rebaseDirty - skript özgartirgan va qöşgan maydonlar suratga hozirgi qiymati bilan kiradi (before - skriptdan oldingi holat),
 // foydalanuvçi özgartirgani esa saqlanmagan bölib qoladi. keepDirty - keyinroq qöyilgan bitta maydon.
 function rebaseDirty(g, before) {

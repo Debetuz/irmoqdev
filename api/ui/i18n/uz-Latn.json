@@ -903,6 +903,7 @@
   "import.fill": "Qatorlarni qöşiş",
   "import.filled": "Qöşilgan qatorlar: {n}",
   "form.unsaved": "Maʼlumotlar özgartirilgan. Saqlamasdan çiqilsinmi?",
+  "form.unsaved_action": "Saqlanmagan özgarişlar bor, ular yöqoladi. Davom etilsinmi?",
   "form.main_page": "Asosiy",
   "history.unposted_rows": "Öçirilgan harakatlar (ötkazişdan çiqariş)",
   "history.reason_unpost": "ötkazişdan çiqarildi",

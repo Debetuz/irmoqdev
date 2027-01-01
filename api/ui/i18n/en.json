@@ -906,6 +906,7 @@
   "import.fill": "Add rows",
   "import.filled": "Rows added: {n}",
   "form.unsaved": "There are unsaved changes. Leave the page anyway?",
+  "form.unsaved_action": "There are unsaved changes and they will be lost. Continue?",
   "form.main_page": "Main",
   "history.unposted_rows": "Removed movements (unposting)",
   "history.reason_unpost": "unposted",

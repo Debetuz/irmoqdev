@@ -50,8 +50,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni ham hisobga oladi (O60).** `<<: {view: input}` yozilgan konfiguratsiya uçun eski
   platforma ham yetarli deb hisoblanardi. Ustunlik avvalgidek: oçiq yozilgan qiymat langardagisidan ustun.
 - **Ötkaziş bilan birga yoziladigan belgi va tarix yöqolmaydi (O150).** Orqa sanali hujjat ketma-ketlikni buzgani va kim nima qilgani (obyekt tarixi)
-  hujjatning öz tranzaksiyasida yoziladi. Ilgari bular ötkazişdan keyin alohida yozilardi: aloqa şu payt uzilsa, belgi qoyilmay qolib, oyni yopiş
+  hujjatning öz tranzaksiyasida yoziladi. Ilgari bular ötkazişdan keyin alohida yozilardi: aloqa şu payt uzilsa, belgi qöyilmay qolib, oyni yopiş
   tekşiruvi buzilgan tartibni körmasdi.
+- **Yozilgani savolsiz yöqolmaydi (O151).** Ötkazilgan hujjatda miqdor özgartirilib, saqlamasdan «Отменить проведение», «Пометить на удаление» yoki
+  «Ввести на основании» bosilsa, dastur avval söraydi. Ilgari forma bazadagi holatiga jimgina qaytardi.
 
 ## 0.69.0 (2027-01-02)
 
