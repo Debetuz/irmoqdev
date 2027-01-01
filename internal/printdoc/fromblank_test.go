@@ -382,3 +382,14 @@ func TestFromBlank_AlwaysValid(t *testing.T) {
 		t.Errorf("faqat %d ta maket yasaldi", made)
 	}
 }
+
+// Yaşirin ustundagi örinbosar qatorni takrorlatmaydi; körinadigan ustunga yetgan birlaşma esa - takrorlatadi.
+func TestFromBlank_HiddenPlaceholder(t *testing.T) {
+	for _, c := range []struct{ merge, each string }{{"", ""}, {`<mergeCells><mergeCell ref="A1:B1"/></mergeCells>`, "rows"}} {
+		d, _ := notesOf(t, `<cols><col min="1" max="1" width="9" hidden="1"/><col min="2" max="3" width="30"/></cols><sheetData>
+<row r="1">`+cellXML("A1", 0, "{rows.n}")+cellXML("C1", 0, "Matn")+`</row></sheetData>`+c.merge, nil)
+		if got := d.Layout.Areas[0].Each; got != c.each {
+			t.Errorf("%q: each %q, kutilgani %q", c.merge, got, c.each)
+		}
+	}
+}

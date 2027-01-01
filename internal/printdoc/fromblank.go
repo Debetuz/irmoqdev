@@ -391,12 +391,23 @@ func (f *fromBlank) section(r int) string {
 	}
 	for _, c := range sortedCols(row.Cells) {
 		for _, m := range blankPlaceholder.FindAllStringSubmatch(row.Cells[c].Text, -1) {
-			if sec, _, ok := strings.Cut(m[1], "."); ok && !strings.Contains(m[1], ":") && f.o.Sections[sec] != nil {
+			if sec, _, ok := strings.Cut(m[1], "."); ok && !strings.Contains(m[1], ":") && f.o.Sections[sec] != nil && f.shown(r, c) {
 				return sec
 			}
 		}
 	}
 	return ""
+}
+
+// shown - katak maketga kiradimi: ustuni körinadi yoki undan boşlangan birlaşma körinadigan ustunga yetadi. Yaşirin yoki çop
+// sohasidan taşqaridagi örinbosar qatorni takrorlatmaydi.
+func (f *fromBlank) shown(r, c int) bool {
+	if _, ok := f.colAt[c]; ok {
+		return true
+	}
+	return slices.ContainsFunc(f.b.Merges, func(m xlsx.BlankRange) bool {
+		return m.R1 == r && m.C1 == c && slices.ContainsFunc(f.cols, func(k int) bool { return k > c && k <= m.C2 })
+	})
 }
 
 func sortedCols(m map[int]*xlsx.BlankCell) []int {
