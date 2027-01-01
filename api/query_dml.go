@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -242,6 +243,13 @@ func dmlCheckScale(known map[string]metadata.FieldDef, raw map[string]any) error
 // dmlOps — o'qish rejasini bajarib (yoki VALUES'dan) har yozuv uchun tekshirilgan o'zgarishlarni tayyorlaydi.
 func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]any) (ops, creates []dmlOp, err error) {
 	ctx := r.Context()
+	if doc, ok := s.reg().Document(plan.Object); ok && plan.Group == "document" && doc.PostExternal != nil {
+		for _, c := range plan.Columns { // administratorga ham: bitta hujjatga natija .../external/result bilan kiritiladi
+			if slices.Contains(doc.PostExternal.ResultFields, c) {
+				return nil, nil, fmt.Errorf("%w: Document.%s, %q", errExternalResult, doc.Name, c)
+			}
+		}
+	}
 	var rows [][]any
 	if plan.Read != nil {
 		res, err := query.RunPlan(ctx, s.Store, plan.Read, params, storage.QueryOptions{MaxRows: dmlMaxRows})

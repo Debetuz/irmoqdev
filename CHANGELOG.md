@@ -34,6 +34,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Fiskal tasdiqni qölda yozib bölmaydi (O125).** `post_external` natija maydonlari (fiskal belgi, QR) oddiy saqlaşda ham qabul qilinardi: kassir
+  belgini özi yozsa, çek provayderga bormasdan ötardi. Endi ularni faqat taşqi çaqiruv yozadi, boşqasiga 403 `external_result`: yaratiş, tahrir,
+  ötkazilgan hujjat tahriri, sörov tilidagi `UPDATE` va 1C sinxronlaşining standart qiymatlari. Kassir formasida maydon yopiq. Administrator
+  oddiy saqlaşda ham kirita oladi, endi bu tarixda körinadi.
+- `transport: server` hujjatida natija nomaʼlum qolganda uni `.../external/finish` ga öylab topilgan javob yuborib yopiş mumkin edi. Endi bu manzil
+  faqat `transport: client` uçun.
+- Hujjatdan nusxa olinganda fiskal tasdiq nusxaga ötmaydi: ilgari nusxa provayderga bormasdan tasdiqlangan hisoblanardi.
 - **Butun sonli resurs çiqimda manfiy.** `Register.X` manbali hisobotda `int` resursning çiqimi musbat turardi va jamida kirimga qöşilardi
   (`decimal` töğri edi). Bunday hisobotlarning jamisi özgaradi.
 - **Hisobot özini boşqa tanlov bilan oçadi.** Bosganda öşa hisobotning özi oçiladigan bölsa, sahifa yangilanmasdi.

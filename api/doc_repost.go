@@ -145,6 +145,11 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeRowForbidden(w, nil)
 		return
 	}
+	manual, err := externalResultInput(principalOf(r), doc, old.Fields, header)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := s.documentBeforeWrite(r, doc, id, false, header, sections); err != nil { // B67
 		writeError(w, err)
 		return
@@ -187,6 +192,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 	}
 	noteActedRow(r.Context(), merged)
 	s.approvalAfterWrite(r.Context(), doc, id, principalName(r))
+	s.externalManual(r, doc, id, manual, old.Fields, header)
 	out := map[string]any{"reposted": true, "operative": isOperative(period, s.now())}
 	if warns := s.pastWarnings(r.Context(), *past); len(warns) > 0 {
 		out["warnings"] = warns

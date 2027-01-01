@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -206,7 +207,16 @@ func (s *Server) maskMetadata(p *principal, group string, list []map[string]any,
 		name, _ := it["name"].(string)
 		hidden := p.hiddenSet(group, name)
 		if fs, ok := it[fieldsKey].([]fieldJSON); ok {
-			it[fieldsKey] = lockFieldJSON(filterFieldJSON(fs, hidden), p.lockedSet(group, name))
+			locked := maps.Clone(p.lockedSet(group, name))
+			if doc, ok := s.reg().Document(name); ok && group == metadata.PermDocuments && doc.PostExternal != nil {
+				if locked == nil {
+					locked = map[string]bool{}
+				}
+				for _, f := range doc.PostExternal.ResultFields { // ularni taşqi çaqiruv yozadi (externalResultInput)
+					locked[f] = true
+				}
+			}
+			it[fieldsKey] = lockFieldJSON(filterFieldJSON(fs, hidden), locked)
 		}
 		if len(hidden) == 0 {
 			continue

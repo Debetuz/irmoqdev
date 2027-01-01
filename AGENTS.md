@@ -793,7 +793,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     docs/kassa.md).** Before writing a cash register, a cashier screen or
     any fiscal/ЭСФ/marking integration, use what exists: the core has
     `post_external:` (an external confirmation before posting, with the
-    "result unknown - never resend automatically" rule) and `pos:` (the
+    "result unknown - never resend automatically" rule; its `result_fields` are
+    written by that call only, so every handler that saves a document header a
+    user has sent passes it through `externalResultInput`) and `pos:` (the
     cashier screen); `packages/fiscal` has provider adapters (Saraf Fiscal,
     test) and `packages/kassa` is a ready cash register (`app.yaml`:
     `packages: [kassa]`, contract in packages/kassa/README.md). A new

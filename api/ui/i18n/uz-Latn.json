@@ -1687,6 +1687,7 @@
   "err.approval_posted": "Bu özgariş tasdiqlanmagan. Avval ötkazişni bekor qiling, keyin özgartirib, tasdiqqa qayta yuboring",
   "err.external_unknown": "Taşqi tizim natijasi nomaʼlum: uning jurnalini tekşiring",
   "err.external_client": "Bu hujjat taşqi tizimga kassir ekranidan yuboriladi",
+  "err.external_result": "Taşqi tizim tasdigʼi qölda yozilmaydi: uni taşqi tizimning özi yozadi. Javob yetib kelmagan bölsa, administratorga murojaat qiling",
   "err.external_locked": "Taşqi tizim tasdiqlagan hujjat özgartirilmaydi",
   "err.external_done": "Taşqi tizim bu hujjatni allaqaçon tasdiqlagan",
   "err.external_failed": "Taşqi tizim hujjatni rad etdi",

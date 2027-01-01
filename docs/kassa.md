@@ -93,6 +93,10 @@ aniq emas. Hujjat "natija noma'lum" (`pending`) holatida qoladi va **avtomatik q
 - çek **bor**, javob yetmagan - administrator natijani qöl bilan kiritadi: `POST .../external/result
   {fiscal_sign: ...}`.
 
+Natija maydonlarini faqat şu jarayon yozadi: oddiy saqlaşda ularni özgartiriş 403 `external_result` bilan rad etiladi, özgarmagan qiymat esa
+eʼtiborsiz qoladi (forma hamma maydonni yuboradi). Administrator istisno, uning yozgani tarixga `external_manual` bölib tuşadi. Sxema skriptlari
+(`before_write`, işlov, HTTP servis) bu maydonni yoza oladi: unga foydalanuvçi bergan qiymatni qöymang.
+
 `reject(...)` - tizim aniq rad etdi (litsenziya yöq, ФМ xatosi): holat tozalanadi, qayta yuboriş xavfsiz.
 
 ### server va client
@@ -104,11 +108,15 @@ aniq emas. Hujjat "natija noma'lum" (`pending`) holatida qoladi va **avtomatik q
   yetkazadi; so'rovni yasaş va javobni tahlil qiliş baribir serverda (skriptda).
 
 `client` hujjatni REST orqali ötkazib bölmaydi (409 `external_client`): avval `.../external/prepare`,
-brauzer so'rovni yuboradi, `.../external/finish {status, body}` (yoki `{error}`), keyin `.../post`.
+brauzer so'rovni yuboradi, `.../external/finish {status, body}` (yoki `{error}`), keyin `.../post`. `server` hujjatida `finish` işlamaydi.
+
+**Çegara:** `client` da javobni kassir brauzeri yetkazadi, server uning haqiqatan provayderdan kelganini bilmaydi. API'ni biladigan kassir
+javobni özi yasab yuborişi mumkin. Provayder javobni imzolasa, imzoni `finish` da tekşiring; bölmasa fiskal belgilarni provayder
+jurnali bilan solişturib turing yoki `server` ni tanlang.
 
 API: `GET .../external` (holat), `POST .../external/prepare`, `.../finish`, `.../reset`,
 `.../result` (faqat admin). Xato kodlari: `external_unknown`, `external_client`, `external_locked`,
-`external_done` (409), `external_failed` (422).
+`external_done` (409), `external_failed` (422), `external_result` (403).
 
 ## 2. Yadro: `pos:` - kassir ekrani
 

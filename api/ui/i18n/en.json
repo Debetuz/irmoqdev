@@ -1690,6 +1690,7 @@
   "err.approval_posted": "This change is not approved. Unpost the document first, then change it and submit it for approval again",
   "err.external_unknown": "External system result is unknown: check its journal",
   "err.external_client": "This document is sent to the external system from the cashier screen",
+  "err.external_result": "The external system confirmation cannot be typed in: the external system writes it. If its answer did not arrive, contact the administrator",
   "err.external_locked": "Confirmed by the external system: the document cannot be changed",
   "err.external_done": "The external system has already confirmed this document",
   "err.external_failed": "The external system rejected the document",

@@ -464,6 +464,13 @@ Hisobot konstruktori (2027-01-01):
   Bajarildi: `api/report_filter.go` (`maydon__şart`), `storage.OpIsNull`, `OpNot`, `OpInTree`, `RegisterPeriodTurnoverQuery.Where`, UI'da
   `condEntry`, `condList`. Testlar: `TestReportFilter_Conditions` (ikkala baza), `TestUI_ReportFilterConditions`.
 
+Global tahlil topilmalari (2027-01-01):
+- [x] O125 (2027-01-01). Muhim. `[Opus 5.6, high]` Taşqi tizim tasdig'i (`post_external` `result_fields`) oddiy saqlaşda ham yozilardi: `write` va `post` huquqi
+  bor kassir fiskal belgini özi yozib, çekni provayderga yubormasdan ötkazardi; `server` hujjatida nomaʼlum natijani `/external/finish` bilan yopardi.
+  Endi `externalResultInput` (`api/external.go`): yaratiş, `PUT`, `/repost`, DML, 1C standart qiymatlari, SI qoralamasi. Testlar:
+  `TestExternalResult_NotByHand`, `TestExternalResult_NotByOneCDefaults`, `TestUI_ExternalResultField`. Çegara: `client` transportida javobni brauzer
+  yetkazadi, uni yasab yuboriş mumkin (`docs/kassa.md`).
+
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
   kutiş paytida ham uşlab turilardi. Endi tarmoq sörovi paytida qulf boş (2027-01-01, tarix «Bir vaqtda boşlangan sinxronlaş»).
