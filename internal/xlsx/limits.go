@@ -2,6 +2,7 @@ package xlsx
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -64,9 +65,29 @@ func textFits(s string) bool {
 // server xotirasini töldirişi mumkin edi.
 const MaxCells = 2_000_000
 
-// maxCellBytes - matnning umumiy hajmi çegarasi bir katakka örtaça şunça bayt: bitta uzun satrga minglab katak havola qilsa, xotirada u
-// bitta turadi, JSON javobda esa har birida takrorlanadi.
+// maxScanCells - varaqdan kelgan kataklar, böşlari bilan. Faqat formatlangan böş katak jadvalga kirmaydi, lekin öqişga vaqt ketadi;
+// 64 MB lik varaqda (ReadLimit) haqiqiy kataklar bundan kam.
+const maxScanCells = 2 * MaxCells
+
+// maxCellBytes - matnning umumiy hajmi (jsonLen) çegarasi bir katakka örtaça şunça bayt: bitta uzun satrga minglab katak havola qilsa,
+// xotirada u bitta turadi, JSON javobda esa har birida takrorlanadi.
 const maxCellBytes = 32
+
+// jsonLen - matn JSON javobda egallaydigan joy, kami bilan emas: encoding/json bitta belgini 6 baytgaça uzaytiradi.
+func jsonLen(s string) int {
+	n := len(s)
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c < 0x20 || c == '<' || c == '>' || c == '&':
+			n += 5
+		case c == '"' || c == '\\':
+			n++
+		case c == 0xE2: // U+2028, U+2029
+			n += 3
+		}
+	}
+	return n
+}
 
 // TooLargeError - jadval çegaradan katta: Rows yoki Cells.
 type TooLargeError struct {
@@ -101,9 +122,10 @@ func (g *grid) add(cells []string) error {
 		return &TooLargeError{Rows: g.maxRows}
 	}
 	for _, c := range cells[:n] {
-		g.bytes += len(c)
+		g.bytes += jsonLen(c)
 	}
-	g.rows, g.width = append(g.rows, cells[:n:n]), max(g.width, n)
+	// Nusxa: qirqilgan qator oxiridagi böş kataklar massivini ham xotirada uşlab turardi.
+	g.rows, g.width = append(g.rows, slices.Clone(cells[:n])), max(g.width, n)
 	if len(g.rows)*g.width > g.maxCells || g.bytes > g.maxCells*maxCellBytes {
 		return &TooLargeError{Cells: g.maxCells}
 	}

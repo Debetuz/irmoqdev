@@ -45,6 +45,7 @@ func TestRead_TooLarge(t *testing.T) {
 		"xlsx: millionlab böş katak":         {book(t, map[string]string{"xl/worksheets/sheet1.xml": sheet(`<row>` + strings.Repeat(`<c/>`, 6_000_000) + `</row>`)}), false},
 		"xlsx: millionlab satr":              {book(t, map[string]string{"xl/sharedStrings.xml": "<sst>" + strings.Repeat(`<si/>`, 6_000_000) + "</sst>", "xl/worksheets/sheet1.xml": sheet("")}), false},
 		"xlsx: bitta uzun satrga köp havola": {book(t, map[string]string{"xl/sharedStrings.xml": "<sst><si><t>" + long + "</t></si></sst>", "xl/worksheets/sheet1.xml": sheet(refs(5000, `<c t="s"><v>0</v></c>`))}), false},
+		"xlsx: JSON'da uzayadigan matn":      {book(t, map[string]string{"xl/sharedStrings.xml": "<sst><si><t>" + strings.Repeat("&amp;", 30_000) + "</t></si></sst>", "xl/worksheets/sheet1.xml": sheet(refs(500, `<c t="s"><v>0</v></c>`))}), false},
 		"xlsx: qatorlar":                     {book(t, map[string]string{"xl/worksheets/sheet1.xml": sheet(refs(rows+1, `<c t="str"><v>b</v></c>`))}), false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -83,5 +84,47 @@ func TestRead_LargeButFine(t *testing.T) {
 	out, err := Read(book(t, map[string]string{"xl/worksheets/sheet1.xml": styled}), 20000)
 	if err != nil || len(out) != 5001 || len(out[0]) != 2 || len(out[9]) != 2 || out[9][1] != "" {
 		t.Errorf("formatlangan böş kataklar: %d qator, %v", len(out), err)
+	}
+}
+
+// Keng maydon faqat formatlangan (kataklari böş): jadval kiçik, fayl oçiladi.
+func TestRead_StyledBlanks(t *testing.T) {
+	rows := `<row><c t="str"><v>nom</v></c><c t="str"><v>narx</v></c></row>` + strings.Repeat(`<row>`+strings.Repeat(`<c s="1"/>`, 1000)+`</row>`, 300)
+	out, err := ReadLimit(book(t, map[string]string{"xl/worksheets/sheet1.xml": sheet(rows)}), 100, 1000)
+	if err != nil || len(out) != 1 || len(out[0]) != 2 {
+		t.Errorf("%v %v", out, err)
+	}
+}
+
+// Kataklar faqat sheetData dan, satrlar faqat sst > si dan olinadi: kengaytmadagi öxşaş nomli elementlar jadvalga qöşilmaydi.
+func TestRead_IgnoresExtensions(t *testing.T) {
+	ext := `<extLst><ext><sheetData><row><c t="str"><v>begona</v></c></row></sheetData><row><c t="str"><v>begona</v></c></row></ext></extLst>`
+	data := book(t, map[string]string{
+		"xl/sharedStrings.xml":     `<sst><extLst><si><t>begona</t></si></extLst><si><t>a</t><rPh><si><t>begona</t></si></rPh></si><si><r><t>b</t></r><r><t>c</t></r></si></sst>`,
+		"xl/worksheets/sheet1.xml": `<worksheet><cols><c/></cols><sheetData><row><c t="s"><v>0</v></c><extLst><c t="str"><v>begona</v></c></extLst><c t="s"><v>1</v></c></row><row><c><v>5</v></c></row></sheetData>` + ext + `</worksheet>`})
+	out, err := Read(data, 100)
+	if err != nil || fmt.Sprint(out) != "[[a bc] [5 ]]" {
+		t.Errorf("%v %v", out, err)
+	}
+}
+
+// Oxiridagi minglab böş katak taşlangaç ularning xotirasi ham böşaydi.
+func TestReadCSV_FreesTrailingBlanks(t *testing.T) {
+	data := []byte(strings.Repeat("a"+strings.Repeat(",", 20_000)+"\n", 500)) // 10 mln maydon, 160 MB
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	out, err := ReadCSV(data, 1000)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if err != nil || len(out) != 500 || len(out[0]) != 1 {
+		t.Fatalf("%d qator, %v", len(out), err)
+	}
+	if mb := (int64(after.HeapAlloc) - int64(before.HeapAlloc)) >> 20; mb > 10 {
+		t.Errorf("%d MB uşlab turilibdi", mb)
+	}
+	runtime.KeepAlive(out)
+	if _, err := ReadCSV(bytes.Repeat([]byte(","), maxScanCells+1), 1000); !errors.As(err, new(*TooLargeError)) {
+		t.Errorf("juda keng qator: %v", err)
 	}
 }

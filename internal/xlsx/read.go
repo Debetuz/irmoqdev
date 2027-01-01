@@ -47,7 +47,7 @@ func ReadLimit(data []byte, maxRows, maxCells int) ([][]string, error) {
 		defer rc.Close()
 		return io.ReadAll(io.LimitReader(rc, 64<<20))
 	}
-	sheetPath, err := firstSheet(read)
+	first, err := firstSheet(read)
 	if err != nil {
 		return nil, err
 	}
@@ -59,12 +59,12 @@ func ReadLimit(data []byte, maxRows, maxCells int) ([][]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := read(sheetPath)
+	raw, err := read(first)
 	if err != nil {
 		return nil, err
 	}
 	if raw == nil {
-		return nil, fmt.Errorf("varaq topilmadi (%s)", sheetPath)
+		return nil, fmt.Errorf("varaq topilmadi (%s)", first)
 	}
 	return parseSheet(raw, shared, dateStyles, maxRows, maxCells)
 }
@@ -114,6 +114,7 @@ func sharedStrings(read func(string) ([]byte, error), maxCells int) ([]string, e
 	}
 	var out []string
 	dec := xml.NewDecoder(bytes.NewReader(raw))
+	depth := 0
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -123,7 +124,17 @@ func sharedStrings(read func(string) ([]byte, error), maxCells int) ([]string, e
 			return nil, fmt.Errorf("sharedStrings: %w", err)
 		}
 		start, ok := tok.(xml.StartElement)
-		if !ok || start.Name.Local != "si" {
+		if ok && depth == 0 {
+			depth++ // <sst>
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if start.Name.Local != "si" { // kengaytma (extLst) içidagi öxşaş nomlar hisobga olinmaydi
+			if err := dec.Skip(); err != nil {
+				return nil, fmt.Errorf("sharedStrings: %w", err)
+			}
 			continue
 		}
 		if len(out) >= maxCells {
@@ -245,12 +256,15 @@ func (c *sheetCell) text(shared []string, dateStyles map[int]bool) string {
 	return c.V
 }
 
+// sheetPath - kataklar faqat şu yölda: worksheet > sheetData > row > c. Boşqa bölimda (extLst) ham row va c nomli elementlar bölişi mumkin.
+var sheetPath = []string{"", "sheetData", "row", "c"}
+
 // parseSheet - varaq kataklari, bittalab öqiladi (sharedStrings bilan bir sabab).
 func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, maxRows, maxCells int) ([][]string, error) {
 	g := grid{maxRows: maxRows, maxCells: maxCells}
 	dec := xml.NewDecoder(bytes.NewReader(raw))
 	var cells []string
-	inRow, next, seen := false, 0, 0
+	depth, next, seen := 0, 0, 0
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -261,22 +275,26 @@ func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, maxRows, m
 		}
 		switch t := tok.(type) {
 		case xml.EndElement:
-			if t.Name.Local == "row" && inRow {
-				inRow = false
+			if depth--; depth == 2 { // </row>
 				if err := g.add(cells); err != nil {
 					return nil, err
 				}
 			}
 		case xml.StartElement:
-			if t.Name.Local == "row" {
-				inRow, next, cells = true, 0, nil
+			if depth > 0 && t.Name.Local != sheetPath[depth] {
+				if err := dec.Skip(); err != nil {
+					return nil, fmt.Errorf("varaq: %w", err)
+				}
 				continue
 			}
-			if t.Name.Local != "c" || !inRow {
+			if depth < 3 {
+				if depth++; depth == 3 { // <row>
+					next, cells = 0, nil
+				}
 				continue
 			}
-			if seen++; seen > maxCells {
-				return nil, &TooLargeError{Cells: maxCells}
+			if seen++; seen > maxScanCells {
+				return nil, &TooLargeError{Cells: maxScanCells}
 			}
 			var c sheetCell
 			if err := dec.DecodeElement(&c, &t); err != nil {
@@ -350,6 +368,11 @@ func ReadCSVLimit(data []byte, maxRows, maxCells int) ([][]string, error) {
 	r.LazyQuotes = true
 	if bytes.Count(first, []byte(";")) > bytes.Count(first, []byte(",")) {
 		r.Comma = ';'
+	}
+	for line := range bytes.Lines(data) { // qatorning hamma maydoni bittada ajratiladi, çegara esa undan keyin tekşirilardi
+		if bytes.Count(line, []byte(string(r.Comma))) > maxScanCells {
+			return nil, &TooLargeError{Cells: maxScanCells}
+		}
 	}
 	g := grid{maxRows: maxRows, maxCells: maxCells}
 	for {
