@@ -428,6 +428,20 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
 
+Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01):
+- [ ] O124. Muhim. `[Opus 5.6, high]` Ovozli buyurtma boti dasturda tayyor bölsin: mijoz botga ovoz yuboradi yoki yozadi, bot tovar va miqdorni
+  ajratadi, qoldiq va narxni bazadan aytadi, qoralama buyurtma tuzadi, sotuvçi ötkazgaç mijozga xabar ketadi. Foydalanuvçi faqat bot va SI
+  kalitini kiritadi. Namuna yiğildi: soxta Telegram va SI bilan 34 tekşiruv ötdi, haqiqiy bot va Gemini bilan dastlabki ovoz töğri tuşunildi.
+  - Namunani `configs/savdo` ga köçiriş: `VoiceRequests` jurnali, `client_bot.yaml`, `VoiceOrderNotice` va har daqiqalik iş, test `api/` da.
+  - Til: bot mijoz GAPIRGAN tilda (özbekça yoki rusça) javob beradi, tanlov saqlanadi va tasdiq xabari ham şu tilda ketadi. Hozir namunada skript
+    hal qiladi. Platformaning öz xabarlari (`tg.*`) esa `tgLang()` orqali butun dastur uçun bitta tilda: til har çat uçun saqlansin
+    (`tgLink`), skriptga `message.lang` berilsin. Mijoz tilni özi ham almaştira olsin.
+  - Özbekça javob yozuvi (kirill yoki lotin) sozlamada tanlansin.
+  - Sozlaş ustasi: bot kaliti, SI kaliti, asosiy ombor va narx turi bitta sahifada tekşiriladi, yetişmagani aytiladi.
+  - Işlov yozuvida kataloglar hujjatlardan oldin yoziladi, şuning uçun katalog şu işlovda tuzilgan hujjatga havola qila olmaydi
+    ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.
+  - Keyin, alohida qaror bilan: bot içida jonli suhbat (Mini App mikrofoni tekşirilmagan) va telefon raqamiga qönğiroq (ATS).
+
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini
   kutiş paytida ham uşlab turilardi. Endi tarmoq sörovi paytida qulf boş (2027-01-01, tarix «Bir vaqtda boşlangan sinxronlaş»).
