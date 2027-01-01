@@ -192,16 +192,29 @@ async function api(method, path, body) {
 }
 
 // authFetch - token bilan fetch. 401 da kiriş oynasi oçiladi va öşa sörov qayta yuboriladi; bekor qilinsa xato (status 401).
-async function authFetch(path, opts = {}) {
+// Brauzerda oddiy foydalanuvçi tokeni turgan bölsa (403) ham administrator kirişi taklif qilinadi. asked - oyna şu sörov uçun
+// körsatilgan: kirilgandan keyin ham rad etilsa yana söralmaydi, xato qaytadi.
+async function authFetch(path, opts = {}, asked = false) {
   const token = localStorage.getItem("irmoq_token");
   let resp;
   try {
     resp = await fetch(path, { ...opts, headers: { ...opts.headers, ...(token ? { Authorization: "Bearer " + token } : {}) } });
   } catch (err) { throw err instanceof TypeError ? new Error(t("errors.no_connection")) : err; }
-  if (resp.status !== 401) return resp;
+  const denied = resp.status === 403 && !asked && await ordinaryUser(token);
+  if (resp.status !== 401 && !denied) return resp;
   // Javob kelguniça boşqa sörov kirib bölgan bölsa, oyna qayta oçilmaydi.
-  if (localStorage.getItem("irmoq_token") !== token || await cfgLogin()) return authFetch(path, opts);
+  if (localStorage.getItem("irmoq_token") !== token) return authFetch(path, opts, asked);
+  if (!asked && await cfgLogin()) return authFetch(path, opts, true);
+  if (denied) return resp;
   throw Object.assign(new Error(t("errors.auth_required")), { status: 401 });
+}
+
+// ordinaryUser - token administrator bölmagan hisobniki. Bekor qilingandan keyin şu token uçun oyna qayta çiqavermaydi.
+let declinedToken = null;
+async function ordinaryUser(token) {
+  if (!token || token === declinedToken) return false;
+  const me = await fetch("/api/v1/auth/me", { headers: { Authorization: "Bearer " + token } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return !!me && !me.admin;
 }
 
 // cfgLogin - kiriş oynasi (app.js loginDialog kabi): parol töğri bölib, server kod sörasa (totp_required), kod maydoni oçiladi.
@@ -226,25 +239,39 @@ function cfgLogin() {
       for (const n of behind) n.inert = false;
       if (before && before.isConnected) before.focus();
       cfgLoginWait = null;
+      if (!ok) declinedToken = localStorage.getItem("irmoq_token");
       resolve(ok);
     };
-    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(false); } }; // sahifada: öçirilgan tugmada fokus yöqoladi
+    // Sahifada uşlanadi: öçirilgan tugmada fokus yöqoladi. Oyna orqasidagi klaviş buyruqlariga (Ctrl+S) ham hodisa yetmaydi.
+    const onKey = (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") done(false);
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") e.preventDefault();
+    };
+    const lock = (on) => { submit.disabled = on; for (const i of [user, pass, code]) i.readOnly = on; }; // yuborilgani ekrandagisi bölib qoladi
+    const logout = (token) => { fetch("/api/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + token } }).catch(() => {}); };
     const askCode = (on) => { codeRow.hidden = !on; code.required = on; code.value = ""; if (on) code.focus(); };
     for (const i of [user, pass]) i.addEventListener("input", () => { if (!codeRow.hidden) askCode(false); }); // boşqa hisob: avval parol
-    const send = async (my, path, opts) => {
-      let r;
-      try { r = await fetch(path, { ...opts, signal: my.signal }); } catch (e) { throw new Error(t("errors.no_connection")); }
-      return { r, data: await r.json().catch(() => null) };
+    // send - sörov; uriniş töxtatilsa kutilmaydi, lekin uzilmaydi: keçikib kelgan javobni late oladi.
+    const send = async (my, path, opts, late) => {
+      const req = fetch(path, opts).then(async (r) => ({ r, data: await r.json().catch(() => null) }));
+      const stop = new Promise((_, no) => my.signal.addEventListener("abort", no, { once: true }));
+      try { return await Promise.race([req, stop]); } catch (e) {
+        if (late) req.then(late, () => {});
+        throw new Error(t("errors.no_connection"));
+      }
     };
     const form = el("form", { class: "cfg-modal cfg-login", role: "dialog", "aria-modal": "true", "aria-label": t("auth.title"), onsubmit: async (e) => {
       e.preventDefault();
       if (attempt) return;
       const my = attempt = new AbortController(), timer = setTimeout(() => my.abort(), LOGIN_TIMEOUT);
-      submit.disabled = true;
+      let issued = null; // server bergan, lekin hali qabul qilinmagan token: uriniş yarim yölda tugasa sessiya yopiladi
+      lock(true);
       err.hidden = true;
       try {
         const { r, data } = await send(my, "/api/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: user.value.trim(), password: pass.value, code: code.value.trim() }) });
+          body: JSON.stringify({ username: user.value.trim(), password: pass.value, code: code.value.trim() }) }, (x) => { if (x.r.ok && x.data && x.data.token) logout(x.data.token); });
+        if (r.ok && data) issued = data.token;
         if (attempt !== my) return;
         if (!r.ok || !data) {
           if (data && data.code === "totp_required") askCode(true); else code.value = "";
@@ -255,12 +282,11 @@ function cfgLogin() {
         if (attempt !== my) return;
         if (!me.r.ok || !me.data) throw apiError(me.data, me.r.status);
         if (!me.data.admin) {
-          fetch("/api/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + data.token } }).catch(() => {});
           askCode(false);
           throw new Error(t("cfg.auth_not_admin", { name: user.value.trim() }));
         }
         localStorage.setItem("irmoq_token", data.token);
-        attempt = null;
+        issued = attempt = null;
         done(true);
       } catch (x) {
         if (attempt !== my) return;
@@ -268,8 +294,9 @@ function cfgLogin() {
         err.hidden = false;
       } finally {
         clearTimeout(timer);
+        if (issued) logout(issued);
         if (attempt === my) attempt = null;
-        submit.disabled = false;
+        if (!attempt) lock(false);
       }
     } }, el("div", { class: "cfg-modal-head" }, el("b", null, t("auth.title")), el("button", { type: "button", "aria-label": t("common.cancel"), onclick: () => done(false) }, "✕")),
       el("div", { class: "cfg-login-body" }, el("p", { class: "muted small" }, t("cfg.auth_prompt")), err,
@@ -307,6 +334,20 @@ async function designerSend(me, live, method, url, make, pack) {
   if (!live()) return null;
   me.dirty = JSON.stringify(make()) !== sent;
   return res;
+}
+
+// dzGet - dizayner oçiş uçun öqiş. Javob kelguniça boşqa dizayner yoki oyna oçilgan bölsa null: keçikkan javob yangisini
+// (va undagi saqlanmagan özgarişni) almaştirib qöymaydi.
+let dzSeq = 0;
+async function dzGet(url) {
+  const my = ++dzSeq;
+  try {
+    const res = await api("GET", url);
+    return my === dzSeq ? res : null;
+  } catch (err) {
+    if (my === dzSeq) alert(err.message);
+    return null;
+  }
 }
 
 function designerFailed(err, name) {
@@ -1879,13 +1920,8 @@ window.openRoleDesigner = openRoleDesigner;
 let rd = null; // {name, isNew, sources, p, dirty}
 
 async function openReportDesigner(name) {
-  let res;
-  try {
-    res = await api("GET", `/api/v1/configurator/reports/${enc(name)}`);
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
+  const res = await dzGet(`/api/v1/configurator/reports/${enc(name)}`);
+  if (!res) return;
   const cur = res.report;
   const p = cur
     ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, filter_form: cur.filter_form || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null, drill: cur.drill || [] }
@@ -2172,13 +2208,8 @@ async function deleteReportDesigner() {
 let roled = null; // {name, groups:[{group, actions, objects, grants}], system, dirty}
 
 async function openRoleDesigner(name) {
-  let res;
-  try {
-    res = await api("GET", `/api/v1/configurator/roles/${enc(name)}`);
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
+  const res = await dzGet(`/api/v1/configurator/roles/${enc(name)}`);
+  if (!res) return;
   roled = { name, rev: res.rev, groups: res.groups, system: res.system || [], dirty: false, rows: res.row_access || {}, hidden: res.hidden_fields || {}, fields: res.fields || {}, ledgers: res.ledgers || {} };
   roled.base = partsBase(roleParts(roled));
   $editorHost.hidden = true;
@@ -2380,14 +2411,9 @@ let fe = null; // {kind, name, key, fields, refs, types, dirty}
 async function openFieldsEditor(kind, name, section, inWin) {
   const sec = section && typeof section === "object" ? section.name : section || null;
   const isNew = !!(section && typeof section === "object" && section.isNew);
-  let res;
-  try {
-    res = await api("GET", `/api/v1/configurator/fields/${enc(kind)}/${enc(name)}` + (sec && !isNew ? `?section=${enc(sec)}` : ""));
-    if (isNew) res = Object.assign({}, res, { key: sec, fields: [] });
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
+  let res = await dzGet(`/api/v1/configurator/fields/${enc(kind)}/${enc(name)}` + (sec && !isNew ? `?section=${enc(sec)}` : ""));
+  if (!res) return;
+  if (isNew) res = Object.assign({}, res, { key: sec, fields: [] });
   fe = { kind, name, rev: isNew ? { ...res.rev, fields: "" } : res.rev, section: sec, inWin: !!inWin, key: res.key, fields: res.fields, refs: res.refs, types: res.types, dirty: isNew, synonyms: res.synonyms || {}, script: res.script_inline == null ? null : res.script_inline, scriptFile: res.script || "" };
   fe.was = new Map(fe.fields.map((f) => [f, f.name]));
   fe.base = partsBase(feParts(fe));
@@ -2765,6 +2791,7 @@ function designerDirty() {
 
 // resetDesigners - dizayner holatini tozalab, $formDesigner'ni ish maydoniga qaytaradi.
 function resetDesigners() {
+  dzSeq++;
   if (typeof disposeRdQuery === "function" && rd) disposeRdQuery();
   if (ow.editors) disposeOwEditors();
   fd = null; fe = null; roled = null; rd = null; ft = null; lf = null; jd = null; cp = null;
@@ -2870,7 +2897,7 @@ function owShowTab(tab, section) {
   if (ow.tab !== tab || (tab === "data" && section !== undefined && section !== ow.section)) {
     if (designerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
     ow.mainDirty = false;
-    if (ow.rights) ow.rights.dirty = false;
+    ow.rights = null; // taşlab ketilgan özgariş va eskirgan belgi bilan qaytib kelmaydi: vkladka fayldan öqiladi
   }
   resetDesigners();
   ow.pickForm = null;
@@ -2916,11 +2943,11 @@ function helpEditor(key) {
       onclick: () => { cur = l; area.value = texts[l] || ""; drawTabs(); } }, HELP_LANG_NAMES[l] || l)));
     area.value = texts[cur] || "";
     area.addEventListener("input", () => { texts[cur] = area.value; ow.mainDirty = true; save.disabled = false; drawTabs(); });
-    const text = (l) => ((texts[l] || "").trim() ? texts[l] : ""); // faqat böşliqdan iborat matn - yöq matn (server ham uni öçiradi)
+    const text = (from, l) => ((from[l] || "").trim() ? from[l] : ""); // faqat böşliqdan iborat matn - yöq matn (server ham uni öçiradi)
     save.addEventListener("click", async () => {
-      const make = () => Object.fromEntries(langs.filter((l) => text(l) !== (base[l] || "")).map((l) => [l, text(l)]));
+      const make = () => Object.fromEntries(langs.filter((l) => text(texts, l) !== text(base, l)).map((l) => [l, text(texts, l)]));
       const sent = make(), old = Object.fromEntries(Object.keys(sent).map((l) => [l, base[l] || ""]));
-      if (!(await designerSend(me, () => save.isConnected, "PUT", `/api/v1/configurator/help?key=${encodeURIComponent(key)}`, make, (v) => ({ texts: v, old })))) return;
+      if (!(await designerSend(me, () => save.isConnected, "PUT", `/api/v1/configurator/help?key=${encodeURIComponent(key)}`, make, (v) => (Object.keys(v).length ? { texts: v, old } : null)))) return;
       Object.assign(base, sent);
       ow.mainDirty = Object.keys(make()).length > 0; save.disabled = !ow.mainDirty;
     });
@@ -3191,7 +3218,7 @@ async function owRights(pane) {
         roles.push(r);
       }
     } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
-    if (ow.kind !== kind || ow.name !== name) return;
+    if (!pane.isConnected) return;
     ow.rights = { roles, dirty: false };
   }
   renderRights(pane, group, name);
@@ -3294,9 +3321,10 @@ async function owLoadProps(pane) {
 
 function owDirty(btn) { ow.mainDirty = true; if (btn && !btn.dataset.busy) btn.disabled = false; }
 
-// propNorm - böş qiymat va yöq kalit bir xil (server ham şunday qaraydi, propEmpty); interactive_create da esa false maʼnoli.
+// propNorm - böş qiymat va yöq kalit bir xil (server ham şunday qaraydi, propEmpty); interactive_create da esa faqat false maʼnoli (true - standart).
 function propNorm(v, key) {
-  const empty = v === undefined || v === "" || (v === false && key !== "interactive_create") || (v && typeof v === "object" && !Object.keys(v).length);
+  if (key === "interactive_create") return v === false ? false : null;
+  const empty = v === undefined || v === "" || v === false || (v && typeof v === "object" && !Object.keys(v).length);
   return empty ? null : v;
 }
 
@@ -3435,6 +3463,8 @@ function owTemplates(pane) {
     const touch = () => { dirty(); preview.changed(); };
     // Keç kelgan javob: boşqa obyekt yoki vkladka oçilgan bölsa u yerdagi tahrirga tegilmaydi.
     const here = (pf) => strip.isConnected && ow.edit.print_forms === list && list.includes(pf);
+    const picks = new WeakMap(); // şakl -> oxirgi tanlov (fayl yoki tur) raqami: oldingi faylning keçikkan javobi uni almaştirmaydi
+    const pickNow = (pf) => { const n = (picks.get(pf) || 0) + 1; picks.set(pf, n); return () => here(pf) && picks.get(pf) === n; };
     const preview = printPreview(() => list[sel]);
     const drawStrip = () => {
       ow.formSel = list[sel] ? list[sel].name : null;
@@ -3457,9 +3487,10 @@ function owTemplates(pane) {
       input.click();
     };
     const loadXlsx = async (pf, file) => {
+      const last = pickNow(pf);
       try {
         const path = await uploadAsset(file);
-        if (!here(pf)) return;
+        if (!last()) return;
         setPfKind(pf, "excel", fields);
         pf.template = path;
         touch(); redraw();
@@ -3476,9 +3507,10 @@ function owTemplates(pane) {
       } catch (e) { setStatus(e.message, "err"); }
     };
     const xlsxToLayout = async (pf) => {
+      const last = pickNow(pf);
       try {
         const d = await api("POST", `/api/v1/configurator/print-layout/${enc(ow.kind)}/${enc(ow.name)}`, { template: pf.template });
-        if (!here(pf)) return;
+        if (!last()) return;
         const base = pf.name.slice(0, 36) + "Layout"; // nom köpi bilan 48 belgi
         let name = base;
         for (let n = 2; list.some((p) => p.name === name); n++) name = base + n;
@@ -3531,7 +3563,7 @@ function owTemplates(pane) {
         const kind = pfKindOf(pf);
         const kindSel = el("select", { "data-pf-kind": "1", onchange: (ev) => {
           if (ev.target.value === "excel") { ev.target.value = kind; pickXlsx(pf); return; } // fayl tanlangaç almaşadi
-          setPfKind(pf, ev.target.value, fields); touch(); redraw();
+          pickNow(pf); setPfKind(pf, ev.target.value, fields); touch(); redraw();
         } }, ["simple", "layout", "html", "excel"].map((k) => el("option", { value: k, selected: k === kind }, t("cfg.pf_kind_" + k))));
         const head = [
           el("h3", null, (pf.name || "?") + (pf.template ? " · Excel" : ""),
@@ -4173,13 +4205,8 @@ function ftFromOld(obj) {
 }
 
 async function openFormDesigner(kind, name) {
-  let obj;
-  try {
-    obj = await api("GET", `/api/v1/configurator/${kind === "catalog" ? "catalogs" : "documents"}/${enc(name)}/form`);
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
+  const obj = await dzGet(`/api/v1/configurator/${kind === "catalog" ? "catalogs" : "documents"}/${enc(name)}/form`);
+  if (!obj) return;
   // Tizim maydonlari (2026-12-20): Дата va Номер - "Не размещены"da, oddiy maydon kabi joylanadi.
   const sysFields = (obj.system_fields || []).map((f) => ({ ...f, system: true, title: t("doc.col_" + f.name) }));
   ft = { kind, name, rev: obj.rev, fields: [...(obj.fields || []), ...sysFields], sections: obj.sections || [], layout: ftFromOld(obj), html: (obj.form && obj.form.html) || [],
@@ -4750,7 +4777,8 @@ function ftRender(first) {
 // ftSave - saqlaşlar navbat bilan: keyingisi oldingisining javobidan keyin yuboriladi (nima saqlangani aniq bölsin).
 function ftSave() {
   const me = ft; // javob kelgunça dizayner yopilişi yoki boşqa forma oçilişi mumkin
-  return (me.saving = (me.saving || Promise.resolve()).then(() => ftSaveNow(me)));
+  // Navbatdagisi oldingisi kutilayotganda dizayner taşlab ketilgan bölsa yuborilmaydi.
+  return (me.saving = me.saving ? me.saving.then(() => ft === me && ftSaveNow(me)) : ftSaveNow(me));
 }
 
 async function ftSaveNow(me) {
@@ -4804,13 +4832,8 @@ function owFormsSwitch(pane, mode) {
 }
 
 async function openListFormDesigner(kind, name) {
-  let obj;
-  try {
-    obj = await api("GET", `/api/v1/configurator/object/${kind}/${enc(name)}`);
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
+  const obj = await dzGet(`/api/v1/configurator/object/${kind}/${enc(name)}`);
+  if (!obj) return;
   const cur = (obj.props && obj.props.list_form) || {};
   lf = { kind, name, was: obj.props, cols: [], order: (cur.columns || []).slice(), hidden: new Set(cur.hidden || []), frame: null, dirty: false };
   $editorHost.hidden = true;
@@ -4818,9 +4841,10 @@ async function openListFormDesigner(kind, name) {
   lfRender(true);
 }
 
+// Fayldagi, lekin jonli röyxatda körinmagan ustun ham qoladi (cpOrder kabi): aks holda saqlaşda uning sozlamasi yöqolardi.
 function lfOrder() {
   const keys = lf.cols.map((c) => c.key).filter(Boolean);
-  const out = lf.order.filter((k) => keys.includes(k));
+  const out = [...new Set([...lf.order, ...lf.hidden])];
   for (const k of keys) if (!out.includes(k)) out.push(k);
   return out;
 }
@@ -4889,13 +4913,8 @@ window.addEventListener("message", (e) => {
 // --- Jurnal formasi ---------------------------------------------------------
 
 async function openJournalDesigner(name) {
-  let obj;
-  try {
-    obj = await api("GET", `/api/v1/configurator/object/journal/${enc(name)}`);
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
+  const obj = await dzGet(`/api/v1/configurator/object/journal/${enc(name)}`);
+  if (!obj) return;
   const p = JSON.parse(JSON.stringify(obj.props || {}));
   p.documents ||= [];
   p.columns = (p.columns || []).map((c) => (typeof c === "string" ? { name: c } : c));
@@ -5101,13 +5120,8 @@ function panelTitleRow(titles, key, defLabel, onChange) {
 }
 
 async function openCmdPanelDesigner(kind, name) {
-  let obj;
-  try {
-    obj = await api("GET", `/api/v1/configurator/object/${kind}/${enc(name)}`);
-  } catch (err) {
-    alert(err.message);
-    return;
-  }
+  const obj = await dzGet(`/api/v1/configurator/object/${kind}/${enc(name)}`);
+  if (!obj) return;
   const cur = (obj.props && obj.props.command_panel) || {};
   cp = { kind, name, was: obj.props, cmds: cpKnown(kind, name), order: (cur.order || []).slice(), hidden: new Set(cur.hidden || []), more: new Set(cur.more || []), titles: JSON.parse(JSON.stringify(cur.titles || {})), frame: null, dirty: false };
   $editorHost.hidden = true;

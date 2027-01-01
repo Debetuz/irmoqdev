@@ -246,8 +246,10 @@ async function owScripts(pane) {
 
 // reloadTextTab - server yozgan faylning oçiq (saqlanmagani yöq) matn tabi yangilanadi: keyin undan saqlansa eski matn qaytmasin.
 async function reloadTextTab(path, tab) {
+  const at = tab.model.getAlternativeVersionId();
   try {
     const res = await api("GET", `/api/v1/configurator/file?path=${enc(path)}`);
+    if (tab.model.isDisposed() || tab.model.getAlternativeVersionId() !== at) return; // kutilganda matn yozildi: eski asosi bilan qoladi, saqlaşda 409 aytadi
     if (tab.model.getValue() !== res.content) tab.model.setValue(res.content);
     tab.savedId = tab.model.getAlternativeVersionId();
     tab.base = tab.model.getValue();

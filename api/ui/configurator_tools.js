@@ -23,8 +23,10 @@ function nothingUnsaved() {
 async function syncTabs() {
   if (!window.monaco) return;
   for (const [path, tab] of [...state.tabs]) {
+    const at = tab.model.getAlternativeVersionId();
     let res = null;
     try { res = await api("GET", `/api/v1/configurator/file?path=${enc(path)}`); } catch (_) { /* fayl yöq */ }
+    if (tab.model.isDisposed() || tab.model.getAlternativeVersionId() !== at) continue; // kutilganda matn yozildi: eski asosi bilan qoladi
     if (!res) { tab.dirty = false; closeTab(path); continue; }
     if (tab.model.getValue() !== res.content) tab.model.setValue(res.content);
     tab.savedId = tab.model.getAlternativeVersionId();
@@ -288,7 +290,10 @@ function showSearch() {
 function wireToolKeys() {
   window.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    if (!e.shiftKey && e.code === "KeyP") { e.preventDefault(); e.stopPropagation(); quickOpen(); }
-    if (e.shiftKey && e.code === "KeyF") { e.preventDefault(); e.stopPropagation(); showSearch(); }
+    const run = !e.shiftKey && e.code === "KeyP" ? quickOpen : e.shiftKey && e.code === "KeyF" ? showSearch : null;
+    if (!run) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!cfgLoginWait) run(); // kiriş oynasi oçiq: orqada boşqa oyna oçilmaydi
   }, true);
 }

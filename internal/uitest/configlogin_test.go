@@ -90,7 +90,7 @@ func TestUI_ConfigLoginEdges(t *testing.T) {
 	a.call("POST", "/users", map[string]any{"name": "kassir", "password": pass, "roles": []string{}}, nil)
 
 	p := newPage(t, a.url)
-	p.expectError("401", "sinov")
+	p.expectError("401", "403", "sinov")
 	p.open("/configurator")
 	user, pw, code := `document.getElementById("login-user")`, `document.getElementById("login-pass")`, `document.getElementById("login-code")`
 	submit, alert, dialogs := `document.querySelector(".cfg-login button[type=submit]")`, `document.querySelector(".cfg-login .err")`, `document.querySelectorAll(".cfg-login").length`
@@ -115,9 +115,10 @@ func TestUI_ConfigLoginEdges(t *testing.T) {
 	}
 
 	// Sessiya tugagan: yuborilgan tana kirişdan keyin ham öşa, oradagi özgariş kirmaydi.
-	p.do(`(() => { window.real = window.fetch; window.sent = []; window.held = null;
+	p.do(`(() => { window.real = window.fetch; window.sent = []; window.outs = []; window.held = null;
 	  window.fetch = async (u, o) => {
 	    if (String(u).includes("/configurator/format")) sent.push(o.body);
+	    if (String(u).includes("/auth/logout")) outs.push(o.headers.Authorization);
 	    const r = await real(u, o);
 	    if (String(u).includes("/auth/login") && window.holdLogin) { await new Promise((go) => { window.held = go; }); }
 	    return r; }; })()`)
@@ -135,6 +136,13 @@ func TestUI_ConfigLoginEdges(t *testing.T) {
 	p.until("oyna", dialogs+` === 1`)
 	enter("boss")
 	p.until("javob uşlandi", `!!held`)
+	if p.str(user+`.readOnly && `+pw+`.readOnly`) != "true" {
+		t.Error("uriniş ketayotganda login va parol özgaradi")
+	}
+	p.do(`(() => { for (const [code, shiftKey] of [["KeyP", false], ["KeyF", true]]) ` + user + `.dispatchEvent(new KeyboardEvent("keydown", { code, shiftKey, ctrlKey: true, bubbles: true, cancelable: true })); })()`)
+	if got := p.str(`document.querySelectorAll(".cfg-overlay").length + " " + !!document.querySelector("#search-box:not([hidden])")`); got != "1 false" {
+		t.Errorf("kiriş oynasi orqasida boşqa oyna oçildi: %s", got)
+	}
 	p.key("Escape", 27)
 	p.until("bekor", dialogs+` === 0 && window.first === "rad"`)
 	p.do(`void api("GET", "/api/v1/configurator/tree").catch(() => {})`)
@@ -145,6 +153,9 @@ func TestUI_ConfigLoginEdges(t *testing.T) {
 	p.settle()
 	if got := p.str(`localStorage.getItem("irmoq_token")`); got != "null" || p.str(dialogs) != "1" {
 		t.Errorf("bekor qilingan kiriş: token %v, oynalar %s", got != "null", p.str(dialogs))
+	}
+	if got := p.str(`outs.length`); got != "1" {
+		t.Errorf("qabul qilinmagan sessiya yopilmadi: %s", got)
 	}
 
 	// Kod söralgandan keyin parol almaşsa kod bosqiçi yopiladi; tarmoq xatosi tuşunarli aytiladi.
@@ -160,4 +171,26 @@ func TestUI_ConfigLoginEdges(t *testing.T) {
 	p.click("yopiş", `document.querySelector(".cfg-login .cfg-modal-head button")`)
 	p.do(`window.fetch = async (u, o) => (String(u).includes("/configurator/tree") ? new Response("<html>", { status: 401 }) : real(u, o)), void api("GET", "/api/v1/configurator/tree").catch(() => {})`)
 	p.until("HTML 401", dialogs+` === 1`)
+
+	// Kirilgandan keyin ham 401: oyna qayta-qayta söralmaydi, xato qaytadi.
+	p.click("yopiş", `document.querySelector(".cfg-login .cfg-modal-head button")`)
+	p.do(`window.res = null, void api("GET", "/api/v1/configurator/tree").catch((e) => { window.res = e.status; })`)
+	p.until("oyna", dialogs+` === 1`)
+	enter("boss")
+	p.until("bir marta söraldi", `window.res === 401 && `+dialogs+` === 0`)
+
+	// Brauzerda oddiy foydalanuvçi tokeni: administrator kirişi taklif qilinadi, bekor qilinsa sababi aytiladi va qayta söralmaydi.
+	a.call("POST", "/auth/login", map[string]any{"username": "kassir", "password": pass}, &login)
+	p.do(`window.fetch = real, localStorage.setItem("irmoq_token", ` + js(login.Token) + `), window.res = null, void api("GET", "/api/v1/configurator/tree").catch((e) => { window.res = e.status; })`)
+	p.until("oyna", dialogs+` === 1`)
+	p.key("Escape", 27)
+	p.until("rad", `window.res === 403 && `+dialogs+` === 0`)
+	p.do(`window.res = null, api("GET", "/api/v1/configurator/tree").catch((e) => { window.res = e.status; })`)
+	if got := p.str(`window.res`); got != "403" {
+		t.Errorf("bekor qilingandan keyin: %s", got)
+	}
+	p.open("/configurator")
+	p.until("oyna", dialogs+` === 1`)
+	enter("boss")
+	p.until("kirdi", dialogs+` === 0 && !!state.meta && document.querySelectorAll("#tree .tl").length > 5`)
 }
