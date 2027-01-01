@@ -809,11 +809,18 @@ async function postDocument(name, id, period, group) {
 
 // --- B69: rasm maydoni va formatlangan matn ---
 // Rasm token bilan olinadi (img src Authorization yubora olmaydi) va blob manzil sifatida keshlanadi.
+// Keş bitta kirişniki: token almaşsa (boşqa tabda ham) eski hisob rasmlari taşlanadi, huquq qayta tekşiriladi (O113).
 const imageCache = new Map();
+let imageCacheToken = null;
 function imageURL(id) {
+  const token = localStorage.getItem("irmoq_token");
+  if (token !== imageCacheToken) {
+    for (const old of imageCache.values()) old.then((u) => { if (u) URL.revokeObjectURL(u); });
+    imageCache.clear();
+    imageCacheToken = token;
+  }
   if (!imageCache.has(id)) {
     const headers = {};
-    const token = localStorage.getItem("irmoq_token");
     if (token) headers["Authorization"] = "Bearer " + token;
     if (apiQuiet) headers["X-Irmoq-Background"] = "1"; // rasmni forma taymeri qöydi: foydalanuvçi faolligi emas
     const own = fetch(`/api/v1/images/${enc(id)}`, { headers }).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null)
@@ -2100,7 +2107,7 @@ function buildInput(f, value, opts) {
   }
   if (f.format === "image") {
     // B69: rasm - ko'rinish, yuklash, olib tashlash; qiymat - rasm identifikatori.
-    let cur = value || "";
+    let cur = value || "", turn = 0; // turn - qiymat necha marta almaşgani: keçikkan yuklaş keyingi tanlovni bosmaydi
     const view = h("div", { class: "img-field" });
     const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", hidden: true });
     const pick = h("button", { type: "button", class: "btn", disabled }, t("image.choose"));
@@ -2109,20 +2116,24 @@ function buildInput(f, value, opts) {
       view.replaceChildren(cur ? imageThumb(cur, "img-preview") : h("span", { class: "muted" }, t("image.none")));
       clear.hidden = !cur;
     };
+    // Skript (on_change) yangi qiymatni olişi uçun "change" yuklaşdan KEYIN ketadi; fayl maydonining özinikini forma körmaydi.
+    const set = (v) => { turn++; cur = v; show(); for (const ev of ["input", "change"]) view.dispatchEvent(new Event(ev, { bubbles: true })); };
     pick.addEventListener("click", () => file.click());
-    clear.addEventListener("click", () => { cur = ""; show(); view.dispatchEvent(new Event("input", { bubbles: true })); });
-    file.addEventListener("change", async () => {
+    clear.addEventListener("click", () => set(""));
+    file.addEventListener("change", async (e) => {
+      e.stopPropagation();
       const fl = file.files && file.files[0];
       file.value = "";
       if (!fl) return;
       pick.disabled = true;
-      try { cur = await uploadImage(fl); show(); view.dispatchEvent(new Event("input", { bubbles: true })); }
+      const my = ++turn;
+      try { const id = await uploadImage(fl); if (my === turn) set(id); }
       catch (err) { toast(err, "err"); }
       finally { pick.disabled = disabled; }
     });
     show();
     const el = h("div", { class: "img-input" }, view, h("div", { class: "img-actions" }, pick, clear, file));
-    return { el, get: () => required(cur), blank: () => cur === "", raw: () => cur, put: (v) => { if (cur !== (v || "")) { cur = v || ""; show(); } } };
+    return { el, get: () => required(cur), blank: () => cur === "", raw: () => cur, put: (v) => { if (cur !== (v || "")) { turn++; cur = v || ""; show(); } } };
   }
   if (f.format === "richtext") {
     // B69: formatlangan matn - qalin, kursiv, tagiga chizilgan, ro'yxatlar.
@@ -2137,6 +2148,9 @@ function buildInput(f, value, opts) {
       cmd("underline", h("u", null, "U"), t("rich.underline")), cmd("insertUnorderedList", "•", t("rich.ul")), cmd("insertOrderedList", "1.", t("rich.ol")));
     const el = h("div", { class: "rich-input" }, disabled ? null : bar, ed);
     const raw = () => (ed.textContent.trim() === "" ? "" : richHTML(ed));
+    let entered = raw(); // contenteditable "change" bermaydi: çiqişda matn almaşgan bölsa şu yerda beriladi (on_change)
+    ed.addEventListener("focus", () => { entered = raw(); });
+    ed.addEventListener("blur", () => { if (ed.isConnected && raw() !== entered) { entered = raw(); ed.dispatchEvent(new Event("change", { bubbles: true })); } });
     return { el, get: () => required(raw()), blank: () => ed.textContent.trim() === "", raw,
       put: (v) => { const next = h("div", null, richNodes(v || "")); if (richHTML(next) !== richHTML(ed)) ed.replaceChildren(...next.childNodes); } };
   }
@@ -10288,7 +10302,6 @@ function loginDialog() {
           throw await apiError(data, resp.status);
         }
         localStorage.setItem("irmoq_token", data.token);
-        imageCache.clear(); // boşqa foydalanuvçi kirgan bölişi mumkin: rasm huquqi qayta tekşirilsin (O113)
         overlay.remove();
         loginPromise = null;
         liveStart();

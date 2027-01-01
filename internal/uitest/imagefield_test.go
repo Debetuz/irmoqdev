@@ -3,6 +3,7 @@ package uitest
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -16,6 +17,10 @@ header:
 on_change:
   note: |
     set_header({seen: header.pic, pic: constants.logo, about: "<b>qalin</b>"})
+  pic: |
+    set_header({seen: "rasm=" + string(header.pic)})
+  about: |
+    set_header({seen: "matn=" + string(header.about)})
 `
 
 // Skript qöygan rasm va formatlangan matn formada körinadi, saqlanadi; skript ham ularning joriy qiymatini oladi.
@@ -50,4 +55,54 @@ func TestUI_ScriptSetsImage(t *testing.T) {
 	p.tab()
 	p.until("skript rasmning joriy qiymatini oldi", "("+field("documents", "Photo", "seen")+").value === "+js(logo))
 	p.screenshot("rasm")
+
+	// Skript rasm va matnning yangi qiymatini oladi: öçirilganda, yuklangandan keyin va matndan çiqqanda.
+	seen := "(" + field("documents", "Photo", "seen") + ").value"
+	p.click("öçiriş", `document.querySelector(".img-actions button:nth-child(2)")`)
+	p.until("böş rasm", seen+` === "rasm="`)
+	p.do(`(() => { window.real = window.fetch; window.ups = []; window.fetch = async (u, o) => { const r = await real(u, o);
+	  if (o && o.method === "POST" && String(u).endsWith("/images")) await new Promise((go) => ups.push(go)); return r; };
+	  window.choose = async (w) => { const c = document.createElement("canvas"); c.width = c.height = w; c.getContext("2d").fillRect(1, 1, 5, 5);
+	    const b = await new Promise((r) => c.toBlob(r, "image/png")), dt = new DataTransfer(); dt.items.add(new File([b], "r.png", { type: "image/png" }));
+	    const f = document.querySelector(".img-actions input[type=file]"); f.files = dt.files; f.dispatchEvent(new Event("change", { bubbles: true })); }; })()`)
+	p.do(`choose(60)`)
+	p.until("yuklaş ketdi", `ups.length === 1`)
+	p.fill("izoh", note, "uç") // şu orada skript boşqa rasm qöydi
+	p.tab()
+	p.until("skript rasmi", `document.querySelector(".img-field img")?.naturalWidth === 40`)
+	p.do(`ups[0]()`)
+	p.settle()
+	if got := p.str(`document.querySelector(".img-field img")?.naturalWidth`); got != "40" {
+		t.Errorf("keçikkan yuklaş keyingi rasmni almaştirdi: %s", got)
+	}
+	p.do(`choose(50)`)
+	p.until("yuklaş ketdi", `ups.length === 2`)
+	p.do(`ups[1]()`)
+	p.until("yangi rasm va uning idʼsi", `document.querySelector(".img-field img")?.naturalWidth === 50 && /^rasm=[0-9a-f-]{36}$/.test(`+seen+`)`)
+	pic := p.str(seen)
+	p.click("matn", `document.querySelector(".rich-edit")`)
+	p.do(`document.execCommand("insertText", false, "yangi ")`)
+	p.click("izoh", note)
+	p.until("matn skriptga yetdi", seen+`.startsWith("matn=") && `+seen+`.includes("yangi")`)
+
+	// Saqlangaç qayta oçilganda ham öşa rasm va matn.
+	p.click("yoziş", byText("main button", `t("common.save")`))
+	p.until("saqlandi", `/#\/document\/Photo\/[0-9a-f-]{36}/.test(location.hash)`)
+	id := p.str(`location.hash.split("/").pop()`)
+	var saved struct {
+		Header map[string]any `json:"header"`
+	}
+	a.call("GET", "/documents/Photo/"+id, nil, &saved)
+	if "rasm="+saved.Header["pic"].(string) != pic {
+		t.Errorf("saqlangan rasm %v, kutilgan %s", saved.Header["pic"], pic)
+	}
+	p.open("/")
+	p.open("/#/document/Photo/" + id)
+	p.until("qayta oçildi", `document.querySelector(".img-field img")?.naturalWidth === 50 && document.querySelector(".rich-edit")?.textContent.includes("yangi")`)
+
+	// Token almaşsa eski hisobning rasmlari keşdan taşlanadi.
+	p.do(`localStorage.setItem("irmoq_token", "boşqa"), imageURL(` + js(strings.TrimPrefix(pic, "rasm=")) + `).then((u) => { window.other = String(u); })`)
+	if got := p.str("other"); got != "null" && p.str(`imageCache.size`) != "1" {
+		t.Errorf("keşda eski hisob rasmlari qoldi: %s", p.str(`imageCache.size`))
+	}
 }
