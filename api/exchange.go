@@ -110,7 +110,10 @@ type exNode struct {
 	SendError    *errorCause `json:"send_error,omitempty"`
 	ReceiveError *errorCause `json:"receive_error,omitempty"`
 	// SendErrorUpto - yuboriş yiqilganda jurnalning oxirgi raqami: şungaça yozilgan özgarişlar tasdiqlanmaguniça SendError turadi (dropDelivered).
-	SendErrorUpto int64     `json:"send_error_upto,omitempty"`
+	SendErrorUpto int64 `json:"send_error_upto,omitempty"`
+	// SendErrorSync - SendError ni qaysi sinxronlaş hal qiladi: uni yozgani yoki undan keyin xabarini yetkazgani. Oldinroq yuborgan sinxronlaş
+	// yakunida keyingisining ogohlantirişini öçirmaydi.
+	SendErrorSync string    `json:"send_error_sync,omitempty"`
 	Center        bool      `json:"center,omitempty"` // eng yangi xabarida özini markaz degan
 	CenterAt      time.Time `json:"center_at"`        // öşa xabar tuzilgan payt (tugunning soati)
 	// Tiklangan baza (exchange_restored.go).
@@ -1364,7 +1367,7 @@ func (s *Server) dropDelivered(ctx context.Context, plan string, n *exNode) {
 		return
 	}
 	_, _ = s.updateNode(ctx, plan, n.Code, func(x *exNode) {
-		if x.SendErrorUpto == n.SendErrorUpto {
+		if x.SendErrorUpto == n.SendErrorUpto && x.SendErrorSync == n.SendErrorSync {
 			x.noteErrors(nil, x.ReceiveError)
 		}
 	})
@@ -1948,12 +1951,12 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sendCause, receiveCause := s.exchangeCause(ctx, send), s.exchangeCause(ctx, receive)
-	saved, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second) // mijoz uzilsa ham yoziladi, baza jim qolsa kutilmaydi
-	defer cancel()
 	last, lastErr := int64(0), error(nil)
 	if send != nil {
-		last, lastErr = s.lastChange(saved)
+		last, lastErr = s.lastChange(context.WithoutCancel(ctx))
 	}
+	saved, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second) // mijoz uzilsa ham yoziladi, baza jim qolsa kutilmaydi
+	defer cancel()
 	_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
 		now := time.Now().UTC()
 		n.LastSync = &now
@@ -1964,9 +1967,16 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 		if err != nil && receive == nil { // yuboriş yiqildi, olişga navbat kelmadi: uning oxirgi xatosi turadi
 			lastReceive = n.ReceiveError
 		}
+		if sendCause == nil && n.SendErrorSync != "" && n.SendErrorSync != sync { // bizning xabarimizdan keyin boşqa server yubora olmadi
+			n.noteErrors(n.SendError, lastReceive)
+			return
+		}
 		n.noteErrors(sendCause, lastReceive)
-		if n.SendErrorUpto = last; lastErr != nil {
+		if n.SendErrorUpto, n.SendErrorSync = last, sync; lastErr != nil {
 			n.SendErrorUpto = n.SentUpto
+		}
+		if sendCause == nil {
+			n.SendErrorSync = ""
 		}
 	})
 	if err != nil {
@@ -1981,8 +1991,10 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// lastChange - jurnalning oxirgi raqami.
+// lastChange - jurnalning oxirgi raqami. Muddati alohida: jurnal jim qolsa, undan keyingi yakuniy yozuvga vaqt qoladi.
 func (s *Server) lastChange(ctx context.Context) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	cl, err := s.changeLog()
 	if err != nil {
 		return 0, err
@@ -2180,7 +2192,7 @@ func (s *Server) exchangeAnswer(ctx context.Context, plan string, self exSelf, c
 				return err
 			}
 			before := n.Sending.Before
-			n.Sending = nil
+			n.Sending, n.SendErrorSync = nil, sync
 			switch {
 			case n.Log != msg.Log || n.PeerLog != msg.PeerLog: // xabar yölda ekan davr almaşdi: uning raqamlari endi heç narsani bildirmaydi
 			case !res.Skipped:

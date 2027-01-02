@@ -1,10 +1,14 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Şu fayldagi bazalar nusxadan `-restore` belgisisiz tiklangan (fayl qölda almaştirilgan) va yangi özgariş raqami narigi baza olganiga
@@ -146,6 +150,80 @@ func TestExchange_ReusedPeerEdit(t *testing.T) {
 		br.want("CashIn", id, "posted=false amount=5.00")
 		if got := metCount(hq); got != 1 {
 			t.Errorf("uçraşuv yozuvlari: %d", got)
+		}
+	})
+}
+
+// slowLast - almaşuv yakunida jurnalning oxirgi raqami javob bermaydi.
+type slowLast struct {
+	storage.Engine
+	storage.ChangeLog
+	storage.SettingsStore
+	storage.SettingsLister
+	on atomic.Bool
+}
+
+func (l *slowLast) MaxChangeSeq(ctx context.Context) (int64, error) {
+	if l.on.Load() {
+		<-ctx.Done()
+		return 0, ctx.Err()
+	}
+	return l.ChangeLog.MaxChangeSeq(ctx)
+}
+
+// Yuboriş yiqildi, jurnal esa javob bermay qoldi. Ogohlantiriş uçun kerak bölgan raqam yakunning vaqtini yeb qöymaydi: yöldagi xabar
+// belgisi olinadi, aks holda keyingi sinxronlaş besh daqiqadan ortiq kutardi.
+func TestExchange_SlowJournalFreesSending(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		s := hq.srv.Store
+		slow := &slowLast{Engine: s, ChangeLog: s.(storage.ChangeLog), SettingsStore: s.(storage.SettingsStore), SettingsLister: s.(storage.SettingsLister)}
+		hq.srv.Store = slow
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(*http.Request) bool { slow.on.Store(true); return false })})
+		hq.doc("CashIn", "3", twoJan2, true)
+		if code, r := hq.call("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); code < 300 {
+			t.Fatalf("aloqa yöq, sinxronlaş esa ötdi: %v", r)
+		}
+		n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1")
+		if err != nil || n.Sending != nil || n.SendError == nil || n.SendErrorUpto != n.SentUpto {
+			t.Errorf("tugun: %+v %v", n, err)
+		}
+	})
+}
+
+// Birinçi serverning xabari yetib bordi, olişi hali ketmoqda. Şu payt yozilgan yangi özgarişni ikkinçi server yubora olmadi: uning
+// ogohlantirişini birinçisining muvaffaqiyatli yakuni öçirmaydi.
+func TestExchange_LaterSendErrorStays(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		two, pulled, calls := hq.peer(), false, 0
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(r *http.Request) bool {
+			if strings.HasSuffix(r.URL.Path, "/import") {
+				calls++
+				return calls == 1
+			}
+			if !pulled && strings.HasSuffix(r.URL.Path, "/export") {
+				pulled = true
+				if code, b := two.try("POST", "documents/CashIn", map[string]any{"header": map[string]any{"date": twoJan2, "amount": "4"}}); code != http.StatusCreated {
+					t.Errorf("yangi hujjat: %d %v", code, b)
+				}
+				if code, b := two.try("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); code < 300 {
+					t.Errorf("ikkinçi server: %d %v", code, b)
+				}
+			}
+			return true
+		})})
+		hq.doc("CashIn", "3", twoJan2, true)
+		if r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); r["busy"] != nil || r["receive_error"] != nil {
+			t.Errorf("birinçi server: %v %v", r["busy"], r["receive_error"])
+		}
+		if s, _ := nodeErrors(hq); s != "exchange_unreachable" {
+			t.Errorf("ikkinçi serverning ogohlantirişi: %q", s)
+		}
+		send(hq, br)
+		send(br, hq)
+		if s, _ := nodeErrors(hq); s != "" {
+			t.Errorf("özgariş yetib borgandan keyin: %q", s)
 		}
 	})
 }

@@ -13,6 +13,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   olardi. Aloqa uzilsa, fayl bilan almaşilsa yoki ikkinçi server şu payt fayl tuzsa, narigi baza «bu raqamni olganman» der va özgariş heç kimga
   yetmay navbatdan öçardi; markazning tahriri filialniki bilan uçraşuv yozuvisiz almaşib ham ketardi. Endi narigi baza raqamni qaysi xabardan
   olganini ham aytadi. Almaşuvdagi hamma bazani yangilang: eski versiyali baza bilan avvalgi himoya işlaydi.
+- **Almaşuvda jurnal javob bermay qolsa, keyingi sinxronlaş besh daqiqa kutmaydi (O215).** Yuboriş yiqilgandan keyin jurnal jim qolsa, «xabar yölda»
+  belgisi olinmay qolardi. Ikki serverda esa birinçisining muvaffaqiyatli yakuni ikkinçisining «yuborilmadi» ogohlantirişini öçirib yuborardi.
 - **Hisobotda keyingi davrning birinçi lahzasi qöşilib ketmaydi (O209).** Virtual jadvalli hisobot, KPI va diagrammada (`Turnover(&From, &To)`,
   `Balance(&To)`) keyingi kun 00:00 da yozilgan harakat ikki davrda ham körinardi. Endi davr oxiri u yerda ham kirmaydi, xuddi `< &To` şartidagidek.
   Sörov konsoli, skriptdagi `query.run` va `Balance(&Now)` avvalgidek işlaydi.
