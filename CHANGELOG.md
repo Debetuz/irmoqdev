@@ -59,6 +59,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   köpariladi, buni test eslatadi
 - **Sahifa tarmoqda tezroq oçiladi (O169).** Interfeys fayllari siqilgan holda keladi: Savdo'ning birinçi oçilişida 1,17 MB örniga 333 KB. Keyingi
   oçilişlarda özgarmagan fayl qayta yuklanmaydi. Wi-Fi va uzoq serverda seziladi
+- **Telegram bot bir xabarni ikki marta işlamaydi (O170).** Baza bir lahza javob bermasa yoki dastur öşa payt yopilsa, mijozning oxirgi xabari
+  (masalan buyurtmasi) qayta işlaniş mumkin edi. Endi bot saqlanguniça kutadi va sababini jurnalga yozadi. Bir martalik boğlaş kodi öçmasa, chat
+  boğlanmaydi va mijozga qayta uriniş aytiladi
 
 ## 0.70.0 (2027-01-02)
 

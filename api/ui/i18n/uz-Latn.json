@@ -1977,6 +1977,7 @@
   "tg.file_too_big": "Fayl {mb} MB dan katta.",
   "tg.file_failed": "Faylni olib bölmadi.",
   "tg.code_invalid": "Boğlaş kodi notöğri yoki eskirgan. Yangi havola oling.",
+  "tg.link_failed": "Çatni boğlab bölmadi. Bir daqiqadan keyin qayta urinib köring.",
   "tg.linked": "Çat boğlandi: {name}.",
   "tg.user_disabled": "Foydalanuvçi bloklangan yoki öçirilgan.",
   "tg.no_ai": "Rolingizda SI yordamçiga ruxsat yöq.",

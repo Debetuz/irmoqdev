@@ -487,6 +487,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   (configs/messages_test.go eslatadi).
 - [x] O169 (2027-01-02). Interfeys fayllari va tarjima katalogi gzip va ETag bilan beriladi: Savdo birinçi oçilişda 1,17 MB örniga 333 KB, keyin 304
   (api/assets.go).
+- [x] O170 (2027-01-02). Telegram: yangilaniş raqami saqlanmaguniça keyingi xabar işlanmaydi, öqilmasa 0 bilan söralmaydi; bir martalik kod öçmasa chat
+  boğlanmaydi (api/telegram.go tgRetry).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

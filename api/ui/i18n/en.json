@@ -1980,6 +1980,7 @@
   "tg.file_too_big": "The file is larger than {mb} MB.",
   "tg.file_failed": "Could not get the file.",
   "tg.code_invalid": "The link code is wrong or expired. Get a new link.",
+  "tg.link_failed": "The chat could not be linked. Please try again in a minute.",
   "tg.linked": "Chat linked: {name}.",
   "tg.user_disabled": "The user is blocked or deleted.",
   "tg.no_ai": "Your role has no access to the AI assistant.",
