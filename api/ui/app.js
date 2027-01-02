@@ -2006,7 +2006,7 @@ function collect(pairs, missing, all = pairs, group = false) {
   const raw = pairs.some(([f]) => f.required_when) ? Object.fromEntries(all.map(([f, i]) => [f.name, rawValueOf(f, i)])) : null;
   return Object.fromEntries(pairs.map(([f, i]) => {
     if (group && f.group_optional && i.blank()) return [f.name, null];
-    if (f.required_when && i.blank() && condsMet(f.required_when, raw, all.map(([x]) => x))) miss(f, i);
+    if (f.required_when && i.blank() && reqMet(f.required_when, raw, all.map(([x]) => x))) miss(f, i);
     return [f.name, draftGet(f, i, miss)];
   }));
 }
@@ -5421,6 +5421,9 @@ function cmpDecStr(a, b) {
 }
 const ListStylesUI = ["danger", "warn", "ok", "muted", "bold"];
 function condsMet(conds, values, fields) { return (conds || []).every((c) => condMatch(c, values, fields)); }
+// reqMet - şartli majburiylik (required_when). Şart maydoni formada yöq (roldan yaşirilgan) bölsa qiymatini faqat server biladi: bu yerda
+// talab qilinmaydi.
+const reqMet = (conds, values, fields) => conds.every((c) => fields.some((f) => f.name.toLowerCase() === c.field.toLowerCase())) && condsMet(conds, values, fields);
 
 // wireFieldLogic — visible_when (maydon va yorlig'i yashiriladi), required_when (yorliqda "*"), readonly_when
 // (boshqaruvlar o'chiriladi). Har qanday maydon o'zgarganda qayta baholanadi; server required_when'ni baribir tekshiradi.
@@ -5444,7 +5447,7 @@ function wireFieldLogic(fields, inputByName) {
         box.hidden = !vis;
         if (cell) cell.hidden = !vis;
       }
-      if (f.required_when && lab) lab.classList.toggle("req", condsMet(f.required_when, values, fields));
+      if (f.required_when && lab) lab.classList.toggle("req", reqMet(f.required_when, values, fields));
       if (f.readonly_when) {
         const ro = condsMet(f.readonly_when, values, fields);
         controls(el).forEach((c, k) => { c.disabled = ro || (initial.get(f.name)[k] || false); });

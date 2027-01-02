@@ -76,6 +76,16 @@ func TestUI_RequiredFields(t *testing.T) {
 	p.click("saqlaş", cmd("save"))
 	p.toast("common.saved")
 
+	// Şart maydoni roldan yaşirilgan: qiymatini faqat server biladi, forma uni böş deb hisoblab saqlaşni tösmaydi.
+	p.open("/#/catalog/ReqCat/new")
+	p.do(`(() => { const c = metaOf("catalogs", "ReqCat"); c.fields = c.fields.filter((f) => f.name !== "note"); c.fields.find((f) => f.name === "why").required_when = [{ field: "note", op: "empty", values: ["true"] }]; render(); })()`)
+	p.until("maydon yaşirildi", `document.querySelector("main form label") && !document.querySelector("main form").textContent.includes("R-note")`)
+	stars("yaşirin şart", "main form", "R-title R-unit")
+	p.fill("nomi", field("catalogs", "ReqCat", "title"), "B")
+	p.fill("birlik", field("catalogs", "ReqCat", "unit"), "dona")
+	p.click("saqlaş", cmd("save"))
+	p.toast("common.saved")
+
 	p.open("/#/document/ReqDoc/new")
 	stars("hujjat", "main", "D-cat")
 	p.quickCreate()
