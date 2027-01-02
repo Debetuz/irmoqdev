@@ -1,10 +1,14 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
@@ -86,11 +90,34 @@ func runMappingLedgerRights(t *testing.T, ts *httptest.Server) {
 		call("boss", "POST", "documents/"+doc+"/"+id(call("boss", "POST", "documents/"+doc, body, 201))+"/post", map[string]any{"period": "2026-01-05T09:00:00Z"}, 200)
 	}
 
+	// Kontragent belgisi katta harf bilan berilgan: provodkada kiçik harfda (O237).
+	rbacCall(t, "POST", api+"users", tok["boss"], map[string]any{"name": "upper", "password": gapPass, "roles": []string{"Mapper", "CounterpartyAccountant"},
+		"attrs": map[string]string{"customer": strings.ToUpper(cp)}})
+	tok["upper"] = rbacLogin(t, ts.URL, "upper", gapPass)
+	if _, rows := rbacCallList(t, api+"ledgers/Journal", tok["upper"]); len(rows) != 2 {
+		t.Errorf("subkonto qoidasi, röyxat: %d ta provodka, kutilgan 2", len(rows))
+	}
+	for _, own := range []string{cp, strings.ToUpper(cp)} {
+		code, rows := turnoverAs(t, api, tok["upper"], map[string]any{"by": []string{"Counterparties"}, "subconto": map[string]string{"Counterparties": own}})
+		if code != 200 || len(rows) == 0 {
+			t.Errorf("subkonto qoidasi, aylanma (%s): %d, %d qator", own, code, len(rows))
+		}
+	}
+
 	const translate = "chart-mappings/NationalToIFRS/translate?ledger=Journal"
+	// Öqib bölmaydigan va yöq registr bir xil javob beradi: nomni taxmin qilib bilib bölmaydi.
+	for _, name := range []string{"Journal", "Nomalum"} {
+		b := call("mapper", "GET", "chart-mappings/NationalToIFRS/translate?ledger="+name, nil, http.StatusForbidden)
+		delete(b, "incident")
+		if want := map[string]any{"error": "bu amal uchun ruxsat yo'q", "code": "forbidden"}; !maps.Equal(b, want) {
+			t.Errorf("%s: %v", name, b)
+		}
+	}
+	call("boss", "GET", "chart-mappings/NationalToIFRS/translate?ledger=Nomalum", nil, http.StatusBadRequest)
 	if b := call("mapper", "GET", translate, nil, http.StatusForbidden); b["code"] != "forbidden" {
 		t.Errorf("registrni öqiş huquqi yöq: %v", b)
 	}
-	for user, want := range map[string]int{"boss": 2, "full": 2, "expense": 1, "nobody": 0} {
+	for user, want := range map[string]int{"boss": 2, "full": 2, "expense": 1, "nobody": 0, "upper": 2} {
 		if n := len(call(user, "GET", translate, nil, 200)["entries"].([]any)); n != want {
 			t.Errorf("%s: %d ta provodka, kutilgan %d", user, n, want)
 		}
@@ -98,4 +125,23 @@ func runMappingLedgerRights(t *testing.T, ts *httptest.Server) {
 			t.Errorf("%s: jamida %d juftlik, kutilgan %d", user, n, want)
 		}
 	}
+}
+
+func turnoverAs(t *testing.T, api, token string, body map[string]any) (int, []map[string]any) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req, err := http.NewRequest("POST", api+"ledgers/Journal/turnover", bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var rows []map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&rows)
+	return resp.StatusCode, rows
 }

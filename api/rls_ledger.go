@@ -55,11 +55,11 @@ func (s *Server) ledgerAllowed(ctx context.Context, p *principal, ar *metadata.A
 				}
 			}
 			for typ, v := range rl.Subconto {
-				acc.Sub = append(acc.Sub, subVal{typ, v})
+				acc.Sub = append(acc.Sub, subVal{typ, metadata.CanonicalUUID(v)}) // provodkada yagona yozuvda (O237)
 			}
 			for typ, attr := range rl.SubcontoAttr {
 				if v := p.Attrs[attr]; v != "" { // atribut yo'q — qoida hech narsa bermaydi (fail-closed)
-					acc.Sub = append(acc.Sub, subVal{typ, v})
+					acc.Sub = append(acc.Sub, subVal{typ, metadata.CanonicalUUID(v)})
 				}
 			}
 		}

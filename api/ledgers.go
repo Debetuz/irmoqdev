@@ -287,10 +287,11 @@ func buildLedgerTurnoverQuery(reg *metadata.SchemaRegistry, ar *metadata.Account
 			return q, fmt.Errorf("ledger %q: noma'lum subconto turi %q (\"by\")", ar.Name, t)
 		}
 	}
-	for t := range req.Subconto {
+	for t, v := range req.Subconto {
 		if _, ok := reg.SubcontoTypes[t]; !ok {
 			return q, fmt.Errorf("ledger %q: noma'lum subconto turi %q (\"subconto\" filtri)", ar.Name, t)
 		}
+		req.Subconto[t] = metadata.CanonicalUUID(v) // provodkada yagona yozuvda (O237)
 	}
 	chart := ar.Chart()
 	if chart == nil {

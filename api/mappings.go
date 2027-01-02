@@ -80,12 +80,13 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 	q := r.URL.Query()
 	ledgerName := q.Get("ledger")
 	ar, ok := s.reg().AccountingRegister(ledgerName)
-	if !ok {
-		writeError(w, fmt.Errorf("query parametri \"ledger\" majburiy va sxemadagi buxgalteriya registri bo'lishi kerak, olingani: %q", ledgerName))
+	// mappings: run registrni öqiş huquqi emas (O132). Huquq nom tekşiruvidan oldin: yöq va yopiq registr bir xil javob beradi (O237).
+	if ledgerName != "" && !principalOf(r).can(metadata.PermAccountingRegisters, ledgerName, metadata.ActionRead) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "bu amal uchun ruxsat yo'q", "code": "forbidden"})
 		return
 	}
-	if !principalOf(r).can(metadata.PermAccountingRegisters, ar.Name, metadata.ActionRead) { // mappings: run registrni öqiş huquqi emas (O132)
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "bu amal uchun ruxsat yo'q", "code": "forbidden"})
+	if !ok {
+		writeError(w, fmt.Errorf("query parametri \"ledger\" majburiy va sxemadagi buxgalteriya registri bo'lishi kerak, olingani: %q", ledgerName))
 		return
 	}
 	src, tgt := m.SourceChart(), m.TargetChart()

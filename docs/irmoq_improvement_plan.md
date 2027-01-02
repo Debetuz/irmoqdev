@@ -661,6 +661,7 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
 - [x] O233. Ruxsat tekşirilgandan keyin boşqa doiraga ötgan hujjat: kelişuv, taşqi natija, tahrir belgisi (`checkRowAccess` xatoni ham qaytaradi, `liveRowGuard`; testlar `TestRowMoved_*`) (2027-01-02)
 - [x] O234. API tavsifi va `/metadata` serverda ruxsat etilganini beradi (`reportOpen`, `canQuery`, `dropFormFields`; test `TestSQLite_Discovery`) (2027-01-02)
 - [x] O236. (2027-01-02) Örtaça. UUID'ning boşqa yozuvlari (katta harf, defissiz, qavsli) marşrut, sörov tanasi, filtr, skript va almaşuv xabarida yagona körinişga keltiriladi (`metadata.CanonicalUUID`): fayl egasi, hujjat qulfi va SQLite id ni matn sifatida soliştiradi.
+- [x] O237. (2027-01-02) Past. Subkonto qoidasi, aylanma filtri va skript bergan subkonto yagona UUID yozuvida soliştiriladi; `chart-mappings/.../translate` da registrni öqiş huquqi nom mavjudligidan oldin tekşiriladi.
 - [x] O214. (2027-01-02) Örtaça. `[Sonnet 5.6, high]` Gemini va OpenAI-mos xizmat bir lahza band bölsa, foydalanuvçi darhol xato körardi, agent
   tsiklining bajarilgan qadamlari ham yöqolardi; Claude'da SDK özi takrorlaydi. Bajarildi: `internal/llm/retry.go` (`postJSON`), ikkala protokol
   şundan foydalanadi. Testlar: `TestRetry_*`, `TestRetryDelay`.

@@ -311,7 +311,7 @@ func extractSubconto(ar *metadata.AccountingRegisterDef, raw map[string]interfac
 		if !ok || s == "" {
 			return nil, fmt.Errorf("businesslogic: entries.%s.add: %s.%s — bo'sh bo'lmagan matn (ref identifikatori) bo'lishi kerak edi, %T berildi", ar.Name, key, st, v)
 		}
-		out[st] = s
+		out[st] = metadata.CanonicalUUID(s)
 		seen[st] = true
 	}
 	for k := range m {

@@ -19,6 +19,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Identifikator qanday yozilmasin, bitta yozuvni bildiradi (O236).** Taşqi dastur id ni katta harf bilan, defissiz yoki qavsda yuborsa, SQLite bazasida obyekt
   topilmasdi yoki havola rad etilardi. Almaşuv xabarida kelgan şunday obyekt röyxatda körinib, oçilmasdi. PostgreSQL'da esa yozuv topilar, lekin unga qöşilgan
   fayl hujjatning röyxatida körinmasdi. Endi id va havola dasturga kirgan joyda yagona yozuvga keltiriladi. Testlar: `TestUUIDForms`, `TestUUIDForms_Exchange`.
+- **Provodkaga faqat öz kontragenti böyiça ruxsati bor xodim uni har doim köradi (O237).** Foydalanuvçi belgisida identifikator katta harf bilan yozilgan bölsa, xodim
+  birorta provodkani körmasdi. Hisoblar tarjimasida yöq registr va ruxsat etilmagan registr endi bir xil javob beradi: ilgari javobga qarab registr nomini
+  bilib olsa bölardi. Testlar: `Test*_MappingLedgerRights`, `TestSubcontoUUIDForm`.
 
 ## 0.72.1 (2027-01-02)
 
