@@ -473,6 +473,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/tasks/{name}/{id}/deletion-mark", s.withAuth(s.livePub("task", "mark", s.handleTaskDeletionMark)))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}", s.withAuth(s.logged("catalog", "create", s.handleCatalogCreate)))
 	mux.HandleFunc("GET /api/v1/catalogs/{name}", s.withAuth(s.handleCatalogList))
+	mux.HandleFunc("GET /api/v1/catalogs/{name}/count", s.withAuth(s.handleCatalogCount))
 	mux.HandleFunc("GET /api/v1/catalogs/{name}/{id}", s.withAuth(s.handleCatalogGet))
 	mux.HandleFunc("PUT /api/v1/catalogs/{name}/{id}", s.withAuth(s.logged("catalog", "update", s.handleCatalogUpdate)))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}/{id}/deletion-mark", s.withAuth(s.logged("catalog", "mark", s.handleCatalogDeletionMark)))
@@ -628,6 +629,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/tasks/{name}/{id}/deletion-mark",
 	"POST /api/v1/catalogs/{name}",
 	"GET  /api/v1/catalogs/{name}?<maydon>=<qiymat>&include_deleted=true&limit=N&offset=M",
+	"GET  /api/v1/catalogs/{name}/count?<ro'yxat filtrlari>",
 	"GET  /api/v1/catalogs/{name}/{id}",
 	"PUT  /api/v1/catalogs/{name}/{id}",
 	"POST /api/v1/catalogs/{name}/{id}/deletion-mark",

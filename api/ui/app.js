@@ -3205,7 +3205,8 @@ function pagedQuery(key, desc, opts = {}) {
 }
 // pageRows — ortiqcha qatorni kesadi; pagerEl — "oldingi/keyingi" (kerak bo'lmasa null).
 const pageRows = (rows) => rows.slice(0, PAGE_SIZE);
-function pagerEl(key, rows) {
+// total (O198) - jami qatorlar sonini beruvçi funksiya: faqat sahifalaş kerak bölganda çaqiriladi, röyxat uni kutmaydi.
+function pagerEl(key, rows, total) {
   const page = pageOf(key);
   const hasNext = rows.length > PAGE_SIZE;
   // Hajm tanlovi eng kichik hajmdan ko'p qator bo'lsa ham ko'rinadi (100 tanlangan bo'lsa qaytarib bo'lsin).
@@ -3225,7 +3226,18 @@ function pagerEl(key, rows) {
   const next = h("button", { type: "button", class: "btn", disabled: !hasNext }, t("pager.next"));
   prev.addEventListener("click", () => go2(page - 1));
   next.addEventListener("click", () => go2(page + 1));
-  return h("div", { class: "pager" }, prev, h("span", { class: "muted" }, t("pager.page", { n: page + 1 })), next, sizeEl);
+  const edge = (text, title, to, disabled) => h("button", { type: "button", class: "btn pager-edge", title: t(title), "aria-label": t(title), disabled, onclick: () => go2(to()) }, text);
+  let end = page; // oxirgi sahifa: son kelguniça nomaʼlum
+  const first = edge("«", "pager.first", () => 0, page === 0), last = total ? edge("»", "pager.last", () => end, true) : null;
+  const info = h("span", { class: "muted pager-total" }); // tugmalardan keyin: son kelganda ular joyidan siljimaydi
+  const el = h("div", { class: "pager" }, first, prev, h("span", { class: "muted" }, t("pager.page", { n: page + 1 })), next, last, info, sizeEl);
+  if (total) Promise.resolve(total()).then((n) => {
+    if (!Number.isFinite(n) || n <= page * PAGE_SIZE) return; // röyxat oralig'ida özgargan: notögri son yozilmaydi
+    end = Math.ceil(n / PAGE_SIZE) - 1;
+    last.disabled = end === page;
+    info.textContent = t("pager.total", { pages: fmtDec(String(end + 1)), total: fmtDec(String(n)) });
+  }, () => { /* sanalmasa sahifa raqami yetarli */ });
+  return el;
 }
 
 // listSearch (2026-12-01): ro'yxat qidiruvi — matn maydonlarida (va hujjat raqamida) qism-satr, serverda.
@@ -3734,7 +3746,9 @@ async function catalogList(name) {
   const fx = routeFilter();
   const curGroup = cat.hierarchical && !Object.keys(fx).length ? state.catGroup.get(pkey) || "" : ""; // отбор - butun ma'lumotnoma böyiça
   const groups = cat.hierarchical ? await api("GET", `/api/v1/catalogs/${enc(name)}?is_group=true&limit=1000`) : [];
-  const all = await api("GET", `/api/v1/catalogs/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}), ...fx, ...sortExtra(pkey) } })}`);
+  const conds = { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}), ...fx };
+  const all = await api("GET", `/api/v1/catalogs/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: { ...conds, ...sortExtra(pkey) } })}`);
+  const total = () => api("GET", `/api/v1/catalogs/${enc(name)}/count?${new URLSearchParams({ ...(showMarked(pkey) ? { include_deleted: "true" } : {}), ...conds })}`).then((r) => r.total);
   const refs = await preloadRefs(cat.fields, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return catalogList(name); } // sahifa bo'shab qoldi
   const rows = pageRows(all);
@@ -3790,7 +3804,7 @@ async function catalogList(name) {
         empty: emptyText,
         format: { rules: (cat.list_format || []).filter((r) => !r.section), fields: cat.fields },
       }));
-  let content = h("div", { class: "list-main" }, body, pagerEl(pkey, all));
+  let content = h("div", { class: "list-main" }, body, pagerEl(pkey, all, total));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
     const sel = rows.find((r) => r.id === selId);
@@ -4941,6 +4955,8 @@ async function documentList(name) {
     api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx, ...sortExtra(pkey) } })}`),
     api("GET", `/api/v1/documents/${enc(name)}/counts?${new URLSearchParams(cextra)}`).catch(() => null),
   ]);
+  const listed = { ...docListExtra(doc, pkey), ...fx }; // sanagiçlardan şu röyxatda körinadiganlari
+  const total = counts && (() => (listed.only_deleted ? counts.deleted : listed.posted === "true" ? counts.posted : listed.posted === "false" ? counts.draft : counts.total + (showMarked(pkey) ? counts.deleted : 0)));
   const refs = await preloadRefs(doc.header, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return documentList(name); } // sahifa bo'shab qoldi
   const rows = pageRows(all); // eng yangisi tepada (order=desc) yoki sxemaning order_by tartibi (B65)
@@ -5103,7 +5119,7 @@ async function documentList(name) {
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
       gridKeys(table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, touchOpen: !panel, rowCls: (r) => (failedIds.has(r.id) ? "post-failed" : ""), onContext: menu, onOpen: openDoc, selected: selId, empty: listEmpty(t("doc.empty_hint"), listQExtra(pkey), docListExtra(doc, pkey), fx), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") }), pkey, rows, { pick, open: openDoc, mark: () => { const r = oneRow(); if (r) markByKey(doc, r); } })),
-    pagerEl(pkey, all));
+    pagerEl(pkey, all, total));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
     const sel = rows.find((r) => r.id === selId);

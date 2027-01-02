@@ -111,6 +111,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - "Из 1С" va "Синхронизировать с 1С" tugmalari 1C ulanişi sozlanmagan bazada körsatilmaydi; bitta manbali hujjatda tugma matni tanlangan tilda (O196)
 - Til almaşganda oçiq sahifalar yorliqlari ham yangi tilga ötadi; yangi element yorlig'ida maʼlumotnoma nomi bor; ruscha "у 1 элементов" kabi matnlar
   tuzatildi (O197)
+- Maʼlumotnoma va hujjat röyxatida sahifalaş yonida jami sahifa va qator soni, birinçi va oxirgi sahifa tugmalari. API: `GET /catalogs/{nom}/count`
+  (O198)
 
 ## 0.70.0 (2027-01-02)
 

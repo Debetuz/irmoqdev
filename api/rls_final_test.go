@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -114,4 +115,14 @@ func runRowAccessFinal(t *testing.T, ts *httptest.Server) {
 	own := deal(mixed, "N")
 	post(mixed, own)
 	call("öz hujjati", "POST", "documents/Deal/"+own+"/repost", mixed, header(map[string]any{"note": "b"}), http.StatusOK)
+	// Sanaş ham (O198) faqat öz qatorlarini beradi.
+	for _, region := range []string{"N", "S", "S"} {
+		call("mijoz", "POST", "catalogs/Clients", admin, map[string]any{"region": region, "note": "sanaş"}, http.StatusCreated)
+	}
+	for token, want := range map[string]string{admin: "3", north: "1"} {
+		if got := fmt.Sprint(call("sanaş", "GET", "catalogs/Clients/count?note=sana%C5%9F", token, nil, http.StatusOK)["total"]); got != want {
+			t.Errorf("sanaş: %s, kutilgan %s", got, want)
+		}
+	}
+	call("sanaş, huquqsiz", "GET", "catalogs/Clients/count", mixed, nil, http.StatusForbidden)
 }
