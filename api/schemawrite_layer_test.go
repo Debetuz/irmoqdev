@@ -84,6 +84,7 @@ type memLayer struct {
 	files      map[string]storage.ConfigLayerFile
 	breakAfter bool
 	full       bool
+	freeUp     bool // bitta xatodan keyin yana yozsa böladi
 }
 
 func (m *memLayer) ConfigLayerFiles(context.Context) ([]storage.ConfigLayerFile, error) {
@@ -96,6 +97,7 @@ func (m *memLayer) ConfigLayerFiles(context.Context) ([]storage.ConfigLayerFile,
 
 func (m *memLayer) ChangeConfigLayerFiles(_ context.Context, puts []storage.ConfigLayerFile, removes []string) error {
 	if m.full {
+		m.full = !m.freeUp
 		return errors.New("disk töla")
 	}
 	for _, f := range puts {
@@ -117,6 +119,21 @@ func (m *memLayer) PutConfigLayerFile(ctx context.Context, f storage.ConfigLayer
 
 func (m *memLayer) DeleteConfigLayerFile(ctx context.Context, p string) error {
 	return m.ChangeConfigLayerFiles(ctx, nil, []string{p})
+}
+
+// Yozuv ötmasa baza özgarmagan: qaytariladigan narsa yöq, boşqa server ham ayblanmaydi.
+func TestLayer_FailedWriteNothingToUndo(t *testing.T) {
+	for _, always := range []bool{false, true} { // keyingi yozuv ötadi yoki u ham ötmaydi
+		m := &memLayer{files: map[string]storage.ConfigLayerFile{"help/a.ru.md": {Path: "help/a.ru.md", Content: []byte("eski")}}, full: true, freeUp: !always}
+		l := layerFiles{base: os.DirFS(t.TempDir()), store: m, mu: new(sync.Mutex)}
+		_, err := swapSchemaFiles(l, map[string][]byte{"help/a.ru.md": []byte("A"), "help/b.ru.md": []byte("A")}, nil, nil, nil)
+		if err == nil || err.Error() != "fayl yozilmadi: disk töla" {
+			t.Errorf("always=%v, xato: %v", always, err)
+		}
+		if len(m.files) != 1 || string(m.files["help/a.ru.md"].Content) != "eski" {
+			t.Errorf("always=%v, fayllar: %v", always, m.files)
+		}
+	}
 }
 
 // Yozuvdan keyin boşqa server saqlagan faylni bekor qiliş bosib ketmaydi.

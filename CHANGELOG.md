@@ -200,6 +200,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Baza fayli `-restore` siz, qölda eski nusxasi bilan almaştirilgan bölsa ham özgarişlar sinxronlaşda yöqolmaydi.** Uning yangi raqamlari narigi
   baza allaqaçon olgan raqamlar bilan aynan tenglaşib qolsa (masalan, yöqolgan hujjat qaytadan kiritilsa), qabul qilinmagan özgarişlar tasdiqlangan
   deb jurnaldan öçib ketardi. Endi sinxronlaş tiklanganini şundan ham biladi va ikkala bazaning özgarişlarini yetkazadi.
+- Konfigurator: bazadagi qatlamga saqlaş ötmasa, xatoda asl sababi yoziladi. Ilgari heç narsa yozilmagan bölsa ham «avvalgi holat tiklanmadi, boşqa
+  serverda özgartirilgan» deb qöşilardi.
 
 ## 0.70.0 (2027-01-02)
 
