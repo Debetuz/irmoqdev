@@ -515,6 +515,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   ostida, harakatlar hujjatdan keyin. Test: internal/uitest/narrow_test.go.
 - [x] O180 (2027-01-02). Sahifa 300 ms da tayyor bölmasa tepada yuklaniş çizig'i (aria-busy bilan); tez sahifada va jonli yangilaşda çiqmaydi. Test:
   internal/uitest/loadbar_test.go.
+- [x] O187 (2027-01-02). AGENTS.md 15-qoida qayta yozildi: migratsiya nimani özi qöllaydi, nimani tasdiq bilan, nimani rad etadi. Eski matn DROP/RETYPE yöq,
+  registr özgarsa yangi baza kerak derdi.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

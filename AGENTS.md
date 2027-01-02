@@ -251,23 +251,36 @@ and vet steps. Failed tests are printed as annotations on the run page.
    never float. A script query runs BEFORE the transaction and takes no
    locks — use `balances.<Register>.get(...)` for stock control, not
    `query.run`.
-15. **Schema migration is scoped to Catalog/Document only (2026-09-26,
-   `storage/{postgres,sqlite}/migrate.go`).** Adding an optional `id:` (a
-   stable identifier, separate from `name`, validated by a looser
-   `[A-Za-z0-9_-]+` pattern) to a catalog attribute or a document
-   header/tabular-section field lets a later rename be applied as a real
-   `RENAME COLUMN` (data preserved) via `MigrateSchema`, called from
-   Konfigurator's "Play" (`POST /api/v1/configurator/reload`). Without
-   `id:`, a renamed field is treated as add-only and the old column is
-   orphaned (unchanged prior behavior). New tables and new columns (always
-   added `NULLABLE`, since existing rows have no value) work with or
-   without `id:`. Column DROP and type/RETYPE detection are NOT built —
-   if a field's type changes alongside a rename, the column keeps its OLD
-   type (surfaces as a DB error on the next incompatible write, not silent
-   corruption). Register/InformationRegister/ChartOfAccounts/
-   AccountingRegister DDL is explicitly OUT of migration's scope
-   (append-only, higher risk) — any change there still requires a new
-   database and Play still refuses it with 409.
+15. **Schema migration: what is applied, what asks, what is refused
+   (rewritten 2027-01-02; `storage/{postgres,sqlite}/migrate*.go`,
+   `MigrateSchemaOpts`).** An existing database follows the schema in one
+   transaction: when a program opens a database written by another schema
+   version (`standalone`, after an automatic backup) and on Konfigurator
+   "Play" (`POST /api/v1/configurator/reload`). `irmoqapi` changes nothing
+   at start: it logs what is missing. Do not tell the user that a new
+   database is needed before checking this list.
+   - **Applied without asking:** a table for a new object of any `kind:`; a
+     new column in any existing table, registers included (always
+     `NULLABLE`, since existing rows have no value); a changed list of enum
+     values or document states (an error if a removed value is still
+     stored). In catalogs and documents also: a renamed field that carries a
+     stable `id:` (separate from `name`, pattern `[A-Za-z0-9_-]+`) becomes a
+     real `RENAME COLUMN` with its data, required -> optional, a changed
+     decimal precision (an error if a stored value does not fit). Without
+     `id:` a renamed field is a new empty column and the old one stays.
+   - **Removed from the schema:** the column stays with its data and accepts
+     NULL; the table of a removed catalog or document stays too.
+   - **Only with explicit consent** (`{"allow_destructive": true}`,
+     `standalone -allow-destructive`): dropping columns that are not in the
+     schema and changing the type of a column. SQLite takes a full backup
+     before the Konfigurator run; for PostgreSQL that is the administrator's
+     `pg_dump`. A column of a primary key is never dropped.
+   - **Refused, database unchanged** (409 in the Konfigurator,
+     `ErrSchemaIncompatible` at start): without that consent, a changed type,
+     precision or key of an existing register, information register,
+     accounting register or chart table. At start a new register dimension
+     is refused too until `app.yaml` has a data migration that fills it in
+     the old movements (`migrations:`, `migrate.fill_null`).
 
 16. **HTTP services write through a buffer, never directly (2026-12-01,
    `kind: http_service`, `/hs/<Service>/<path>`).** A handler script gets
