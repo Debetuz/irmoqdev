@@ -95,10 +95,10 @@ async function initI18n() {
 // lbl — metadata obyektining ko'rinadigan nomi ({name, synonyms, title?}):
 // tanlangan til -> en -> title -> identifikator (2026-09-19, `synonyms:`).
 // Identifikator faqat zaxira: kod, YAML va API doim identifikator bilan ishlaydi.
-function lbl(o) {
+function lbl(o, lang = i18n.lang) {
   if (!o) return "";
   const sy = o.synonyms;
-  return (sy && (sy[i18n.lang] || sy.en)) || o.title || o.name;
+  return (sy && (sy[lang] || sy.en)) || o.title || o.name;
 }
 
 // secLbl (2026-12-06) — tabel qismi nomi: sinonim (til -> en); yo'q bo'lsa identifikator emas, "Табличная часть"
@@ -3871,7 +3871,7 @@ async function catalogForm(name, id) {
     }));
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id && !(cat.hierarchical && rec.is_group) ? printMenu("catalogs", cat, id) : null, id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item", { name: lbl(cat) }), t("catalog.page_kicker", { name: lbl(cat) }), id && !(cat.hierarchical && rec.is_group) ? printMenu("catalogs", cat, id) : null, id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -4571,7 +4571,7 @@ async function taskForm(name, id) {
       done(() => go(`task/${name}`));
     }));
   });
-  return h("div", null, pageHead(id ? t("task.edit") : t("task.new"), t("task.page_kicker", { name: lbl(task) }), id ? attachmentsButton("tasks", name, id) : null), form);
+  return h("div", null, pageHead(id ? t("task.edit") : t("task.new", { name: lbl(task) }), t("task.page_kicker", { name: lbl(task) }), id ? attachmentsButton("tasks", name, id) : null), form);
 }
 
 // Ishlov (Processor, 2026-10-02): parametrlar formasi + "Bajarish"; natija — log va yaratilgan elementlar soni.
@@ -13395,7 +13395,8 @@ function loadPageTabs() {
   try {
     const all = JSON.parse(localStorage.getItem(PAGE_TABS_KEY) || "{}");
     const list = all && all[location.host];
-    return Array.isArray(list) ? list.filter((x) => x && typeof x.h === "string") : [];
+    if (!Array.isArray(list)) return [];
+    return list.filter((x) => x && typeof x.h === "string").map((x) => (x.g === i18n.lang ? x : { ...x, l: tabRelabel(x), g: i18n.lang }));
   } catch (_) { return []; }
 }
 function savePageTabs(list) {
@@ -13412,7 +13413,22 @@ function pageTabLabel(hash, view) {
   const ff = view && view.querySelector ? view.querySelector(".fixed-filter") : null; // qat'iy отбор - yorliqda ham
   if (txt && ff && ff.dataset.tab) txt += ": " + ff.dataset.tab;
   if (!txt) { try { txt = decodeURIComponent(hash.replace(/^#\/?/, "")); } catch (_) { txt = hash; } }
-  return txt.length > PAGE_TAB_LABEL_MAX ? txt.slice(0, PAGE_TAB_LABEL_MAX - 1) + "…" : txt;
+  return txt.slice(0, 200);
+}
+// tabRelabel (O197) - boşqa tilda saqlangan yorliq (x.g) joriy tilda: obyekt nomi almaşadi, raqam yoki element nomi qoladi.
+function tabRelabel(x) {
+  const parts = x.h.split("?")[0].split("/"), [, kind, name = "", id] = parts;
+  const grp = GROUPS.find(([, k]) => k === kind);
+  let obj;
+  try { obj = grp && name && (state.meta[grp[0]] || []).find((o) => o.name === decodeURIComponent(name)); } catch (_) { /* buzuq havola */ }
+  if (!obj) {
+    const sys = name ? null : searchMenuEntries().find((e) => e.href === x.h);
+    return sys ? sys.text : String(x.l || "");
+  }
+  const fresh = id === "new" && { catalog: "catalog.new_item", document: "doc.new_title", task: "task.new" }[kind];
+  if (fresh) return t(fresh, { name: lbl(obj) });
+  const was = lbl(obj, x.g), old = String(x.l || "");
+  return old.startsWith(was) ? lbl(obj) + old.slice(was.length) : old;
 }
 // rememberPageTab - joriy sahifani ro'yxatga qo'shadi/yangilaydi; ro'yxatni qaytaradi.
 function rememberPageTab(hash, label) {
@@ -13421,8 +13437,8 @@ function rememberPageTab(hash, label) {
   pendingTabClose = null;
   const now = Date.now();
   const cur = list.find((x) => x.h === hash);
-  if (cur) { cur.l = label; cur.u = now; }
-  else list.push({ h: hash, l: label, u: now });
+  if (cur) { cur.l = label; cur.u = now; cur.g = i18n.lang; }
+  else list.push({ h: hash, l: label, u: now, g: i18n.lang });
   while (list.length > PAGE_TABS_MAX) {
     let oldest = 0;
     for (let i = 1; i < list.length; i++) if (list[i].u < list[oldest].u) oldest = i;
@@ -13437,7 +13453,7 @@ function pageTabsBar(list, active) {
   const items = list.map((x) => {
     const on = x.h === active;
     return h("div", { class: "ptab" + (on ? " active" : ""), title: x.l },
-      h("a", { class: "ptab-link", href: x.h, "aria-current": on ? "page" : false }, x.l),
+      h("a", { class: "ptab-link", href: x.h, "aria-current": on ? "page" : false }, x.l.length > PAGE_TAB_LABEL_MAX ? x.l.slice(0, PAGE_TAB_LABEL_MAX - 1) + "…" : x.l),
       h("button", { class: "ptab-x", type: "button", title: t("tabs.close"), "aria-label": t("tabs.close"), onclick: (e) => {
         e.preventDefault();
         e.stopPropagation();

@@ -538,6 +538,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O196 (2027-01-02). 1C tugmalari ("Из 1С", sinxronlaş) ulaniş manzili kiritilmaguniça yaşirin: metadata `onec_sources[].configured`, sozlama saqlangaç
   tugmalar darhol çiqadi. Bitta manba bölsa tugmada 1C obyektining ruscha nomi yozilmaydi (maslahat matnida bor). Testlar:
   `TestUI_OneCButtonsHiddenUntilConnected`, `TestSQLite_OneCSettingsAndCheck`.
+- [x] O197 (2027-01-02). Mayda matnlar: ruscha "у 1 элементов" kabi yozuvlar "элементов: {n}" körinişiga ötdi (`TestI18n_RussianCounts` yangisini qaytaradi);
+  yangi element va topşiriq sarlavhasida maʼlumotnoma nomi bor; til almaşganda oçiq sahifalar yorliqlari yangi tilda, töliq matni maslahatda
+  (`TestUI_TabLabels`).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

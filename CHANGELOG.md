@@ -109,6 +109,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Yopiq davrdagi hujjat oçilganda "davr yopilgan" deb aytiladi, ötkazilgani faqat köriladi; ilgari u tahrirlanadigan körinib, rad etiş saqlaşda
   çiqardi. API: hujjat javobida `period_lock` (O195)
 - "Из 1С" va "Синхронизировать с 1С" tugmalari 1C ulanişi sozlanmagan bazada körsatilmaydi; bitta manbali hujjatda tugma matni tanlangan tilda (O196)
+- Til almaşganda oçiq sahifalar yorliqlari ham yangi tilga ötadi; yangi element yorlig'ida maʼlumotnoma nomi bor; ruscha "у 1 элементов" kabi matnlar
+  tuzatildi (O197)
 
 ## 0.70.0 (2027-01-02)
 
