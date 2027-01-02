@@ -19,33 +19,43 @@ permissions:
   contents: write
 
 jobs:
-  # Teg qöyilgan commitda ci yaşil bölmasa reliz çiqmaydi (2027-01-02). Eski tegni qölda qayta yiğişda tekşirilmaydi.
+  # Teg qöyilgan commitda ci yaşil bölmasa reliz çiqmaydi (2027-01-02). Relizi bor tegni qölda qayta yiğişda tekşirilmaydi.
+  # Keyingi işlar tegni emas, şu yerda tekşirilgan commitni oladi: teg orada köçirilsa ham boşqa kod yiğilmaydi.
   ci-yashil:
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+    outputs:
+      sha: ${{ steps.teg.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
-      - env:
+        with:
+          ref: refs/tags/${{ github.event.inputs.tag || github.ref_name }}   # şu nomli şoxça emas, aynan teg
+      - id: teg
+        env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           sha=$(git rev-parse 'HEAD^{commit}')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" != push ] && gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent; then
+            echo "$TAG relizi bor: qayta yiğiş, ci tekşirilmaydi"
+            exit 0
+          fi
           n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=success" --jq .total_count)
           echo "$sha: yaşil ci - $n ta"
           [ "$n" -gt 0 ] || { echo "::error::$sha da ci yaşil emas. ci tugagaç şu işni qayta yuriting."; exit 1; }
 
   windows:
     needs: ci-yashil
-    if: ${{ !cancelled() && needs.ci-yashil.result != 'failure' }}
     runs-on: windows-latest
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ needs.ci-yashil.outputs.sha }}
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -89,6 +99,13 @@ jobs:
           $out += ""
           $out += "Dastur yasaş (Go va C++ kerak emas): new-app.cmd - docs/BUILD_APP.md"
           $out -join "`n" | Out-File dist/notes.md -Encoding utf8
+      - name: Teg hali şu commitda
+        shell: bash
+        env:
+          SHA: ${{ needs.ci-yashil.outputs.sha }}
+        run: |
+          now=$(git ls-remote origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -1 | cut -f1)   # izohli tegda oxirgisi - commit
+          [ "$now" = "$SHA" ] || { echo "::error::$TAG endi $now da, yiğilgani esa $SHA"; exit 1; }
       - uses: softprops/action-gh-release@v3
         with:
           fail_on_unmatched_files: ${{ github.event_name == 'push' }}   # fayl tuşib qolsa reliz jim çiqmasin (eski tegda Savdo yöq)
@@ -110,11 +127,13 @@ jobs:
 
   # Kanalga reliz posti (telegram/README.md). Qölda qayta yiğilganda yuborilmaydi - post takrorlanmasin.
   telegram:
-    needs: windows
+    needs: [ci-yashil, windows]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.ci-yashil.outputs.sha }}
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod

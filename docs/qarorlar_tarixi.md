@@ -8016,7 +8016,9 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
 - **CI main'dan oldin.** `yigma-**` şoxçasi yuborilsa ham CI yuradi. Yaşil bölgan commitning özi main'ga `--ff-only` bilan ötadi, yaʼni main'da
   tekşirilmagan kod turmaydi.
 - **Reliz CI siz çiqmaydi.** `release.yml` dagi `ci-yashil` işi teg commitida yaşil CI topmasa, yiğiş ham, kanalga post ham boşlanmaydi.
-  Qölda qayta yiğişda (`workflow_dispatch`) tekşirilmaydi: eski teglarda CI boşqa holatda bölgan.
+  Qölda qayta yiğişda (`workflow_dispatch`) faqat relizi bor teg tekşirilmaydi: eski teglarda CI boşqa holatda bölgan.
+- **Tekşirilgan commitning özi yiğiladi.** Keyingi işlar tegni emas, `ci-yashil` bergan commit xeşini oladi, naşrdan oldin teg hali öşa
+  commitdami - qayta qaraladi. Teg `refs/tags/` dan olinadi: şu nomli şoxça tekşiruvni aylanib ötolmaydi (Codex 0.71.0, 7-8).
 - Rad etilgan: har sessiya PR oçsin. GitHub'ga bu kompyuterdan faqat git orqali kiriladi, PR uçun har gal loyiha egasi kerak bölardi.
 
 ## Sirlar kaliti Windows xizmatiga ham ötadi (2027-01-02)
