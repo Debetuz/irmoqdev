@@ -528,6 +528,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   `TestUI_RequiredFields`.
 - [x] O192 (2027-01-02). Tez yaratiş oynasi (havola maydonidagi "+"): Tab fokusi oynadan çiqmaydi (hamma oyna uçun bitta joyda), Escape va "Bekor qiliş"
   yozilgan maʼlumot bölsa avval söraydi, oçiq röyxatda Escape faqat röyxatni yopadi, yopilgaç fokus maydonga qaytadi. Test: `TestUI_QuickCreateKeyboard`.
+- [x] O193 (2027-01-02). Ekran öqigiç uçun har maydonning nomi bor: `input()` maydonga `aria-label` (sinonimi) va majburiysiga `aria-required` qöyadi, tabel
+  qismi kataklari ham. Ilgari sotuv hujjatida 8 ta, kontragentda 7 ta maydon nomsiz edi. Test: `TestUI_FieldNames`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

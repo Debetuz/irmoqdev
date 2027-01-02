@@ -1952,7 +1952,18 @@ function input(f, value, opts = {}) {
   inp.get = () => {
     try { return get(); } catch (err) { err.el = err.el || inp.el; throw err; } // forma şu maydonni belgilaydi
   };
+  nameControls(inp.el, opts.label || lbl(f), !f.optional && !f.formula && f.type !== "bool");
   return inp;
+}
+
+// nameControls (O193) - ekran öqigiç uçun maydon nomi: yorliq yonidagi katakda (jadvalda - ustun boşida) turadi, brauzer uni özi bog'lamaydi.
+function nameControls(el, label, required) {
+  const q = "input:not([type=hidden]), select, textarea, [contenteditable]";
+  for (const c of el.matches(q) ? [el] : el.querySelectorAll(q)) {
+    if (c.hidden || c.hasAttribute("aria-label")) continue; // xususiyatlar guruhida har maydon öz nomini oldi
+    c.setAttribute("aria-label", label);
+    if (required) c.setAttribute("aria-required", "true");
+  }
 }
 
 // emptyField - maydon töldirilmagan; cell - tabel qismi katagi uçun qisqaroq matn (sectionEditor).
@@ -2218,7 +2229,7 @@ function buildInput(f, value, opts) {
   }
   if (f.format === "richtext") {
     // B69: formatlangan matn - qalin, kursiv, tagiga chizilgan, ro'yxatlar.
-    const ed = h("div", { class: "rich-edit", contenteditable: disabled ? "false" : "true" });
+    const ed = h("div", { class: "rich-edit", role: "textbox", "aria-multiline": "true", contenteditable: disabled ? "false" : "true" });
     ed.append(richNodes(value || ""));
     const cmd = (c, label, title) => {
       const b = h("button", { type: "button", class: "btn rich-btn", title, disabled }, label);
