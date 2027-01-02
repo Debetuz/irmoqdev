@@ -148,11 +148,11 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
 			if t2, err2 := time.Parse(time.RFC3339Nano, s); err2 == nil {
-				return t2.UTC(), nil
+				return t2.UTC().Truncate(time.Microsecond), nil
 			}
 			return nil, fmt.Errorf("RFC3339 sana/vaqt sifatida tahlil qilinmadi (%q): %w", s, err)
 		}
-		return t.UTC(), nil
+		return t.UTC().Truncate(time.Microsecond), nil
 
 	case metadata.TypeString, metadata.TypeUUID, metadata.TypeRef:
 		s, ok := v.(string)

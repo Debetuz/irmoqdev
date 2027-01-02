@@ -86,9 +86,9 @@ Platforma (IRMOQ):
   Band hujjat `/sync` ning qolgan qismini töxtatmaydi: javob 200, `busy` da sabab va hujjat, ötmagan hujjatlar (`post_errors`) ham
   körinadi. Navbat har hujjatda bazadan öqiladi (`queueReader`, `api/repost.go`): xabar tuzilayotganda navbatdan çiqqan hujjat
   ötkazilgan bölib ketmaydi. Testlar: `TestExchange_TwoServers*`, `TestUI_ExchangeSyncBusy`.
-- [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
-  (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
-  mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).
+- [x] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi (2027-01-02, `api/coerce.go`,
+  `businesslogic/movement.go`, `businesslogic/calc.go`). Vaqt kirişda mikrosekundgaça yaxlitlanadi: API, skript va
+  hisob-kitob registri endi nanosekund qismini tashlab yuboradi (8-topilma).
 - [x] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` olardi,
   «Davom etiş» esa uni ötkazardi. Endi qölda ötkazişda ham navbat qoidasi işlaydi (`approvalGatePost`, `api/approval_print.go`):
   ötkazilgan mazmuni özgarmagan bölsa kelişuv soralmaydi; özgartirilgan, boşqa kunga ötkazilayotgan yoki navbatdan ataylab
@@ -290,8 +290,9 @@ Platforma (IRMOQ):
   ham 5 soniya, `took` çegarasi şunga qarab.
 - [x] O64. Skriptda xato yozilgan maydon (`header.notee`, `r.qtyy`) jim `undefined` berardi, sörov matnidagi yöq ustun esa faqat
   bajarilganda körinardi. Endi `irmoq check` va Konfigurator ogohlantiradi (`businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`).
-- [ ] O65. Örtaça. O64 davomi: hali tekşirilmaydi - sörov natijasi qatorlari (`for r in query.run(...)`), modul funksiyasi parametrlari,
-  `request`, `response`, `message`, `entry`, `input` maydonlari, `tests/*.tengo`. Birinçisi eng foydali: ustunlar sörov matnidan maʼlum.
+- [x] O65. Örtaça. O64 davomi: `query.run` natijasi ustunlari, `request` (HTTP servis), `response` (post_external.finish),
+  `entry` (chart_of_accounts_mapping) maydon nomlari tekşiriladi (2027-01-02, `fieldcheck.go`, `schemacheck/fields.go`).
+  Hali tekşirilmaydi: modul funksiyasi parametrlari, `message` (bot), `input` (formula), `tests/*.tengo`.
 - [x] O66. Skript hodisalari kam edi: öçirişga belgilaş va ötkazişni bekor qilişni tekşirib rad etib bölmasdi, yangi forma faqat maydon
   özgarganda tölardi. Qöşildi: `before_delete`, `before_unpost`, `on_open` (`api/hooks.go`, `document.WithBefore`, `api/events_test.go`).
 - [x] O67. Debugger (B53) faqat ötkaziş va işlovning asosiy matnida işlardi: modul funksiyasiga kirmasdi, formadagi va yozişdan oldingi

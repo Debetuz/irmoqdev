@@ -51,7 +51,7 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 	var common, leaks []businesslogic.ScriptProblem
 	for i, w := range at {
 		pl := fc.place(w)
-		pl.Known, pl.Writers, pl.Query = fc.known, fc.writers, fc.query
+		pl.Known, pl.Writers, pl.Query, pl.QueryColumns = fc.known, fc.writers, fc.query, fc.queryColumns
 		ps := businesslogic.CheckFields(src, pl)
 		leaks = append(leaks, businesslogic.CheckHidden(src, pl)...) // bitta joyda çiqsa ham yetarli
 		if i == 0 {
@@ -63,6 +63,18 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 		})
 	}
 	return slices.Concat(out, common, leaks)
+}
+
+func (fc *fieldChecks) queryColumns(text string) []string {
+	pq, err := query.Prepare(text, fc.reg)
+	if err != nil || len(pq.Columns) == 0 {
+		return nil
+	}
+	cols := make([]string, len(pq.Columns))
+	for i, c := range pq.Columns {
+		cols[i] = c.Name
+	}
+	return cols
 }
 
 func (fc *fieldChecks) query(text string) *businesslogic.QueryTextError {
@@ -118,6 +130,9 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 		case w.Parent == "" && (w.Key == "before_write" || w.Key == "post_question"), w.Parent == "post_external":
 			vars("object", formFields("Document."+doc.Name, doc.HeaderFields, "", documentColumns))
 			pl.Rows = sectionRows(doc)
+			if w.Parent == "post_external" && w.Key == "finish" {
+				pl.Vars["response"] = &businesslogic.FieldSet{Object: "response", Names: []string{"status", "body", "json"}}
+			}
 		case w.Parent == "" && (w.Key == "before_delete" || w.Key == "before_unpost"):
 			vars("object", deletedObject(doc))
 			pl.Rows = sectionRows(doc)
@@ -141,6 +156,10 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 		if p, ok := fc.reg.Processor(w.Name); ok {
 			vars("params", formFields("Processor."+p.Name+" params", p.Params, "", nil))
 		}
+	case "http_service":
+		vars("request", &businesslogic.FieldSet{Object: "request", Names: []string{"method", "path", "params", "query", "body", "user"}})
+	case "chart_of_accounts_mapping":
+		vars("entry", &businesslogic.FieldSet{Object: "entry", Names: entryStaticFields})
 	}
 	fc.hide(&pl, w, doc, target)
 	return pl
@@ -148,6 +167,9 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 
 // documentColumns - hujjat jadvalining tizim ustunlari.
 var documentColumns = []string{"id", "number", metadata.DocumentDateColumn, "posted", "deleted", "version", "created_at", "updated_at", "state"}
+
+// entryStaticFields - mapping skriptidagi `entry` ning doim bor maydonlari (resurslar dinamik, ularni sxemadan aniqlab bölmaydi).
+var entryStaticFields = []string{"period", "recorder_id", "recorder_type", "debit", "credit", "debit_target", "credit_target", "subconto_dt", "subconto_ct"}
 
 // storedHeader - bazadan öqilgan sarlavha. withID - `id` ham beriladi (posting'da u alohida: document_id).
 func storedHeader(doc *metadata.DocumentDef, withID bool) *businesslogic.FieldSet {
