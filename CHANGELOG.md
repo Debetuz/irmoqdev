@@ -12,6 +12,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Hisobotda keyingi davrning birinçi lahzasi qöşilib ketmaydi (O209).** Virtual jadvalli hisobot, KPI va diagrammada (`Turnover(&From, &To)`,
   `Balance(&To)`) keyingi kun 00:00 da yozilgan harakat ikki davrda ham körinardi. Endi davr oxiri u yerda ham kirmaydi, xuddi `< &To` şartidagidek.
   Sörov konsoli, skriptdagi `query.run` va `Balance(&Now)` avvalgidek işlaydi.
+- **Launcher'da birinçi parolni bitta odam qöyadi (O210).** Ikki sörov bir vaqtda kelsa, ikkalasiga ham "qöyildi" deyilar, kirişga esa oxirgi yozilgani
+  yarar edi. Endi birinçisi yutadi, qolganiga "allaqachon örnatilgan" deyiladi. Baza qöşiş va tahrirlaş sörovi 1 MB dan katta bölsa rad etiladi:
+  ilgari çegarasiz tana xotiraga töliq öqilardi.
 
 ## 0.71.0 (2027-01-02)
 

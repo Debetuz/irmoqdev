@@ -162,13 +162,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
-	cfg, err := loadAuthConfig()
-	if err != nil { // buzilgan fayl ustiga yangi parol qöydirilmaydi: aks holda himoya faylni buziş bilan yeçilardi
-		writeErr(w, http.StatusInternalServerError, err)
-		return
-	}
-	if cfg != nil {
-		writeErr(w, http.StatusConflict, fmt.Errorf("autentifikatsiya allaqachon o'rnatilgan"))
+	if !setupOpen(w) {
 		return
 	}
 
@@ -185,6 +179,13 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Birinçi parolni faqat bitta sörov qöyadi: kutib turgani qulfdan keyin qayta tekşiradi. Tana qulfdan oldin öqilgan,
+	// sekin yuborilayotgan sörov boşqalarni uşlab turmaydi.
+	s.setup.Lock()
+	defer s.setup.Unlock()
+	if !setupOpen(w) {
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
@@ -198,6 +199,20 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// setupOpen - parol hali qöyilmagan. Aks holda javob yozilgan.
+func setupOpen(w http.ResponseWriter) bool {
+	cfg, err := loadAuthConfig()
+	if err != nil { // buzilgan fayl ustiga yangi parol qöydirilmaydi: aks holda himoya faylni buziş bilan yeçilardi
+		writeErr(w, http.StatusInternalServerError, err)
+		return false
+	}
+	if cfg != nil {
+		writeErr(w, http.StatusConflict, fmt.Errorf("autentifikatsiya allaqachon o'rnatilgan"))
+		return false
+	}
+	return true
 }
 
 func extractToken(r *http.Request) string {

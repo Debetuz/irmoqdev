@@ -3,9 +3,11 @@ package launcher
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
+	"sync"
 
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 )
@@ -26,6 +28,7 @@ type Server struct {
 	// Addr - Launcher'ning öz manzili (-addr): unda yozilgan nom bilan ham oçiladi.
 	Addr  string
 	login loginLimiter
+	setup sync.Mutex // birinçi parol: tekşiriş bilan yoziş orasiga boşqa sörov kirmaydi
 	// Platform - platformani yangilash (B74, update.go); nil - yo'q. UpdateSettings - kanal manzili fayli.
 	Platform       *selfupdate.Host
 	UpdateSettings string
@@ -127,10 +130,25 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// baseBodyLimit - bitta baza yozuvi: nomi, papkasi, porti, ulaniş satri.
+const baseBodyLimit = 1 << 20
+
+func decodeBase(w http.ResponseWriter, r *http.Request, b *Base) bool {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, baseBodyLimit)).Decode(b)
+	if err == nil {
+		return true
+	}
+	status := http.StatusBadRequest
+	if errors.As(err, new(*http.MaxBytesError)) {
+		status = http.StatusRequestEntityTooLarge
+	}
+	writeErr(w, status, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
+	return false
+}
+
 func (s *Server) handleAdd(w http.ResponseWriter, r *http.Request) {
 	var b Base
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeErr(w, http.StatusBadRequest, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
+	if !decodeBase(w, r, &b) {
 		return
 	}
 	saved, err := s.Store.Add(b)
@@ -200,8 +218,7 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b Base
-	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		writeErr(w, http.StatusBadRequest, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
+	if !decodeBase(w, r, &b) {
 		return
 	}
 	saved, err := s.Store.Get(id)

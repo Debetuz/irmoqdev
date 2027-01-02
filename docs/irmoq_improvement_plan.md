@@ -564,6 +564,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   xatosiz qoladi: `appShortName` (`api/ui/app.js`) undefined ustida `split` çaqiradi. 2027-01-02 da amalda tasdiqlandi. Yeçim varianti: bor tildagi nom.
 - [x] O209 (2027-01-02). Örtaça. `[Opus 5.6, high]` Hisobot va dataset davrining oxiri virtual jadvalda ham kirmaydi: keyingi kun 00:00 dagi harakat
   ikki davrda çiqardi. `query.ExclusiveEnd`, sinov `ReportPeriodEnd` (ikkala baza).
+- [x] O210 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Launcher: birinçi parolni bir vaqtda ikki sörov qöyardi, baza yozuvining tanasi çegarasiz edi:
+  `handleSetupAuth`, `decodeBase`, sinovlar `TestLauncherSetup_Race`, `TestLauncher_BodyLimit`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
