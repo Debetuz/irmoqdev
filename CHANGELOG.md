@@ -21,6 +21,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   olganini ham aytadi. Almaşuvdagi hamma bazani yangilang: eski versiyali baza bilan avvalgi himoya işlaydi.
 - **Almaşuvda jurnal javob bermay qolsa, keyingi sinxronlaş besh daqiqa kutmaydi (O215).** Yuboriş yiqilgandan keyin jurnal jim qolsa, «xabar yölda»
   belgisi olinmay qolardi. Ikki serverda esa birinçisining muvaffaqiyatli yakuni ikkinçisining «yuborilmadi» ogohlantirişini öçirib yuborardi.
+- **Almaşuv tugunini ikki server bir vaqtda qöşsa, yuborilganlar tarixi öçmaydi (O220).** Ikkinçi server birinçisining hozirgina oçgan tugunini
+  ustidan yozar, narigi bazaning haqiqiy tasdig'i begona körinib, sog'lom baza «nusxadan tiklangan» deb belgilanardi. Endi ikkinçisi faqat sozlamani
+  özgartiradi.
 - **Konfigurator: ötmagan yozuvni qaytariş boşqa serverning yozuvini bekor qilmaydi (O216).** Bitta bazada ikki server bölib, ikkalasi bir faylga aynan
   bir xil mazmun yozsa va birinçisi yiqilsa, qaytariş ikkinçisining faylini eski holatga tuşirardi.
 - **Otladkada skript xatosi asl ustunni körsatadi (O217).** Ilgari 18-ustundagi xato 128 deb çiqar edi: otladka belgilari hisobga olinmasdi. `reject` matnida

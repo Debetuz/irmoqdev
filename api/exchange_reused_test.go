@@ -227,3 +227,48 @@ func TestExchange_LaterSendErrorStays(t *testing.T) {
 		}
 	})
 }
+
+// hookLast - jurnal raqami söralgan payt bir marta boşqa iş bajariladi.
+type hookLast struct {
+	storage.Engine
+	storage.ChangeLog
+	storage.SettingsStore
+	storage.SettingsLister
+	hook func()
+}
+
+func (l *hookLast) MaxChangeSeq(ctx context.Context) (int64, error) {
+	if do := l.hook; do != nil {
+		l.hook = nil
+		do()
+	}
+	return l.ChangeLog.MaxChangeSeq(ctx)
+}
+
+// Bitta tugunni ikki server bir vaqtda qöşdi, birinçisi unga xabar ham tuzib ulgurdi. Ikkinçisi yuborilganlar tarixini öçirmaydi: aks
+// holda tugunning tasdig'i begona körinib, baza tiklangan hisoblanardi.
+func TestExchange_NodeCreatedTwice(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		hq.ok("DELETE", "exchange/Branches/nodes/B1", nil)
+		id := hq.doc("CashIn", "3", twoJan2, true)
+		two, s := hq.peer(), hq.srv.Store
+		var file map[string]any
+		hq.srv.Store = &hookLast{Engine: s, ChangeLog: s.(storage.ChangeLog), SettingsStore: s.(storage.SettingsStore), SettingsLister: s.(storage.SettingsLister), hook: func() {
+			if code, b := two.try("PUT", "exchange/Branches/nodes/B1", map[string]any{"title": "birinçi", "user": "almaşuv"}); code != http.StatusCreated {
+				t.Errorf("birinçi server: %d %v", code, b)
+			}
+			_, file = two.try("GET", "exchange/Branches/nodes/B1/export", nil)
+		}}
+		if code, b := hq.call("PUT", "exchange/Branches/nodes/B1", map[string]any{"title": "ikkinçi"}); code != http.StatusOK || b["title"] != "ikkinçi" {
+			t.Errorf("ikkinçi server: %d %v", code, b)
+		}
+		if n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1"); err != nil || n.SentUpto == 0 || n.LastExport == nil {
+			t.Errorf("yuborilganlar yöqoldi: %+v %v", n, err)
+		}
+		br.ok("POST", "exchange/Branches/nodes/HQ/import", file)
+		hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
+		send(br, hq)
+		br.want("CashIn", id, "posted=true amount=3.00")
+		notRestored(hq)
+	})
+}

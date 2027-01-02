@@ -576,6 +576,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   faqat COMMIT javobsiz qolsa), sinov `TestLayer_FailedWriteKeepsSameContent` (Codex 0.71.0, 6).
 - [x] O217 (2027-01-02). Past. `[Opus 5.6, medium]` Xato ustuni otladka va himoya qadamlaridan ketma-ket qaytariladi (`script.edits`), `reject` matniga
   tegilmaydi, sinovlar `TestScript_DebugColumn`, `TestScript_SafeColumnRejectText` (Codex 0.71.0, 10-11).
+- [x] O220 (2027-01-02). Örtaça. `[Opus 5.6, high]` Almaşuv: tugunni ikki server bir vaqtda oçsa, ikkinçisi mavjud holatni bosmaydi
+  (`handleExchangeNodePut`), sinov `TestExchange_NodeCreatedTwice` (Codex 0.72.0, 2).
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
   eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq.

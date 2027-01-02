@@ -755,8 +755,13 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
-			others := slices.DeleteFunc(nodes[plan.Name], func(x *exNode) bool { return x.Code == code })
-			if err := exchangeTopology(self, len(others)+1); err != nil {
+			// Şu bazadagi boşqa server tugunni hozirgina oçgan (va unga yuborgan ham) bölişi mumkin: holati ustidan yozilmaydi.
+			if i := slices.IndexFunc(nodes[plan.Name], func(x *exNode) bool { return x.Code == code }); i >= 0 {
+				n, created = nodes[plan.Name][i], false
+				edit(n)
+				return writeSetting(ctx, ts, nodeKey(plan.Name, code), n)
+			}
+			if err := exchangeTopology(self, len(nodes[plan.Name])+1); err != nil {
 				return err
 			}
 			return writeSetting(ctx, ts, nodeKey(plan.Name, code), n)
