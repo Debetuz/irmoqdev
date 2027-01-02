@@ -26,7 +26,7 @@ const attachmentsDDL = `CREATE TABLE IF NOT EXISTS irmoq_attachments (
 
 const attachmentsIndexDDL = "CREATE INDEX IF NOT EXISTS idx_irmoq_attachments_owner ON irmoq_attachments (owner_table, object_id)"
 
-func (e *Engine) ensureAttachments(ctx context.Context) error {
+func (e *Engine) EnsureAttachments(ctx context.Context) error {
 	return e.createLazy(ctx, &e.attachTable, "to_regclass('idx_irmoq_attachments_owner') IS NOT NULL", attachmentsDDL, attachmentsIndexDDL)
 }
 
@@ -34,12 +34,21 @@ const attachmentCols = "id, owner_table, object_id, file_name, content_type, siz
 
 // AddAttachment - storage.AttachmentStore.
 func (e *Engine) AddAttachment(ctx context.Context, a storage.Attachment, data []byte) error {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return err
 	}
-	_, err := e.db.ExecContext(ctx, "INSERT INTO irmoq_attachments ("+attachmentCols+", data) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+	return insertAttachment(ctx, e.db, a, data)
+}
+
+// AddAttachment - storage.AttachmentTx. Jadvalni çaqiruvçi tranzaksiyadan oldin yaratgan (EnsureAttachments).
+func (t *pgTx) AddAttachment(ctx context.Context, a storage.Attachment, data []byte) error {
+	return insertAttachment(ctx, t.tx, a, data)
+}
+
+func insertAttachment(ctx context.Context, conn execQuerier, a storage.Attachment, data []byte) error {
+	_, err := conn.ExecContext(ctx, "INSERT INTO irmoq_attachments ("+attachmentCols+", data) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
 		a.ID, a.Table, a.ObjectID, a.FileName, a.ContentType, a.Size, a.SHA256, attachTime(a.CreatedAt), a.CreatedBy, data)
-	return err
+	return translateError(err)
 }
 
 func scanAttachment(sc interface{ Scan(...any) error }, extra ...any) (storage.Attachment, error) {
@@ -59,7 +68,7 @@ func scanAttachment(sc interface{ Scan(...any) error }, extra ...any) (storage.A
 
 // ListAttachments - storage.AttachmentStore (yaratilish tartibida).
 func (e *Engine) ListAttachments(ctx context.Context, table, objectID string) ([]storage.Attachment, error) {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return nil, err
 	}
 	rows, err := e.db.QueryContext(ctx, "SELECT "+attachmentCols+" FROM irmoq_attachments WHERE owner_table = $1 AND object_id = $2 ORDER BY created_at, id", table, objectID)
@@ -80,7 +89,7 @@ func (e *Engine) ListAttachments(ctx context.Context, table, objectID string) ([
 
 // GetAttachment - storage.AttachmentStore.
 func (e *Engine) GetAttachment(ctx context.Context, id string) (storage.Attachment, []byte, error) {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return storage.Attachment{}, nil, err
 	}
 	var data []byte
@@ -93,12 +102,21 @@ func (e *Engine) GetAttachment(ctx context.Context, id string) (storage.Attachme
 
 // DeleteAttachment - storage.AttachmentStore.
 func (e *Engine) DeleteAttachment(ctx context.Context, id string) error {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return err
 	}
-	res, err := e.db.ExecContext(ctx, "DELETE FROM irmoq_attachments WHERE id = $1", id)
+	return deleteAttachment(ctx, e.db, id)
+}
+
+// DeleteAttachment - storage.AttachmentTx.
+func (t *pgTx) DeleteAttachment(ctx context.Context, id string) error {
+	return deleteAttachment(ctx, t.tx, id)
+}
+
+func deleteAttachment(ctx context.Context, conn execQuerier, id string) error {
+	res, err := conn.ExecContext(ctx, "DELETE FROM irmoq_attachments WHERE id = $1", id)
 	if err != nil {
-		return err
+		return translateError(err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("%w: fayl %s", storage.ErrNotFound, id)
@@ -108,16 +126,25 @@ func (e *Engine) DeleteAttachment(ctx context.Context, id string) error {
 
 // DeleteAttachmentsOf - storage.AttachmentStore.
 func (e *Engine) DeleteAttachmentsOf(ctx context.Context, table, objectID string) error {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return err
 	}
-	_, err := e.db.ExecContext(ctx, "DELETE FROM irmoq_attachments WHERE owner_table = $1 AND object_id = $2", table, objectID)
-	return err
+	return deleteAttachmentsOf(ctx, e.db, table, objectID)
+}
+
+// DeleteAttachmentsOf - storage.AttachmentTx.
+func (t *pgTx) DeleteAttachmentsOf(ctx context.Context, table, objectID string) error {
+	return deleteAttachmentsOf(ctx, t.tx, table, objectID)
+}
+
+func deleteAttachmentsOf(ctx context.Context, conn execQuerier, table, objectID string) error {
+	_, err := conn.ExecContext(ctx, "DELETE FROM irmoq_attachments WHERE owner_table = $1 AND object_id = $2", table, objectID)
+	return translateError(err)
 }
 
 // AllAttachments - storage.AttachmentStore.
 func (e *Engine) AllAttachments(ctx context.Context, fn func(storage.Attachment, []byte) error) error {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return err
 	}
 	rows, err := e.db.QueryContext(ctx, "SELECT "+attachmentCols+", data FROM irmoq_attachments ORDER BY created_at, id")

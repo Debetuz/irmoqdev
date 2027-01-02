@@ -550,6 +550,11 @@ func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error
 	if err := s.prepareEvents(ctx); err != nil {
 		return err
 	}
+	if as, ok := s.Store.(storage.AttachmentStore); ok {
+		if err := as.EnsureAttachments(ctx); err != nil {
+			return err
+		}
+	}
 	tx, err := s.Store.BeginTx(ctx)
 	if err != nil {
 		return err
@@ -644,11 +649,18 @@ func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error
 			return err
 		}
 	}
+	if at, ok := tx.(storage.AttachmentTx); ok { // ilova fayllar (B29) obyekt bilan birga öçadi: yo ikkalasi, yo heç biri
+		for _, n := range group {
+			if err := at.DeleteAttachmentsOf(ctx, tables[n.it.key()], n.it.ID); err != nil {
+				return err
+			}
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	for _, n := range group {
-		s.trashCleanup(ctx, tables[n.it.key()], n)
+		s.trashCleanup(ctx, n)
 	}
 	return nil
 }
@@ -666,12 +678,8 @@ func (s *Server) trashFields(it trashItem) []metadata.FieldDef {
 }
 
 // trashCleanup - öçirilgan obyektga tegişli yordamçi yozuvlar.
-func (s *Server) trashCleanup(ctx context.Context, table string, n *trashNode) {
+func (s *Server) trashCleanup(ctx context.Context, n *trashNode) {
 	it := n.it
-	// Ilova fayllar (B29) obyekt bilan birga o'chadi (alohida so'rov: irmoq_attachments tranzaksiya API'sidan tashqarida).
-	if as, ok := s.Store.(storage.AttachmentStore); ok {
-		_ = as.DeleteAttachmentsOf(ctx, table, it.ID)
-	}
 	if ls, ok := s.Store.(storage.DocLinkStore); ok && it.Kind == "document" {
 		_ = ls.DeleteDocLinksOf(ctx, storage.DocKey{Doc: it.Name, ID: it.ID})
 	}

@@ -12,7 +12,7 @@ import (
 
 // UnusedAttachments - storage.UnusedAttachments. REPEATABLE READ: qidiruv paytida boşqa jadvalga köçgan rasm ham körinadi.
 func (e *Engine) UnusedAttachments(ctx context.Context, table string, before time.Time) ([]storage.Attachment, error) {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return nil, err
 	}
 	tx, err := e.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})

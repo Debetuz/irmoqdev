@@ -14,7 +14,7 @@ func lazyCalls(e *Engine) map[string]func(context.Context) error {
 	return map[string]func(context.Context) error{
 		"irmoq_events":        func(ctx context.Context) error { return e.AppendEvent(ctx, storage.ObjectEvent{Kind: "document"}) },
 		"irmoq_idempotency":   func(ctx context.Context) error { _, err := e.GetIdempotency(ctx, "a", "b"); return err },
-		"irmoq_attachments":   func(ctx context.Context) error { return e.ensureAttachments(ctx) },
+		"irmoq_attachments":   func(ctx context.Context) error { return e.EnsureAttachments(ctx) },
 		storage.ChangesTable:  func(ctx context.Context) error { _, err := e.ChangesAfter(ctx, 0, 1); return err },
 		storage.VersionsTable: func(ctx context.Context) error { return e.ensureVersions(ctx) },
 	}

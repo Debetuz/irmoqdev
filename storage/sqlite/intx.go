@@ -16,6 +16,9 @@ func (t *sqliteTx) Count(ctx context.Context, q storage.Query) (int64, error) {
 	return t.e.countOn(ctx, t.tx, q)
 }
 
+// LockRow - storage.RowLocker: yozuvçi bitta (BEGIN IMMEDIATE), qator allaqaçon yopiq.
+func (t *sqliteTx) LockRow(context.Context, string, string) error { return nil }
+
 // RunQuery - reja faqat SELECT yasaydi (query/, sqlgen), şuning uçun `query_only` bu yerda qöyilmaydi: u butun ulanişga taʼsir
 // qiladi va tranzaksiyaning öz yozuvlarini ham taqiqlardi.
 func (t *sqliteTx) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {

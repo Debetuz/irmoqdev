@@ -633,6 +633,9 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
 - [x] O208 (2027-01-02). Örtaça. `[Opus 5.6, high]` Windows xizmatiga ötganda sirlar kaliti ham ötadi, oçilmay qolgan kalit fayli yangilanadi.
   Bajarildi: `vault.Share`, `vault.Renew`, `internal/winsvc` (`giveKey`, `takeKey`), `phoneLost`. Testlar: `TestVaultRenew`, `TestVaultService`,
   `TestServiceKey`, `TestPhoneAPI_KeyFile`, haqiqiy xizmatda - `TestRealService` (faqat CI).
+- [x] O224 (2027-01-02). Muhim. `[Opus 5.6, high]` Ilova fayllar (0.70.0 ning Codex tekşiruvi, 3-7): qoida fayl yozilişidan oldin, hodisa esa undan keyin,
+  alohida yozilardi. Yeçim: `changeAttachment` (`api/attachments.go`), `storage.AttachmentTx`, `storage.RowLocker`. Testlar: `TestAttachments_EventInTx`,
+  `TestAttachments_RuleAtWrite`, `TestAttachments_RowMoved`, `TestAttachments_PurgeWithOwner`.
 - [x] O214. (2027-01-02) Örtaça. `[Sonnet 5.6, high]` Gemini va OpenAI-mos xizmat bir lahza band bölsa, foydalanuvçi darhol xato körardi, agent
   tsiklining bajarilgan qadamlari ham yöqolardi; Claude'da SDK özi takrorlaydi. Bajarildi: `internal/llm/retry.go` (`postJSON`), ikkala protokol
   şundan foydalanadi. Testlar: `TestRetry_*`, `TestRetryDelay`.

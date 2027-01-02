@@ -13,7 +13,7 @@ import (
 // UnusedAttachments - storage.UnusedAttachments. Bitta öqiş tranzaksiyasi: qidiruv paytida boşqa jadvalga köçgan rasm ham
 // körinadi, yozuvçilar esa kutmaydi (WAL).
 func (e *Engine) UnusedAttachments(ctx context.Context, table string, before time.Time) ([]storage.Attachment, error) {
-	if err := e.ensureAttachments(ctx); err != nil {
+	if err := e.EnsureAttachments(ctx); err != nil {
 		return nil, err
 	}
 	conn, err := e.db.Conn(ctx)

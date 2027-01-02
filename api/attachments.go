@@ -38,49 +38,63 @@ import (
 
 const maxAttachmentSize = 20 << 20 // 20 MB
 
-var errAttachmentTooLarge = errors.New("fayl juda katta (20 MB gacha)")
+var (
+	errAttachmentTooLarge = errors.New("fayl juda katta (20 MB gacha)")
+	errNoAttachments      = errors.New("ilova fayllar bu saqlash rejimida qo'llab-quvvatlanmaydi")
+)
 
-// attachmentOwner - marshrutdan egasi jadvali va obyekt id'si; obyekt mavjudligi tekshiriladi.
-func (s *Server) attachmentOwner(r *http.Request) (table, id string, err error) {
+// fileOwner - fayl egasi: marşrutdagi maʼlumotnoma elementi, hujjat yoki topşiriq.
+type fileOwner struct {
+	table, id     string
+	group, object string                // ruxsat guruhi va sxemadagi aniq nom
+	doc           *metadata.DocumentDef // nil - hujjat emas
+}
+
+func (s *Server) attachmentOwner(r *http.Request) (fileOwner, error) {
 	reg := s.reg()
-	name, id := r.PathValue("name"), r.PathValue("id")
-	kind := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/", 2)[0]
-	switch kind {
-	case "catalogs":
-		c, ok := reg.Catalog(name)
-		if !ok {
-			return "", "", fmt.Errorf("%w: catalog %q", storage.ErrNotFound, name)
+	name := r.PathValue("name")
+	o := fileOwner{id: r.PathValue("id")}
+	o.group = strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/", 2)[0]
+	switch o.group {
+	case metadata.PermCatalogs:
+		if c, ok := reg.Catalog(name); ok {
+			o.object, o.table = c.Name, postgres.CatalogTable(c.Name)
 		}
-		table = postgres.CatalogTable(c.Name)
-	case "documents":
-		d, ok := reg.Document(name)
-		if !ok {
-			return "", "", fmt.Errorf("%w: document %q", storage.ErrNotFound, name)
+	case metadata.PermDocuments:
+		if d, ok := reg.Document(name); ok {
+			o.object, o.table, o.doc = d.Name, postgres.DocumentTable(d.Name), d
 		}
-		table = postgres.DocumentTable(d.Name)
-	case "tasks":
-		tk, ok := reg.Tasks[name]
-		if !ok {
-			return "", "", fmt.Errorf("%w: task %q", storage.ErrNotFound, name)
+	case metadata.PermTasks:
+		if tk, ok := reg.Tasks[name]; ok {
+			o.object, o.table = tk.Name, postgres.TaskTable(tk.Name)
 		}
-		table = postgres.TaskTable(tk.Name)
-	default:
-		return "", "", fmt.Errorf("%w: %s", storage.ErrNotFound, kind)
 	}
-	recs, err := s.Store.Find(r.Context(), storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}, Limit: 1})
+	if o.table == "" {
+		return o, fmt.Errorf("%w: %s %q", storage.ErrNotFound, o.group, name)
+	}
+	return o, nil
+}
+
+// ownerRow - egasining qatori; yöq yoki foydalanuvçi doirasidan taşqarida bölsa ErrNotFound. withAuth uni oldinroq öqigan,
+// orada yozuv boşqa hududga ötgan bölişi mumkin. Şuning uçun öqişda bu tekşiruv fayllar öqilgandan KEYIN turadi, yozişda esa
+// yozadigan tranzaksiya içida.
+func (s *Server) ownerRow(r *http.Request, rd interface {
+	Find(ctx context.Context, q storage.Query) ([]storage.Record, error)
+}, o fileOwner) (map[string]any, error) {
+	recs, err := rd.Find(r.Context(), storage.Query{Table: o.table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.id}}, Limit: 1})
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
 	if len(recs) == 0 {
-		return "", "", fmt.Errorf("%w: %s %s", storage.ErrNotFound, name, id)
+		return nil, fmt.Errorf("%w: %s %s", storage.ErrNotFound, o.object, o.id)
 	}
-	return table, id, nil
+	return recs[0].Fields, s.rowCheck(r, o.group, o.object)(recs[0].Fields)
 }
 
 func (s *Server) attachmentStore() (storage.AttachmentStore, error) {
 	as, ok := s.Store.(storage.AttachmentStore)
 	if !ok {
-		return nil, fmt.Errorf("ilova fayllar bu saqlash rejimida qo'llab-quvvatlanmaydi")
+		return nil, errNoAttachments
 	}
 	return as, nil
 }
@@ -91,12 +105,15 @@ func (s *Server) handleAttachmentList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	table, id, err := s.attachmentOwner(r)
+	o, err := s.attachmentOwner(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	list, err := as.ListAttachments(r.Context(), table, id)
+	list, err := as.ListAttachments(r.Context(), o.table, o.id)
+	if err == nil {
+		_, err = s.ownerRow(r, s.Store, o)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -104,64 +121,112 @@ func (s *Server) handleAttachmentList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-// attachmentGuard - hujjat faylini özgartiriş qoidasi (loyiha qarori, 2027-01-02): fayl buxgalteriya hujjatining asosi, şuning
-// uçun ötkazilgan hujjatdan fayl öçirilmaydi (administrator ham - avval ötkaziş bekor qilinadi), qöşiş esa oçiq: skaner
-// nusxasi odatda keyin keladi. Yopilgan davrda ikkalasi ham yopiq. done yoziş tugagunça hujjatni ushlab turadi: öçirişda
-// yolg'iz, aks holda tekşiruv bilan öçiriş orasida hujjat ötkazilib qolişi mumkin. Boşqa obyektlarda çeklov yöq.
-func (s *Server) attachmentGuard(r *http.Request, del bool) (done func(), err error) {
-	if !strings.HasPrefix(r.URL.Path, "/api/v1/documents/") {
-		return func() {}, nil
-	}
-	doc, err := s.lookupDocument(r.PathValue("name"))
-	if err != nil {
-		return nil, err
-	}
-	ctx, id := r.Context(), r.PathValue("id")
-	if del {
-		if err := s.externalLocked(ctx, doc, id); err != nil {
-			return nil, err
+// changeAttachment - faylni qöşadi yoki öçiradi (del). Egasining qatori yopiladi va qoida şundan keyin, yozadigan
+// tranzaksiyaning özida tekşiriladi; kim, qaçon, qaysi fayl ekani ham şu tranzaksiyada tarixga tuşadi (mazmun belgisi bilan:
+// bir xil nomli boşqa fayl bilan almaştirilgani ham körinadi). Avval qoida oldin, hodisa esa keyin alohida edi: orada davr
+// yopilsa ham fayl öçar, hodisasi yozilmasa heç kim bilmasdi (O224).
+func (s *Server) changeAttachment(r *http.Request, as storage.AttachmentStore, o fileOwner, a storage.Attachment, del bool, write func(tx storage.AttachmentTx) error) error {
+	ctx := r.Context()
+	if o.doc != nil {
+		// Qayta ötkaziş va almaşuv hujjatni vaqtinça bekor qilib turadi: u qoralama emas. Boşqa serverniki - attachmentAllowed.
+		if err := s.gate.blocked(o.id); err != nil {
+			return err
 		}
-		done, err = s.docs.edit(id)
-	} else {
-		done, err = s.docs.use(id)
+		hold := s.docs.use
+		if del {
+			hold = s.docs.edit
+		}
+		done, err := hold(o.id)
+		if err != nil {
+			return err
+		}
+		defer done()
 	}
+	if err := as.EnsureAttachments(ctx); err != nil {
+		return err
+	}
+	if err := s.prepareEvents(ctx); err != nil {
+		return err
+	}
+	if _, _, err := storage.LockDate(ctx, s.Store); err != nil { // sozlamalar jadvali ham tranzaksiyadan oldin
+		return err
+	}
+	tx, err := s.Store.BeginTx(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err = s.attachmentAllowed(ctx, doc, id, del); err != nil {
-		done()
-		return nil, err
+	defer func() { _ = tx.Rollback(ctx) }()
+	at, ok := tx.(storage.AttachmentTx)
+	if !ok {
+		return errNoAttachments
 	}
-	return done, nil
+	rd, err := storage.ReaderOf(tx)
+	if err != nil {
+		return err
+	}
+	if l, ok := tx.(storage.RowLocker); ok {
+		if err := l.LockRow(ctx, o.table, o.id); err != nil {
+			return err
+		}
+	}
+	if err := storage.GuardSettings(ctx, tx, false); err != nil {
+		return err
+	}
+	row, err := s.ownerRow(r, rd, o)
+	if err != nil {
+		return err
+	}
+	if o.doc != nil {
+		if err := attachmentAllowed(ctx, tx, o, row, del); err != nil {
+			return err
+		}
+	}
+	if err := write(at); err != nil {
+		return err
+	}
+	action := "file_add"
+	if del {
+		action = "file_delete"
+	}
+	if kind := map[string]string{metadata.PermCatalogs: "catalog", metadata.PermDocuments: "document"}[o.group]; kind != "" { // topşiriqda tarix yöq
+		if err := eventInTx(ctx, tx, storage.ObjectEvent{Kind: kind, Object: o.object, ObjectID: o.id, Action: action, User: storage.AuditUser(ctx),
+			Detail: fmt.Sprintf("%s (sha256 %.12s)", a.FileName, a.SHA256), Scope: s.scopeOf(o.group, o.object, row)}); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
-func (s *Server) attachmentAllowed(ctx context.Context, doc *metadata.DocumentDef, id string, del bool) error {
-	if err := s.gate.blocked(id); err != nil { // qayta ötkaziş uni vaqtinça bekor qilgan, bu qoralama emas
-		return err
+// attachmentAllowed - hujjat faylini özgartiriş qoidasi (loyiha qarori, 2027-01-02): fayl buxgalteriya hujjatining asosi, şuning
+// uçun ötkazilgan hujjatdan fayl öçirilmaydi (administrator ham - avval ötkaziş bekor qilinadi), qöşiş esa oçiq: skaner
+// nusxasi odatda keyin keladi. Yopilgan davrda ikkalasi ham yopiq. Boşqa obyektlarda çeklov yöq.
+func attachmentAllowed(ctx context.Context, tx storage.Tx, o fileOwner, row map[string]any, del bool) error {
+	if del {
+		if pe := o.doc.PostExternal; pe != nil && pe.Lock && pe.Done(row) {
+			return fmt.Errorf("%w: xatoni qaytariş hujjati bilan tuzating", errExternalLocked)
+		}
+		if row["posted"] == true {
+			return fmt.Errorf("%w: ötkazilgan hujjatning fayli öçirilmaydi, avval ötkazişni bekor qiling", document.ErrAlreadyPosted)
+		}
+		if ss, ok := tx.(storage.SettingsStore); ok { // özi ötkazilmagan, lekin ötkazilişi kerak: töxtagan navbat yoki uzilgan almaşuv
+			q, err := readRepostQueue(ctx, ss)
+			if err != nil {
+				return err
+			}
+			if q.waiting(o.id) != nil {
+				return errRepostStopped
+			}
+			if v, _, err := ss.Setting(ctx, unpostedKey(o.doc.Name, o.id)); err != nil {
+				return err
+			} else if v != "" {
+				return errDocBusy
+			}
+		}
 	}
-	header, err := s.fetchHeader(ctx, doc, id)
-	if err != nil {
-		return err
-	}
-	if posted, _ := header.Fields["posted"].(bool); posted && del {
-		return fmt.Errorf("%w: ötkazilgan hujjatning fayli öçirilmaydi, avval ötkazişni bekor qiling", document.ErrAlreadyPosted)
-	}
-	if d := docDateOf(header.Fields); !d.IsZero() {
-		return storage.CheckPeriodLock(ctx, s.Store, d)
+	if d := docDateOf(row); !d.IsZero() {
+		return storage.CheckPeriodLock(ctx, tx, d)
 	}
 	return nil
-}
-
-// attachmentEvent - fayl qöşilgani va öçirilgani obyekt tarixiga yoziladi: kim, qaçon, qaysi fayl (mazmun belgisi bilan -
-// bir xil nomli boşqa fayl bilan almaştirilgani ham körinadi).
-func (s *Server) attachmentEvent(r *http.Request, a storage.Attachment, action string) {
-	kind := map[string]string{"catalogs": "catalog", "documents": "document"}[strings.SplitN(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/", 2)[0]]
-	el, ok := s.Store.(storage.EventLog)
-	if !ok || kind == "" { // vazifalarda tarix yöq
-		return
-	}
-	s.appendEventQuiet(r.Context(), el, storage.ObjectEvent{Kind: kind, Object: r.PathValue("name"), ObjectID: a.ObjectID, Action: action,
-		User: storage.AuditUser(r.Context()), Detail: fmt.Sprintf("%s (sha256 %.12s)", a.FileName, a.SHA256)})
 }
 
 // cleanFileName - yo'lsiz, boshqaruv belgilarisiz, 200 belgigacha nom.
@@ -190,7 +255,10 @@ func (s *Server) handleAttachmentUpload(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
-	table, id, err := s.attachmentOwner(r)
+	o, err := s.attachmentOwner(r)
+	if err == nil {
+		_, err = s.ownerRow(r, s.Store, o) // yöq obyektga 20 MB öqilmaydi
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -231,56 +299,46 @@ func (s *Server) handleAttachmentUpload(w http.ResponseWriter, r *http.Request) 
 		}
 		aid, _ := uuid.NewV7()
 		sum := sha256.Sum256(data)
-		a := storage.Attachment{ID: aid.String(), Table: table, ObjectID: id, FileName: cleanFileName(part.FileName()), ContentType: ct,
+		a := storage.Attachment{ID: aid.String(), Table: o.table, ObjectID: o.id, FileName: cleanFileName(part.FileName()), ContentType: ct,
 			Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:]), CreatedAt: time.Now().UTC()}
 		if p := principalOf(r); p != nil {
 			a.CreatedBy = p.Name
 		}
-		done, err := s.attachmentGuard(r, false) // tana öqilgandan keyin: sekin yuklaş hujjatni band qilib turmaydi
-		if err != nil {
+		// Tana öqilib bölgan: sekin yuklaş hujjatni va bazani band qilib turmaydi.
+		if err := s.changeAttachment(r, as, o, a, false, func(tx storage.AttachmentTx) error { return tx.AddAttachment(r.Context(), a, data) }); err != nil {
 			writeError(w, err)
 			return
 		}
-		defer done()
-		if err := as.AddAttachment(r.Context(), a, data); err != nil {
-			writeError(w, err)
-			return
-		}
-		s.attachmentEvent(r, a, "file_add")
 		writeJSON(w, http.StatusCreated, a)
 		return
 	}
 }
 
 // ownAttachment - aid shu obyektga tegishli bo'lsa (boshqa obyekt yo'li orqali o'qishning oldi olinadi).
-func (s *Server) ownAttachment(w http.ResponseWriter, r *http.Request) (storage.AttachmentStore, storage.Attachment, []byte, bool) {
-	as, err := s.attachmentStore()
-	if err != nil {
-		writeError(w, err)
-		return nil, storage.Attachment{}, nil, false
+func (s *Server) ownAttachment(r *http.Request) (as storage.AttachmentStore, o fileOwner, a storage.Attachment, data []byte, err error) {
+	if as, err = s.attachmentStore(); err != nil {
+		return as, o, a, nil, err
 	}
-	table, id, err := s.attachmentOwner(r)
-	if err != nil {
-		writeError(w, err)
-		return nil, storage.Attachment{}, nil, false
+	if o, err = s.attachmentOwner(r); err != nil {
+		return as, o, a, nil, err
 	}
-	a, data, err := as.GetAttachment(r.Context(), r.PathValue("aid"))
-	if err == nil && (a.Table != table || a.ObjectID != id) {
-		err = fmt.Errorf("%w: fayl %s", storage.ErrNotFound, r.PathValue("aid"))
+	if a, data, err = as.GetAttachment(r.Context(), r.PathValue("aid")); err != nil {
+		return as, o, a, nil, err
 	}
-	if err != nil {
-		writeError(w, err)
-		return nil, storage.Attachment{}, nil, false
+	if a.Table != o.table || a.ObjectID != o.id {
+		return as, o, a, nil, fmt.Errorf("%w: fayl %s", storage.ErrNotFound, r.PathValue("aid"))
 	}
-	return as, a, data, true
+	_, err = s.ownerRow(r, s.Store, o)
+	return as, o, a, data, err
 }
 
 // inlineSafe - brauzerda ichida ko'rsatish xavfsiz turlar (skript bajarmaydi).
 var inlineSafe = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "application/pdf": true}
 
 func (s *Server) handleAttachmentGet(w http.ResponseWriter, r *http.Request) {
-	_, a, data, ok := s.ownAttachment(w, r)
-	if !ok {
+	_, _, a, data, err := s.ownAttachment(r)
+	if err != nil {
+		writeError(w, err)
 		return
 	}
 	disp := "attachment"
@@ -300,20 +358,13 @@ func (s *Server) handleAttachmentGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAttachmentDelete(w http.ResponseWriter, r *http.Request) {
-	as, a, _, ok := s.ownAttachment(w, r)
-	if !ok {
-		return
+	as, o, a, _, err := s.ownAttachment(r)
+	if err == nil {
+		err = s.changeAttachment(r, as, o, a, true, func(tx storage.AttachmentTx) error { return tx.DeleteAttachment(r.Context(), a.ID) })
 	}
-	done, err := s.attachmentGuard(r, true)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	defer done()
-	if err := as.DeleteAttachment(r.Context(), a.ID); err != nil {
-		writeError(w, err)
-		return
-	}
-	s.attachmentEvent(r, a, "file_delete")
 	writeJSON(w, http.StatusNoContent, nil)
 }

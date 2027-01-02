@@ -19,6 +19,15 @@ func (t *pgTx) Count(ctx context.Context, q storage.Query) (int64, error) {
 	return readIn(ctx, t.tx, riskyWhere(q.Where), func() (int64, error) { return t.e.countOn(ctx, t.tx, q) })
 }
 
+// LockRow - storage.RowLocker. id UUID bölmasa bunday qator yöq: baza xatosi butun tranzaksiyani buzardi.
+func (t *pgTx) LockRow(ctx context.Context, table, id string) error {
+	if !storage.IsUUID(id) {
+		return nil
+	}
+	_, err := t.tx.ExecContext(ctx, "SELECT 1 FROM "+table+" WHERE id = $1 FOR UPDATE", id)
+	return translateError(err)
+}
+
 // RunQuery - reja faqat SELECT yasaydi (query/, sqlgen), şuning uçun READ ONLY rejimi bu yerda şart emas.
 func (t *pgTx) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
 	return t.e.runQueryOn(ctx, t.tx, plan, args, opts)

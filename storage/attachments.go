@@ -23,6 +23,8 @@ type Attachment struct {
 
 // AttachmentStore - ixtiyoriy interfeys: haqiqiy backend'lar (postgres, sqlite) tatbiq qiladi.
 type AttachmentStore interface {
+	// EnsureAttachments - jadvalni yaratadi; AttachmentTx dan OLDIN, tranzaksiyadan taşqarida çaqiriladi (AGENTS 86).
+	EnsureAttachments(ctx context.Context) error
 	AddAttachment(ctx context.Context, a Attachment, data []byte) error
 	ListAttachments(ctx context.Context, table, objectID string) ([]Attachment, error)
 	// GetAttachment - fayl mazmuni bilan; topilmasa ErrNotFound.
@@ -33,4 +35,19 @@ type AttachmentStore interface {
 	DeleteAttachmentsOf(ctx context.Context, table, objectID string) error
 	// AllAttachments - barcha fayllar (ko'chirish uchun), fn har biriga mazmuni bilan chaqiriladi.
 	AllAttachments(ctx context.Context, fn func(Attachment, []byte) error) error
+}
+
+// AttachmentTx - storage.Tx tomoni: fayl, uning egasi tekşiruvi va tarix hodisasi bitta tranzaksiyada (O224).
+type AttachmentTx interface {
+	AddAttachment(ctx context.Context, a Attachment, data []byte) error
+	// DeleteAttachment - topilmasa ErrNotFound.
+	DeleteAttachment(ctx context.Context, id string) error
+	DeleteAttachmentsOf(ctx context.Context, table, objectID string) error
+}
+
+// RowLocker - storage.Tx tomoni: bitta qator tranzaksiya tugagunça boşqa yozuvçidan yopiladi, şunda keyingi öqiş bilan yoziş
+// orasida u özgarmaydi. Qator yöq bölsa xato emas. SQLite'da yozuvçi bitta, qulf kerak emas. Tartib: avval qator, keyin
+// GuardSettings (ötkaziş ham şunday).
+type RowLocker interface {
+	LockRow(ctx context.Context, table, id string) error
 }

@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya
+
+**Tuzatildi**
+
+- **Hujjat faylini özgartiriş qoidasi yozilayotgan paytda ham tekşiriladi (O224).** Fayl qöşilayotgan yoki öçirilayotgan lahzada davr yopilsa, hujjat boşqa
+  serverda ötkazilsa yoki boşqa bölimga ötsa, amal endi rad etiladi: ilgari qoida faqat boşida tekşirilardi. Faylni kim va qaçon özgartirgani ham şu
+  amal bilan birga yoziladi, yozilmasa fayl ham özgarmaydi. Töxtagan qayta ötkaziş navbatidagi hujjatning fayli öçirilmaydi. Belgilangan obyekt butunlay
+  öçganda fayllari ham şu tranzaksiyada öçadi. Testlar: `TestAttachments_*`.
+
 ## 0.72.0 (2027-01-02)
 
 **Yangi**
