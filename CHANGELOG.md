@@ -91,6 +91,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bilinmaydi.
 - **`build-app.cmd -Overlay` naşr qatlamining testlarini ham yuritadi (O184).** Ilgari testlar qatlamsiz yurar, qatlamning öz testlari esa umuman işga
   tuşmasdi: pullik naşr sinovsiz "READY" der edi. 0.58 dan eski platformada ogohlantiriş çiqadi.
+- **`new-app.cmd` sarlavhada `\\` va `$1` belgilarini töğri yozadi (O185).** Ilgari `-Title "A\new"` app.yaml faylini buzar va yarimta papka qolar
+  edi. Endi xato bölsa papka öçiriladi, `-Force` bilan eski konfiguratsiya yangisi tayyor bölgunça turadi.
 
 ## 0.70.0 (2027-01-02)
 
