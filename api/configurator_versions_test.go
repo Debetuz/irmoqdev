@@ -156,6 +156,32 @@ func TestConfigurator_VersionsOldSecret(t *testing.T) {
 	}
 }
 
+// Havola ortidagi parol fayli yoki begona fayl versiyaga kirmaydi, oddiy fayllar surati esa olinadi (O238).
+func TestHistoryFiles_Links(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "schema")
+	if err := os.MkdirAll(filepath.Join(dir, "catalogs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, data := range map[string]string{"schema/a.yaml": "a", "schema/app.db.auth.json": "maxfiy", "begona.txt": "maxfiy"} {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(p)), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, target := range map[string]string{"parol.md": "schema/app.db.auth.json", "begona.md": "begona.txt", "papka.md": "schema/catalogs", "b.yaml": "schema/a.yaml"} {
+		if err := os.Symlink(filepath.Join(root, filepath.FromSlash(target)), filepath.Join(dir, name)); err != nil {
+			t.Skipf("havola yasab bölmadi: %v", err)
+		}
+	}
+	files, err := historyFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || string(files["a.yaml"]) != "a" || string(files["b.yaml"]) != "a" {
+		t.Errorf("suratdagi fayllar: %q", files)
+	}
+}
+
 func TestLineDiff(t *testing.T) {
 	d := lineDiff([]byte("a\nb\nc\nd\ne\nf\ng\n"), []byte("a\nb\nC\nd\ne\nf\ng\nh\n"))
 	for _, want := range []string{"- c", "+ C", "+ h", "  b"} {

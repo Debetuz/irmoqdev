@@ -22,6 +22,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Provodkaga faqat öz kontragenti böyiça ruxsati bor xodim uni har doim köradi (O237).** Foydalanuvçi belgisida identifikator katta harf bilan yozilgan bölsa, xodim
   birorta provodkani körmasdi. Hisoblar tarjimasida yöq registr va ruxsat etilmagan registr endi bir xil javob beradi: ilgari javobga qarab registr nomini
   bilib olsa bölardi. Testlar: `Test*_MappingLedgerRights`, `TestSubcontoUUIDForm`.
+- **Dastur fayliga va konfiguratsiya versiyasiga havola (symlink) orqali begona fayl tuşib qolmaydi (O238).** Sxema papkasidagi oddiy nomli havola parollar fayliga
+  yoki papkadan taşqariga olib borsa, mazmuni `.exe` içiga kirib ketardi. Endi `irmoq pack` bunday havolani aniq xato bilan rad etadi, Konfigurator tarixi esa uni
+  olmaydi. Papkaning öz fayliga olib boradigan havola avvalgidek işlaydi. Testlar: `TestPack_Links`, `TestHistoryFiles_Links` (Linux'da).
 
 ## 0.72.1 (2027-01-02)
 

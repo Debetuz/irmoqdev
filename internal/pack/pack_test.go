@@ -132,3 +132,46 @@ func TestSkipFile_Secrets(t *testing.T) {
 		}
 	}
 }
+
+// Oddiy nomli havola (symlink) ortida parol fayli yoki papkadan taşqaridagi fayl turişi mumkin: nom tekşiruvi uni körmasdi (O238).
+func TestPack_Links(t *testing.T) {
+	dir := testutil.TempDir(t)
+	base := filepath.Join(dir, "irmoq.exe")
+	if err := os.WriteFile(base, []byte("MZ"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	schema := filepath.Join(dir, "schema")
+	if err := os.CopyFS(schema, os.DirFS(filepath.Join("..", "..", "cmd", "irmoqdemo", "schema"))); err != nil {
+		t.Fatal(err)
+	}
+	const marker = "maxfiy-belgi"
+	for _, p := range []string{filepath.Join(schema, "app.db.auth.json"), filepath.Join(dir, "begona.txt")} {
+		if err := os.WriteFile(p, []byte(marker), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(schema, "releases.md")
+	out := filepath.Join(dir, "Demo.exe")
+	for what, c := range map[string]struct {
+		target string
+		ok     bool
+	}{
+		"parol fayli":      {filepath.Join(schema, "app.db.auth.json"), false},
+		"taşqaridagi fayl": {filepath.Join(dir, "begona.txt"), false},
+		"papka":            {filepath.Join(schema, "catalogs"), false},
+		"öz fayli":         {filepath.Join(schema, "catalogs", "units.yaml"), true},
+	} {
+		_ = os.Remove(link)
+		_ = os.Remove(out)
+		if err := os.Symlink(c.target, link); err != nil {
+			t.Skipf("havola yasab bölmadi: %v", err)
+		}
+		_, err := Pack(base, []string{schema}, out, Options{})
+		if c.ok != (err == nil) || err != nil && !strings.Contains(err.Error(), "releases.md") {
+			t.Errorf("%s: %v", what, err)
+		}
+		if _, statErr := os.Stat(out); !c.ok && statErr == nil {
+			t.Errorf("%s: fayl baribir yozildi", what)
+		}
+	}
+}

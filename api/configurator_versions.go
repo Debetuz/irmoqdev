@@ -78,6 +78,9 @@ func historyFiles(dir string) (map[string][]byte, error) {
 		if d.IsDir() {
 			return nil
 		}
+		if !d.Type().IsRegular() && !pack.LinkInside(dir, p, func(f string) bool { return !versionedFile(f) }) {
+			return nil
+		}
 		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(p)))
 		if err != nil {
 			return err
