@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -173,5 +175,53 @@ func TestPack_Links(t *testing.T) {
 		if _, statErr := os.Stat(out); !c.ok && statErr == nil {
 			t.Errorf("%s: fayl baribir yozildi", what)
 		}
+	}
+}
+
+// Asosiy qatlamdagi papka havola, ustki qatlamda esa şu nomli oddiy papka bor: birlaşmada papka oddiy körinadi, içidagi begona fayllar
+// ham (O238).
+func TestPack_LinkedFolderUnderOverlay(t *testing.T) {
+	dir := testutil.TempDir(t)
+	exe, schema, top, out := filepath.Join(dir, "irmoq.exe"), filepath.Join(dir, "schema"), filepath.Join(dir, "top"), filepath.Join(dir, "Demo.exe")
+	if err := os.CopyFS(schema, os.DirFS(filepath.Join("..", "..", "cmd", "irmoqdemo", "schema"))); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{filepath.Join(dir, "begona"), filepath.Join(top, "assets")} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, data := range map[string]string{exe: "MZ", filepath.Join(dir, "begona", "sir.txt"): "maxfiy", filepath.Join(top, "assets", "logo.txt"): "logo"} {
+		if err := os.WriteFile(p, []byte(data), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Pack(exe, []string{schema, top}, out, Options{}); err != nil { // havolasiz ikki qatlam
+		t.Fatal(err)
+	}
+	_ = os.Remove(out)
+	linkDir(t, filepath.Join(dir, "begona"), filepath.Join(schema, "assets"))
+	if _, err := Pack(exe, []string{schema, top}, out, Options{}); err == nil || !strings.Contains(err.Error(), "assets/sir.txt") {
+		t.Errorf("havola papkadagi begona fayl: %v", err)
+	}
+
+	// Qatlamning özi havola orqali körsatilgan bölsa (umumiy `packages` papkasi) fayllari oddiy.
+	shared := filepath.Join(dir, "shared")
+	linkDir(t, top, shared)
+	_ = os.Remove(filepath.Join(schema, "assets"))
+	if _, err := Pack(exe, []string{schema, shared}, out, Options{}); err != nil {
+		t.Errorf("havola orqali körsatilgan qatlam: %v", err)
+	}
+}
+
+// linkDir - papkaga havola; Windows'da symlink huquqi bölmasa - junction (u huquq talab qilmaydi).
+func linkDir(t *testing.T, target, link string) {
+	t.Helper()
+	err := os.Symlink(target, link)
+	if err != nil && runtime.GOOS == "windows" {
+		err = exec.Command("cmd", "/c", "mklink", "/J", link, target).Run()
+	}
+	if err != nil {
+		t.Skipf("havola yasab bölmadi: %v", err)
 	}
 }

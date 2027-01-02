@@ -137,6 +137,17 @@ func SkipFile(p string) bool {
 	return SecretFile(p)
 }
 
+// viaLink - dir içidagi p ga yölda havola bormi: özi yoki papkalaridan biri. d.Type() faqat faylning özini aytadi: bir qatlamda havola,
+// boşqasida oddiy bölgan papka birlaşmada oddiy körinadi.
+func viaLink(dir, p string) bool {
+	for ; p != "."; p = path.Dir(p) {
+		if st, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p))); err != nil || !st.Mode().IsRegular() && !st.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 // LinkInside - dir içidagi p havolasi (symlink) şu papkadagi oddiy faylga olib boradimi va u fayl skip böyiça taşlab ketilmaydimi.
 // Nom tekşiruvi havolaning öz nomini köradi: «releases.md» ortida parol fayli yoki begona fayl turişi mumkin (O238).
 func LinkInside(dir, p string, skip func(string) bool) bool {
@@ -239,14 +250,12 @@ func Pack(baseExe string, layers []string, out string, opts Options) (Result, er
 		if d.IsDir() {
 			return nil
 		}
-		if !d.Type().IsRegular() {
-			for i := len(all) - 1; i >= 0; i-- { // yuqori qatlamdagi yozuv işlatiladi (OverlayFS)
-				if _, err := os.Lstat(filepath.Join(all[i], filepath.FromSlash(p))); err == nil {
-					if !LinkInside(all[i], p, SkipFile) {
-						return fmt.Errorf("%s: havola konfiguratsiya papkasidagi oddiy faylga olib bormaydi, örniga faylning özini qöying", p)
-					}
-					break
+		for i := len(all) - 1; i >= 0; i-- { // yuqori qatlamdagi yozuv işlatiladi (OverlayFS)
+			if _, err := os.Lstat(filepath.Join(all[i], filepath.FromSlash(p))); err == nil {
+				if viaLink(all[i], p) && !LinkInside(all[i], p, SkipFile) {
+					return fmt.Errorf("%s: havola konfiguratsiya papkasidagi oddiy faylga olib bormaydi, örniga faylning özini qöying", p)
 				}
+				break
 			}
 		}
 		data, err := fs.ReadFile(src, p)
