@@ -97,7 +97,13 @@ func TestClosing_RegisterWriteWaitsForLock(t *testing.T) {
 			write <- a
 		case <-time.After(500 * time.Millisecond):
 		}
-	}, func() { e.ok("POST", "documents/Close/"+id+"/post", map[string]any{}) })
+	}, func() {
+		e.ok("POST", "documents/Close/"+id+"/post", map[string]any{})
+		if write != nil { // yoziş ham h.at ni öqiydi: fire uni faqat yoziş tugagaç tozalasin
+			a := <-write
+			write <- a
+		}
+	})
 	if a := <-write; a.code != 409 || a.body["code"] != "period_locked" {
 		t.Errorf("yopilgan oyga yozildi: %d %v", a.code, a.body)
 	}
