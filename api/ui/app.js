@@ -11930,14 +11930,30 @@ async function broadcastsCard(bots) {
   const slot = h("div");
   const bot = h("select", null, ...bots.map((b) => h("option", { value: b.name }, lbl(b))));
   const kind = h("select", null, h("option", { value: "ad" }, t("tg.bc_ad")), h("option", { value: "service" }, t("tg.bc_service")));
-  const text = h("textarea", { rows: 4, maxlength: 4000 });
+  // O228: botning har oçiq tili uçun alohida matn, asosiysi birinçi. Bot almaşsa yozilgani qoladi; til umuman bölmasa - bitta maydon.
+  const texts = new Map(); // til -> textarea, "" - tilsiz
+  const textBox = h("div", { class: "bc-texts" });
+  let shown = [];
+  const fillTexts = () => {
+    const b = bots.find((x) => x.name === bot.value) || {};
+    const open = (b.languages || []).filter((l) => l.open).sort((x, y) => (y.tag === b.main_lang) - (x.tag === b.main_lang));
+    const typed = shown.map((l) => texts.get(l.tag).value).find((v) => v.trim()) || "";
+    shown = open.length > 1 ? open : [{ tag: "", name: "" }];
+    for (const l of shown) if (!texts.has(l.tag)) texts.set(l.tag, h("textarea", { rows: 4, maxlength: 4000, "aria-label": l.name || t("tg.bc_text") }));
+    if (!shown.some((l) => texts.get(l.tag).value.trim())) texts.get(shown[0].tag).value = typed;
+    textBox.replaceChildren(...shown.map((l) => h("div", null, l.name ? h("span", { class: "muted small" }, l.name) : null, texts.get(l.tag))),
+      shown.length > 1 ? h("p", { class: "muted small" }, t("tg.bc_langs_hint", { lang: shown[0].name })) : "");
+  };
+  bot.addEventListener("change", fillTexts);
+  fillTexts();
   const at = h("input", { type: "datetime-local" });
   const send = h("button", { type: "button", class: "btn primary" }, t("tg.bc_send"));
   send.addEventListener("click", () => act(slot, [send], async () => {
-    if (!text.value.trim()) throw new Error(t("tg.bc_text_empty"));
+    const filled = shown.map((l) => [l.tag, texts.get(l.tag).value]).filter(([, v]) => v.trim());
+    if (!filled.length) throw new Error(t("tg.bc_text_empty"));
     dateVal(at, t("tg.bc_at"));
     if (!confirm(t("tg.bc_send_q", { bot: bot.selectedOptions[0].textContent }))) return;
-    const body = { bot: bot.value, kind: kind.value, text: text.value, to: "all" };
+    const body = { bot: bot.value, kind: kind.value, text: shown.length > 1 ? Object.fromEntries(filled) : filled[0][1], to: "all" };
     if (at.value) body.at = new Date(at.value).toISOString().replace(/\.\d+Z$/, "Z");
     const rec = await api("POST", "/api/v1/telegram/broadcasts", body);
     toast(t("tg.bc_queued", { n: String(rec.queued) }));
@@ -11978,7 +11994,7 @@ async function broadcastsCard(bots) {
     h("div", { class: "card-head" }, h("h2", null, t("tg.bc_title"))),
     h("p", { class: "muted small" }, t("tg.bc_hint")),
     slot,
-    formGrid([[t("tg.bc_bot"), bot], [t("tg.bc_kind"), kind], [t("tg.bc_text"), text], [t("tg.bc_at"), at]]),
+    formGrid([[t("tg.bc_bot"), bot], [t("tg.bc_kind"), kind], [t("tg.bc_text"), textBox], [t("tg.bc_at"), at]]),
     h("div", { class: "form-actions" }, send),
     list.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
       h("thead", null, h("tr", null, ...["col_created", "col_bot", "col_kind", "col_text", "col_queued", "col_state"].map((k) => h("th", null, t("tg.bc_" + k))))),

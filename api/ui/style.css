@@ -170,6 +170,8 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 .form-grid label { color: var(--muted); }
 .form-grid .tg-lang { display: inline-block; margin-right: 18px; }
+.bc-texts { display: grid; gap: 8px; }
+.bc-texts p { margin: 0; }
 .phone-more { margin-top: 14px; }
 .phone-more > summary { cursor: pointer; margin-bottom: 10px; }
 .phone-filter { margin-bottom: 12px; }

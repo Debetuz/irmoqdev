@@ -648,8 +648,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   nusxa bilan yozilardi, tanlov yozilmasa ham suhbat davom etardi. Yeçim: `tgPayloadOf`, `tgLocalize`, `tgUpdateConfig` (tranzaksiya va qulf), `tgChatChoice`.
   Testlar: `TestTelegram_LangAtDelivery`, `TestTelegram_ConfigNotOverwritten`, `TestTelegram_LangChoiceNotLost`, `TestTelegram_LangClosedThenChosen`,
   `TestTelegram_StaleLangCommand`.
-- [ ] O228. Past, yangi imkoniyat. `[Sonnet 5.6, medium]` «Рассылки» sahifasida administrator xabarni faqat bitta tilda yoza oladi (Codex T6), skriptdagi
-  `telegram.broadcast` esa til -> matn jadvalini oladi. Kerak: `POST /telegram/broadcasts` da `text` jadval ham bölsin, oynada botning har oçiq tili uçun maydon.
+- [x] O228 (2027-01-02). Past. `[Opus 5.6, medium]` «Рассылки» sahifasida xabar botning har oçiq tilida yoziladi (Codex T6): `POST /telegram/broadcasts` da `text` -
+  matn yoki til -> matn jadvali (`tgBroadcastText`). Testlar: `TestSQLite_TelegramLanguages`, `TestUI_BroadcastLanguages`.
 - [x] O229 (2027-01-02). Past. `[Opus 5.6, high]` Sxema va skript tahlili (0.70.0 ning Codex tekşiruvi, T8, Y1, Y2, D1). Yeçim: `scriptCode`, `scriptNames` da `with` va `unless`
   (`metadata/platformneed.go`), `eachMergedPair` (langar kalit), `parseDataset` (`eachYAMLPair`), `needsEitherSide(own)`. Testlar: `TestDatasetMeasures_Merge`,
   `TestLoad_NeededPlatform_BotLanguage`, `TestLoad_NeededPlatform_MergeKeys`, `TestScript_DecimalNameShadowed`.

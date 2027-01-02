@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -344,11 +346,42 @@ func (s *Server) handleTGBroadcastGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"broadcast": rec, "stats": st, "errors": errs})
 }
 
-// POST /api/v1/telegram/broadcasts {bot, text, kind, at, to: "all" | [id...]} — skriptsiz yuboriş (administrator).
+// tgBroadcastText - sörovdagi matn: oddiy matn yoki til -> matn jadvali (O228), tillari botda eʼlon qilinganlardan.
+func (s *Server) tgBroadcastText(bot string, raw json.RawMessage) (m businesslogic.TelegramSend, err error) {
+	if json.Unmarshal(raw, &m.Text) != nil && json.Unmarshal(raw, &m.TextLangs) != nil {
+		return m, fmt.Errorf("text - matn yoki {\"ru\": \"...\", ...} jadvali")
+	}
+	check := func(text string) (string, error) {
+		if text = strings.TrimSpace(text); text == "" {
+			return "", fmt.Errorf("xabar matni bo'sh")
+		}
+		if utf8.RuneCountInString(text) > businesslogic.TelegramTextMax {
+			return "", fmt.Errorf("xabar %d belgidan uzun", businesslogic.TelegramTextMax)
+		}
+		return text, nil
+	}
+	if len(m.TextLangs) == 0 {
+		m.TextLangs = nil
+		m.Text, err = check(m.Text)
+		return m, err
+	}
+	def := s.reg().TelegramBot(bot)
+	for tag, text := range m.TextLangs {
+		if def != nil && !slices.Contains(def.Languages, tag) {
+			return m, fmt.Errorf("%q tili %s botining languages röyxatida yöq", tag, def.Name)
+		}
+		if m.TextLangs[tag], err = check(text); err != nil {
+			return m, fmt.Errorf("%s: %w", tag, err)
+		}
+	}
+	return m, nil
+}
+
+// POST /api/v1/telegram/broadcasts {bot, text: "..." | {til: "..."}, kind, at, to: "all" | [id...]} — skriptsiz yuboriş (administrator).
 func (s *Server) handleTGBroadcastCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Bot  string          `json:"bot"`
-		Text string          `json:"text"`
+		Text json.RawMessage `json:"text"`
 		Kind string          `json:"kind"`
 		At   string          `json:"at"`
 		To   json.RawMessage `json:"to"`
@@ -357,17 +390,18 @@ func (s *Server) handleTGBroadcastCreate(w http.ResponseWriter, r *http.Request)
 		writeError(w, err)
 		return
 	}
-	b := businesslogic.TelegramBroadcast{Bot: body.Bot, Kind: body.Kind, Message: businesslogic.TelegramSend{Text: strings.TrimSpace(body.Text)}}
+	msg, err := s.tgBroadcastText(body.Bot, body.Text)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	b := businesslogic.TelegramBroadcast{Bot: body.Bot, Kind: body.Kind, Message: msg}
 	switch body.Kind {
 	case "", businesslogic.BroadcastAd:
 		b.Kind = businesslogic.BroadcastAd
 	case businesslogic.BroadcastService:
 	default:
 		writeError(w, fmt.Errorf("kind \"ad\" yoki \"service\""))
-		return
-	}
-	if b.Message.Text == "" {
-		writeError(w, fmt.Errorf("xabar matni bo'sh"))
 		return
 	}
 	if body.At != "" {

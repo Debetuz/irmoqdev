@@ -51,6 +51,9 @@ type TelegramLinker interface {
 
 const telegramMaxSends = 1000
 
+// TelegramTextMax - bitta xabar matni, belgida (Telegram çegarasi 4096).
+const TelegramTextMax = 4000
+
 func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	var t TelegramSend
 	if s, ok := o.(*tengo.String); ok {
@@ -132,12 +135,12 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	if t.ContactButton != "" && (len(t.Buttons) > 0 || t.RemoveKeyboard) {
 		return t, fmt.Errorf("contact_button bilan buttons yoki remove_keyboard birga bo'lmaydi (Telegram bitta klaviatura oladi)")
 	}
-	if len([]rune(t.Text)) > 4000 {
-		return t, fmt.Errorf("xabar 4000 belgidan uzun")
+	if len([]rune(t.Text)) > TelegramTextMax {
+		return t, fmt.Errorf("xabar %d belgidan uzun", TelegramTextMax)
 	}
 	for l, s := range t.TextLangs {
-		if len([]rune(s)) > 4000 {
-			return t, fmt.Errorf("xabar 4000 belgidan uzun (%s)", l)
+		if len([]rune(s)) > TelegramTextMax {
+			return t, fmt.Errorf("xabar %d belgidan uzun (%s)", TelegramTextMax, l)
 		}
 	}
 	return t, nil

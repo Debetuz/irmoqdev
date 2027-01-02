@@ -177,6 +177,28 @@ func TestSQLite_TelegramLanguages(t *testing.T) {
 		t.Fatalf("ommaviy xabar tugmasi: %s", s)
 	}
 
+	// Skriptsiz yuboriş («Рассылки» sahifasi, O228): matn til böyiça, har kimga öz tilida.
+	post := func(bot string, text any, want int) map[string]any {
+		t.Helper()
+		resp, out := doJSON(t, http.MethodPost, base+"/telegram/broadcasts", map[string]any{"bot": bot, "text": text, "kind": "service", "to": "all"})
+		if resp.StatusCode != want {
+			t.Fatalf("yuboriş %v: %d %v", text, resp.StatusCode, out)
+		}
+		return out
+	}
+	if rec := post("clients", map[string]any{"uz-Cyrl": " Эълон ", "ru": "Объявление"}, 201); rec["text"] != "Эълон" {
+		t.Errorf("röyxatda asosiy tildagi matn emas: %v", rec["text"])
+	}
+	fake.waitSent(t, "701", "Эълон")
+	fake.waitSent(t, "702", "Объявление")
+	post("clients", map[string]any{"uz-Cyrl": "Фақат кирилл"}, 201)
+	fake.waitSent(t, "702", "Фақат кирилл")
+	long := strings.Repeat("ш", 4001)
+	for _, text := range []any{map[string]any{}, map[string]any{"ru": "  "}, map[string]any{"en": "Sale"}, map[string]any{"ru": long}, long, map[string]any{"ru": 5}, 5, nil} {
+		post("clients", text, 400)
+	}
+	post("staff", map[string]any{"ru": "Речь"}, 400) // botda til eʼlon qilinmagan
+
 	// Sozlama: notöğri qiymatlar rad etiladi.
 	put("clients", map[string]any{"languages": []string{}}, 400)
 	put("clients", map[string]any{"languages": []string{"en"}}, 400)

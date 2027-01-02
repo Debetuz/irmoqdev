@@ -2156,6 +2156,7 @@
   "tg.bc_kind_service": "Service",
   "tg.bc_text": "Text",
   "tg.bc_text_empty": "Enter the message text",
+  "tg.bc_langs_hint": "If a language is left empty, its customers get the text in the main language ({lang}), or the one you filled in if that is empty too.",
   "tg.bc_at": "Send not earlier than (optional)",
   "tg.bc_send": "Send to all linked chats",
   "tg.bc_send_q": "Send the message to all linked chats of {bot}?",

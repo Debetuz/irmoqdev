@@ -2153,6 +2153,7 @@
   "tg.bc_kind_service": "Xizmat",
   "tg.bc_text": "Matn",
   "tg.bc_text_empty": "Xabar matnini kiriting",
+  "tg.bc_langs_hint": "Til maydoni böş qolsa, şu tildagi mijozlarga asosiy tildagi ({lang}) matn boradi, u ham böş bölsa - töldirilgani.",
   "tg.bc_at": "Şu vaqtdan oldin yuborilmasin (ixtiyoriy)",
   "tg.bc_send": "Barça boğlanganlarga yuboriş",
   "tg.bc_send_q": "Xabar {bot} botining barça boğlangan çatlariga yuborilsinmi?",

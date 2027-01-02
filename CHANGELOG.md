@@ -21,6 +21,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   xavfsiz öqiş deb bilib, tasdiq söramasdan yuborardi. Endi `app.yaml` dagi `http_endpoints` ga `changes_data: true` yoziladi: bunday manzilga har qanday sörov faqat
   siz tasdiqlagandan keyin ketadi, `mode: read` asbobida esa rad etiladi. Belgi «Taşqi xizmatlar» sahifasida körinadi, `irmoq check` xato çaqiruvni oldindan aytadi.
   Xodim işlovni özi işga tuşirsa, hammasi avvalgidek. Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`, `TestCheck_AIToolReadExternal`.
+- **Telegram: ommaviy xabarni har tilda yoziş (O228).** «Рассылки» sahifasida botning har oçiq tili uçun alohida matn maydoni bor, har mijozga öz tilidagisi
+  boradi. Til maydoni böş qolsa, şu tildagi mijozlar asosiy tildagi matnni oladi. Bitta tilli botda hammasi avvalgidek. API: `POST /api/v1/telegram/broadcasts` da
+  `text` oddiy matn yoki `{"uz-Cyrl": "...", "ru": "..."}`; 4000 belgidan uzun matn endi serverda ham rad etiladi. Testlar: `TestSQLite_TelegramLanguages`,
+  `TestUI_BroadcastLanguages`.
 
 **Tuzatildi**
 
