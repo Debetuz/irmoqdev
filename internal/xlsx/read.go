@@ -10,6 +10,7 @@ import (
 	"io"
 	"math"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -251,6 +252,8 @@ func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, dateShift 
 					if f, err := strconv.ParseFloat(v, 64); err == nil {
 						v = excelDate(f + dateShift)
 					}
+				} else if c.Type == "" || c.Type == "n" {
+					v = PlainNumber(strings.TrimSpace(v))
 				}
 			}
 			for len(cells) < col {
@@ -302,6 +305,39 @@ func colIndex(ref string) (int, bool) {
 		return 0, false
 	}
 	return n - 1, true
+}
+
+var expNumberRe = regexp.MustCompile(`^([+-]?)([0-9]+)(?:\.([0-9]+))?[eE]([+-]?[0-9]{1,3})$`)
+
+// PlainNumber - eksponentali son oddiy önlik yozuvda: "1.2E-2" -> "0.012". Nuqta matnda suriladi, float yöq. Boşqa matn
+// özgarmaydi. Excel xlsx ichida kiçik va juda katta sonni şunday saqlaydi.
+func PlainNumber(s string) string {
+	m := expNumberRe.FindStringSubmatch(s)
+	if m == nil {
+		return s
+	}
+	exp, err := strconv.Atoi(m[4])
+	if err != nil {
+		return s
+	}
+	digits, point := m[2]+m[3], len(m[2])+exp
+	if point < 0 {
+		digits, point = strings.Repeat("0", -point)+digits, 0
+	}
+	if point > len(digits) {
+		digits += strings.Repeat("0", point-len(digits))
+	}
+	whole, frac := strings.TrimLeft(digits[:point], "0"), strings.TrimRight(digits[point:], "0")
+	if whole == "" {
+		whole = "0"
+	}
+	if frac != "" {
+		whole += "." + frac
+	}
+	if m[1] == "-" && whole != "0" {
+		whole = "-" + whole
+	}
+	return whole
 }
 
 // excelDate — 1900 tizimidagi seriya raqami -> sana (vaqti nol bo'lmasa — bilan).

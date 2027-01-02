@@ -86,6 +86,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   noyoblik yoqiladi. 1C'dan sinxronlaşda takror artikulli tovar ötkazib yuboriladi va hisobotda sababi yoziladi.
 - **"1904 sana tizimi" belgilangan Excel faylida sanalar töğri öqiladi (O182).** Bunday fayl odatda eski Mac Excel'da saqlanadi; import undagi
   sanalarni 4 yil va 1 kun oldinga yozardi.
+- **Import `1.2E-2` körinişidagi sonni qabul qiladi (O183).** Excel juda kiçik va juda katta sonni faylda şunday saqlaydi, import esa "son emas" der
+  edi. Son aniq yoyiladi, yaxlitlanmaydi. Buferdan nusxalangan "1,23E+05" avvalgidek olinmaydi: u ekrandagi yaxlitlangan körinişi, asl son undan
+  bilinmaydi.
 
 ## 0.70.0 (2027-01-02)
 

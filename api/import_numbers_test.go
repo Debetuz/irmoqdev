@@ -73,6 +73,12 @@ func TestImport_NumberFormats(t *testing.T) {
 		{"API: vergul kasr ekani matndan bilinadi", ``, "12,5;1,234;", "12.5;1.234;"},
 		{"API: javob nuqtaga tegmaydi", `"decimal":","`, "50,000;1.234;", "50.000;1.234;"},
 		{"xlsx: matn katak nuqta minglar ekanini aytsa ham sonli katak özgarmaydi", ``, "1.234,50;1.234;", "1234.50;1.234;"},
+		// Eksponentali yozuv (O183): xom qiymatda aniq yoyiladi; ekran matnida u yaxlitlangan (Excel "1,23E+05" deb körsatadi) - olinmaydi.
+		{"API: eksponentali son", ``, "1.2E3;1.2E-2;1E+2", "1200;0.012;100"},
+		{"API: eksponentali son dalil emas", ``, "50,000;1.2E-2;", ask},
+		{"API: eksponentali kasr butun maydonda", ``, ";;1.5E0", "xato: not_integer"},
+		{"buferdan nusxa: yaxlitlangan son", `"group":" "`, "1.23E+05;;", "xato: not_number"},
+		{"API: eksponenta emas", ``, "E5;;", "xato: not_number"},
 		// Yaroqsiz körinişlar.
 		{"guruh notöğri", `"group":" "`, "12,34.5;;", "xato: not_number"},
 		{"guruh notöğri, takror", `"group":" "`, "1,2,3;;", "xato: not_number"},

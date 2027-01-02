@@ -505,6 +505,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O178 (2027-01-02). Kassir ekrani bölim menyusida birinçi band: `pos:` li hujjat turgan har bölimda, yozuv yaratiş huquqi bölsa
 - [x] O181 (2027-01-02). Savdo: tovar artikuli noyob (`indexes: [sku] unique`); eski bazada takror bölsa indeks yaratilmaydi, administratorga körsatiladi
 - [x] O182 (2027-01-02). Excel importi: "1904 sana tizimi" belgilangan kitobda sanalar 4 yilga surilmaydi
+- [x] O183 (2027-01-02). Import: eksponentali son (`1.2E-2`) xom qiymatda aniq yoyiladi (matnda, float'siz); ekran matnidagi yaxlitlangan "1,23E+05" avvalgidek
+  rad etiladi
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

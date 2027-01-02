@@ -118,3 +118,19 @@ func TestRead_Date1904(t *testing.T) {
 		}
 	}
 }
+
+// O183: Excel kiçik va katta sonni "1.2E-2" deb saqlaydi; matn katagi özgarmaydi.
+func TestRead_Exponent(t *testing.T) {
+	got := readSheet(t, "", `<c r="A1"><v>1.2E-2</v></c><c r="B1"><v>-4.6001234567890004E+12</v></c><c r="C1" t="str"><v>1E5</v></c><c r="D1"><v>1E+21</v></c>`)[0]
+	if want := []string{"0.012", "-4600123456789.0004", "1E5", "1000000000000000000000"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%q, kutilgan %q", got, want)
+	}
+	for in, want := range map[string]string{
+		"1.2E-2": "0.012", "1e-05": "0.00001", "1.50E+1": "15", "12.345E1": "123.45", "-0E5": "0", "0.5E0": "0.5", "+1E2": "100",
+		"1.2": "1.2", "E5": "E5", "1E": "1E", "1E9999": "1E9999", "1,2E-2": "1,2E-2", "": "",
+	} {
+		if got := PlainNumber(in); got != want {
+			t.Errorf("%q: %q, kutilgan %q", in, got, want)
+		}
+	}
+}
