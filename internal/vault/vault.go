@@ -176,24 +176,36 @@ func load(file string) ([][]byte, error) {
 			return nil, fmt.Errorf("kalit faylini boşqalar öqiy oladi: %w", err)
 		}
 	}
-	var last error
-	for range 20 { // boşqa nusxa hozir yozayotgan bölsa kutiladi
+	var keys [][]byte
+	missing := false
+	err := retry(func() error {
 		b, err := os.ReadFile(file)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+		if missing = errors.Is(err, fs.ErrNotExist); missing {
+			return nil
 		}
-		if last = err; err == nil {
-			var keys [][]byte
-			if keys, last = parse(b); len(keys) > 0 {
-				return keys, nil
-			}
+		if err == nil {
+			keys, err = parse(b)
+		}
+		return err
+	})
+	if missing {
+		return nil, &fs.PathError{Op: "open", Path: file, Err: fs.ErrNotExist}
+	}
+	return keys, err
+}
+
+// retry - yarim soniyagaça qayta urinadi: boşqa nusxa faylni almaştirayotgan payt Windows uni öqişga ham, almaştirişga ham bermaydi.
+func retry(do func() error) (err error) {
+	for range 20 {
+		if err = do(); err == nil {
+			break
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	return nil, last
+	return err
 }
 
-// parse - oçilgan kalitlar; oçilmagan qatorlar taşlab ketiladi, hammasi oçilmasa err - sababi.
+// parse - oçilgan kalitlar; oçilmagan qatorlar taşlab ketiladi, bittasi ham oçilmasa err - sababi.
 func parse(b []byte) (keys [][]byte, err error) {
 	err = fmt.Errorf("%w: fayl böş", ErrUnreadable)
 	for line := range strings.Lines(string(b)) {
@@ -212,6 +224,9 @@ func parse(b []byte) (keys [][]byte, err error) {
 			continue
 		}
 		keys = append(keys, k)
+	}
+	if len(keys) > 0 {
+		err = nil
 	}
 	return keys, err
 }
@@ -233,8 +248,14 @@ func grow(f File, add ...[]byte) (keys [][]byte, err error) {
 			_ = os.Remove(tmp)
 		}
 	}()
-	old, err := os.ReadFile(f.Path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	var old []byte
+	err = retry(func() (err error) {
+		if old, err = os.ReadFile(f.Path); errors.Is(err, fs.ErrNotExist) {
+			err = nil
+		}
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	if keys, _ = parse(old); len(keys) == 0 && len(add) == 0 {
@@ -265,12 +286,7 @@ func grow(f File, add ...[]byte) (keys [][]byte, err error) {
 	}
 	_, err = w.WriteString(text)
 	if err = errors.Join(err, w.Sync(), w.Close()); err == nil {
-		for range 20 { // boşqa nusxa faylni öqiyotgan bölsa Windows almaştirmaydi
-			if err = os.Rename(tmp, f.Path); err == nil {
-				break
-			}
-			time.Sleep(25 * time.Millisecond)
-		}
+		err = retry(func() error { return os.Rename(tmp, f.Path) })
 	}
 	if w = nil; err != nil {
 		_ = os.Remove(tmp)
@@ -285,16 +301,22 @@ const claimLimit = 10 * time.Second
 // claim - .new faylini yaratadi. Uni bitta nusxa yarata oladi, qolganlari kutadi va keyin natijasini körib işlaydi: ikki nusxa bir
 // vaqtda yozib, birining kaliti yöqolmaydi.
 func claim(tmp string) (*os.File, error) {
+	refused := 0
 	for end := time.Now().Add(2 * claimLimit); ; time.Sleep(25 * time.Millisecond) {
 		w, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
 			return w, nil
 		}
-		st, serr := os.Stat(tmp)
-		if serr == nil && time.Since(st.ModTime()) > claimLimit {
+		if !errors.Is(err, fs.ErrExist) { // papka yopiq yoki .new hozir öçyapti: Windows ikkalasida ham "ruxsat yöq" deydi
+			if refused++; refused == 20 {
+				return nil, err
+			}
+			continue
+		}
+		if st, err := os.Stat(tmp); err == nil && time.Since(st.ModTime()) > claimLimit {
 			_ = os.Remove(tmp)
 		}
-		if serr != nil && !errors.Is(err, fs.ErrExist) && !errors.Is(serr, fs.ErrPermission) || time.Now().After(end) {
+		if time.Now().After(end) {
 			return nil, err
 		}
 	}
