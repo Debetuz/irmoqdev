@@ -13443,8 +13443,9 @@ function tabRelabel(x) {
     const sys = name ? null : searchMenuEntries().find((e) => e.href === x.h);
     return sys ? sys.text : String(x.l || "");
   }
-  const fresh = id === "new" && { catalog: "catalog.new_item", document: "doc.new_title", task: "task.new" }[kind];
+  const fresh = id === "new" ? { catalog: "catalog.new_item", document: "doc.new_title", task: "task.new" }[kind] : id && kind === "task" ? "task.edit" : null;
   if (fresh) return t(fresh, { name: lbl(obj) });
+  if (id && kind === "catalog") return String(x.l || ""); // element nomi
   const was = lblIn(obj, x.g), old = String(x.l || "");
   return old.startsWith(was) ? lbl(obj) + old.slice(was.length) : old;
 }
