@@ -19,6 +19,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **HTTP servisga boşqa parametr bilan kelgan sörov eski javobni olmaydi (O59).** `/hs/*` ga bitta `Idempotency-Key` bilan avval `?x=1`, keyin `?x=2` yuborilsa,
   ikkinçisi bajarilmasdan birinçisining javobi qaytardi. Endi 422. Test: `TestSQLite_IdempotencyHTTPService`.
 - **Gemini sarfi töliq körsatiladi (O155).** Modelning öylaş tokenlari ham pullik, lekin hisobga kirmasdi. Test: `TestGemini_ToolLoopAndAttachments`.
+- **«Fayllar» bölimiga öz nomi berilsa, fayllar yöqolmaydi (O57).** Buyruqlar panelida şu bölimga nom qöyilsa, butun bölim matnga aylanib, röyxat va
+  «Fayl qöşiş» tugmasi yöqolardi. Endi faqat sarlavha almaşadi. Test: `TestUI_AttachmentsTitle`.
 
 ## 0.74.1 (2027-01-02)
 

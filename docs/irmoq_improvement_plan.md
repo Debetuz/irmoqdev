@@ -224,10 +224,9 @@ Platforma (IRMOQ):
   saqlaydi, `refDenied` maydoni faqat öqiladi. (b) jurnal `where:` şartini server qöllaydi (`journalWhere`, `api/documents.go`),
   aylanma hisob örnida qisqa ID bilan oçiladi. (c) `/metadata` da `feature_hidden` (`hiddenRefsJSON`, `api/features.go`).
   Testlar: `internal/uitest/refdenied_test.go`, `api/ref_denied_test.go` (2026-12-31).
-- [ ] O57. Past. Buyruqlar paneli (Codex, 2026-12-30, sinovda qaytarilmagan): (a) hujjati yöq turda dizayner `related:<nom>` kalitini
-  körmaydi va saqlaşda sozlamasini öçiradi (`cpKnown`, `api/ui/configurator.js`); (b) `titles.attachments` fayllar bölimi
-  sarlavhasi örniga butun bölimni matn bilan almaştiradi (`applyCmdPanel`); (c) maʼlumotnomada `post_close` va `moves` kalitlari
-  taʼsirsiz qabul qilinadi (`metadata/cmdpanel.go`).
+- [x] O57 (2027-01-02). Past. Buyruqlar paneli: `titles.attachments` fayllar bölimining sarlavhasini almaştiradi, bölim joyida qoladi
+  (`attachmentsSection`, `applyCmdPanel`, `api/ui/app.js`). Test: `TestUI_AttachmentsTitle`. Dizayner saqlaganda körmagan kalitini öçirmaydi (`cpOrder`,
+  avvalroq tuzatilgan). Maʼlumotnomada `post_close` va `moves` kalitlari taʼsirsiz qabul qilinadi: sxema tili toraymaydi, şunday qoladi.
 - [x] O58. Tiklaş biror hujjatda töxtasa, u navbatda qoralama bölib turar, şu oyni esa yopiş mumkin edi: oy usiz hisoblanar, keyin
   hujjatni ötkazişga yopiq davr töskinlik qilardi. Endi `closes_period` hujjati navbatda yoki `unposted/` yozuvida şu davrning
   ötkazilmagan hujjati bölsa 409 `unposted_in_period` bilan rad etiladi (`checkUnposted`, `posting/closecheck.go`;

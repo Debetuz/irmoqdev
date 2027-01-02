@@ -2498,7 +2498,8 @@ function applyCmdPanel(root, cp) {
     const sy = (cp.titles || {})[e.dataset.cmd];
     const txt = sy && (sy[i18n.lang] || sy.en || Object.values(sy).find(Boolean));
     if (!txt) continue;
-    if (e.tagName === "SELECT") { if (e.options[0]) e.options[0].textContent = txt; } else e.textContent = txt;
+    if (e.setTitle) e.setTitle(txt);
+    else if (e.tagName === "SELECT") { if (e.options[0]) e.options[0].textContent = txt; } else e.textContent = txt;
   }
   const hidden = new Set(cp.hidden || []), more = new Set(cp.more || []), order = cp.order || [];
   for (const e of els) if (hidden.has(e.dataset.cmd)) e.remove();
@@ -3944,10 +3945,14 @@ async function downloadAuthed(url) {
 // attachmentsSection (2026-12-12, OneBase kabi): hujjat formasining pastida "Вложения" bölimi - röyxat va yuklaş.
 // keep - ötkazilgan hujjat: fayl qöşiladi, lekin öçirilmaydi (server ham rad etadi).
 function attachmentsSection(kind, name, id, readOnly, keep) {
-  const head = h("h2", null, t("files.title"));
-  const panel = attachmentsPanel(kind, name, id, readOnly, (n) => { head.textContent = n ? `${t("files.title")} (${n})` : t("files.title"); }, keep);
+  let title = t("files.title"), count = 0;
+  const head = h("h2", null, title);
+  const draw = () => { head.textContent = count ? `${title} (${count})` : title; };
+  const panel = attachmentsPanel(kind, name, id, readOnly, (n) => { count = n; draw(); }, keep);
   panel.refresh();
-  return h("section", { class: "card attachments-card", "data-cmd": "attachments" }, h("div", { class: "card-head" }, head), panel.el);
+  const el = h("section", { class: "card attachments-card", "data-cmd": "attachments" }, h("div", { class: "card-head" }, head), panel.el);
+  el.setTitle = (v) => { title = v; draw(); }; // command_panel.titles: bölimning özi emas, sarlavhasi almaşadi
+  return el;
 }
 
 // attachmentsButton (B29, 2026-12-01; 1C "Присоединенные файлы"): obyektga biriktirilgan fayllar oynasi -
