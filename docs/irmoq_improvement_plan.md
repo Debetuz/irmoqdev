@@ -290,8 +290,9 @@ Platforma (IRMOQ):
   ham 5 soniya, `took` çegarasi şunga qarab.
 - [x] O64. Skriptda xato yozilgan maydon (`header.notee`, `r.qtyy`) jim `undefined` berardi, sörov matnidagi yöq ustun esa faqat
   bajarilganda körinardi. Endi `irmoq check` va Konfigurator ogohlantiradi (`businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`).
-- [ ] O65. Örtaça. O64 davomi: `query.run` natijasi ustunlari tekşiriladi (2027-01-02, `fieldcheck.go`, `schemacheck/fields.go`).
-  Hali tekşirilmaydi: modul funksiyasi parametrlari, `request`, `response`, `message`, `entry`, `input` maydonlari, `tests/*.tengo`.
+- [x] O65. Örtaça. O64 davomi: `query.run` natijasi ustunlari, `request` (HTTP servis), `response` (post_external.finish),
+  `entry` (chart_of_accounts_mapping) maydon nomlari tekşiriladi (2027-01-02, `fieldcheck.go`, `schemacheck/fields.go`).
+  Hali tekşirilmaydi: modul funksiyasi parametrlari, `message` (bot), `input` (formula), `tests/*.tengo`.
 - [x] O66. Skript hodisalari kam edi: öçirişga belgilaş va ötkazişni bekor qilişni tekşirib rad etib bölmasdi, yangi forma faqat maydon
   özgarganda tölardi. Qöşildi: `before_delete`, `before_unpost`, `on_open` (`api/hooks.go`, `document.WithBefore`, `api/events_test.go`).
 - [x] O67. Debugger (B53) faqat ötkaziş va işlovning asosiy matnida işlardi: modul funksiyasiga kirmasdi, formadagi va yozişdan oldingi

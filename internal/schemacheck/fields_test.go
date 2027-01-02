@@ -280,3 +280,102 @@ func TestCheck_QueryRunColumns(t *testing.T) {
 		})
 	}
 }
+
+func TestCheck_HTTPServiceRequest(t *testing.T) {
+	hs := `kind: http_service
+name: API
+handlers:
+  - method: GET
+    path: test
+    script_inline: |
+      x := request.metod
+`
+	ps := fieldsCheck(t, "", "http_services/api.yaml", hs)
+	one(t, ps, "http_services/api.yaml", 7, 0, "warning", "request.metod")
+
+	hsOK := `kind: http_service
+name: API
+handlers:
+  - method: GET
+    path: test
+    script_inline: |
+      x := [request.method, request.path, request.params, request.query, request.body, request.user]
+`
+	if ps := fieldsCheck(t, "", "http_services/api.yaml", hsOK); len(ps) != 0 {
+		t.Fatalf("yolğon ogohlantiriş: %+v", ps)
+	}
+}
+
+func TestCheck_PostExternalResponse(t *testing.T) {
+	extDoc := `kind: document
+name: Fiscal
+header:
+  - {name: total, type: decimal, precision: 15, scale: 2}
+  - {name: fiscal_sign, type: string, length: 50, optional: true}
+post_external:
+  result_fields: [fiscal_sign]
+  prepare: |
+    request({url: "http://test", method: "POST", body: object.total})
+  finish: |
+    x := response.statuz
+`
+	ps := fieldsCheck(t, "", "documents/fiscal.yaml", extDoc)
+	if len(ps) != 1 || ps[0].Severity != "warning" || !strings.Contains(ps[0].Message, "response.statuz") {
+		t.Fatalf("response.statuz kutilgan: %+v", ps)
+	}
+
+	extDocOK := `kind: document
+name: Fiscal
+header:
+  - {name: total, type: decimal, precision: 15, scale: 2}
+  - {name: fiscal_sign, type: string, length: 50, optional: true}
+post_external:
+  result_fields: [fiscal_sign]
+  prepare: |
+    request({url: "http://test", method: "POST", body: object.total})
+  finish: |
+    x := [response.status, response.body, response.json]
+`
+	if ps := fieldsCheck(t, "", "documents/fiscal.yaml", extDocOK); len(ps) != 0 {
+		t.Fatalf("yolğon ogohlantiriş: %+v", ps)
+	}
+}
+
+func TestCheck_MappingEntry(t *testing.T) {
+	mapping := `kind: chart_of_accounts_mapping
+name: NatToIFRS
+source_chart: National
+target_chart: IFRS
+entries:
+  - source: [cash]
+    target: cash_ifrs
+    script_inline: |
+      x := entry.debet
+`
+	charts := `kind: chart_of_accounts
+name: National
+accounts:
+  - {name: cash, code: "50", title: Kassa}
+`
+	chartsT := `kind: chart_of_accounts
+name: IFRS
+accounts:
+  - {name: cash_ifrs, code: "50", title: Cash}
+`
+	ps := fieldsCheck(t, "", "chart_of_accounts_mappings/nat.yaml", mapping, "charts/national.yaml", charts, "charts/ifrs.yaml", chartsT)
+	one(t, ps, "chart_of_accounts_mappings/nat.yaml", 9, 0, "warning", "entry.debet")
+
+	mappingOK := `kind: chart_of_accounts_mapping
+name: NatToIFRS
+source_chart: National
+target_chart: IFRS
+entries:
+  - source: [cash]
+    target: cash_ifrs
+    script_inline: |
+      x := [entry.period, entry.debit, entry.credit, entry.subconto_dt, entry.subconto_ct]
+`
+	if ps := fieldsCheck(t, "", "chart_of_accounts_mappings/nat.yaml", mappingOK, "charts/national.yaml", charts, "charts/ifrs.yaml", chartsT); len(ps) != 0 {
+		t.Fatalf("yolğon ogohlantiriş: %+v", ps)
+	}
+}
