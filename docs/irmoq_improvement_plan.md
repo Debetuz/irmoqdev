@@ -562,6 +562,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O204 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Yopilgan davrdagi belgilangan hujjat savatdan butunlay öçadi: `trashDeleteGroup`, sinov `api/trash_period_test.go`.
 - [x] O205 (2027-01-02). Örtaça. `[Opus 5.6, high]` Almaşuv: aylana böş bazaga tuşmaydi (O138 dan keyin): `lateRefs` (`api/exchange_cycle.go`), sinov `ExchangeCycleToEmpty`.
 - [x] O206 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Bot yopilgan tildagi matnni yuboradi (O124 dan keyin): `TelegramSend.In`, sinov `TestTelegramSend_ClosedLang`.
+- [ ] O207. Örtaça. `[Sonnet 5.6, medium]` `app.yaml` da ilova nomi (`synonyms`) joriy tilda ham, inglizça ham yozilmagan bölsa, oyna «Yuklanmoqda» da
+  xatosiz qoladi: `appShortName` (`api/ui/app.js`) undefined ustida `split` çaqiradi. 2027-01-02 da amalda tasdiqlandi. Yeçim varianti: bor tildagi nom.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
