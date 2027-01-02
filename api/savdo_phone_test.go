@@ -638,6 +638,41 @@ func TestSavdoPhone_OldVariant(t *testing.T) {
 	})
 }
 
+// TestSavdoPhone_VariantStock - xarakteristikali tovarni sotuvçi sotadi, lekin u omborda bor bölsa robot "yöq" demaydi.
+func TestSavdoPhone_VariantStock(t *testing.T) {
+	forBothBases(t, func(t *testing.T, pg bool) {
+		s := newSavdoPhone(t, pg).shop()
+		s.set(map[string]any{"use_variants": true})
+		paint := s.create("catalogs/Items", map[string]any{"title": "Бўёқ", "sku": "B-1", "unit": s.piece})
+		s.price(paint, "30000", "", "2026-01-01T00:00:00Z")
+		white := s.create("catalogs/ItemVariants", map[string]any{"owner": paint, "title": "Оқ"})
+		red := s.create("catalogs/ItemVariants", map[string]any{"owner": paint, "title": "Қизил"})
+		c, _ := s.talk("+998901234567")
+		check := func(when string, want bool) {
+			t.Helper()
+			if x := c.find("бўёқ"); x["in_stock"] != want || x["problem"] != "needs_seller" {
+				t.Fatalf("%s: %v", when, x)
+			}
+		}
+		check("kirim yöq", false)
+		buy := func(variant string) {
+			t.Helper()
+			s.post("Purchase", map[string]any{"supplier": s.supplier, "warehouse": s.wh},
+				[]map[string]any{{"item": paint, "variant": variant, "quantity": "5", "price": "1000", "amount": "5000"}}, "2026-01-02T09:00:00Z")
+		}
+		buy(red)
+		check("qizili bor", true)
+		s.markDeleted("ItemVariants", red)
+		check("faqat öçirilgan xarakteristikada", false)
+		buy(white)
+		check("oqi bor", true)
+		s.post("CustomerOrder", map[string]any{"customer": s.supplier, "warehouse": s.wh},
+			[]map[string]any{{"item": paint, "variant": white, "quantity": "5", "price": "30000", "amount": "150000", "reserve": "5"}}, "")
+		check("hammasi band", false)
+		c.end(sip.EndCaller)
+	})
+}
+
 // TestSavdoPhone_LongNames - eng köp qator va eng uzun nomlar: hisob javobi platforma çegarasiga sig'adi.
 func TestSavdoPhone_LongNames(t *testing.T) {
 	s := newSavdoPhone(t, false).shop()

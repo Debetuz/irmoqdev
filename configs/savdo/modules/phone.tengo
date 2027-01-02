@@ -120,13 +120,15 @@ prices := func(query, decimal, type, ids) {
 
 // free - böş qoldiq: ombordagi qoldiq minus xaridor buyurtmalari rezervi (buyurtma ötkazilişidagi tekşiruv bilan bir xil).
 // Ikkalasi bitta sörovda: orada sotuv ötsa ham bir lahzadan olinadi. Xarakteristikali qoldiq qöşilmaydi: qoralama qatorida
-// xarakteristika yöq, şuning uçun uni (masalan öçirilgan xarakteristikaniki bölsa) sotib bölmaydi.
-free := func(query, decimal, shop, item) {
+// xarakteristika yöq, şuning uçun uni (masalan öçirilgan xarakteristikaniki bölsa) sotib bölmaydi. varied - xarakteristikali
+// tovar: uni sotuvçi sotadi, "omborda bormi" uçun öçirilmagan hamma xarakteristikasi jamlanadi.
+free := func(query, decimal, shop, item, varied) {
 	q := decimal("0")
+	of := func(t) { return varied ? "(" + t + ".variant IS NULL OR " + t + ".variant.deleted = FALSE)" : t + ".variant IS NULL" }
 	for r in query.run(`SELECT x.q AS q FROM (
-  SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, item = &I AND warehouse = &W AND org = &O) AS s WHERE s.variant IS NULL
+  SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, item = &I AND warehouse = &W AND org = &O) AS s WHERE ` + of("s") + `
   UNION ALL
-  SELECT -r.quantity_balance FROM Register.Reserves.Balance(NULL, item = &I AND warehouse = &W AND org = &O) AS r WHERE r.variant IS NULL
+  SELECT -r.quantity_balance FROM Register.Reserves.Balance(NULL, item = &I AND warehouse = &W AND org = &O) AS r WHERE ` + of("r") + `
 ) AS x`, {I: item, W: shop.warehouse, O: shop.org}) { q = q + r.q }
 	if q < decimal("0") { return decimal("0") }
 	return q
@@ -142,8 +144,8 @@ fold := func(s) {
 }
 
 // find - nomi böyiça izlaş: hamma söz uçrasa (tartibi farqsiz); bunday tovar bölmasa eng köp sözi mos kelganlari.
-// LIKE registrga sezgir, şuning uçun solişturiş şu yerda (birinçi 10000 tovar - query çegarasi).
-find := func(query, decimal, shop, wanted) {
+// LIKE registrga sezgir, şuning uçun solişturiş şu yerda (birinçi 10000 tovar - query çegarasi). varied - xarakteristikasi bor.
+find := func(query, constants, decimal, shop, wanted) {
 	words := text.fields(fold(wanted))
 	if len(words) == 0 { return {items: [], exact: false, more: false} }
 	full := []
@@ -176,9 +178,11 @@ find := func(query, decimal, shop, wanted) {
 	ids := []
 	for r in list { ids = append(ids, r.id) }
 	price := prices(query, decimal, shop.price_type, ids)
+	varied := variants.with_variants(query, constants, ids)
 	out := []
 	for r in list {
-		line := {id: r.id, title: r.title, unit: unit(r), in_stock: free(query, decimal, shop, r.id) > decimal("0")}
+		many := varied[r.id] == true
+		line := {id: r.id, title: r.title, unit: unit(r), varied: many, in_stock: free(query, decimal, shop, r.id, many) > decimal("0")}
 		if !is_undefined(price[r.id]) { line.price = price[r.id] }
 		out = append(out, line)
 	}
@@ -223,7 +227,7 @@ quote := func(query, constants, decimal, shop, asked) {
 			row.problem = "no_price"
 		} else {
 			row.price = price[id]
-			left := free(query, decimal, shop, id)
+			left := free(query, decimal, shop, id, false)
 			if q > left {
 				row.problem = "not_enough"
 				row.available = left

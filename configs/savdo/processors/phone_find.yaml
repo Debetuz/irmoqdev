@@ -11,16 +11,13 @@ script_inline: |
   phone := import("phone")
   shop := phone.setup(query, constants)
   if !is_undefined(shop.problem) { call.callback(); reject("the shop is not set up; say that the seller will call back") }
-  r := phone.find(query, decimal, shop, params.text)
-  ids := []
-  for x in r.items { ids = append(ids, x.id) }
-  varied := import("variants").with_variants(query, constants, ids)
+  r := phone.find(query, constants, decimal, shop, params.text)
   out := []
   sold := false // hozir sotsa böladigani bor
   for x in r.items {
     line := {item: call.ref("Catalog.Items", x.id), name: phone.cut(x.title, 80), unit: x.unit, in_stock: x.in_stock}
     if is_undefined(x.price) { line.problem = "no_price" } else { line.price = string(x.price) }
-    if varied[x.id] { line.problem = "needs_seller" }
+    if x.varied { line.problem = "needs_seller" }
     if is_undefined(line.problem) { sold = true }
     out = append(out, line)
   }
