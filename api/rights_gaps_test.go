@@ -137,7 +137,7 @@ func discoveryReg(t *testing.T) *metadata.SchemaRegistry {
 		"units.yaml":  rvFile("kind: catalog\nname: Units\nattributes:\n  - {name: title, type: string, length: 50}\n"),
 		"goods.yaml": rvFile("kind: catalog\nname: Goods\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: vault, type: ref, ref: Catalog.Vaults, optional: true}\n" +
 			"  - {name: buyPrice, type: int64, optional: true}\n  - {name: salePrice, type: int64, optional: true}\n" +
-			"  - {name: memo, type: string, length: 50, optional: true, visible_when: [{field: buyPrice, gt: 777}, {field: title, empty: false}], required_when: [{field: buyPrice, gt: 777}], readonly_when: [{field: buyPrice, lt: 777}]}\n" +
+			"  - {name: memo, type: string, length: 50, optional: true, visible_when: [{field: buyPrice, gt: 777}, {field: title, empty: false}], required_when: [{field: buyPrice, gt: 777}], readonly_when: [{field: BUYPRICE, lt: 777}]}\n" +
 			"order_by: [buyPrice desc]\nlist_form:\n  columns: [title, buyPrice]\n" +
 			"form:\n  layout:\n    - group: main\n      items:\n        - {field: title}\n        - {field: buyPrice}\n"),
 		"ask.yaml":   rvFile("kind: report\nname: AskGoods\nquery: |\n  SELECT g.title AS title FROM Catalog.Goods AS g\n"),

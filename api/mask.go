@@ -214,6 +214,16 @@ func lockFieldJSON(fs []fieldJSON, locked map[string]bool) []fieldJSON {
 	return out
 }
 
+// hiddenName - maydon şartidagi nom: sxema uni katta-kiçik harfga qaramay topadi.
+func hiddenName(hidden map[string]bool, name string) bool {
+	for n := range hidden {
+		if hidden[n] && strings.EqualFold(n, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // maskConds - yaşirin maydonga qöyilgan şart örniga uning natijasi: qiymat formada yöq, şuning uçun natija doim bitta (app.js condMatch ham
 // uni böş deb oladi). Maydon nomi va çegarasi şunda oşkor bölmaydi; asl röyxat özgarmaydi.
 func maskConds(fs []fieldJSON, hidden map[string]bool) []fieldJSON {
@@ -225,7 +235,7 @@ func maskConds(fs []fieldJSON, hidden map[string]bool) []fieldJSON {
 		for _, conds := range []*[]condJSON{&out[i].VisibleWhen, &out[i].RequiredWhen, &out[i].ReadonlyWhen} {
 			*conds = slices.Clone(*conds)
 			for j, c := range *conds {
-				if hidden[c.Field] {
+				if hiddenName(hidden, c.Field) {
 					met := metadata.FieldCondition{Field: c.Field, Op: c.Op, Values: c.Values}.Match(nil, nil)
 					(*conds)[j] = condJSON{Op: metadata.CondEmpty, Values: []string{strconv.FormatBool(met)}}
 				}
