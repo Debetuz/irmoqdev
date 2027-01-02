@@ -178,7 +178,7 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 		schemas[sn] = oaObject(p, oaVisible(c.Attributes, hidden))
 		in := sn // yoziş tanasi: öqiş va yoziş huquqi boşqa-boşqa rollardan kelsa, maydonlari ham farq qiladi
 		if !maps.Equal(hidden, locked) {
-			in = sn + "_input"
+			in = sn + ".input" // nuqta: obyekt nomida bölmaydi
 			schemas[in] = oaObject(p, oaVisible(c.Attributes, locked))
 		}
 		tag := "Catalog." + n
@@ -213,7 +213,7 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 		schemas[sn] = body(hidden)
 		in := sn
 		if !maps.Equal(hidden, locked) {
-			in = sn + "_input"
+			in = sn + ".input" // nuqta: obyekt nomida bölmaydi
 			schemas[in] = body(locked)
 		}
 		tag := "Document." + n

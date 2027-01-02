@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -213,6 +214,27 @@ func lockFieldJSON(fs []fieldJSON, locked map[string]bool) []fieldJSON {
 	return out
 }
 
+// maskConds - yaşirin maydonga qöyilgan şart örniga uning natijasi: qiymat formada yöq, şuning uçun natija doim bitta (app.js condMatch ham
+// uni böş deb oladi). Maydon nomi va çegarasi şunda oşkor bölmaydi; asl röyxat özgarmaydi.
+func maskConds(fs []fieldJSON, hidden map[string]bool) []fieldJSON {
+	if len(hidden) == 0 {
+		return fs
+	}
+	out := slices.Clone(fs)
+	for i := range out {
+		for _, conds := range []*[]condJSON{&out[i].VisibleWhen, &out[i].RequiredWhen, &out[i].ReadonlyWhen} {
+			*conds = slices.Clone(*conds)
+			for j, c := range *conds {
+				if hidden[c.Field] {
+					met := metadata.FieldCondition{Field: c.Field, Op: c.Op, Values: c.Values}.Match(nil, nil)
+					(*conds)[j] = condJSON{Op: metadata.CondEmpty, Values: []string{strconv.FormatBool(met)}}
+				}
+			}
+		}
+	}
+	return out
+}
+
 // maskMetadata — /metadata'dagi katalog/hujjat/ma'lumot registri yozuvlaridan yashirin maydonlarni olib tashlaydi
 // (forma guruhlari ham), yozib bölmaydiganini belgilaydi.
 func (s *Server) maskMetadata(p *principal, group string, list []map[string]any, fieldsKey string) {
@@ -232,7 +254,7 @@ func (s *Server) maskMetadata(p *principal, group string, list []map[string]any,
 					locked[f] = true
 				}
 			}
-			it[fieldsKey] = lockFieldJSON(filterFieldJSON(fs, hidden), locked)
+			it[fieldsKey] = maskConds(lockFieldJSON(filterFieldJSON(fs, hidden), locked), hidden)
 		}
 		if len(hidden) == 0 {
 			continue
@@ -254,8 +276,8 @@ func (s *Server) maskMetadata(p *principal, group string, list []map[string]any,
 		}
 		if rules, ok := it["list_format"].([]map[string]any); ok { // şarti yaşirin maydonda: qiymati kelmaydi, rang ham bölmaydi
 			it["list_format"] = slices.DeleteFunc(rules, func(rl map[string]any) bool {
-				return rl["section"] == "" && hidden[rl["field"].(string)] ||
-					slices.ContainsFunc(rl["when"].([]condJSON), func(c condJSON) bool { return hidden[c.Field] })
+				return rl["section"] == "" && (hidden[rl["field"].(string)] || // tabel qismi qoidasida nomlar uning öz ustunlari
+					slices.ContainsFunc(rl["when"].([]condJSON), func(c condJSON) bool { return hidden[c.Field] }))
 			})
 		}
 		if form, ok := it["form"].(map[string]any); ok {

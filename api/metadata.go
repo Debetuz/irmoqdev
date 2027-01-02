@@ -448,11 +448,18 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	charts = filterByPerm(charts, p, metadata.PermCharts, metadata.ActionRead)
 	ledgers = filterByPerm(ledgers, p, metadata.PermAccountingRegisters, metadata.ActionRead)
 	reports = filterByPerm(reports, p, metadata.PermReports, metadata.ActionRun)
-	reports = slices.DeleteFunc(reports, func(m map[string]any) bool { return !s.reportOpen(p, s.reg().Reports[m["name"].(string)]) })
+	defs := s.reg().Reports // röyxat tuzilgandan keyin sxema almaşgan bölişi mumkin: yöq hisobot taşlanadi
+	reports = slices.DeleteFunc(reports, func(m map[string]any) bool {
+		rep := defs[m["name"].(string)]
+		return rep == nil || !s.reportOpen(p, rep)
+	})
 	dashboards = filterByPerm(dashboards, p, metadata.PermDashboards, metadata.ActionRun)
 	tasks = filterByPerm(tasks, p, metadata.PermTasks, metadata.ActionRead)
 	processors := filterByPerm(s.processorsJSON(), p, metadata.PermProcessors, metadata.ActionRun)
 	httpServices := filterByPerm(s.httpServicesJSON(), p, metadata.PermHTTPServices, metadata.ActionRun)
+	if p.restricted() { // handleHTTPService rad etadi
+		httpServices = httpServices[:0]
+	}
 	mappings := filterByPerm(s.mappingsJSON(), p, metadata.PermMappings, metadata.ActionRun)
 	calcRegisters := filterByPerm(s.calcRegistersJSON(), p, metadata.PermCalcRegisters, metadata.ActionRead)
 	// Funksional opsiyalar (2026-12-12, features.go): öçiq opsiya yaşirgan obyekt va maydonlar.
@@ -476,7 +483,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	fst.hideFields("InformationRegister", infoRegisters, "dimensions")
 	fst.hideFields("InformationRegister", infoRegisters, "fields")
 	for _, m := range reports {
-		if hidden := fst.reportHidden(s.reg().Reports[m["name"].(string)]); len(hidden) > 0 {
+		if hidden := fst.reportHidden(defs[m["name"].(string)]); len(hidden) > 0 {
 			m["filters"] = filterFieldJSON(m["filters"].([]fieldJSON), hidden)
 			m["numbers"] = filterFieldJSON(m["numbers"].([]fieldJSON), hidden)
 		}

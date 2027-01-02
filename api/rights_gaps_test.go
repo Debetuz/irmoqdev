@@ -137,16 +137,21 @@ func discoveryReg(t *testing.T) *metadata.SchemaRegistry {
 		"units.yaml":  rvFile("kind: catalog\nname: Units\nattributes:\n  - {name: title, type: string, length: 50}\n"),
 		"goods.yaml": rvFile("kind: catalog\nname: Goods\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: vault, type: ref, ref: Catalog.Vaults, optional: true}\n" +
 			"  - {name: buyPrice, type: int64, optional: true}\n  - {name: salePrice, type: int64, optional: true}\n" +
+			"  - {name: memo, type: string, length: 50, optional: true, visible_when: [{field: buyPrice, gt: 777}, {field: title, empty: false}], required_when: [{field: buyPrice, gt: 777}], readonly_when: [{field: buyPrice, lt: 777}]}\n" +
 			"order_by: [buyPrice desc]\nlist_form:\n  columns: [title, buyPrice]\n" +
 			"form:\n  layout:\n    - group: main\n      items:\n        - {field: title}\n        - {field: buyPrice}\n"),
 		"ask.yaml":   rvFile("kind: report\nname: AskGoods\nquery: |\n  SELECT g.title AS title FROM Catalog.Goods AS g\n"),
 		"cost.yaml":  rvFile("kind: report\nname: CostList\nsource: Catalog.Goods\ncolumns: [title, buyPrice]\n"),
 		"names.yaml": rvFile("kind: report\nname: NameList\nsource: Catalog.Units\ncolumns: [title]\n"),
 		"ping.yaml":  rvFile("kind: http_service\nname: Ping\nhandlers:\n  - {method: GET, path: \"\", script_inline: \"response.json({ok: true})\"}\n"),
+		// "Goods_input" nomli maʼlumotnoma yoziş sxemasi bilan töqnaşmaydi.
+		"goodsinput.yaml": rvFile("kind: catalog\nname: Goods_input\nattributes:\n  - {name: otherField, type: string, length: 50}\n"),
+		"order.yaml": rvFile("kind: document\nname: Order\nheader:\n  - {name: price, type: int64, optional: true}\ntabular_sections:\n  rows:\n    - {name: price, type: int64}\n" +
+			"list_format:\n  - {section: rows, field: price, style: danger, when: [{field: price, gt: 555}]}\n  - {style: warn, when: [{field: price, gt: 666}]}\nscript_inline: |\n  x := 1\n"),
 		"plain.yaml": rvFile("kind: role\nname: Plain\npermissions:\n  catalogs: {Goods: [read]}\n"),
-		"open.yaml":  rvFile("kind: role\nname: Open\npermissions:\n  system: [query]\n  catalogs: {Goods: [read, write], Units: [read]}\n  reports: {\"*\": [run]}\n  http_services: {Ping: [run]}\n"),
-		"see.yaml": rvFile("kind: role\nname: See\npermissions:\n  system: [query]\n  catalogs: {Goods: [read], Units: [read]}\n  reports: {\"*\": [run]}\n  http_services: {Ping: [run]}\n" +
-			"hidden_fields:\n  catalogs: {Goods: [buyPrice]}\n"),
+		"open.yaml":  rvFile("kind: role\nname: Open\npermissions:\n  system: [query]\n  documents: {Order: [read]}\n  catalogs: {Goods: [read, write], Units: [read]}\n  reports: {\"*\": [run]}\n  http_services: {Ping: [run]}\n"),
+		"see.yaml": rvFile("kind: role\nname: See\npermissions:\n  system: [query]\n  documents: {Order: [read]}\n  catalogs: {Goods: [read], Units: [read], Goods_input: [read, write]}\n  reports: {\"*\": [run]}\n  http_services: {Ping: [run]}\n" +
+			"hidden_fields:\n  catalogs: {Goods: [buyPrice]}\n  documents: {Order: [price]}\n"),
 		"put.yaml": rvFile("kind: role\nname: Put\npermissions:\n  catalogs: {Goods: [write]}\nhidden_fields:\n  catalogs: {Goods: [salePrice]}\n"),
 	})
 	return reg
@@ -174,7 +179,7 @@ func TestSQLite_Discovery(t *testing.T) {
 	has("faqat öqiş", plain, true, "/api/v1/catalogs/Goods", "buyPrice")
 	_, _, all := get("open", "openapi.json")
 	has("çeklovsiz", all, true, "/api/v1/query", "/reports/AskGoods", "/reports/CostList", "/reports/NameList", "/hs/Ping")
-	has("çeklovsiz", all, false, "Goods_input", "Vaults")
+	has("çeklovsiz", all, false, "Goods.input", "Vaults")
 	_, _, boss := get("boss", "openapi.json")
 	has("administrator", boss, true, "havola: Catalog.Vaults", "/api/v1/query")
 
@@ -188,8 +193,9 @@ func TestSQLite_Discovery(t *testing.T) {
 	}
 	has("öqiş sxemasi", props("Catalog_Goods"), false, "buyPrice")
 	has("öqiş sxemasi", props("Catalog_Goods"), true, "salePrice")
-	has("yoziş sxemasi", props("Catalog_Goods_input"), true, "buyPrice")
-	has("yoziş sxemasi", props("Catalog_Goods_input"), false, "salePrice")
+	has("yoziş sxemasi", props("Catalog_Goods.input"), true, "buyPrice")
+	has("yoziş sxemasi", props("Catalog_Goods.input"), false, "salePrice")
+	has("boşqa maʼlumotnoma", props("Catalog_Goods_input"), true, "otherField")
 
 	for _, rep := range []string{"AskGoods", "CostList", "NameList"} { // tavsif va haqiqiy javob bir xil
 		for user, s := range map[string]string{"open": all, "mixed": mixed} {
@@ -205,12 +211,32 @@ func TestSQLite_Discovery(t *testing.T) {
 			t.Errorf("query/schema, %s: %d, kutilgan %d", user, code, want)
 		}
 	}
+	memo := map[string]string{}
 	for _, user := range []string{"open", "mixed"} {
 		_, m, s := get(user, "metadata")
 		if q := m["me"].(map[string]any)["query"]; q != (user == "open") {
 			t.Errorf("%s: sörov konsoli %v", user, q)
 		}
-		has(user+", metadata", s, user == "open", "AskGoods", "CostList", "buyPrice")
-		has(user+", metadata", s, true, "NameList", "salePrice")
+		has(user+", metadata", s, user == "open", "AskGoods", "CostList", "buyPrice", `"777"`, `"666"`, "Ping")
+		has(user+", metadata", s, true, "NameList", "salePrice", `"555"`)
+		for _, c := range m["catalogs"].([]any) {
+			if c := c.(map[string]any); c["name"] == "Goods" {
+				for _, f := range c["fields"].([]any) {
+					if f := f.(map[string]any); f["name"] == "memo" {
+						conds := map[string]any{}
+						for _, k := range []string{"visible_when", "required_when", "readonly_when"} {
+							conds[k] = f[k]
+						}
+						b, _ := json.Marshal(conds)
+						memo[user] = string(b)
+					}
+				}
+			}
+		}
+	}
+	// Yaşirin maydonga qöyilgan şart natijasi özgarmaydi (qiymati formada böş), nomi va çegarasi esa berilmaydi.
+	if want := `{"readonly_when":[{"field":"","op":"empty","values":["true"]}],"required_when":[{"field":"","op":"empty","values":["false"]}],` +
+		`"visible_when":[{"field":"","op":"empty","values":["false"]},{"field":"title","op":"empty","values":["false"]}]}`; memo["mixed"] != want {
+		t.Errorf("şartlar: %s, kutilgan %s", memo["mixed"], want)
 	}
 }
