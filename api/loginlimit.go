@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strconv"
@@ -37,8 +38,10 @@ const loginUsersTracked = 32
 
 type loginLimiter struct {
 	mu   sync.Mutex
-	byIP map[string]*loginAttempt // loginKey, "user:<login>" (beginAccount) yoki "navbat:<IP>" (beginLogin)
+	byIP map[string]*loginAttempt // loginKey, "user:<accountKey>" (beginAccount) yoki "navbat:<IP>" (beginLogin)
 	free chan struct{}            // band joy böşaganda yopiladi
+	// swept - eskirgan yozuvlar oxirgi marta tozalangan payt (entry).
+	swept time.Time
 }
 
 // blocked — IP bloklangan bo'lsa qolgan vaqtni qaytaradi.
@@ -67,10 +70,14 @@ type loginSlot struct {
 func (l *loginLimiter) begin(ctx context.Context, key, user string, now func() time.Time) (slot *loginSlot, wait time.Duration) {
 	timeout := time.NewTimer(loginSlotWait)
 	defer timeout.Stop()
-	for {
+	for ctx.Err() == nil { // uzilgan sörov parolni tekşirmaydi va joy band qilmaydi
 		l.mu.Lock()
 		t := now()
 		a := l.entry(key, t)
+		if a == nil {
+			l.mu.Unlock()
+			return nil, time.Second
+		}
 		if t.Before(a.blockedUntil) {
 			wait = a.blockedUntil.Sub(t)
 			l.mu.Unlock()
@@ -91,31 +98,62 @@ func (l *loginLimiter) begin(ctx context.Context, key, user string, now func() t
 		case <-timeout.C:
 			return nil, time.Second
 		case <-ctx.Done():
-			return nil, time.Second
 		}
 	}
+	return nil, time.Second
 }
 
 // entry - kalitning joriy hisobi (l.mu ostida). Oyna tugasa xatolar unutiladi, tekşirilayotgan urinişlar qoladi.
+// nil - jadval hozir tekşirilayotgan urinişlar bilan töla.
 func (l *loginLimiter) entry(key string, now time.Time) *loginAttempt {
 	if l.byIP == nil {
 		l.byIP = make(map[string]*loginAttempt)
 	}
 	a := l.byIP[key]
 	if a == nil {
-		if len(l.byIP) >= loginMaxTracked { // xotira chegarasi: eskirgan yozuvlarni tozalash
-			for k, v := range l.byIP {
-				if v.inFlight == 0 && now.After(v.blockedUntil) && now.Sub(v.windowStart) > loginWindow {
-					delete(l.byIP, k)
-				}
-			}
+		if len(l.byIP) >= loginMaxTracked || now.Sub(l.swept) > loginWindow {
+			l.sweep(now)
+		}
+		if len(l.byIP) >= loginMaxTracked && !l.evict() {
+			return nil
 		}
 		a = &loginAttempt{windowStart: now}
 		l.byIP[key] = a
 	} else if now.Sub(a.windowStart) > loginWindow {
 		a.fails, a.byUser, a.windowStart = 0, nil, now
 	}
+	if !now.Before(a.blockedUntil) {
+		a.blockedUntil = time.Time{} // blok tugadi: yozuv kirişdan keyin öçsin
+	}
 	return a
+}
+
+func (l *loginLimiter) sweep(now time.Time) {
+	l.swept = now
+	for k, v := range l.byIP {
+		if v.inFlight == 0 && !now.Before(v.blockedUntil) && now.Sub(v.windowStart) > loginWindow {
+			delete(l.byIP, k)
+		}
+	}
+}
+
+// evict - jadval töla va hammasi yangi: bloklanmaganining eng eskisi, hammasi bloklangan bölsa bloki birinçi tugaydigani öçadi.
+// Yangi manzil rad etilmaydi: aks holda minglab manzildan yuborilgan sörov hammaning kirişini yopib qöyardi.
+func (l *loginLimiter) evict() bool {
+	var old string
+	var oldest *loginAttempt
+	for k, v := range l.byIP {
+		if v.inFlight > 0 {
+			continue
+		}
+		if oldest == nil || cmp.Or(v.blockedUntil.Compare(oldest.blockedUntil), v.windowStart.Compare(oldest.windowStart)) < 0 {
+			old, oldest = k, v
+		}
+	}
+	if oldest != nil {
+		delete(l.byIP, old)
+	}
+	return oldest != nil
 }
 
 // close - band joyni böşatadi va natijani (note) şu qulf ostida qayd qiladi.
@@ -218,8 +256,8 @@ func (a accountSlot) success() { a.ip.release(); a.user.success() }
 
 // beginAccount - parol almaştiriş va ikki bosqiçli kiriş sozlamasi uçun band qiliş; false - javob (429) yozildi.
 // Hisob böyiça alohida kalit: oçiq qolgan sessiya bilan parolni bir neça IP'dan taxmin qiliş ham çeklanadi, lekin bu
-// hisobning kirişi (login) boşqa IP'dan yopilib qolmaydi. authFileMu dan OLDIN çaqiriladi: navbat qulf ostida kutilmaydi.
-func (s *Server) beginAccount(w http.ResponseWriter, r *http.Request, name string) (accountSlot, bool) {
+// hisobning kirişi (login) boşqa IP'dan yopilib qolmaydi. Kalit - hisob belgisi: şu login bilan qayta oçilgan hisob toza boşlaydi. authFileMu dan OLDIN çaqiriladi: navbat qulf ostida kutilmaydi.
+func (s *Server) beginAccount(w http.ResponseWriter, r *http.Request, p *principal) (accountSlot, bool) {
 	addr := s.clientIP(r)
 	shared := sharedIP(addr)
 	key := addr
@@ -231,7 +269,7 @@ func (s *Server) beginAccount(w http.ResponseWriter, r *http.Request, name strin
 		rateLimited(w, wait)
 		return accountSlot{}, false
 	}
-	user, wait := s.login.begin(r.Context(), "user:"+name, name, s.loginNow)
+	user, wait := s.login.begin(r.Context(), "user:"+p.accountKey(), p.Name, s.loginNow)
 	if user == nil {
 		ip.release()
 		rateLimited(w, wait)

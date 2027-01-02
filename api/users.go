@@ -350,7 +350,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		badCredential(w, "yangi parol 8..72 belgidan iborat bo'lishi kerak", "password")
 		return
 	}
-	slot, ok := s.beginAccount(w, r, p.Name) // eski parol yoki kodni taxmin qilish ham cheklanadi
+	slot, ok := s.beginAccount(w, r, p) // eski parol yoki kodni taxmin qilish ham cheklanadi
 	if !ok {
 		return
 	}

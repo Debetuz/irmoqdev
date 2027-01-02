@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"cmp"
 	"context"
 	"net"
 	"net/http"
@@ -34,6 +35,8 @@ type loginLimiter struct {
 	mu   sync.Mutex
 	byIP map[string]*loginAttempt
 	free chan struct{} // band joy böşaganda yopiladi
+	// swept - eskirgan yozuvlar oxirgi marta tozalangan payt (entry).
+	swept time.Time
 }
 
 func clientIP(r *http.Request) string {
@@ -68,10 +71,14 @@ type loginSlot struct {
 func (l *loginLimiter) begin(ctx context.Context, ip string, now func() time.Time) (slot *loginSlot, wait time.Duration) {
 	timeout := time.NewTimer(loginSlotWait)
 	defer timeout.Stop()
-	for {
+	for ctx.Err() == nil { // uzilgan sörov parolni tekşirmaydi va joy band qilmaydi
 		l.mu.Lock()
 		t := now()
 		a := l.entry(ip, t)
+		if a == nil {
+			l.mu.Unlock()
+			return nil, time.Second
+		}
 		if t.Before(a.blockedUntil) {
 			wait = a.blockedUntil.Sub(t)
 			l.mu.Unlock()
@@ -92,31 +99,62 @@ func (l *loginLimiter) begin(ctx context.Context, ip string, now func() time.Tim
 		case <-timeout.C:
 			return nil, time.Second
 		case <-ctx.Done():
-			return nil, time.Second
 		}
 	}
+	return nil, time.Second
 }
 
 // entry - IP'ning joriy hisobi (l.mu ostida). Oyna tugasa xatolar unutiladi, tekşirilayotgan urinişlar qoladi.
+// nil - jadval hozir tekşirilayotgan urinişlar bilan töla.
 func (l *loginLimiter) entry(ip string, now time.Time) *loginAttempt {
 	if l.byIP == nil {
 		l.byIP = make(map[string]*loginAttempt)
 	}
 	a := l.byIP[ip]
 	if a == nil {
-		if len(l.byIP) >= loginMaxTracked { // xotira çegarasi: eskirgan yozuvlarni tozalaş
-			for k, v := range l.byIP {
-				if v.inFlight == 0 && now.After(v.blockedUntil) && now.Sub(v.windowStart) > loginWindow {
-					delete(l.byIP, k)
-				}
-			}
+		if len(l.byIP) >= loginMaxTracked || now.Sub(l.swept) > loginWindow {
+			l.sweep(now)
+		}
+		if len(l.byIP) >= loginMaxTracked && !l.evict() {
+			return nil
 		}
 		a = &loginAttempt{windowStart: now}
 		l.byIP[ip] = a
 	} else if now.Sub(a.windowStart) > loginWindow {
 		a.fails, a.windowStart = 0, now
 	}
+	if !now.Before(a.blockedUntil) {
+		a.blockedUntil = time.Time{} // blok tugadi: yozuv kirişdan keyin öçsin
+	}
 	return a
+}
+
+func (l *loginLimiter) sweep(now time.Time) {
+	l.swept = now
+	for k, v := range l.byIP {
+		if v.inFlight == 0 && !now.Before(v.blockedUntil) && now.Sub(v.windowStart) > loginWindow {
+			delete(l.byIP, k)
+		}
+	}
+}
+
+// evict - jadval töla va hammasi yangi: bloklanmaganining eng eskisi, hammasi bloklangan bölsa bloki birinçi tugaydigani öçadi.
+// Yangi manzil rad etilmaydi: aks holda minglab manzildan yuborilgan sörov hammaning kirişini yopib qöyardi.
+func (l *loginLimiter) evict() bool {
+	var old string
+	var oldest *loginAttempt
+	for k, v := range l.byIP {
+		if v.inFlight > 0 {
+			continue
+		}
+		if oldest == nil || cmp.Or(v.blockedUntil.Compare(oldest.blockedUntil), v.windowStart.Compare(oldest.windowStart)) < 0 {
+			old, oldest = k, v
+		}
+	}
+	if oldest != nil {
+		delete(l.byIP, old)
+	}
+	return oldest != nil
 }
 
 // close - band joyni böşatadi va natijani (note) şu qulf ostida qayd qiladi.

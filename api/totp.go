@@ -147,7 +147,7 @@ func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "noto'g'ri so'rov tanasi")
 		return
 	}
-	slot, ok := s.beginAccount(w, r, p.Name) // eski parol yoki kodni taxmin qilish ham cheklanadi
+	slot, ok := s.beginAccount(w, r, p) // eski parol yoki kodni taxmin qilish ham cheklanadi
 	if !ok {
 		return
 	}
@@ -194,7 +194,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "noto'g'ri so'rov tanasi")
 		return
 	}
-	slot, ok := s.beginAccount(w, r, p.Name) // eski parol yoki kodni taxmin qilish ham cheklanadi
+	slot, ok := s.beginAccount(w, r, p) // eski parol yoki kodni taxmin qilish ham cheklanadi
 	if !ok {
 		return
 	}

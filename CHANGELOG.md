@@ -35,6 +35,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   etilardi. Konfiguratsiya qaysi versiyadagi platformani talab qilişi aniqroq topiladi: `message["lang"]`, `{text: {ru: "..."}}` köp tilli xabar va kaliti
   langar bilan yozilgan YAML ham hisobga olinadi, skriptning öz `message` özgaruvçisi esa adaştirmaydi. Skriptda `decimal` nomli parametr bölsa ham
   tenglik töğri solişturiladi. Testlar: `TestDatasetMeasures_Merge`, `TestLoad_NeededPlatform_*`, `TestScript_DecimalNameShadowed`.
+- **Kiriş urinişlarini sanaydigan jadval çeksiz ösmaydi (O230).** Minglab manzildan kelgan soxta urinişlar xotirani töldira olardi, eskirgan yozuvlar esa
+  tozalanmay qolardi. Endi jadvalda köpi bilan 4096 yozuv turadi: joy kerak bölsa bloklanmagan eng eskisi çiqariladi, yangi odamning kirişi
+  yopilmaydi. Hisob öçirilib, şu login bilan yangisi oçilsa, eskisining bloki unga ötmaydi. Brauzer uzib yuborgan sörov parol tekşirtirmaydi. Dastur
+  va Launcher uçun bir xil. Testlar: `TestLoginLimiter_Bounded`, `TestLauncherLoginLimiter_Bounded`, `TestSQLite_NewAccountNotBlocked`.
 
 ## 0.72.0 (2027-01-02)
 
