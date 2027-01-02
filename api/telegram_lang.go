@@ -26,8 +26,8 @@ const (
 
 // tgLangSet - botning oçiq tillari va asosiysi.
 type tgLangSet struct {
-	open []string
-	main string
+	open, closed []string
+	main         string
 }
 
 func (l tgLangSet) has(tag string) bool { return slices.Contains(l.open, tag) }
@@ -45,10 +45,12 @@ func (s *Server) tgLangsOf(def *metadata.TelegramBotDef, cfg tgBotConfig) tgLang
 	for _, tag := range def.Languages {
 		if !slices.Contains(cfg.ClosedLangs, tag) {
 			l.open = append(l.open, tag)
+		} else {
+			l.closed = append(l.closed, tag)
 		}
 	}
 	if len(l.open) == 0 {
-		l.open = slices.Clone(def.Languages)
+		l.open, l.closed = slices.Clone(def.Languages), nil
 	}
 	l.main = l.open[0]
 	if l.has(cfg.MainLang) {
@@ -86,8 +88,7 @@ func (s *Server) tgChatLang(ctx context.Context, def *metadata.TelegramBotDef, l
 }
 
 // tgLangIndex - köp çatga bir yöla yuboriş uçun: tanlovlar bitta öqişda olinadi.
-func (s *Server) tgLangIndex(ctx context.Context, def *metadata.TelegramBotDef) (func(chat string) string, error) {
-	langs := s.tgLangs(ctx, def)
+func (s *Server) tgLangIndex(ctx context.Context, def *metadata.TelegramBotDef, langs tgLangSet) (func(chat string) string, error) {
 	var all map[string]string
 	if sl, ok := s.Store.(storage.SettingsLister); ok && len(def.Languages) > 0 {
 		var err error

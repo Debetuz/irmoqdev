@@ -184,6 +184,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sababi bilan qoladi, davr oçilgaç öçadi. Oçiq davrdagi hujjatlar avvalgidek öçadi.
 - **Bir-biriga havola qilgan elementlar yangi bazaga ham ötadi (O205).** Manbada guruhlar aylanasi yoki özaro havola (A tovarning analogi B, B niki A)
   bölsa, böş bazaga almaşuv «notöğri havola» xatosi bilan töxtardi. Endi ular yoziladi, guruhlar aylanasi esa 0.70.0 dagidek oçiladi.
+- **Telegram boti yopilgan tilda yozmaydi (O206).** Xabarda mijozning tili ham, asosiy til ham bölmasa, yopilgan tildagi matn ketişi mumkin edi. Endi u
+  faqat boşqa tildagi matn umuman bölmaganda yuboriladi.
 
 ## 0.70.0 (2027-01-02)
 

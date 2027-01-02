@@ -388,7 +388,7 @@ func (s *Server) tgOutbox(ctx context.Context, sends []businesslogic.TelegramSen
 				if !langs.has(lang) {
 					lang, _ = s.tgChatLang(ctx, def, langs, chat)
 				}
-				m = m.In(lang, langs.main)
+				m = m.In(lang, langs.main, langs.closed...)
 			}
 			p := tgPayload{Chat: chat, Text: m.Text, Buttons: m.Buttons, ContactButton: m.ContactButton, RemoveKeyboard: m.RemoveKeyboard}
 			if m.File != nil {

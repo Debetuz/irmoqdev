@@ -36,3 +36,23 @@ func TestTelegramPayload_Langs(t *testing.T) {
 		}
 	}
 }
+
+// Yopilgan tildagi matn boşqasi bor ekan yuborilmaydi; faqat öşanisi bölsa yuboriladi - xabar jim yöqolmasin (O206).
+func TestTelegramSend_ClosedLang(t *testing.T) {
+	for _, c := range []struct {
+		texts  map[string]string
+		closed []string
+		want   string
+	}{
+		{map[string]string{"uz-Cyrl": "К", "ru": "Р"}, []string{"uz-Cyrl"}, "Р"},
+		{map[string]string{"en": "E", "ru": "Р"}, []string{"en"}, "Р"},
+		{map[string]string{"uz-Cyrl": "К", "ru": "Р"}, nil, "К"},
+		{map[string]string{"uz-Cyrl": "К"}, []string{"uz-Cyrl"}, "К"},
+		{map[string]string{"uz-Cyrl": "К", "uz-Latn": "L"}, []string{"uz-Cyrl"}, "L"},
+	} {
+		m := TelegramSend{TextLangs: c.texts, ContactLangs: c.texts, Buttons: [][]TelegramButton{{{TextLangs: c.texts}}}}.In("uz-Latn", "uz-Latn", c.closed...)
+		if m.Text != c.want || m.ContactButton != c.want || m.Buttons[0][0].Text != c.want {
+			t.Errorf("%v, yopiq %v: %q, %q, %q", c.texts, c.closed, m.Text, m.ContactButton, m.Buttons[0][0].Text)
+		}
+	}
+}
