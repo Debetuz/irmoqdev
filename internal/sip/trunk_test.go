@@ -368,7 +368,9 @@ func TestRegister(t *testing.T) {
 		t.Run(x.name, func(t *testing.T) {
 			t.Parallel()
 			o := newOperator(t)
+			o.mu.Lock() // operator allaqaçon tinglayapti
 			x.prep(o)
+			o.mu.Unlock()
 			tr := start(t, o, x.pass, nil)
 			until(t, x.want, func() bool { return tr.State().Code == x.want })
 			time.Sleep(700 * time.Millisecond)
