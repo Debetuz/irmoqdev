@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Özini öz içiga olgan qiymat dasturni yopmaydi (O149).** Skriptda `a.x = a` kabi qiymatni matnga ögirsangiz, nusxalasangiz, JSON'ga yozsangiz yoki
+  platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
+  havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
+  ikki yozuv: `s + a` (`s` - matnli özgaruvçi) va xarita kaliti `m[a]`.
+
 ## 0.70.0 (2027-01-02)
 
 **Yangi**

@@ -25,12 +25,13 @@ type MigrationCallbacks struct {
 
 // newMigrationScript - migratsiya muhiti: standart modullar bor, umumiy yordamçilar va sxema modullari yöq (bajariş va
 // `irmoq check` uçun bitta).
-func newMigrationScript(src string) *tengo.Script {
-	script := tengo.NewScript([]byte(src))
-	mm := stdlib.GetModuleMap(stdlib.AllModuleNames()...)
+func newMigrationScript(src string) *script {
+	s := &script{Script: tengo.NewScript([]byte(src))}
+	mm := tengo.NewModuleMap()
+	addTengoModules(mm, stdlib.AllModuleNames()...)
 	mm.AddBuiltinModule(safeModule, safeModuleAttrs)
-	script.SetImports(mm)
-	return script
+	s.SetImports(mm)
+	return s
 }
 
 // RunMigration — `app.yaml` dagi `migrations:` skriptini Tengo VM'da ishga tushiradi.
@@ -166,7 +167,7 @@ func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source stri
 	_ = script.Add("migrate", migMap)
 	_ = reg // kelajakda query/sxema tekshiruvi uchun
 
-	compiled, err := compileScript(script, source)
+	compiled, err := compileScript(script.Script, source)
 	if err != nil {
 		return fmt.Errorf("businesslogic: migratsiya skripti kompilyatsiya xatosi: %w", err)
 	}

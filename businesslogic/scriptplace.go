@@ -53,7 +53,7 @@ var whenMark = map[string]string{WhenExtension: "document_extension", WhenBot: "
 func CheckScriptAt(modules map[string]string, src string, place ScriptPlace, allSections []string) []ScriptProblem {
 	prepare := schemaScript(modules)
 	if place.Context == CtxMigration {
-		prepare = func(src string) *tengo.Script { return newMigrationScript(src) }
+		prepare = func(src string) *tengo.Script { return newMigrationScript(src).Script }
 	}
 	return checkSource(prepare, src, place.Globals(), mainScriptFile, true, func(p *ScriptProblem) {
 		if p.Name == "" {
