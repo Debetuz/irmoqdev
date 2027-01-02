@@ -23,14 +23,14 @@ script_inline: |
   phone := import("phone")
   text := import("text")
   shop := phone.setup(query, constants)
-  if !is_undefined(shop.problem) { reject("the shop is not set up; say that the seller will call back") }
+  if !is_undefined(shop.problem) { call.callback(); reject("the shop is not set up; say that the seller will call back") }
   q := phone.quote(query, constants, decimal, shop, call.offered.rows)
   hidden := len(phone.digits(call.phone)) < 9
   told := phone.cut(params.phone, 50)
-  if !phone.same_offer(q, call.offered) {
+  if !phone.same_offer(q, shop, call.offered) {
     call.reply({rows: phone.reply_rows(call.ref, q.rows), total: string(q.total), ready: q.ready,
       note: q.ready ? "the price or stock has changed" : "nothing was saved: tell the problem and call PhoneQuote again"})
-    if q.ready { call.offer(phone.offer_of(q)) }
+    if q.ready { call.offer(phone.offer_of(q, shop)) }
   } else if hidden && len(phone.digits(told)) < 7 {
     // Yaşirin raqam: xodim qayta qönğiroq qila olmaydi. Rozilik küçda qoladi.
     call.reply({need: "ask for a phone number to call back, repeat it once, then call PhoneOrder with it as phone"})
@@ -66,8 +66,7 @@ script_inline: |
     answer := phone.cut(call.answer, 100)
     if answer != "" { note = append(note, "Мижоз жавоби: " + answer) }
 
-    header := {customer: customer, warehouse: shop.warehouse, price_type: shop.price_type, comment: phone.cut(text.join(note, "; "), 500)}
-    if !is_undefined(shop.org) && shop.org != "" { header.org = shop.org }
-    documents.CustomerOrder.add({header: header, sections: {rows: phone.offer_of(q).rows}})
+    header := {customer: customer, warehouse: shop.warehouse, price_type: shop.price_type, org: shop.org, comment: phone.cut(text.join(note, "; "), 500)}
+    documents.CustomerOrder.add({header: header, sections: {rows: phone.offer_of(q, shop).rows}})
     call.reply({total: string(q.total)})
   }

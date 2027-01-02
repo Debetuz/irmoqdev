@@ -30,10 +30,10 @@ bilan kutib oladi.
 2. Narxlar: **Narxlarni belgilaş** hujjati, ötkazilgan.
 3. Qoldiq: **Tovar kirimi** hujjati, ötkazilgan.
 4. Bir neçta omboringiz bölsa: **Sozlamalar -> Umumiy sozlamalar -> Asosiy ombor**.
-5. Asosiy narx turi yangi bazada özi belgilangan (**Çakana narx**).
+5. Asosiy narx turi va asosiy taşkilot yangi bazada özi belgilangan. Foiz bilan hisoblanadigan narx turini asosiy qilmang.
 6. **Taşkilot nomi** konstantasi: robot salomlaşganda dökoningizni şu nom bilan ataydi.
 
-Tovar, ombor yoki asosiy narx turi yetişmasa, robot göşakni kötarmaydi. Sababi qönğiroqlar jurnalida turadi.
+Tovar, ombor, asosiy narx turi yoki taşkilot yetişmasa, robot göşakni kötarmaydi. Sababi qönğiroqlar jurnalida turadi.
 
 ## Ulaş
 
@@ -66,8 +66,10 @@ mijozning raqamini yozsangiz, tanişni ham sinaysiz.
 5. Buyurtma qoralamasi tovarni band qilmaydi. Band qiliş uçun qatorda **Rezerv** ni yozib, keyin ötkazing.
 6. Keyin buyurtma asosida **Tovar sotuvi** ni tuzing. Keraksiz qoralamani öçiriş uçun belgilang.
 
-Qönğiroq olinmasa yoki uzilib qolsa, dastur "mijozga qayta qönğiroq qiling" degan xabar yuboradi. Kimga borişini liniya
-sozlamasida tanlaysiz.
+Qönğiroq olinmasa, uzilib qolsa yoki robot "sotuvçi qayta qönğiroq qiladi" deb, buyurtma yozilmasa, dastur xabar yuboradi.
+Kimga borişini liniya sozlamasida tanlaysiz. Xabarni faqat dasturi şu paytda oçiq turgan xodim oladi.
+Keyin oçganlar uni körmaydi, şuning uçun **Qönğiroqlar jurnali** ni har kuni köring. Robot band paytida qönğiroq qilgan mijoz
+haqida esa xabar ham, jurnalda yozuv ham bölmaydi: operatorda yönaltirişni yoqing (pastdagi röyxat).
 
 ## Çeklovlar va narx
 

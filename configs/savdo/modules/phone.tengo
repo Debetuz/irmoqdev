@@ -41,11 +41,22 @@ digits := func(s) {
 	return out
 }
 
-// same_number - oxirgi 9 raqam teng (+998 90 123 45 67 va 901234567).
+// full - raqam davlat kodi bilan: 901234567, 8 90 123 45 67 va 00998901234567 - hammasi 998901234567. Rossiyaning 8 bilan
+// boşlanadigan raqami 7 bilan yoziladi.
+full := func(s) {
+	d := digits(s)
+	if text.has_prefix(d, "00") { d = d[2:] }
+	if len(d) == 9 { return "998" + d }
+	if len(d) == 10 && (d[:1] == "8" || d[:1] == "0") { return "998" + d[1:] }
+	if len(d) == 11 && d[:1] == "8" { return "7" + d[1:] }
+	return d
+}
+
+// same_number - bitta raqam (yoziliş farqi hisobga olinmaydi). Oxirgi 9 xona yetmaydi: +7 990 123 45 67 va +998 90 123 45 67
+// boşqa odamlar.
 same_number := func(a, b) {
-	x := digits(a)
-	y := digits(b)
-	return len(x) >= 9 && len(y) >= 9 && x[len(x)-9:] == y[len(y)-9:]
+	x := full(a)
+	return len(x) >= 11 && x == full(b)
 }
 
 // customers - raqami mos, öçirilmagan kontragentlar (umumiy "yangi mijoz" hisobga olinmaydi). LIKE - kiçraytiriş uçun:
@@ -62,9 +73,12 @@ customers := func(query, phone) {
 	return found
 }
 
-// setup - sotiş uçun sozlama: asosiy narx turi va ombor (asosiysi, u tanlanmagan bölsa yagonasi). Yetişmasa {problem}.
+// setup - sotiş uçun sozlama: asosiy narx turi, ombor (asosiysi, u tanlanmagan bölsa yagonasi) va taşkilot. Yetişmasa {problem}.
 setup := func(query, constants) {
 	if blank(constants.main_price_type) { return {problem: "Асосий нарх тури танланмаган: Созламалар -> Умумий созламалар -> Асосий нарх тури"} }
+	t := query.run("SELECT t.base AS base FROM Catalog.PriceTypes AS t WHERE t.id = &Id", {Id: constants.main_price_type})
+	// Hisoblanadigan turda narx saqlanmaydi: robot har tovarga "narxi yöq" derdi.
+	if len(t) > 0 && !blank(t[0].base) { return {problem: "Асосий нарх тури ҳисобланадиган тур: Созламалар -> Умумий созламалар да қўлда белгиланадиган нарх турини танланг"} }
 	sql := "SELECT w.id AS id, w.org AS org FROM Catalog.Warehouses AS w WHERE w.deleted = FALSE"
 	found := []
 	if blank(constants.main_warehouse) {
@@ -75,6 +89,7 @@ setup := func(query, constants) {
 	if len(found) != 1 { return {problem: "Асосий омбор танланмаган: Созламалар -> Умумий созламалар -> Асосий омбор"} }
 	org := constants.main_organization
 	if constants.use_organizations == true && !blank(found[0].org) { org = found[0].org }
+	if blank(org) { return {problem: "Асосий ташкилот танланмаган: Созламалар -> Умумий созламалар -> Асосий ташкилот"} }
 	return {warehouse: found[0].id, org: org, price_type: constants.main_price_type}
 }
 
@@ -104,16 +119,15 @@ prices := func(query, decimal, type, ids) {
 }
 
 // free - böş qoldiq: ombordagi qoldiq minus xaridor buyurtmalari rezervi (buyurtma ötkazilişidagi tekşiruv bilan bir xil).
+// Ikkalasi bitta sörovda: orada sotuv ötsa ham bir lahzadan olinadi. Xarakteristikali qoldiq qöşilmaydi: qoralama qatorida
+// xarakteristika yöq, şuning uçun uni (masalan öçirilgan xarakteristikaniki bölsa) sotib bölmaydi.
 free := func(query, decimal, shop, item) {
-	cond := "item = &I AND warehouse = &W"
-	args := {I: item, W: shop.warehouse}
-	if !blank(shop.org) {
-		cond += " AND org = &O"
-		args.O = shop.org
-	}
 	q := decimal("0")
-	for r in query.run("SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, " + cond + ") AS s", args) { q = q + r.q }
-	for r in query.run("SELECT s.quantity_balance AS q FROM Register.Reserves.Balance(NULL, " + cond + ") AS s", args) { q = q - r.q }
+	for r in query.run(`SELECT x.q AS q FROM (
+  SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, item = &I AND warehouse = &W AND org = &O) AS s WHERE s.variant IS NULL
+  UNION ALL
+  SELECT -r.quantity_balance FROM Register.Reserves.Balance(NULL, item = &I AND warehouse = &W AND org = &O) AS r WHERE r.variant IS NULL
+) AS x`, {I: item, W: shop.warehouse, O: shop.org}) { q = q + r.q }
 	if q < decimal("0") { return decimal("0") }
 	return q
 }
@@ -224,7 +238,14 @@ quote := func(query, constants, decimal, shop, asked) {
 	return {rows: rows, total: total, ready: ready}
 }
 
+// seller_needed - robot bu qatorda "sotuvçi aytadi" deydi: narxi yöq yoki xarakteristikani tanlaş kerak.
+seller_needed := func(rows) {
+	for r in rows { if r.problem == "no_price" || r.problem == "needs_seller" { return true } }
+	return false
+}
+
 // reply_rows - quote natijasi SI ga: nom, miqdor, narx, summa va muammo. ref - call.ref (bazadagi id SI ga bormaydi).
+// Nom qisqartiriladi: 50 ta uzun nomli qator platforma çegarasidan (24 KB) oşib ketardi.
 reply_rows := func(ref, quoted) {
 	out := []
 	for r in quoted {
@@ -232,7 +253,7 @@ reply_rows := func(ref, quoted) {
 			out = append(out, {problem: r.problem})
 			continue
 		}
-		line := {item: ref("Catalog.Items", r.item), name: r.title, unit: r.unit, quantity: string(r.quantity)}
+		line := {item: ref("Catalog.Items", r.item), name: cut(r.title, 80), unit: r.unit, quantity: string(r.quantity)}
 		for k in ["price", "amount", "available"] { if !is_undefined(r[k]) { line[k] = string(r[k]) } }
 		if !is_undefined(r.problem) { line.problem = r.problem }
 		out = append(out, line)
@@ -240,17 +261,24 @@ reply_rows := func(ref, quoted) {
 	return out
 }
 
-// offer_of - platforma saqlaydigan taklif: yoziş asbobi aynan şuni oladi va qayta hisoblab solişturadi.
-offer_of := func(q) {
+// offer_of - platforma saqlaydigan taklif: yoziş asbobi aynan şuni oladi va qayta hisoblab solişturadi. terms - sonlardan
+// taşqari şart: ombor, taşkilot, narx turi va birliklar (2 qop va 2 dona - boşqa taklif).
+offer_of := func(q, shop) {
 	rows := []
-	for r in q.rows { rows = append(rows, {item: r.item, quantity: string(r.quantity), price: string(r.price), amount: string(r.amount)}) }
-	return {rows: rows, total: string(q.total)}
+	terms := [shop.warehouse, shop.org, shop.price_type]
+	for r in q.rows {
+		rows = append(rows, {item: r.item, quantity: string(r.quantity), price: string(r.price), amount: string(r.amount)})
+		terms = append(terms, r.unit)
+	}
+	return {rows: rows, total: string(q.total), terms: text.join(terms, "|")}
 }
 
 // same_offer - hozirgi hisob mijozga aytilgan taklif bilan bir xilmi.
-same_offer := func(q, offered) {
+same_offer := func(q, shop, offered) {
 	if !q.ready || string(q.total) != offered.total || len(q.rows) != len(offered.rows) { return false }
-	for i, r in offer_of(q).rows {
+	now := offer_of(q, shop)
+	if now.terms != offered.terms { return false }
+	for i, r in now.rows {
 		o := offered.rows[i]
 		if r.item != o.item || r.quantity != o.quantity || r.price != o.price || r.amount != o.amount { return false }
 	}
@@ -258,4 +286,4 @@ same_offer := func(q, offered) {
 }
 
 export {shared: shared, cut: cut, digits: digits, same_number: same_number, customers: customers, setup: setup,
-	items: items, find: find, quote: quote, reply_rows: reply_rows, offer_of: offer_of, same_offer: same_offer}
+	items: items, find: find, quote: quote, seller_needed: seller_needed, reply_rows: reply_rows, offer_of: offer_of, same_offer: same_offer}

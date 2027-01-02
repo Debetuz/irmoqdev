@@ -64,8 +64,8 @@ script_inline: |
     // call.orders da yangi kontragent ham böladi: faqat hujjatlar. Sinov qönğirog'ida platforma bu hodisani çaqirmaydi.
     for o in call.orders {
       if o.document == "CustomerOrder" {
-        who := call.phone == "" ? "яширин рақам" : call.phone
-        notify("*", "Телефон роботи: янги буюртма қораламаси (" + who + "). Текшириб ўтказинг ва мижозга қўнғироқ қилинг", link.form("Document.CustomerOrder", o.id))
+        // Hamma oçiq oynaga boradi, şuning uçun mijoz raqami yöq: u buyurtma izohida, uni huquqi bor xodim köradi.
+        notify("*", "Телефон роботи: янги буюртма қораламаси. Текшириб ўтказинг ва мижозга қўнғироқ қилинг", link.form("Document.CustomerOrder", o.id))
       }
     }
   }

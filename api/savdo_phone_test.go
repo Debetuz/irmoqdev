@@ -35,7 +35,7 @@ type savdoPhone struct {
 // newSavdoPhone - böş Savdo bazasi va telefon liniyasi sozlamasi (tovarsiz).
 func newSavdoPhone(t *testing.T, pg bool) *savdoPhone {
 	t.Helper()
-	b := &phoneBench{t: t, ai: livetest.New(t), line: &phoneLine{def: "sales", told: map[string]time.Time{}}}
+	b := &phoneBench{t: t, ai: livetest.New(t), line: benchLine()}
 	mod := func(s *Server) {
 		b.srv = s
 		s.SecretFile = t.TempDir() + "/secret.key"
@@ -355,7 +355,8 @@ func TestSavdoPhone_Order(t *testing.T) {
 			t.Fatalf("ötkaziş: %d %v", resp.StatusCode, b)
 		}
 		notes := phoneNotes(sub.ch)
-		if len(notes) != 1 || !strings.Contains(notes[0], "+998901234567") || !strings.Contains(notes[0], "#/") || !strings.Contains(notes[0], docID) {
+		// Xabar hamma oçiq oynaga boradi: mijoz raqami unda yöq, u buyurtma izohida (huquqi bor xodim köradi).
+		if len(notes) != 1 || strings.Contains(notes[0], "901234567") || !strings.Contains(notes[0], "#/") || !strings.Contains(notes[0], docID) {
 			t.Fatalf("xabar: %v", notes)
 		}
 	})
@@ -449,6 +450,21 @@ func TestSavdoPhone_Known(t *testing.T) {
 		}
 		c.end(sip.EndCaller)
 	})
+}
+
+// TestSavdoPhone_Country - boşqa davlat raqamining oxirgi 9 xonasi bir xil bölsa ham bu boşqa odam; öz davlatimiz
+// raqami kodli ham, kodsiz ham taniladi.
+func TestSavdoPhone_Country(t *testing.T) {
+	s := newSavdoPhone(t, false).shop()
+	s.customer("Салимжон", "+998 90 123-45-67", nil)
+	s.customer("Иван", "8 (990) 765-43-21", nil)
+	for number, known := range map[string]bool{"+79901234567": false, "+998901234567": true, "901234567": true, "00998901234567": true, "+79907654321": true, "+998907654321": false} {
+		c, setup := s.talk(number)
+		if strings.Contains(setup, "CUSTOMER: recognized") != known {
+			t.Errorf("%s: tanildi=%v, kutilgan %v", number, !known, known)
+		}
+		c.end(sip.EndCaller)
+	}
 }
 
 // TestSavdoPhone_Strangers - notanişlar va yaşirin raqam: hammasiga bitta umumiy kontragent, maʼlumot izohda.
@@ -600,6 +616,90 @@ func TestSavdoPhone_Problems(t *testing.T) {
 	})
 }
 
+// TestSavdoPhone_OldVariant - öçirilgan xarakteristikada qolgan qoldiq sotilmaydi: buyurtma qatori uni körsata olmaydi.
+func TestSavdoPhone_OldVariant(t *testing.T) {
+	forBothBases(t, func(t *testing.T, pg bool) {
+		s := newSavdoPhone(t, pg).shop()
+		s.set(map[string]any{"use_variants": true})
+		paint := s.create("catalogs/Items", map[string]any{"title": "Бўёқ", "sku": "B-1", "unit": s.piece})
+		s.price(paint, "30000", "", "2026-01-01T00:00:00Z")
+		white := s.create("catalogs/ItemVariants", map[string]any{"owner": paint, "title": "Оқ"})
+		s.post("Purchase", map[string]any{"supplier": s.supplier, "warehouse": s.wh},
+			[]map[string]any{{"item": paint, "variant": white, "quantity": "5", "price": "1000", "amount": "5000"}}, "2026-01-02T09:00:00Z")
+		s.markDeleted("ItemVariants", white)
+		c, _ := s.talk("+998901234567")
+		if x := c.find("бўёқ"); x["in_stock"] != false {
+			t.Fatalf("izlaş: %v", x)
+		}
+		if q := c.quote("бўёқ", "1"); !slices.Equal(c.problems(q), []string{"not_enough"}) {
+			t.Fatalf("hisob: %v", q)
+		}
+		c.end(sip.EndCaller)
+	})
+}
+
+// TestSavdoPhone_LongNames - eng köp qator va eng uzun nomlar: hisob javobi platforma çegarasiga sig'adi.
+func TestSavdoPhone_LongNames(t *testing.T) {
+	s := newSavdoPhone(t, false).shop()
+	var lines, rows []map[string]any
+	for i := range phoneMaxRows {
+		id := s.create("catalogs/Items", map[string]any{"title": fmt.Sprintf("Узун%02d ", i) + strings.Repeat("ж", 190), "sku": fmt.Sprint("L", i), "unit": s.piece})
+		lines = append(lines, map[string]any{"item": id, "price": "123456789.50"})
+		rows = append(rows, map[string]any{"item": id, "quantity": "1000", "price": "1", "amount": "1000"})
+	}
+	s.post("PriceSetup", map[string]any{}, lines, "2026-01-01T00:00:00Z")
+	s.post("Purchase", map[string]any{"supplier": s.supplier, "warehouse": s.wh}, rows, "2026-01-02T09:00:00Z")
+	c, _ := s.talk("+998901234567")
+	var asked []string
+	for i := range phoneMaxRows {
+		asked = append(asked, fmt.Sprintf("узун%02d", i), "999")
+	}
+	if q := c.quote(asked...); q["ready"] != true {
+		t.Fatalf("hisob: %.300v", q)
+	}
+	c.end(sip.EndCaller)
+}
+
+// TestSavdoPhone_Callback - robot "sotuvçi aytadi" deydigan hollarda (narxsiz tovar, sozlama buzilgan) xodimga xabar boradi.
+func TestSavdoPhone_Callback(t *testing.T) {
+	s := newSavdoPhone(t, false).shop()
+	s.create("catalogs/Items", map[string]any{"title": "Қум", "sku": "Q-1", "unit": s.unit})
+	notices := s.notices()
+	c, _ := s.talk("+998901234567")
+	c.find("қум")
+	c.end(sip.EndCaller)
+	if got := notices(); len(got) != 1 || !strings.Contains(got[0], "+998901234567") {
+		t.Fatalf("narxsiz tovar: %v", got)
+	}
+	c, _ = s.talk("+998907654321")
+	c.find("цемент")
+	s.set(map[string]any{"main_price_type": nil})
+	refused(t, "sozlama buzilgan", c.tool("PhoneFind", map[string]any{"text": "цемент"}))
+	c.end(sip.EndCaller)
+	if got := notices(); len(got) != 1 || !strings.Contains(got[0], "+998907654321") {
+		t.Fatalf("sozlama buzilgan: %v", got)
+	}
+}
+
+// TestSavdoPhone_UnitChanged - rozilikdan keyin tovar birligi almaşdi: son bir xil, maʼnosi boşqa.
+func TestSavdoPhone_UnitChanged(t *testing.T) {
+	s := newSavdoPhone(t, false).shop()
+	c, _ := s.talk("+998901234567")
+	c.quote("цемент", "2")
+	c.agree()
+	if resp, b := doJSON(t, http.MethodPut, s.api+"/catalogs/Items/"+s.cement, map[string]any{"title": "Цемент М400", "sku": "C-1", "unit": s.piece, "version": 1}); resp.StatusCode >= 300 {
+		t.Fatalf("%d %v", resp.StatusCode, b)
+	}
+	r := c.tool("PhoneOrder", map[string]any{})
+	refused(t, "birlik almaşdi", r)
+	if rows, _ := r["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["unit"] != "дона" || len(s.phoneOrders()) != 0 {
+		t.Fatalf("%v", r)
+	}
+	c.agree()
+	c.save(map[string]any{})
+	c.end(sip.EndCaller)
+}
+
 // TestSavdoPhone_Changed - taklifdan keyin narx yoki qoldiq özgardi: heç narsa yozilmaydi, yangi summa aytiladi.
 func TestSavdoPhone_Changed(t *testing.T) {
 	forBothBases(t, func(t *testing.T, pg bool) {
@@ -660,6 +760,13 @@ func TestSavdoPhone_Refuse(t *testing.T) {
 	refuse("Товарлар йўқ")
 	s.create("catalogs/Warehouses", map[string]any{"title": "Икки"})
 	refuse("Асосий омбор")
+	org := s.constant("main_organization")
+	s.set(map[string]any{"main_warehouse": s.create("catalogs/Warehouses", map[string]any{"title": "Уч"}), "main_organization": nil})
+	refuse("Асосий ташкилот")
+	// Hisoblanadigan narx turida saqlangan narx yöq: robot har tovarga "narxi yöq" derdi.
+	vip := s.create("catalogs/PriceTypes", map[string]any{"title": "VIP", "base": s.priceType, "percent": "-10"})
+	s.set(map[string]any{"main_organization": org, "use_price_types": true, "main_price_type": vip})
+	refuse("ҳисобланадиган")
 	s.set(map[string]any{"main_price_type": nil})
 	refuse("Асосий нарх тури")
 }
@@ -779,7 +886,7 @@ func TestSavdoPhone_Role(t *testing.T) {
 		check(metadata.PermProcessors, n)
 	}
 	slices.Sort(got)
-	want := []string{"catalogs.Counterparties:read", "catalogs.Counterparties:write", "catalogs.ItemVariants:read", "catalogs.Items:read", "catalogs.Units:read",
+	want := []string{"catalogs.Counterparties:read", "catalogs.Counterparties:write", "catalogs.ItemVariants:read", "catalogs.Items:read", "catalogs.PriceTypes:read", "catalogs.Units:read",
 		"catalogs.Warehouses:read", "documents.CustomerOrder:write", "info_registers.Prices:read", "registers.Reserves:read", "registers.Stock:read"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("huquqlar: %v", got)

@@ -10,6 +10,7 @@ permissions:
     Units: [read]
     ItemVariants: [read]
     Warehouses: [read]
+    PriceTypes: [read]
     Counterparties: [read, write]   # raqam böyiça tanib oliş; yoziladigani faqat umumiy "Телефон: янги мижоз"
   documents:
     CustomerOrder: [write]   # faqat yangi qoralama; öqiy olmaydi

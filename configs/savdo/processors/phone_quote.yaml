@@ -6,7 +6,8 @@ synonyms: {ru: "Телефонный робот: расчёт", uz-Cyrl: "Тел
 script_inline: |
   phone := import("phone")
   shop := phone.setup(query, constants)
-  if !is_undefined(shop.problem) { reject("the shop is not set up; say that the seller will call back") }
+  if !is_undefined(shop.problem) { call.callback(); reject("the shop is not set up; say that the seller will call back") }
   q := phone.quote(query, constants, decimal, shop, call.rows)
   call.reply({rows: phone.reply_rows(call.ref, q.rows), total: string(q.total), ready: q.ready})
-  if q.ready { call.offer(phone.offer_of(q)) }
+  if phone.seller_needed(q.rows) { call.callback() }
+  if q.ready { call.offer(phone.offer_of(q, shop)) }
