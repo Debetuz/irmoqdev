@@ -108,6 +108,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Kassada "Tozalaş" tugmasidan "(Esc)" olindi: Esc çekni tozalamaydi, faqat qidiruvga ötkazadi (O194)
 - Yopiq davrdagi hujjat oçilganda "davr yopilgan" deb aytiladi, ötkazilgani faqat köriladi; ilgari u tahrirlanadigan körinib, rad etiş saqlaşda
   çiqardi. API: hujjat javobida `period_lock` (O195)
+- "Из 1С" va "Синхронизировать с 1С" tugmalari 1C ulanişi sozlanmagan bazada körsatilmaydi; bitta manbali hujjatda tugma matni tanlangan tilda (O196)
 
 ## 0.70.0 (2027-01-02)
 

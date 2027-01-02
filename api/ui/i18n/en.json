@@ -837,6 +837,7 @@
   "onec.sync_warnings": "Warnings ({n}):",
   "onec.sync_more": "and {n} more",
   "onec.fill_button": "From 1C: {object}",
+  "onec.fill_short": "From 1C",
   "onec.fill_title": "Fill from 1C: {object}",
   "onec.fill_hint": "Select a 1C document - a new \"{doc}\" will be filled from it. Nothing is saved until you press Save.",
   "onec.fill_number": "Document number",

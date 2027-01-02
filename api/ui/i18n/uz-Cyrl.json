@@ -837,6 +837,7 @@
   "onec.sync_warnings": "Огоҳлантиришлар ({n}):",
   "onec.sync_more": "яна {n} та",
   "onec.fill_button": "1С дан: {object}",
+  "onec.fill_short": "1С дан",
   "onec.fill_title": "1С дан тўлдириш: {object}",
   "onec.fill_hint": "1С ҳужжатини танланг - у бўйича янги «{doc}» тўлдирилади. «Сақлаш» босилмагунча ҳеч нарса ёзилмайди.",
   "onec.fill_number": "Ҳужжат рақами",

@@ -837,6 +837,7 @@
   "onec.sync_warnings": "Предупреждения ({n}):",
   "onec.sync_more": "и еще {n}",
   "onec.fill_button": "Из 1С: {object}",
+  "onec.fill_short": "Из 1С",
   "onec.fill_title": "Заполнить из 1С: {object}",
   "onec.fill_hint": "Выберите документ 1С - по нему будет заполнен новый документ «{doc}». Ничего не записывается, пока вы не нажмёте «Записать».",
   "onec.fill_number": "Номер документа",

@@ -241,10 +241,13 @@ func (o *oneCReader) Get(source, entity, key, expand string) (map[string]interfa
 	return m, err
 }
 
-func oneCSourcesMeta(list []metadata.OneCSourceDef) []map[string]any {
+// oneCSourcesMeta - ulanişlar nomi; configured (O196) - manzili kiritilgan: kiritilmaguniça UI 1C tugmalarini körsatmaydi. Sozlama
+// öqilmasa tugma qoladi, sababini amalning özi aytadi.
+func (s *Server) oneCSourcesMeta(ctx context.Context, list []metadata.OneCSourceDef) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
-	for _, s := range list {
-		out = append(out, map[string]any{"name": s.Name, "synonyms": synJSON(s.Synonyms)})
+	for _, src := range list {
+		cfg, err := s.oneCConfig(ctx, src.Name)
+		out = append(out, map[string]any{"name": src.Name, "synonyms": synJSON(src.Synonyms), "configured": err != nil || cfg.URL != ""})
 	}
 	return out
 }

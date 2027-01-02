@@ -535,6 +535,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O195 (2027-01-02). Yopiq davrdagi hujjat: `GET /documents/{nom}/{id}` javobida `period_lock` (`date`, `role` - foydalanuvçi rolining öz sanasi), formada
   "davr yopilgan" belgisi. Ötkazilgan hujjat faqat köriladi (saqlaş, bekor qiliş, belgilaş tugmalari yöq), qoralamada nima mumkinligi aytiladi; davrni yopgan
   hujjatning özida belgi yöq. Testlar: `TestDocumentView_PeriodLock`, `TestUI_PeriodLockMark`.
+- [x] O196 (2027-01-02). 1C tugmalari ("Из 1С", sinxronlaş) ulaniş manzili kiritilmaguniça yaşirin: metadata `onec_sources[].configured`, sozlama saqlangaç
+  tugmalar darhol çiqadi. Bitta manba bölsa tugmada 1C obyektining ruscha nomi yozilmaydi (maslahat matnida bor). Testlar:
+  `TestUI_OneCButtonsHiddenUntilConnected`, `TestSQLite_OneCSettingsAndCheck`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

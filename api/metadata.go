@@ -531,17 +531,17 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"number_groups": metadata.AppNumberGroups, "number_decimals": metadata.AppNumberDecimals, "number_zeros_values": metadata.AppNumberZeros,
 			"nav_style": s.reg().UI().NavStyle, "nav_styles": metadata.AppNavStyles, // 2026-12-07: sidebar | popover
 			"density": s.reg().UI().Density, "densities": metadata.AppDensities, "form_gap": s.reg().UI().FormGap, "form_gaps": metadata.AppFormGaps}, // 2026-12-08: normal | compact
-		"about":            s.aboutJSON(r, p),                              // B44: "Dastur haqida"
-		"constants":        fieldsJSON(constFields),                        // 2026-12-01
-		"features":         fst.features,                                   // 2026-12-12: "Еще больше возможностей" (opsiyalar va qiymati)
-		"feature_hidden":   hiddenRefs,                                     // öçiq opsiya yaşirgan, öqişga ruxsat bor havola nişonlari
-		"feature_sections": s.featureSectionsJSON(),                        // opsiya bölimlari sarlavhalari
-		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()),         // 2026-12-06: 1C ulanishlari (nomlari)
-		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()), // 2026-12-07: tashqi tizim manzillari (nomlari)
-		"mailboxes":        mailboxesMeta(s.reg().Mailboxes()),             // 2026-12-18: kiruvchi pochta qutilari (nomlari)
-		"http_endpoints":   httpEndpointsMeta(s.reg().HTTPEndpoints()),     // 2026-12-08: nomli tashqi HTTP manzillar
-		"telegram_bots":    telegramBotsMeta(s.reg().TelegramBots()),       // 2026-12-08: Telegram botlari (nom va vazifa)
-		"exchange_plans":   exchangePlansMeta(s.reg()),                     // 2026-12-07: almashuv rejalari (nomlari)
+		"about":            s.aboutJSON(r, p),                                     // B44: "Dastur haqida"
+		"constants":        fieldsJSON(constFields),                               // 2026-12-01
+		"features":         fst.features,                                          // 2026-12-12: "Еще больше возможностей" (opsiyalar va qiymati)
+		"feature_hidden":   hiddenRefs,                                            // öçiq opsiya yaşirgan, öqişga ruxsat bor havola nişonlari
+		"feature_sections": s.featureSectionsJSON(),                               // opsiya bölimlari sarlavhalari
+		"onec_sources":     s.oneCSourcesMeta(r.Context(), s.reg().OneCSources()), // 2026-12-06: 1C ulanishlari (nomlari)
+		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()),        // 2026-12-07: tashqi tizim manzillari (nomlari)
+		"mailboxes":        mailboxesMeta(s.reg().Mailboxes()),                    // 2026-12-18: kiruvchi pochta qutilari (nomlari)
+		"http_endpoints":   httpEndpointsMeta(s.reg().HTTPEndpoints()),            // 2026-12-08: nomli tashqi HTTP manzillar
+		"telegram_bots":    telegramBotsMeta(s.reg().TelegramBots()),              // 2026-12-08: Telegram botlari (nom va vazifa)
+		"exchange_plans":   exchangePlansMeta(s.reg()),                            // 2026-12-07: almashuv rejalari (nomlari)
 		"me":               me,
 		"help":             s.helpKeys(p), // B80: yordam matni bor obyektlar ("documents/Sale")
 		"help_index":       s.reg().Help[metadata.HelpIndexKey] != nil,

@@ -834,6 +834,7 @@
   "onec.sync_warnings": "Ogohlantirişlar ({n}):",
   "onec.sync_more": "yana {n} ta",
   "onec.fill_button": "1C dan: {object}",
+  "onec.fill_short": "1C dan",
   "onec.fill_title": "1C dan töldiriş: {object}",
   "onec.fill_hint": "1C hujjatini tanlang - u böyiça yangi «{doc}» töldiriladi. «Saqlaş» bosilmaguniça heç narsa yozilmaydi.",
   "onec.fill_number": "Hujjat raqami",

@@ -4202,7 +4202,7 @@ function catalogImportButton(cat) {
 // onecSyncButton - 1C bilan sinxronlash (2026-12-07, onec: e'loni): avval tekshirish (dry_run, hech narsa
 // yozilmaydi), keyin sinxronlash. Natija - har ma'lumotnoma bo'yicha sonlar va o'tkazib yuborilganlar sababi.
 function onecSyncButton(cat) {
-  if (!cat.onec) return null;
+  if (!cat.onec || !onecReady(cat.onec.source)) return null;
   return h("button", {
     type: "button", class: "btn",
     onclick: () => {
@@ -4252,16 +4252,17 @@ function onecSyncButton(cat) {
 // 1C'dan to'ldirish (2026-12-07, based_on: onec): hujjatlar ro'yxatida "Из 1С" tugmasi -> 1C hujjatlarini
 // tanlash oynasi -> qoralama (hech narsa saqlanmaydi) -> forma. Topilmagan elementlar formada (onecFillPanel).
 function onecFillButtons(doc) {
-  if (!doc.can_write || !(doc.onec_based_on || []).length) return null;
-  return doc.onec_based_on.map((src) => h("button", { type: "button", class: "btn", onclick: () => onecChooseDialog(doc, src) },
-    t("onec.fill_button", { object: onecObjectLabel(src.object) })));
+  const srcs = (doc.onec_based_on || []).filter((s) => onecReady(s.onec));
+  if (!doc.can_write || !srcs.length) return null;
+  return srcs.map((src) => h("button", { type: "button", class: "btn", title: onecObjectLabel(src.object), onclick: () => onecChooseDialog(doc, src) },
+    srcs.length > 1 ? t("onec.fill_button", { object: onecObjectLabel(src.object) }) : t("onec.fill_short")));
 }
 
 // 1C hujjatlarini ommaviy sinxronlash (2026-12-07, 5-bosqich): ro'yxatda "Синхронизировать с 1С" -> davr va
 // manba -> "Проверить" (hech narsa yozilmaydi; 1C da yo'q maydonlar uchun standart qiymatlar so'raladi) ->
 // "Синхронизировать" (yangi hujjatlar yaratiladi, ixtiyoriy - o'tkaziladi). Faqat `key` e'lon qilingan manbalar.
 function onecDocSyncButton(doc) {
-  const srcs = (doc.onec_based_on || []).filter((s) => s.key);
+  const srcs = (doc.onec_based_on || []).filter((s) => s.key && onecReady(s.onec));
   if (!doc.can_write || !srcs.length) return null;
   return h("button", { type: "button", class: "btn", onclick: () => onecDocSyncDialog(doc, srcs) }, t("onec.sync_button"));
 }
@@ -4377,6 +4378,9 @@ function onecDocSyncDialog(doc, srcs) {
   document.addEventListener("keydown", onKey);
   document.body.append(overlay);
 }
+
+// onecReady (O196) - ulaniş manzili kiritilgan; aks holda 1C tugmalari körsatilmaydi.
+const onecReady = (name) => (state.meta.onec_sources || []).some((s) => s.configured && s.name.toLowerCase() === String(name).toLowerCase());
 
 // onecObjectLabel - "Document_РеализацияТоваровУслуг" -> "Реализация товаров услуг" (1C nomi so'zlarga bo'linadi).
 function onecObjectLabel(obj) {
@@ -6185,6 +6189,8 @@ async function onecView() {
     };
     const store = async () => {
       const r = await api("PUT", `/api/v1/onec/sources/${enc(src.name)}`, body());
+      const known = (state.meta.onec_sources || []).find((s) => s.name === src.name);
+      if (known) known.configured = !!r.configured;
       pass.value = "";
       clear.checked = false;
       pass.placeholder = r.has_password ? t("onec.password_saved") : "";
