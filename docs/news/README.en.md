@@ -11,6 +11,19 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.73.1 (2027-01-02)
+
+This version has no new features, only fixes
+
+- The phone robot no longer records an order for a total the caller has not heard: if the calculation is late, it recalculates and says the new total
+- The phone robot no longer says an item with a color or size is out of stock when it is in the warehouse
+- Before the AI assistant sends a request to an address marked as changing data, the confirmation window now shows the payment amount too. If the amount changes after you confirm, nothing is sent
+- The program opens even if the WebView2 folder next to it is damaged: in Edge, Chrome or a regular browser
+
+**Before you update.** If the Launcher is open to the network and has no password, it can now be managed only on its own computer. To sign in from another one, first open 127.0.0.1 on that computer and set a password.
+
+Back up your database before updating.
+
 ## 0.73.0 (2027-01-02)
 
 - A Telegram broadcast can be written separately in each language: every customer gets the text in their own

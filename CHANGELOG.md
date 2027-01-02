@@ -5,7 +5,12 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.73.1 (2027-01-02)
+
+**Özgardi (yangilaşdan oldin qarang)**
+
+- **Parol qöyilmagan Launcher tarmoqdan boşqarilmaydi (O218).** Uni boşqa kompyuterdan parolsiz işlatgan bölsangiz, öz kompyuterida `http://127.0.0.1:<port>` ni oçib
+  parol qöying, keyin avvalgidek kiring.
 
 **Tuzatildi**
 

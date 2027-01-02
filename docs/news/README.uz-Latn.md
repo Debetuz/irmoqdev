@@ -11,6 +11,19 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.73.1 (2027-01-02)
+
+Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
+
+- Telefon roboti mijozga aytilmagan summa böyiça buyurtma yozmaydi: hisob keçiksa, qayta hisoblab, yangi summani aytadi
+- Telefon roboti rangi yoki ölçami bor tovar omborda turganda «qolmagan» demaydi
+- SI yordamçisi «maʼlumotni özgartiradi» belgisi bor manzilga sörov yuborişdan oldin tasdiq oynasida tölov summasi ham körinadi. Tasdiqdan keyin summa özgarsa, heç narsa yuborilmaydi
+- Dastur yonidagi WebView2 papkasi buzuq bölsa ham dastur oçiladi: Edge, Chrome yoki oddiy brauzerda
+
+**Yangilaşdan oldin qarang.** Tarmoqqa oçilgan Launcher'ga parol qöyilmagan bölsa, u endi faqat öz kompyuteridan boşqariladi. Boşqa kompyuterdan kiriş uçun avval öşa yerda 127.0.0.1 manzilini oçib, parol qöying.
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.73.0 (2027-01-02)
 
 - Telegram botdan ommaviy xabarni har tilda alohida yoziş mumkin: har mijozga öz tilidagi matn boradi
