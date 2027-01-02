@@ -17,8 +17,9 @@ func TestSQLite_Count(t *testing.T) {
 	ctx := context.Background()
 	table := CatalogTable("Warehouses")
 
-	for i := 0; i < 5; i++ {
-		seedCatalogRow(t, ctx, e, "Warehouses", newUUID(), map[string]any{"code": fmt.Sprintf("WH%d", i), "title": fmt.Sprintf("Ombor %d", i)})
+	firstID := newUUID()
+	for i, id := range []string{firstID, newUUID(), newUUID(), newUUID(), newUUID()} {
+		seedCatalogRow(t, ctx, e, "Warehouses", id, map[string]any{"code": fmt.Sprintf("WH%d", i), "title": fmt.Sprintf("Ombor %d", i)})
 	}
 	count := func(q storage.Query) int64 {
 		t.Helper()
@@ -42,6 +43,25 @@ func TestSQLite_Count(t *testing.T) {
 	}
 	if _, err := e.Count(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "yoq_ustun", Op: storage.OpEq, Value: 1}}}); err == nil {
 		t.Errorf("noma'lum ustun: xato kutilgan")
+	}
+
+	// CountFlags (O173) - bitta sörovda bir neça sanoq; filtr ham qöllanadi.
+	if err := e.Update(ctx, table, firstID, map[string]any{"deleted": true}, -1); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		where []storage.Condition
+		want  string
+	}{{nil, "[4 1]"}, {[]storage.Condition{{Column: "code", Op: storage.OpEq, Value: "WH2"}}, "[1 0]"}, {[]storage.Condition{{Column: "id", Op: storage.OpEq, Value: "bunday-id-yoq"}}, "[0 0]"}} {
+		n, err := e.CountFlags(ctx, storage.Query{Table: table, Where: tc.where}, map[string]bool{"deleted": false}, map[string]bool{"deleted": true})
+		if err != nil || fmt.Sprint(n) != tc.want {
+			t.Errorf("CountFlags %v: %v %v, kutilgan %s", tc.where, n, err, tc.want)
+		}
+	}
+	for _, set := range []map[string]bool{{"deleted = 1 --": true}, {}} {
+		if _, err := e.CountFlags(ctx, storage.Query{Table: table}, set); err == nil {
+			t.Errorf("CountFlags notöğri tuzilmani qabul qildi: %v", set)
+		}
 	}
 }
 

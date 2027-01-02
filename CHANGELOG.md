@@ -67,6 +67,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sotuvda xaridor böyiça röyxat 18,5 ms örniga 2,1 ms, sanagiçlari 45 ms örniga 1,1 ms.
 - **Katta SQLite bazasida hujjatlar röyxati darhol oçiladi (O172).** Röyxatning birinçi sahifasi uçun baza hamma hujjatni öqib saralardi:   57 000
   sotuvda 128 ms. Endi sana indeksi işlaydi - 2 ms.
+- Hujjatlar röyxati tepasidagi sanagiçlar bitta sörovda hisoblanadi: 57 000 sotuvda 44 ms örniga 18 ms (O173).
 
 ## 0.70.0 (2027-01-02)
 

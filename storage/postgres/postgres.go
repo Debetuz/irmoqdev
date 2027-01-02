@@ -520,6 +520,34 @@ func (e *Engine) countOn(ctx context.Context, conn execQuerier, q storage.Query)
 	return n, nil
 }
 
+// CountFlags - storage.FlagCounter.
+func (e *Engine) CountFlags(ctx context.Context, q storage.Query, sets ...map[string]bool) ([]int64, error) {
+	whereClause, args, err := buildWhere(q.Where)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: CountFlags: %w", err)
+	}
+	list, err := storage.CountFlagsSQL("TRUE", "FALSE", sets)
+	if err != nil {
+		return nil, err
+	}
+	query := "SELECT " + list + " FROM " + q.Table
+	if whereClause != "" {
+		query += " WHERE " + whereClause
+	}
+	out := make([]int64, len(sets))
+	dest := make([]any, len(sets))
+	for i := range out {
+		dest[i] = &out[i]
+	}
+	if err := e.db.QueryRowContext(ctx, query, args...).Scan(dest...); err != nil {
+		if err = translateError(err); nothingMatches(q.Where, err) {
+			return make([]int64, len(sets)), nil
+		}
+		return nil, err
+	}
+	return out, nil
+}
+
 // noSuchDim - o'lchov filtri (tenglik) qiymati UUID emas: bunday kalit bo'lishi mumkin emas, natija bo'sh (SQLite kabi).
 func noSuchDim(filter map[string]any, err error) bool {
 	var ie *storage.IDError

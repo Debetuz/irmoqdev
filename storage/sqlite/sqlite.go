@@ -877,6 +877,35 @@ func (e *Engine) countOn(ctx context.Context, conn execQuerier, q storage.Query)
 	return n, nil
 }
 
+// CountFlags - storage.FlagCounter.
+func (e *Engine) CountFlags(ctx context.Context, q storage.Query, sets ...map[string]bool) ([]int64, error) {
+	cols, err := e.tableColumns(ctx, e.db, q.Table)
+	if err != nil {
+		return nil, err
+	}
+	whereClause, args, err := buildWhere(q.Table, cols, q.Where)
+	if err != nil {
+		return nil, err
+	}
+	list, err := storage.CountFlagsSQL("1", "0", sets)
+	if err != nil {
+		return nil, err
+	}
+	query := "SELECT " + list + " FROM " + q.Table
+	if whereClause != "" {
+		query += " WHERE " + whereClause
+	}
+	out := make([]int64, len(sets))
+	dest := make([]any, len(sets))
+	for i := range out {
+		dest[i] = &out[i]
+	}
+	if err := e.db.QueryRowContext(ctx, query, args...).Scan(dest...); err != nil {
+		return nil, translateError(err)
+	}
+	return out, nil
+}
+
 func scanRecords(rows *sql.Rows, table string) ([]storage.Record, error) {
 	cts, err := rows.ColumnTypes()
 	if err != nil {
