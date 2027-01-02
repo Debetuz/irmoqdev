@@ -74,12 +74,27 @@ func (p *principal) hiddenBy(group, object, action string) map[string]bool {
 	return hidden
 }
 
-// maskMap — yashirin maydonlarni javob xaritasidan olib tashlaydi.
-func maskMap(m map[string]any, hidden map[string]bool) map[string]any {
-	for f := range hidden {
-		delete(m, f)
+// maskMap — yashirin maydonlarni javob xaritasidan olib tashlaydi. Harfning katta-kiçikligi farq qilmaydi: hidden sxemadagi
+// nom (`purchasePrice`), baza esa ustun nomini kiçik harf bilan qaytaradi (O134).
+func maskMap[V any](m map[string]V, hidden map[string]bool) map[string]V {
+	if len(hidden) == 0 {
+		return m
+	}
+	for name := range m {
+		if hidden[name] || hiddenFold(hidden, name) {
+			delete(m, name)
+		}
 	}
 	return m
+}
+
+func hiddenFold(hidden map[string]bool, name string) bool {
+	for f := range hidden {
+		if strings.EqualFold(f, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) hiddenFor(r *http.Request, group, object string) map[string]bool {

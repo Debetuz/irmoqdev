@@ -31,6 +31,10 @@ dimensions:
     optional: true
 lock_order: [item, warehouse, batch_date, org, variant]
 lock_by: [item, warehouse]
+# Sotuv şu tovarning hamma partiyasini öqiydi: jamlanmasiz ötkaziş tarix bilan sekinlaşadi (tovarda 10 000 harakat, 5 qatorli
+# sotuv: SQLite 639 -> 27 ms, PostgreSQL 170 -> 28 ms; böş bazada farq yöq).
+totals:
+  enabled: true
 resources:
   - name: quantity
     non_negative: true

@@ -655,7 +655,8 @@ func TestConfigurator_WritersAreSerialized(t *testing.T) {
 	reads := map[string]bool{
 		"POST configurator/pack": true, "POST configurator/format": true, "POST configurator/query": true, "POST configurator/ai": true,
 		"POST configurator/check": true, "POST configurator/tests/{name}/run": true, "POST configurator/journals/{name}/preview": true,
-		"POST configurator/debug": true, "POST configurator/debug/{sid}/command": true, "POST configurator/debug/{sid}/eval": true,
+		"POST configurator/reports/{name}/preview": true,
+		"POST configurator/debug":                  true, "POST configurator/debug/{sid}/command": true, "POST configurator/debug/{sid}/eval": true,
 		"POST configurator/print-layout/{kind}/{name}": true, "POST configurator/print-preview/{kind}/{name}/{id}": true,
 	}
 	routes := regexp.MustCompile(`"(POST|PUT|DELETE) /api/v1/((?:configurator|ext-files|bi/objects/\{kind\}/\{name\}/publish)[^"]*)", s\.(\w+)\(`).FindAllStringSubmatch(string(src), -1)

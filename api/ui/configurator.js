@@ -1014,6 +1014,7 @@ async function loadTree() {
     state.tree = tree;
     state.meta = meta;
     state.files = files.files;
+    if (rd) rdApplied(); // ▶ dan keyin: köriş yangi sxemada
     renderTree();
     document.getElementById("play").classList.toggle("pending", !!tree.pending);
     setStatus(tree.pending ? t("cfg.schema_pending") : t("cfg.schema_version", { version: state.tree.version.slice(0, 12) }), "ok");
@@ -1917,21 +1918,23 @@ window.openRoleDesigner = openRoleDesigner;
 // configurator_report.go); YAML'ni server tuzadi va sxemani tekshiradi.
 // ---------------------------------------------------------------------------
 
-let rd = null; // {name, isNew, sources, p, dirty}
+// def, columns - saqlanmagan hisobotning taʼrifi va ustunlari, err - u nega saqlanmaydi, notApplied - ▶ kerak (rdDefine).
+let rd = null; // {name, isNew, sources, p, dirty, def, columns, colOrder, err, notApplied, body, note, pv}
 
 async function openReportDesigner(name) {
   const res = await dzGet(`/api/v1/configurator/reports/${enc(name)}`);
   if (!res) return;
   const cur = res.report;
   const p = cur
-    ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, filter_form: cur.filter_form || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null, drill: cur.drill || [] }
-    : { title: "", synonyms: null, column_synonyms: null, query: "", source: res.sources.length ? res.sources[0].ref : "", period: "", balances: false, fill_gaps: false, columns: [], group_by: [], totals: [], sort: [], format: [], chart: null };
+    ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, param_synonyms: cur.param_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, filter_form: cur.filter_form || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null, drill: (cur.drill || []).map((d) => ({ column: d.column, open: d.open, pairs: Object.entries(d.filter || {}) })) }
+    : { title: "", synonyms: null, column_synonyms: null, param_synonyms: null, query: "", source: res.sources.length ? res.sources[0].ref : "", period: "", balances: false, fill_gaps: false, columns: [], group_by: [], totals: [], sort: [], format: [], chart: null, drill: [] };
   if (p.query) p.source = RD_QUERY;
-  rd = { name, rev: res.rev, isNew: !cur, sources: res.sources, p, dirty: false };
+  rd = { name, rev: res.rev, isNew: !cur, sources: res.sources, targets: res.targets || [], p, dirty: false, note: el("p", { class: "err rd-note", hidden: true }) };
   $editorHost.hidden = true;
   document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
   $formDesigner.hidden = false;
   renderReportDesigner();
+  rdSoon(0);
 }
 
 // rdQueryEditor — hisobot konstruktoridagi so'rov matni uchun Monaco muharriri
@@ -1950,11 +1953,11 @@ function rdQueryBlockBody() {
         automaticLayout: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false,
       });
       rdQueryEditor.onDidChangeModelContent(() => {
-        if (rd) { rd.p.query = rdQueryEditor.getValue(); rd.dirty = true; }
+        if (rd) { rd.p.query = rdQueryEditor.getValue(); rdTouch(); }
       });
     }).catch(() => {
       const ta = el("textarea", { class: "rd-query", rows: "12", spellcheck: "false",
-        oninput: (ev) => { if (rd) { rd.p.query = ev.target.value; rd.dirty = true; } } }, rd ? rd.p.query : "");
+        oninput: (ev) => { if (rd) { rd.p.query = ev.target.value; rdTouch(); } } }, rd ? rd.p.query : "");
       rdQueryHost.replaceChildren(ta);
     });
   } else if (rdQueryEditor && rd && rdQueryEditor.getValue() !== rd.p.query) {
@@ -1977,12 +1980,16 @@ function closeReportDesigner() {
   designerClosed();
 }
 
-function rdDirty() { rd.dirty = true; renderReportDesigner(); }
+function rdTouch() { rd.dirty = true; rdSoon(); }
+
+function rdDirty() { rdTouch(); renderReportDesigner(); }
+
+// rdPicked - ustun tanlandi. Sörov ustunlari hali nomaʼlum bölsa nom qölda yozilyapti: qayta çizilsa fokus yöqoladi.
+function rdPicked() { if (rdIsQuery() && !rd.columns) rdTouch(); else rdDirty(); }
 
 // rdIsQuery — `query:` manbali hisobot (2026-09-23): ustunlar, guruhlash, jami va
 // tartib so'rov matnining O'ZIDA yoziladi, shuning uchun konstruktorda faqat matn +
-// taqdimot (format/chart) ko'rsatiladi; maydon nomlari qo'lda yoziladi (ustunlar
-// so'rov saqlanib, sxema qayta yuklanmaguncha ma'lum emas).
+// taqdimot (format/chart) ko'rsatiladi; ustunlar röyxati saqlanmagan matndan olinadi (rdDefine).
 const RD_QUERY = "(query)";
 
 function rdIsQuery() { return rd.p.source === RD_QUERY; }
@@ -2000,156 +2007,569 @@ function rdFieldList() {
   return s.fields;
 }
 
-function rdEffectiveColumns() {
+// rdCandidates - ustun bölişi mumkin bölgan nomlar, tanlanmagandagi tartibida (ReportDef.EffectiveColumns).
+function rdCandidates() {
   const p = rd.p;
-  if (p.columns.length) return p.columns;
-  if (p.group_by.length) return [...p.group_by.map((g) => g.split(":")[0]), ...p.totals];
-  return rdFieldList().map((f) => f.name);
+  const base = p.group_by.length ? [...p.group_by.map((g) => g.split(":")[0]), ...p.totals] : rdFieldList().map((f) => f.name);
+  return [...new Set([...base, ...(p.calculated || []).map((c) => c.name).filter(Boolean)])];
 }
 
-function rdChecks(title, hint, names, selected, onToggle) {
-  return el("div", { class: "rd-block" },
+function rdEffectiveColumns() { return rd.p.columns.length ? rd.p.columns : rdCandidates(); }
+
+// Nomlar (O121). rdOwn - ustun yoki parametrning öz nomi, rdLabel - röyxatlardagi «Nomi (nom)».
+function rdOwn(name) {
+  const calc = (rd.p.calculated || []).find((c) => c.name === name);
+  if (calc) return calc.synonyms || {};
+  const named = (list) => (list || []).find((f) => f.name === name);
+  const f = named(rdIsQuery() ? rd.columns : rdFieldList()) || named(rd.def && rd.def.filters);
+  return (f && f.synonyms) || {};
+}
+
+function rdLabel(name) {
+  const bare = name.split(":")[0];
+  const syn = { ...rdOwn(bare), ...rdOf(rd.p.column_synonyms, bare) };
+  const s = syn[i18n.lang] || syn.en;
+  return s && s !== bare ? `${s} (${name})` : name;
+}
+
+const rdLangs = () => i18n.languages.map((l) => l.tag);
+
+// rdNameInput - bitta tildagi nom. id - nomning manzili: ikkala jadvaldagi bir nom birga özgaradi; ph - böş bölsa körinadigani.
+function rdNameInput(id, lang, map, set, ph) {
+  const key = id + ":" + lang;
+  const input = el("input", { type: "text", "data-syn": key, lang, maxlength: 200, title: lang, value: (map && map[lang]) || "", placeholder: ph(),
+    oninput: () => {
+      set(lang, input.value);
+      for (const x of $formDesigner.querySelectorAll("input[data-syn]")) if (x !== input && x.dataset.syn === key) x.value = input.value;
+      rdPlaceholders(); // böş til «en» dagini ham körsatadi
+      rdTouch();
+    } });
+  input.rdPh = ph;
+  return input;
+}
+
+function rdPlaceholders() {
+  for (const x of $formDesigner.querySelectorAll("input[data-syn]")) x.placeholder = x.rdPh();
+}
+
+// rdShows - lang tili böş qolganda programmada körinadigani (lbl zanjiri: til -> en -> nom). own - öz nomlari, typed - şu
+// yerda yozilayotgani.
+function rdShows(lang, own, typed, name) {
+  return (own || {})[lang] || (lang !== "en" && (typed || {}).en) || (own || {}).en || name;
+}
+
+// rdOf - nomlar xaritasidagi öz kaliti: `constructor` degan ustun JavaScript'ning meros xossasini olmasin.
+const rdOf = (map, key) => (map && Object.hasOwn(map, key) ? map[key] : undefined);
+
+// rdSetName - p[kind][key][lang]; böş nom va böş xarita olib taşlanadi.
+function rdSetName(kind, key, lang, value) {
+  const all = rd.p[kind] || (rd.p[kind] = {}), m = Object.hasOwn(all, key) ? all[key] : (all[key] = {});
+  if (value) m[lang] = value; else delete m[lang];
+  if (!Object.keys(m).length) delete all[key];
+}
+
+// rdNameCells - ustun (kind "column_synonyms") yoki sörov parametri ("param_synonyms") nomining hamma tildagi katagi. Ifodaning
+// nomi özida turadi (calculated[i].synonyms).
+function rdNameCells(kind, name) {
+  const calc = kind === "column_synonyms" && !rdOf(rd.p.column_synonyms, name) && (rd.p.calculated || []).find((c) => c.name === name);
+  const ph = (lang) => () => {
+    const param = () => (((rd.def && rd.def.filters) || []).find((f) => f.name === name) || {}).synonyms || {};
+    const own = calc ? {} : kind === "param_synonyms" ? param() : rdOwn(name);
+    return rdShows(lang, own, calc ? calc.synonyms : rdOf(rd.p[kind], name), name);
+  };
+  return rdLangs().map((lang) => el("td", null, calc
+    ? rdNameInput("calculated:" + name, lang, calc.synonyms, (l, v) => {
+      const m = calc.synonyms || (calc.synonyms = {});
+      if (v) m[l] = v; else delete m[l];
+      if (!Object.keys(m).length) delete calc.synonyms;
+    }, ph(lang))
+    : rdNameInput(kind + ":" + name, lang, rdOf(rd.p[kind], name), (l, v) => rdSetName(kind, name, l, v), ph(lang))));
+}
+
+function rdNameTable(first, last, rows) {
+  return el("div", { class: "rd-names-wrap" }, el("table", { class: "rd-names" },
+    el("tr", null, first ? el("th", null, "") : null, el("th", null, t("cfg.rd.col_name")),
+      i18n.languages.map((l) => el("th", { title: l.name }, l.tag)), last ? el("th", null, "") : null),
+    rows));
+}
+
+function rdMoves(i, count, move) {
+  return el("td", { class: "rd-moves" },
+    el("button", { type: "button", class: "fd-mini", "data-move": "-1", title: t("cfg.up"), disabled: i === 0, onclick: () => move(-1) }, "↑"),
+    el("button", { type: "button", class: "fd-mini", "data-move": "1", title: t("cfg.down"), disabled: i === count - 1, onclick: () => move(1) }, "↓"));
+}
+
+// rdColumnsBlock - «Ustunlar»: körinişi, nomlari va tartibi. Sörov hisobotida ustunlar va tartib sörovning özida, bu yerda faqat
+// nomlar. Tartib tanlanmagandagidek bölsa columns yozilmaydi.
+function rdColumnsBlock() {
+  const p = rd.p, query = rdIsQuery();
+  const cands = query ? (rd.columns || []).map((f) => f.name) : rdCandidates();
+  const order = query ? cands : [...new Set([...(rd.colOrder || p.columns).filter((n) => cands.includes(n)), ...cands])];
+  const shown = new Set(p.columns.length ? p.columns.filter((n) => cands.includes(n)) : cands);
+  const set = (next, visible) => {
+    const columns = next.filter((n) => visible.has(n));
+    p.columns = columns.length === cands.length && columns.every((n, i) => n === cands[i]) ? [] : columns;
+    rd.colOrder = next;
+    rdDirty();
+  };
+  const rows = order.map((n, i) => el("tr", { "data-col": n },
+    query ? null : el("td", null, el("input", { type: "checkbox", checked: shown.has(n), disabled: shown.size === 1 && shown.has(n), title: t("cfg.rd.col_shown"),
+      onchange: (ev) => { const v = new Set(shown); if (ev.target.checked) v.add(n); else v.delete(n); set(order, v); } })),
+    el("td", null, el("code", null, n)),
+    rdNameCells("column_synonyms", n),
+    query ? null : rdMoves(i, order.length, (d) => { const next = order.slice(); [next[i], next[i + d]] = [next[i + d], next[i]]; set(next, shown); })));
+  // Yöqolgan ustun (yoki uning nomi) qizil bölib qoladi: özi öçib ketmaydi.
+  const known = new Set([...cands, ...(query ? [] : rdFieldList().map((f) => f.name))]);
+  const gone = query && !rd.columns ? [] : [...new Set([...(query ? [] : p.columns.filter((n) => !cands.includes(n))), ...Object.keys(p.column_synonyms || {}).filter((n) => !known.has(n))])];
+  for (const n of gone) {
+    rows.push(el("tr", { "data-col": n, class: "rd-stale" }, query ? null : el("td", null),
+      el("td", null, el("code", null, n)),
+      el("td", { colspan: rdLangs().length }, t("cfg.rd.col_gone")),
+      el("td", { class: "rd-moves" }, el("button", { type: "button", class: "fd-icon danger", onclick: () => {
+        p.columns = p.columns.filter((x) => x !== n);
+        if (p.column_synonyms) delete p.column_synonyms[n];
+        rdDirty();
+      } }, "×"))));
+  }
+  return el("div", { class: "rd-block", "data-rd": "columns" },
+    el("h3", null, t("cfg.rd.columns"), el("span", { class: "muted" }, " - " + t(query ? "cfg.rd.columns_query_hint" : "cfg.rd.columns_hint"))),
+    rows.length ? rdNameTable(!query, !query || gone.length > 0, rows) : el("span", { class: "muted" }, t("cfg.rd.no_fields")));
+}
+
+// rdKeepColumns - guruhlaş yoki jami özgardi: tanlangan ustunlar saqlanadi, yangisi oxiriga qöşiladi.
+function rdKeepColumns(before, grouped) {
+  const p = rd.p, after = rdCandidates();
+  if (!p.columns.length) return;
+  p.columns = grouped !== p.group_by.length > 0 ? [] : [...p.columns.filter((n) => after.includes(n)), ...after.filter((n) => !before.includes(n))];
+}
+
+// rdRenameCalc - ifoda nomi özgardi (name "" - öçirildi): tanlangan ustunlarda ham. Manba maydoni bilan bir xil nomga tegilmaydi.
+function rdRenameCalc(old, name) {
+  const p = rd.p, fields = rdFieldList().map((f) => f.name);
+  const mine = (n) => !!n && !fields.includes(n);
+  const rename = (list) => {
+    const out = list.map((n) => (n === old && mine(old) ? (mine(name) ? name : "") : n));
+    if (mine(name) && !out.includes(name)) out.push(name);
+    return out.filter(Boolean);
+  };
+  if (p.columns.length && (!mine(old) || p.columns.includes(old))) p.columns = rename(p.columns);
+  if (rd.colOrder) rd.colOrder = rename(rd.colOrder);
+  if (!name || !mine(old) || !mine(name)) return; // öçirilgan ustun havolasi qizil bölib qoladi
+  const to = (n) => (n === old ? name : n);
+  if (p.chart) {
+    if (p.chart.label) p.chart.label = to(p.chart.label);
+    if (p.chart.value) p.chart.value = to(p.chart.value);
+    for (const x of p.chart.series || []) x.value = to(x.value);
+  }
+  for (const d of p.drill) { d.column = to(d.column); d.pairs = d.pairs.map(([k, v]) => [k, to(v)]); }
+}
+
+function rdToggle(key, n) {
+  const p = rd.p, before = rdCandidates(), grouped = p.group_by.length > 0;
+  const i = p[key].indexOf(n);
+  if (i >= 0) p[key].splice(i, 1); else p[key].push(n);
+  rdKeepColumns(before, grouped);
+  rdDirty();
+}
+
+function rdChecks(kind, title, hint, names, selected) {
+  return el("div", { class: "rd-block", "data-rd": kind },
     el("h3", null, title, hint ? el("span", { class: "muted" }, " — " + hint) : null),
     el("div", { class: "rd-checks" }, names.length
       ? names.map((n) => el("label", { class: "rd-check" },
-        el("input", { type: "checkbox", ...(selected.includes(n) ? { checked: "" } : {}), onchange: () => onToggle(n) }), n))
+        el("input", { type: "checkbox", value: n, ...(selected.includes(n) ? { checked: "" } : {}), onchange: () => rdToggle(kind === "group" ? "group_by" : kind, n) }),
+        kind === "group" && selected.length > 1 && selected.includes(n) ? `${selected.indexOf(n) + 1}. ${rdLabel(n)}` : rdLabel(n)))
       : el("span", { class: "muted" }, t("cfg.rd.no_fields"))));
 }
 
-function rdSelect(options, value, onchange) {
+// Guruhlaş: decimal'dan taşqari; timestamp uçun davr variantlari (kun/oy/yil).
+function rdGroupBlock() {
+  const names = rdFieldList().filter((f) => f.type !== "decimal").flatMap((f) =>
+    f.type === "timestamp" ? [f.name, `${f.name}:day`, `${f.name}:month`, `${f.name}:year`] : [f.name]);
+  return rdChecks("group", t("cfg.rd.group"), t("cfg.rd.group_hint"), names, rd.p.group_by);
+}
+
+function rdTotalsBlock() {
+  return rdChecks("totals", t("cfg.rd.totals"), t("cfg.rd.totals_hint"), rdFieldList().filter(rdNumeric).map((f) => f.name), rd.p.totals);
+}
+
+function rdSortBlock() {
+  const p = rd.p;
+  return el("div", { class: "rd-block", "data-rd": "sort" }, el("h3", null, t("cfg.rd.sort")),
+    p.sort.map((s, i) => el("div", { class: "rd-row" },
+      rdPick(rdShown(false).all, s.field, (v) => { s.field = v; rdTouch(); }),
+      el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(s.desc ? { checked: "" } : {}), onchange: (ev) => { s.desc = ev.target.checked; rdTouch(); } }), t("cfg.rd.desc")),
+      el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.sort.splice(i, 1); rdDirty(); } }, "×"))),
+    el("button", { type: "button", class: "btn", onclick: () => { p.sort.push({ field: (rdFieldList()[0] || {}).name || "", desc: false }); rdDirty(); } }, t("cfg.rd.add_sort")));
+}
+
+function rdPivotBlock() {
+  const p = rd.p, groupBare = p.group_by.map((g) => g.split(":")[0]);
+  if (rdIsQuery() || !groupBare.length) return null;
+  return el("div", { class: "rd-block", "data-rd": "pivot" },
+    el("h3", null, t("cfg.rd.pivot")),
+    el("div", { class: "rd-row" },
+      el("span", { class: "muted" }, t("cfg.rd.pivot_field")),
+      rdSelect(["", ...groupBare], (p.pivot && p.pivot.field) || "", (v) => { p.pivot = v ? { field: v, value: (p.pivot && p.pivot.value) || p.totals[0] || "" } : null; rdDirty(); }, rdLabel),
+      p.pivot ? el("span", { class: "muted" }, t("cfg.rd.pivot_value")) : null,
+      p.pivot ? rdSelect(p.totals.length ? p.totals : [""], p.pivot.value, (v) => { p.pivot.value = v; rdTouch(); }, rdLabel) : null));
+}
+
+function rdSelect(options, value, onchange, label = (o) => o) {
   return el("select", { onchange: (ev) => onchange(ev.target.value) },
-    options.map((o) => el("option", { value: o, ...(o === value ? { selected: "" } : {}) }, o)));
+    options.map((o) => el("option", { value: o, ...(o === value ? { selected: "" } : {}) }, o && label(o))));
+}
+
+// rdPick - ustun tanlaş. Tanlangani röyxatda yöq bölsa (sörovdan olib taşlangan) u qizil bölib qoladi: özi öçib ketmaydi ham,
+// boşqasiga jimgina almaşmaydi ham.
+function rdPick(names, value, onchange) {
+  const gone = (v) => !!v && !names.includes(v);
+  const list = gone(value) || !value ? [value || "", ...names] : names;
+  const sel = el("select", { onchange: (ev) => { mark(); onchange(ev.target.value); } },
+    list.map((n) => el("option", { value: n, selected: n === (value || "") }, gone(n) ? n + " - " + t("cfg.rd.col_gone") : n && rdLabel(n))));
+  const mark = () => { const bad = gone(sel.value); sel.classList.toggle("rd-gone", bad); sel.title = bad ? t("cfg.rd.col_gone") : ""; };
+  mark();
+  return sel;
+}
+
+// rdColumnPick - sörov hisobotida ustunlar hali aniqlanmagan bölsa (sörov xato) nomi qölda yoziladi.
+function rdColumnPick(names, value, onchange) {
+  if (!rdIsQuery() || rd.columns) return rdPick(names, value, onchange);
+  return el("input", { type: "text", value: value || "", placeholder: t("cfg.rd.field_placeholder"), oninput: (ev) => onchange(ev.target.value) });
+}
+
+const rdNumeric = (f) => f.type === "int" || f.type === "decimal";
+
+// rdShown - diagramma va qoidalar uçun ustunlar: {all, numeric}. Manbali hisobotda qoida hisobotda körinmaydigan maydonga ham qöyiladi.
+function rdShown(chart) {
+  if (rdIsQuery()) { const c = rd.columns || []; return { all: c.map((f) => f.name), numeric: c.filter(rdNumeric).map((f) => f.name) }; }
+  const calcs = (rd.p.calculated || []).map((c) => c.name).filter(Boolean);
+  const fields = rdFieldList().concat(((rd.def && rd.def.filters) || []).filter((f) => f.name === "movement_kind"));
+  const eff = rdEffectiveColumns();
+  const uniq = (list) => [...new Set([...list.map((f) => f.name).filter((n) => !chart || eff.includes(n)), ...calcs])];
+  return { all: uniq(fields), numeric: uniq(fields.filter(rdNumeric)) };
+}
+
+function rdFormatBlock() {
+  const p = rd.p, { all, numeric } = rdShown(false);
+  const rows = p.format.map((f, i) => el("div", { class: "rd-row" },
+    rdColumnPick(all, f.field, (v) => { f.field = v; rdTouch(); }),
+    rdSelect(["eq", "ne", "lt", "le", "gt", "ge"], f.op, (v) => { f.op = v; rdTouch(); }),
+    el("input", { type: "text", value: f.value, placeholder: t("cfg.rd.value_placeholder"), oninput: (ev) => { f.value = ev.target.value; rdTouch(); } }),
+    rdSelect(["ok", "warn", "danger", "muted"], f.style, (v) => { f.style = v; rdTouch(); }),
+    el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.format.splice(i, 1); rdDirty(); } }, "×")));
+  return el("div", { class: "rd-block", "data-rd": "format" }, el("h3", null, t("cfg.rd.format")), rows,
+    el("button", { type: "button", class: "btn", onclick: () => { p.format.push({ field: numeric[0] || all[0] || "", op: "lt", value: "0", style: "danger" }); rdDirty(); } }, t("cfg.rd.add_rule")));
+}
+
+function rdChartBlock() {
+  const p = rd.p, { all, numeric } = rdShown(true), ch = p.chart, series = (ch && ch.series) || null;
+  const unused = () => numeric.filter((n) => !(series || [{ value: ch.value }]).some((x) => x.value === n));
+  const field = (key, ...control) => [el("span", { class: "muted" }, t(key)), ...control];
+  const label = () => field("cfg.rd.chart_label", rdColumnPick(all, ch.label, (v) => { ch.label = v; rdTouch(); }));
+  const addSeries = () => {
+    const first = series ? null : { value: ch.value, type: ch.type === "line" || ch.type === "area" ? ch.type : "bar", axis: "left" };
+    const value = unused()[0] || "";
+    if (first) { p.chart = { ...ch, type: first.type, series: [first] }; delete p.chart.value; }
+    p.chart.series.push({ value, type: "line", axis: "right" });
+    rdDirty();
+  };
+  const dropSeries = (i) => {
+    const [gone] = series.splice(i, 1);
+    if (!series.length) { p.chart = { ...ch, type: gone.type || ch.type || "bar", value: gone.value }; delete p.chart.series; delete p.chart.stacked; }
+    rdDirty();
+  };
+  const add = () => el("button", { type: "button", class: "btn", "data-series-add": "1",
+    disabled: (series || []).length >= RD_MAX_SERIES || (!unused().length && !(rdIsQuery() && !rd.columns)), onclick: addSeries }, t("cfg.rd.series_add"));
+  const yLabel = () => el("div", { class: "rd-row" }, field("cfg.rd.y_label",
+    el("input", { type: "text", "data-y-label": "1", value: ch.y_label || "", oninput: (ev) => { if (ev.target.value) ch.y_label = ev.target.value; else delete ch.y_label; rdTouch(); } })));
+  let body = null;
+  if (ch && !series) {
+    body = [el("div", { class: "rd-row" },
+      field("cfg.rd.chart_type", rdSelect(["bar", "line", "area", "pie"], ch.type || "bar", (v) => { ch.type = v; rdDirty(); }, rdChartType)),
+      label(),
+      field("cfg.rd.chart_value", rdColumnPick(numeric, ch.value, (v) => { ch.value = v; rdPicked(); })), add()),
+    ch.type === "area" || ch.y_label ? yLabel() : null];
+  } else if (ch) {
+    body = [el("div", { class: "rd-row" }, label()),
+      series.map((x, i) => el("div", { class: "rd-row", "data-series": String(i) },
+        field("cfg.rd.chart_value", rdColumnPick(numeric.filter((n) => n === x.value || !series.some((y) => y.value === n)), x.value, (v) => { x.value = v; rdPicked(); })),
+        field("cfg.rd.chart_type", rdSelect(["bar", "line", "area"], x.type || ch.type || "bar", (v) => { x.type = v; rdTouch(); }, rdChartType)),
+        field("cfg.rd.series_axis", rdSelect(["left", "right"], x.axis || "left", (v) => { x.axis = v; rdTouch(); }, (v) => t("cfg.rd.axis_" + v))),
+        el("button", { type: "button", class: "fd-icon danger", title: t("cfg.rd.remove"), onclick: () => dropSeries(i) }, "×"))),
+      el("div", { class: "rd-row" }, add(),
+        el("label", { class: "rd-check" }, el("input", { type: "checkbox", "data-stacked": "1", checked: !!ch.stacked, onchange: (ev) => { if (ev.target.checked) ch.stacked = true; else delete ch.stacked; rdTouch(); } }), t("cfg.rd.stacked"))),
+      yLabel()];
+  }
+  return el("div", { class: "rd-block", "data-rd": "chart" },
+    el("h3", null, t("cfg.rd.chart")),
+    el("label", { class: "rd-check" },
+      el("input", { type: "checkbox", ...(ch ? { checked: "" } : {}), onchange: (ev) => {
+        p.chart = ev.target.checked ? { type: "bar", label: all[0] || "", value: numeric[0] || "" } : null;
+        rdDirty();
+      } }), t("cfg.rd.chart_show")),
+    body);
+}
+
+const RD_MAX_SERIES = 6; // metadata: chartMaxSeries
+const rdChartType = (v) => t("cfg.rd.type_" + v);
+
+// Bosganda oçiliş (drill, O123): ustun -> jurnal yoki hisobot, nişon maydoni <- şu qatorning ustuni. Tanlanganda nomi bir xil
+// bölganlari özi boğlanadi. Ustuni yoki nişoni tanlanmagan qoida, böş juftlik yozilmaydi.
+// Svod jadvalda faqat guruhlaş maydonlari qoladi (ustunlarga yoyilgani va körsatkiçlarning özi natijada yöq).
+function rdDrillColumns() {
+  if (rdIsQuery()) return (rd.columns || []).map((f) => f.name);
+  const pivot = rd.p.pivot && rd.p.pivot.field;
+  return pivot ? rd.p.group_by.map((g) => g.split(":")[0]).filter((n) => n !== pivot) : rdEffectiveColumns();
+}
+
+const rdTarget = (open) => rd.targets.find((x) => x.open === open);
+
+function rdTargetLabel(open) {
+  const x = rdTarget(open), s = x && ((x.synonyms || {})[i18n.lang] || (x.synonyms || {}).en || x.title);
+  return s ? `${s} (${open})` : open;
+}
+
+function rdTargetFieldLabel(target, name) {
+  const f = target && target.fields.find((x) => x.name === name), syn = (f && f.synonyms) || {};
+  const s = syn[i18n.lang] || syn.en;
+  return s && s !== name ? `${s} (${name})` : name;
+}
+
+// rdFixedPick - röyxatdan tanlaş; röyxatda yöq qiymat qizil bölib qoladi (rdPick kabi).
+function rdFixedPick(names, value, onchange, label) {
+  const gone = !!value && !names.includes(value);
+  const sel = rdSelect(gone || !value ? [value || "", ...names] : names, value || "", onchange, (v) => (gone && v === value ? v + " - " + t("cfg.rd.target_gone") : label(v)));
+  sel.classList.toggle("rd-gone", gone);
+  return sel;
+}
+
+function rdDrillBlock() {
+  const p = rd.p, cols = rdDrillColumns(), manual = rdIsQuery() && !rd.columns;
+  const used = (d) => new Set(p.drill.filter((x) => x !== d).map((x) => x.column));
+  const propose = (d) => {
+    const target = rdTarget(d.open);
+    d.pairs = target ? target.fields.filter((f) => cols.includes(f.name)).map((f) => [f.name, f.name]) : [];
+  };
+  const rules = p.drill.map((d, i) => {
+    const target = rdTarget(d.open), fields = target ? target.fields.map((f) => f.name) : [];
+    const taken = new Set(d.pairs.map((x) => x[0]));
+    return el("div", { class: "rd-drill", "data-drill": String(i) },
+      el("div", { class: "rd-row" },
+        el("span", { class: "muted" }, t("cfg.rd.drill_column")),
+        rdColumnPick(cols.filter((n) => n === d.column || !used(d).has(n)), d.column, (v) => { d.column = v; rdPicked(); }),
+        el("span", { class: "muted" }, t("cfg.rd.drill_open")),
+        rdFixedPick(rd.targets.map((x) => x.open), d.open, (v) => { d.open = v; propose(d); rdDirty(); }, rdTargetLabel),
+        el("button", { type: "button", class: "fd-icon danger", title: t("cfg.rd.remove"), onclick: () => { p.drill.splice(i, 1); rdDirty(); } }, "×")),
+      d.pairs.map((pair, j) => el("div", { class: "rd-row rd-pair", "data-pair": String(j) },
+        rdFixedPick(fields.filter((n) => n === pair[0] || !taken.has(n)), pair[0], (v) => { pair[0] = v; rdDirty(); }, (v) => rdTargetFieldLabel(target, v)),
+        el("span", { class: "muted" }, "←"),
+        rdColumnPick(cols, pair[1], (v) => { pair[1] = v; rdTouch(); }),
+        el("button", { type: "button", class: "fd-icon danger", title: t("cfg.rd.remove"), onclick: () => { d.pairs.splice(j, 1); rdDirty(); } }, "×"))),
+      d.open ? el("div", { class: "rd-row rd-pair" }, el("button", { type: "button", class: "btn", "data-pair-add": "1", disabled: !fields.some((n) => !taken.has(n)), onclick: () => {
+        const name = fields.find((n) => !taken.has(n));
+        d.pairs.push([name, cols.includes(name) ? name : cols[0] || ""]);
+        rdDirty();
+      } }, t("cfg.rd.pair_add"))) : null);
+  });
+  const free = cols.find((n) => !used(null).has(n));
+  return el("div", { class: "rd-block", "data-rd": "drill" },
+    el("h3", null, t("cfg.rd.drill"), el("span", { class: "muted" }, " - " + t("cfg.rd.drill_hint"))),
+    rules,
+    el("button", { type: "button", class: "btn", "data-drill-add": "1", disabled: !rd.targets.length || (!free && !manual),
+      onclick: () => { p.drill.push({ column: free || "", open: "", pairs: [] }); rdDirty(); } }, t("cfg.rd.drill_add")));
+}
+
+// rdDrillBody - YAML körinişi: filter {nişon maydoni: ustun}.
+function rdDrillBody() {
+  return rd.p.drill.filter((d) => d.column && d.open).map((d) => {
+    const pairs = d.pairs.filter(([k, v]) => k && v);
+    return { column: d.column, open: d.open, ...(pairs.length ? { filter: Object.fromEntries(pairs) } : {}) };
+  });
+}
+
+// rdSoon - hisobot özgardi: birozdan keyin taʼrifi qayta olinadi.
+let rdTimer = 0;
+function rdSoon(wait = 500) { clearTimeout(rdTimer); rdTimer = setTimeout(rdDefine, wait); }
+
+// rdLabels - tanlaş röyxatlaridagi yozuvlar: özgarsa ular qayta çiziladi.
+function rdLabels() {
+  const columns = rdIsQuery() ? (rd.columns || []).map((f) => f.name) : [];
+  return JSON.stringify(rdCandidates().concat(columns).sort().map(rdLabel));
+}
+
+// rdDefine - saqlanmagan hisobotni server tekşiradi (api/configurator_report_preview.go): ustunlar, parametrlar va xato. Fokus
+// yöqolmasin: faqat ustunlarga bog'liq bölaklar, ular ham röyxat özgarsagina qayta çiziladi.
+async function rdDefine() {
+  const me = rd;
+  if (!me) return;
+  const body = JSON.parse(JSON.stringify(rdBody())), my = me.seq = (me.seq || 0) + 1; // nusxa: kutayotganda forma özgaradi
+  let d = { error: "" };
+  if (!rdIsQuery() || body.query.trim()) {
+    try { d = await api("POST", `/api/v1/configurator/reports/${enc(me.name)}/preview`, { report: body }); } catch (err) { d = { error: err.message }; }
+  }
+  if (rd !== me || my !== me.seq) return; // yozib turganda eski javob yangisini bosmasin
+  // Nom yoziladigan jadvallar faqat nomlar röyxati özgarsa qayta çiziladi (fokus), tanlaş röyxatlari - yozuvi özgarsa ham.
+  // Manbali hisobotda ustunlar jadvali formaning özidan çiziladi: javobdagi ustunlar unga taʼsir qilmaydi.
+  const names = () => JSON.stringify([rdIsQuery() && !!me.columns, rdIsQuery() && (me.columns || []).map((f) => [f.name, f.type]), ((me.def && me.def.filters) || []).map((f) => f.name)]);
+  const was = names(), wasLabels = me.labels;
+  if (d.report) { me.def = d.report; me.columns = d.columns; } // xato sörovda oxirgi röyxat qoladi: hamma qoida birdan qizarmasin
+  me.err = d.error || "";
+  me.notApplied = !!d.not_applied;
+  me.body = d.report && !d.error ? body : null;
+  me.note.textContent = me.notApplied ? t("err.schema_not_applied") : me.err;
+  me.note.hidden = !me.note.textContent;
+  rdMarkQuery(me.err);
+  const redraw = (key, make) => {
+    const old = $formDesigner.querySelector(`[data-rd="${key}"]`), next = old && make();
+    if (next) old.replaceWith(next);
+  };
+  const changed = was !== names();
+  if (changed) { redraw("columns", rdColumnsBlock); redraw("filters", rdFilterFormBlock); }
+  me.labels = rdLabels();
+  if (changed || wasLabels !== me.labels) {
+    for (const [key, make] of [["group", rdGroupBlock], ["totals", rdTotalsBlock], ["sort", rdSortBlock], ["pivot", rdPivotBlock], ["format", rdFormatBlock], ["chart", rdChartBlock], ["drill", rdDrillBlock]]) redraw(key, make);
+  }
+  rdPlaceholders();
+  me.pv.changed();
+}
+
+// rdMarkQuery - sörov xatosining joyi ("so'rov 3:7: ...") muharrirda.
+function rdMarkQuery(err) {
+  if (!rdQueryEditor) return;
+  const m = /so'rov (\d+):(\d+): ([\s\S]*)/.exec(err), model = rdQueryEditor.getModel();
+  const line = m ? Math.min(Number(m[1]), model.getLineCount()) : 0;
+  monaco.editor.setModelMarkers(model, "irmoq", m ? [{ severity: monaco.MarkerSeverity.Error, message: m[3], startLineNumber: line, startColumn: Number(m[2]), endLineNumber: line, endColumn: Math.max(model.getLineMaxColumn(line), Number(m[2]) + 1) }] : []);
+}
+
+// rdApplied - dasturga yangi sxema qöllandi.
+function rdApplied() { rd.pv.reload(); rdSoon(0); }
+
+// rdPreview - «Köriş» (O120): saqlanmagan hisobotni dasturning özi (iframe #/formpreview/report/...) parametrlari bilan çizadi va
+// işga tuşiradi. Şakl özgarsa natija darrov yangilanadi; sörov matni özgarsa - foydalanuvçi «Körsatiş» ni bosganda: har harfda
+// og'ir sörov ketmasin.
+function rdPreview(me) {
+  const root = el("div", { class: "rd-pv", hidden: true });
+  let frame = null, ready = false, sent = null;
+  const changed = () => {
+    if (!frame || !ready || !frame.contentWindow || me.seq === undefined) return;
+    const ok = me.body && !me.notApplied, query = ok ? me.body.query || "" : sent;
+    frame.contentWindow.postMessage({ type: "irmoq-report", name: me.name, def: ok ? me.def : null, report: ok ? me.body : null, auto: sent === null || sent === query,
+      note: me.notApplied ? t("err.schema_not_applied") : "" }, location.origin);
+    if (ok) sent = query;
+  };
+  const onMsg = (e) => {
+    if (!root.isConnected) { window.removeEventListener("message", onMsg); return; }
+    if (e.origin === location.origin && frame && e.source === frame.contentWindow && e.data && e.data.type === "irmoq-form-ready") { ready = true; changed(); }
+  };
+  const load = () => {
+    ready = false; sent = null;
+    frame = root.hidden ? null : el("iframe", { class: "pf-frame", src: `/#/formpreview/report/${enc(me.name)}`, title: t("cfg.pv_title") });
+    root.replaceChildren(...(frame ? [frame] : []));
+  };
+  return { root, changed, reload: () => { if (frame) load(); },
+    toggle: () => { root.hidden = !root.hidden; window.removeEventListener("message", onMsg); if (!root.hidden) window.addEventListener("message", onMsg); load(); root.scrollIntoView({ block: "nearest" }); } };
 }
 
 function renderReportDesigner() {
   const p = rd.p;
-  const fields = rdFieldList();
-  const names = fields.map((f) => f.name);
-  const numeric = fields.filter((f) => f.type === "int" || f.type === "decimal").map((f) => f.name);
-  // Guruhlash: decimal'dan tashqari; timestamp uchun davr variantlari (kun/oy/yil).
-  const discrete = fields.filter((f) => f.type !== "decimal").flatMap((f) =>
-    f.type === "timestamp" ? [f.name, `${f.name}:day`, `${f.name}:month`, `${f.name}:year`] : [f.name]);
-  const toggle = (key) => (n) => {
-    const list = p[key];
-    const i = list.indexOf(n);
-    if (i >= 0) list.splice(i, 1); else list.push(n);
-    rdDirty();
-  };
-
-  const sortRows = p.sort.map((s, i) => el("div", { class: "rd-row" },
-    rdSelect(names, s.field, (v) => { s.field = v; rd.dirty = true; }),
-    el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(s.desc ? { checked: "" } : {}), onchange: (ev) => { s.desc = ev.target.checked; rd.dirty = true; } }), t("cfg.rd.desc")),
-    el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.sort.splice(i, 1); rdDirty(); } }, "×")));
-
-  const fieldPick = (value, onchange) => rdIsQuery()
-    ? el("input", { type: "text", value, placeholder: t("cfg.rd.field_placeholder"), oninput: (ev) => onchange(ev.target.value) })
-    : rdSelect(names, value, onchange);
-
-  const fmtRows = p.format.map((f, i) => el("div", { class: "rd-row" },
-    fieldPick(f.field, (v) => { f.field = v; rd.dirty = true; }),
-    rdSelect(["eq", "ne", "lt", "le", "gt", "ge"], f.op, (v) => { f.op = v; rd.dirty = true; }),
-    el("input", { type: "text", value: f.value, placeholder: t("cfg.rd.value_placeholder"), oninput: (ev) => { f.value = ev.target.value; rd.dirty = true; } }),
-    rdSelect(["ok", "warn", "danger", "muted"], f.style, (v) => { f.style = v; rd.dirty = true; }),
-    el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.format.splice(i, 1); rdDirty(); } }, "×")));
-
-  const eff = rdEffectiveColumns();
-  const effNumeric = eff.filter((n) => numeric.includes(n));
-  const chartBlock = el("div", { class: "rd-block" },
-    el("h3", null, t("cfg.rd.chart")),
-    el("label", { class: "rd-check" },
-      el("input", { type: "checkbox", ...(p.chart ? { checked: "" } : {}), onchange: (ev) => {
-        p.chart = ev.target.checked ? { type: "bar", label: rdIsQuery() ? "" : eff[0] || "", value: rdIsQuery() ? "" : effNumeric[0] || "" } : null;
-        rdDirty();
-      } }), t("cfg.rd.chart_show")),
-    p.chart ? el("div", { class: "rd-row" },
-      el("span", { class: "muted" }, t("cfg.rd.chart_type")), rdSelect(["bar", "line", "pie"], p.chart.type || "bar", (v) => { p.chart.type = v; rd.dirty = true; }),
-      el("span", { class: "muted" }, t("cfg.rd.chart_label")), fieldPick(p.chart.label, (v) => { p.chart.label = v; rd.dirty = true; }),
-      el("span", { class: "muted" }, t("cfg.rd.chart_value")),
-      rdIsQuery() ? fieldPick(p.chart.value, (v) => { p.chart.value = v; rd.dirty = true; })
-        : rdSelect(effNumeric.length ? effNumeric : [""], p.chart.value, (v) => { p.chart.value = v; rd.dirty = true; })) : null);
 
   // Hisoblanadigan ko'rsatkichlar va pivot (2026-12-01): faqat manbali hisobotda.
   if (!p.calculated) p.calculated = [];
   const calcRows = p.calculated.map((c, i) => el("div", { class: "rd-row" },
-    el("input", { type: "text", value: c.name || "", placeholder: t("cfg.rd.calc_name"), oninput: (ev) => { c.name = ev.target.value.trim(); rd.dirty = true; } }),
-    el("input", { type: "text", value: c.expr || "", placeholder: t("cfg.rd.calc_expr"), oninput: (ev) => { c.expr = ev.target.value; rd.dirty = true; } }),
+    el("input", { type: "text", value: c.name || "", placeholder: t("cfg.rd.calc_name"), oninput: (ev) => {
+      const name = ev.target.value.trim();
+      rdRenameCalc(c.name, name);
+      c.name = name;
+      rdTouch();
+      $formDesigner.querySelector('[data-rd="columns"]').replaceWith(rdColumnsBlock());
+    } }),
+    el("input", { type: "text", value: c.expr || "", placeholder: t("cfg.rd.calc_expr"), oninput: (ev) => { c.expr = ev.target.value; rdTouch(); } }),
     el("input", { type: "number", min: "0", max: "10", value: c.scale ?? 2, title: t("cfg.rd.calc_scale"), style: "width: 64px",
-      oninput: (ev) => { c.scale = Number(ev.target.value); rd.dirty = true; } }),
-    el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.calculated.splice(i, 1); rdDirty(); } }, "×")));
+      oninput: (ev) => { c.scale = Number(ev.target.value); rdTouch(); } }),
+    el("button", { type: "button", class: "fd-icon danger", onclick: () => { rdRenameCalc(c.name, ""); p.calculated.splice(i, 1); rdDirty(); } }, "×")));
   const calcBlock = rdIsQuery() ? null : el("div", { class: "rd-block" },
     el("h3", null, t("cfg.rd.calc"), el("span", { class: "muted" }, " — " + t("cfg.rd.calc_hint"))), ...calcRows,
     el("button", { type: "button", class: "btn", onclick: () => { p.calculated.push({ name: "", expr: "", scale: 2 }); rdDirty(); } }, t("cfg.rd.calc_add")));
-  const groupBare = (p.group_by || []).map((g) => g.split(":")[0]);
-  const pivotBlock = rdIsQuery() || !groupBare.length ? null : el("div", { class: "rd-block" },
-    el("h3", null, t("cfg.rd.pivot")),
-    el("div", { class: "rd-row" },
-      el("span", { class: "muted" }, t("cfg.rd.pivot_field")),
-      rdSelect(["", ...groupBare], (p.pivot && p.pivot.field) || "", (v) => { p.pivot = v ? { field: v, value: (p.pivot && p.pivot.value) || p.totals[0] || "" } : null; rdDirty(); }),
-      p.pivot ? el("span", { class: "muted" }, t("cfg.rd.pivot_value")) : null,
-      p.pivot ? rdSelect(p.totals.length ? p.totals : [""], p.pivot.value, (v) => { p.pivot.value = v; rd.dirty = true; }) : null));
-
   const saveBtn = el("button", { onclick: saveReportDesigner }, t("cfg.save"));
   const delBtn = rd.isNew ? null : el("button", { onclick: deleteReportDesigner }, t("cfg.rd.delete"));
   const closeBtn = el("button", { onclick: () => { if (!rd.dirty || confirm(t("cfg.confirm_unsaved"))) closeReportDesigner(); } }, t("cfg.close"));
 
-  $formDesigner.replaceChildren(
-    el("div", { class: "toolbar" }, saveBtn, delBtn, closeBtn,
-      el("span", { class: "note" }, "report: " + rd.name + (rd.isNew ? " " + t("cfg.new_mark") : "") + (rd.dirty ? " " + t("cfg.unsaved_mark") : ""))),
-    el("div", { class: "fd-body" },
+  if (!rd.pv) rd.pv = rdPreview(rd);
+  const pvBtn = el("button", { type: "button", "data-rd-pv": "1", "aria-pressed": String(!rd.pv.root.hidden), onclick: () => { rd.pv.toggle(); pvBtn.setAttribute("aria-pressed", String(!rd.pv.root.hidden)); } }, t("cfg.pv_title"));
+  const bar = el("div", { class: "toolbar" }, saveBtn, pvBtn, delBtn, closeBtn,
+      el("span", { class: "note" }, "report: " + rd.name + (rd.isNew ? " " + t("cfg.new_mark") : "") + (rd.dirty ? " " + t("cfg.unsaved_mark") : "")));
+  const body = el("div", { class: "fd-body" },
       el("div", { class: "rd-row" },
         el("span", { class: "muted" }, t("cfg.rd.title_label")),
-        el("input", { type: "text", value: p.title, placeholder: t("cfg.rd.title_placeholder"), oninput: (ev) => { p.title = ev.target.value; rd.dirty = true; } }),
+        el("input", { type: "text", value: p.title, placeholder: t("cfg.rd.title_placeholder"), oninput: (ev) => { p.title = ev.target.value; rdTouch(); } }),
         el("span", { class: "muted" }, t("cfg.rd.source")),
         rdSelect([...rd.sources.map((s) => s.ref), RD_QUERY], p.source, (v) => {
           if (v !== RD_QUERY) disposeRdQuery();
+          rd.def = rd.columns = rd.colOrder = null;
           p.source = v; p.columns = []; p.group_by = []; p.totals = []; p.sort = []; p.format = []; p.chart = null;
+          // Bosganda oçiliş qoidalari qoladi: yangi manbada ham bor ustunlar işlayveradi, yöğini röyxat qizil qilib körsatadi.
+          if (v !== RD_QUERY && p.column_synonyms) { // yangi manbada yöq ustunning nomi saqlaşga töʼsqinlik qilardi
+            const have = new Set(rdFieldList().map((f) => f.name).concat((p.calculated || []).map((c) => c.name)));
+            p.column_synonyms = Object.fromEntries(Object.entries(p.column_synonyms).filter(([n]) => have.has(n)));
+          }
           p.period = rdIsTurnover() ? "month" : "";
           p.balances = false; p.fill_gaps = false;
           rdDirty();
         }),
         rdIsTurnover() ? el("span", { class: "muted" }, t("cfg.rd.period")) : null,
-        rdIsTurnover() ? rdSelect(["day", "week", "month", "quarter", "year"], p.period || "month", (v) => { p.period = v; rd.dirty = true; }) : null,
-        rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.balances ? { checked: "" } : {}), onchange: (ev) => { p.balances = ev.target.checked; if (!p.balances) { const drop = (n) => !/_(opening|closing)$/.test(n); p.columns = p.columns.filter(drop); p.totals = p.totals.filter(drop); p.sort = p.sort.filter((x) => drop(x.field)); p.format = p.format.filter((x) => drop(x.field)); if (p.chart && (!drop(p.chart.value))) p.chart = null; } rdDirty(); } }), t("cfg.rd.balances")) : null,
+        rdIsTurnover() ? rdSelect(["day", "week", "month", "quarter", "year"], p.period || "month", (v) => { p.period = v; rdTouch(); }) : null,
+        rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.balances ? { checked: "" } : {}), onchange: (ev) => { p.balances = ev.target.checked; if (!p.balances) { const drop = (n) => !/_(opening|closing)$/.test(n); p.columns = p.columns.filter(drop); p.totals = p.totals.filter(drop); p.sort = p.sort.filter((x) => drop(x.field)); p.format = p.format.filter((x) => drop(x.field)); if (p.chart && p.chart.series) { p.chart.series = p.chart.series.filter((x) => drop(x.value)); if (!p.chart.series.length) p.chart = null; } else if (p.chart && !drop(p.chart.value)) p.chart = null; p.drill = p.drill.filter((x) => drop(x.column)); for (const d of p.drill) d.pairs = d.pairs.filter((x) => drop(x[1])); } rdDirty(); } }), t("cfg.rd.balances")) : null,
         rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.fill_gaps ? { checked: "" } : {}), onchange: (ev) => { p.fill_gaps = ev.target.checked; rdDirty(); } }), t("cfg.rd.fill_gaps")) : null),
+      el("div", { class: "rd-block", "data-rd": "title" }, el("h3", null, t("cfg.rd.title_names")),
+        el("div", { class: "rd-names-wrap" }, el("table", { class: "rd-names" },
+          el("tr", null, i18n.languages.map((l) => el("th", { title: l.name }, l.tag))),
+          el("tr", null, rdLangs().map((lang) => el("td", null, rdNameInput("title", lang, p.synonyms, (l, v) => {
+            const m = p.synonyms || (p.synonyms = {});
+            if (v) m[l] = v; else delete m[l];
+          }, () => rdShows(lang, {}, p.synonyms, p.title || rd.name)))))))),
       rdIsQuery() ? el("div", { class: "rd-block" },
         el("h3", null, t("cfg.rd.query"), el("span", { class: "muted" }, " — " + t("cfg.rd.query_hint"))),
         el("div", { class: "rd-row" }, el("button", { type: "button", "data-qc-open": "1", onclick: openReportQuery }, t("cfg.qc_title"))),
         rdQueryBlockBody()) : null,
-      rdIsQuery() ? null : rdChecks(t("cfg.rd.columns"), t("cfg.rd.columns_hint"), names, p.columns, toggle("columns")),
-      rdIsQuery() ? null : rdChecks(t("cfg.rd.group"), t("cfg.rd.group_hint"), discrete, p.group_by, toggle("group_by")),
-      rdIsQuery() ? null : rdChecks(t("cfg.rd.totals"), t("cfg.rd.totals_hint"), numeric, p.totals, toggle("totals")),
-      rdIsQuery() ? null : el("div", { class: "rd-block" }, el("h3", null, t("cfg.rd.sort")), sortRows,
-        el("button", { type: "button", class: "btn", onclick: () => { p.sort.push({ field: names[0] || "", desc: false }); rdDirty(); } }, t("cfg.rd.add_sort"))),
-      el("div", { class: "rd-block" }, el("h3", null, t("cfg.rd.format")), fmtRows,
-        el("button", { type: "button", class: "btn", onclick: () => { p.format.push({ field: rdIsQuery() ? "" : numeric[0] || names[0] || "", op: "lt", value: "0", style: "danger" }); rdDirty(); } }, t("cfg.rd.add_rule"))),
-      calcBlock, pivotBlock, chartBlock, rdFilterFormBlock()));
+      rd.note,
+      rdColumnsBlock(),
+      rdIsQuery() ? null : rdGroupBlock(),
+      rdIsQuery() ? null : rdTotalsBlock(),
+      rdIsQuery() ? null : rdSortBlock(),
+      rdFormatBlock(), calcBlock, rdPivotBlock(), rdChartBlock(), rdDrillBlock(), rdFilterFormBlock());
+  rd.labels = rdLabels();
+  // «Köriş» oynasi joyidan qözg'almaydi: DOM'dan olinsa iframe qaytadan yuklanib, yozilgan parametrlar yöqolardi.
+  const split = rd.pv.root.parentNode;
+  if (split && split.parentNode === $formDesigner) { split.previousSibling.replaceWith(bar); split.firstChild.replaceWith(body); } else $formDesigner.replaceChildren(bar, el("div", { class: "rd-split" }, body, rd.pv.root));
 }
 
 // rdFilterFormBlock — "Форма отбора" (0.35, filter_form): ustunlar soni, filtrlar tartibi (↑↓) va körinişi.
-// Filtrlar röyxati işlayotgan dasturning metadata'sidan (yangi yoki özgartirilgan hisobotda - saqlab ▶ dan keyin).
+// Filtrlar röyxati saqlanmagan hisobotniki (rdDefine), u aniqlanmagan bölsa - işlayotgan dasturdagi.
 function rdFilterFormBlock() {
   const p = rd.p;
-  const meta = ((state.meta && state.meta.reports) || []).find((r) => r.name === rd.name);
-  const all = ((meta && meta.filters) || []).filter((f) => meta.query || f.type !== "bool");
+  const meta = rd.def || ((state.meta && state.meta.reports) || []).find((r) => r.name === rd.name);
+  const all = [...((meta && meta.filters) || []), ...((meta && meta.numbers) || [])].filter((f) => meta.query || (f.type !== "bool" && !f.computed));
   const ff = p.filter_form || { columns: 0, order: [], hidden: [] };
   ff.order ||= []; ff.hidden ||= [];
   const set = () => { p.filter_form = ff.columns || ff.order.length || ff.hidden.length ? ff : null; rdDirty(); };
   const names = all.map((f) => f.name);
   const order = [...ff.order.filter((n) => names.includes(n)), ...names.filter((n) => !ff.order.includes(n))];
-  const lblOf = (n) => { const f = all.find((x) => x.name === n) || {}; const s = f.synonyms && (f.synonyms[i18n.lang] || f.synonyms.ru); return s ? s + " (" + n + ")" : n; };
   const cols = el("select", null, ...[0, 1, 2, 3, 4].map((v) => el("option", { value: String(v), selected: (ff.columns || 0) === v }, v ? String(v) : t("cfg.rd.ff_auto"))));
   cols.addEventListener("change", () => { ff.columns = Number(cols.value); set(); });
   const rows = order.map((n, i) => {
-    const vis = el("input", { type: "checkbox", checked: !ff.hidden.includes(n) });
+    const vis = el("input", { type: "checkbox", checked: !ff.hidden.includes(n), title: t("cfg.rd.col_shown") });
     vis.addEventListener("change", () => { ff.hidden = vis.checked ? ff.hidden.filter((x) => x !== n) : [...ff.hidden, n]; set(); });
-    const move = (d) => () => { const o = order.slice(); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; ff.order = o; set(); };
-    return el("div", { class: "ft-colrow" }, vis, el("span", { title: n }, lblOf(n)),
-      el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: move(-1) }, "↑"),
-      el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓"));
+    const move = (d) => { const o = order.slice(); [o[i], o[i + d]] = [o[i + d], o[i]]; ff.order = o; set(); };
+    // Manbali hisobotda nom ustunniki bilan bir (column_synonyms); davr oralig'i (moment) platformaniki.
+    const platform = !rdIsQuery() && n === "moment";
+    return el("tr", { "data-param": n }, el("td", null, vis), el("td", null, el("code", null, n)),
+      platform ? el("td", { colspan: rdLangs().length, class: "muted" }, ((all[names.indexOf(n)].synonyms || {})[i18n.lang]) || n) : rdNameCells(rdIsQuery() ? "param_synonyms" : "column_synonyms", n),
+      rdMoves(i, order.length, move));
   });
-  return el("div", { class: "rd-block" }, el("h3", null, t("cfg.rd.ff_title")),
+  return el("div", { class: "rd-block", "data-rd": "filters" }, el("h3", null, t("cfg.rd.ff_title")),
     el("div", { class: "rd-row" }, el("span", { class: "muted" }, t("cfg.rd.ff_columns")), cols),
-    ...(rows.length ? rows : [el("div", { class: "muted small" }, t("cfg.rd.ff_none"))]),
+    rows.length ? rdNameTable(true, true, rows) : el("div", { class: "muted small" }, t("cfg.rd.ff_none")),
     el("div", { class: "muted small" }, t("cfg.rd.ff_hint")));
 }
 
@@ -2158,8 +2578,10 @@ function rdBody() {
   const p = rd.p;
   if (rdIsQuery() && rdQueryEditor) p.query = rdQueryEditor.getValue();
   const body = rdIsQuery() ? { title: p.title, query: p.query } : { title: p.title, source: p.source };
-  if (p.synonyms) body.synonyms = p.synonyms; // konstruktor tahrirlamaydi, lekin yo'qotmaydi ham
-  if (p.column_synonyms) body.column_synonyms = p.column_synonyms;
+  const filled = (m) => m && Object.keys(m).length;
+  if (filled(p.synonyms)) body.synonyms = p.synonyms;
+  if (filled(p.column_synonyms)) body.column_synonyms = p.column_synonyms;
+  if (rdIsQuery()) body.param_synonyms = p.param_synonyms || {}; // böş - fayldagisi ham olib taşlanadi
   const calcs = (p.calculated || []).filter((c) => c.name && c.expr);
   if (calcs.length && !rdIsQuery()) body.calculated = calcs;
   if (p.pivot && p.pivot.field && !rdIsQuery()) body.pivot = p.pivot;
@@ -2169,7 +2591,9 @@ function rdBody() {
     if (p.fill_gaps) body.fill_gaps = true;
   }
   if (!rdIsQuery()) {
-    if (p.columns.length) body.columns = p.columns;
+    const half = new Set((p.calculated || []).filter((c) => c.name && !c.expr).map((c) => c.name)); // ifodasi hali yözilmagan
+    const columns = p.columns.filter((n) => !half.has(n));
+    if (columns.length) body.columns = columns;
     if (p.group_by.length) body.group_by = p.group_by;
     if (p.totals.length) body.totals = p.totals;
     const sort = p.sort.filter((s) => s.field);
@@ -2178,7 +2602,8 @@ function rdBody() {
   const fmtRules = p.format.filter((f) => f.field);
   if (fmtRules.length) body.format = fmtRules;
   if (p.chart) body.chart = p.chart;
-  if (p.drill && p.drill.length) body.drill = p.drill; // 0.30: konstruktor tahrirlamaydi, saqlab qoladi
+  const drill = rdDrillBody();
+  if (drill.length) body.drill = drill;
   if (p.filter_form) body.filter_form = p.filter_form;
   return body;
 }

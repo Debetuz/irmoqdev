@@ -78,6 +78,11 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.runReport(w, r, rep)
+}
+
+// runReport - hisobot taʼrifini bajaradi: sxemadagi yoki Konfiguratordagi saqlanmagan (handleReportPreview). Parametrlar - r.URL.
+func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef) {
 	// Ish vaqtidagi guruhlash (2026-12-01, O8): `_group=item,period:month&_totals=quantity` — foydalanuvchi
 	// varianti; filtr parametrlaridan ajratib olinadi (manba maydoni nomi `_` bilan boshlanmaydi).
 	if q := r.URL.Query(); q.Has("_group") || q.Has("_totals") {
@@ -140,14 +145,29 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 	}
 	// Oraliq filtrlar (`<maydon>__from` / `<maydon>__to`, timestamp va int
 	// maydonlar) — teng-filtrlardan ajratib olinadi.
-	rangeConds, rest, err := reportRangeFilters(rep, r.URL.Query())
+	// Resurs qiymati çiqimda manfiy körinadi (signRegisterResources): sonlar şundan keyin solişturiladi.
+	signed := map[string]bool{}
+	if reg, ok := s.reg().Registers[rep.SourceName]; ok && rep.SourceKind == "register" {
+		for _, f := range reg.Resources {
+			signed[f.Name] = true
+		}
+	}
+	// Hisoblanadigan körsatkiç manba qatorida yöq, unga şart qöyilmaydi.
+	known := reportKnownFields(rep)
+	flt, err := s.reportFilter(r, rep, func(n string) (metadata.FieldDef, bool) { f, ok := known[n]; return f, ok }, signed)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	q.Where = append(q.Where, flt.where...)
+	rangeConds, rest, err := reportRangeFilters(rep, flt.rest)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	r2 := r.Clone(r.Context())
 	r2.URL.RawQuery = rest.Encode()
-	if err := applyListFilters(&q, r2, reportKnownFields(rep)); err != nil {
+	if err := applyListFilters(&q, r2, known); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -163,14 +183,16 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 	// to'liq (yig'indi sahifaga bog'liq bo'lmasligi kerak).
 	q.Limit, q.Offset = reportMaxRows+1, 0
 
-	if !denyAll { // jami bazada hisoblansa harakatlar öqilmaydi (reports_group.go)
+	// Jami bazada hisoblansa harakatlar öqilmaydi (reports_group.go). flt.checks har bir harakatga tegişli, guruh yiğindisiga emas.
+	if !denyAll && len(flt.checks) == 0 {
 		recs, n, ok, err := s.groupedInDB(r.Context(), rep, q.Where)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
 		if ok {
-			s.writeReport(w, r, rep, recs, n)
+			s.signReport(rep, recs)
+			s.writeReportResult(w, r, rep, recs, n, nil)
 			return
 		}
 	}
@@ -187,24 +209,36 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.writeReport(w, r, rep, recs, len(recs))
+	s.signReport(rep, recs)
+	recs = flt.apply(recs)
+	s.writeReportResult(w, r, rep, recs, len(recs), nil)
 }
 
-// writeReport - manba qatorlaridan (yoki bazada yig'ilgan guruhlardan) hisobot javobi. sourceRows - manbadagi qatorlar soni.
-func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef, recs []storage.Record, sourceRows int) {
-	if rep.SourceKind == "register" {
-		if reg, ok := s.reg().Registers[rep.SourceName]; ok {
-			signRegisterResources(reg, recs)
-		}
+// signReport - registr hisobotida çiqim resurslari manfiy.
+func (s *Server) signReport(rep *metadata.ReportDef, recs []storage.Record) {
+	if reg, ok := s.reg().Registers[rep.SourceName]; ok && rep.SourceKind == "register" {
+		signRegisterResources(reg, recs)
 	}
+}
 
-	res, err := buildReportResult(rep, recs, sourceRows)
+// writeReportResult - manbali hisobotning javobi. recs - manba qatorlari yoki bazada yiğilgan guruhlar, sourceRows - manbadagi
+// qatorlar soni, dims - RegisterTurnover registrining ölçovlari (qoldiq jamisi uçun).
+func (s *Server) writeReportResult(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef, recs []storage.Record, sourceRows int, dims []string) {
+	res, rows, err := buildReportResult(rep, recs, sourceRows, dims)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	s.pivotLabels(r.Context(), res)
-	s.hideReportColumns(r.Context(), rep, res)
+	hidden := s.hideReportColumns(r.Context(), rep, res)
+	tree, err := reportTree(rep, rows, recs, dims, hidden)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if tree != nil {
+		res["query_totals"] = tree
+	}
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -212,15 +246,18 @@ func (s *Server) writeReport(w http.ResponseWriter, r *http.Request, rep *metada
 // (2026-09-19): movement_kind=expense qatorlarda resurs manfiy bo'ladi (receipt
 // o'zgarmaydi). Shunda hisobotdagi yig'indi qoldiqqa mos keladi (Ostatki
 // semantikasi) va manbaning xom "musbat kiritilgan" qiymatlari yig'indini
-// buzmaydi. Matn ustida ishlaydi — float yo'q, shkala saqlanadi.
+// buzmaydi. Matn ustida ishlaydi, float yo'q, shkala saqlanadi; butun resurs - int64.
 func signRegisterResources(reg *metadata.RegisterDef, recs []storage.Record) {
 	for _, rec := range recs {
 		if rec.Fields[metadata.MovementKindColumn] != metadata.MovementExpense {
 			continue
 		}
 		for _, f := range reg.Resources {
-			if v, ok := rec.Fields[f.Name].(string); ok {
+			switch v := rec.Fields[f.Name].(type) {
+			case string:
 				rec.Fields[f.Name] = negateDecimalText(v)
+			case int64:
+				rec.Fields[f.Name] = -v
 			}
 		}
 	}
@@ -276,7 +313,8 @@ func reportRangeFilters(rep *metadata.ReportDef, in url.Values) ([]storage.Condi
 	return conds, rest, nil
 }
 
-func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRows int) (map[string]any, error) {
+// buildReportResult - javob va uning qatorlari (javobdagi tartibda, hamma maydoni bilan); svod jadvalda qatorlar nil.
+func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRows int, dims []string) (map[string]any, []map[string]any, error) {
 	cols := rep.EffectiveColumns()
 	colDefs := make([]metadata.FieldDef, len(cols))
 	for i, c := range cols {
@@ -290,7 +328,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRow
 	if rep.Grouped() {
 		var err error
 		if rows, err = groupReportRows(rep, recs); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	} else {
 		rows = make([]map[string]any, len(recs))
@@ -300,7 +338,8 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRow
 	}
 
 	if rep.PivotField != "" && rep.Grouped() {
-		return buildPivotResult(rep, rows, sourceRows)
+		res, err := buildPivotResult(rep, rows, sourceRows)
+		return res, nil, err
 	}
 	if len(rep.Calculated) > 0 {
 		for _, row := range rows {
@@ -309,7 +348,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRow
 	}
 
 	if err := sortReportRows(rep, rows); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	out := make([]reportRow, len(rows))
@@ -320,7 +359,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRow
 		}
 		styles, err := reportStyles(rep, row)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out[i] = reportRow{Cells: cells, Styles: styles}
 	}
@@ -328,21 +367,15 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRow
 	var totals map[string]any
 	if len(rep.Totals) > 0 {
 		var err error
-		if totals, err = sumReport(rep, rows); err != nil {
-			return nil, err
-		}
-		if err := overrideEdgeTotals(rep, recs, totals); err != nil {
-			return nil, err
-		}
-		if len(rep.Calculated) > 0 {
-			applyReportCalcs(rep, totals) // jami qatorida — yig'indilardan (nisbat yig'ilmaydi)
+		if totals, err = reportTotals(rep, rows, recs, dims); err != nil {
+			return nil, nil, err
 		}
 	}
 	return map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": rep.Source, "grouped": rep.Grouped(),
 		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": sourceRows,
-		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep),
-	}, nil
+		"chart": reportChartJSON(rep), "drill": resultDrillJSON(rep, cols),
+	}, rows, nil
 }
 
 // sumReport — Totals maydonlarining yig'indisi (aniq decimal/int).
@@ -384,11 +417,7 @@ func groupReportRows(rep *metadata.ReportDef, recs []storage.Record) ([]map[stri
 	groups := map[string]*acc{}
 	var order []string
 	for _, rec := range recs {
-		var kb strings.Builder
-		for _, g := range rep.GroupBy {
-			fmt.Fprintf(&kb, "%v\x00", groupValue(rep, g, rec.Fields[g]))
-		}
-		key := kb.String()
+		key := reportGroupKey(rep, rec.Fields)
 		a, ok := groups[key]
 		if !ok {
 			a = &acc{row: map[string]any{}, dec: map[string]decimal.Decimal{}, ints: map[string]int64{}}

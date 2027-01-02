@@ -494,10 +494,7 @@ func (s *Server) handleExternalFinish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	for f := range s.hiddenFor(r, metadata.PermDocuments, doc.Name) {
-		delete(res, f)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"result": res})
+	writeJSON(w, http.StatusOK, map[string]any{"result": maskMap(res, s.hiddenFor(r, metadata.PermDocuments, doc.Name))})
 }
 
 // POST .../external/reset - "taşqi tizimda bu so'rov bo'yiça hech narsa yöq": pending olinadi, qayta yuboriş mumkin.

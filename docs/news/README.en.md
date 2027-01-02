@@ -11,6 +11,38 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.70.0 (2027-01-02)
+
+The Telegram bot talks to each customer in the language they chose, and access rights and sign-in are better protected
+
+- The bot asks for a language on /start and remembers it. Change it any time with /til
+- Turn off a bot language you do not need in the system settings, Telegram page
+- Hidden fields and restricted ledger entries no longer show up anywhere
+- Password guessing is stopped after 5 wrong attempts
+- A file attached to a posted document cannot be deleted
+- A period ending on 31.12 now includes the documents of 31 December
+- Savdo: sales post quickly even with a long history
+- In a narrow window a form reduces its number of columns by itself
+
+Important: an .exe built earlier may contain a file with passwords. Check it with `irmoq unpack` and change the passwords if the file is there.
+
+Back up your database before updating.
+
+## 0.69.0 (2027-01-02)
+
+Reports are prepared entirely in the Configurator: preview, names, charts, subtotals and filters
+
+- Preview a report on real data before saving it
+- Pick columns from a list, name them in 4 languages, change the order with ↑↓
+- Pick from a list which journal or report opens when a row is clicked
+- Up to 6 measures on one chart: bars, lines, areas
+- Every group has a subtotal and can be collapsed. Screen, CSV and Excel match
+- Filter conditions: not equal, in list, contains, greater, less, empty
+- A cashier cannot type in the fiscal confirmation of a receipt by hand
+- Whole-number expenses are now negative, so totals of such reports will change
+
+Back up your database before updating.
+
 ## 0.68.1 (2027-01-01)
 
 This version fixes errors that could lose data or affect access rights

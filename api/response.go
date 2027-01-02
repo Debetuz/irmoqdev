@@ -132,11 +132,11 @@ func statusFor(err error) int {
 // errorCodes — barcha xato kodlari (UI kataloglaridagi `err.<kod>` kalitlari
 // shu ro'yxat bilan bir xil bo'lishi shart — api/i18n_test.go).
 var errorCodes = []string{
-	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "reload_unfinished", "chart_marks", "debug_state", "sequence_broken", "unposted_in_period", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
+	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "schema_not_applied", "reload_unfinished", "chart_marks", "debug_state", "sequence_broken", "unposted_in_period", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "file_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
+	"query_error", "result_too_large", "request_too_large", "file_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_result", "external_locked", "external_done", "external_failed",
 }
 
@@ -196,6 +196,8 @@ func classify(err error) (int, string) {
 		return http.StatusUnprocessableEntity, "external_failed"
 	case errors.Is(err, businesslogic.ErrRejected):
 		return http.StatusUnprocessableEntity, "rejected"
+	case errors.As(err, new(*http.MaxBytesError)):
+		return http.StatusRequestEntityTooLarge, "request_too_large"
 	case errors.Is(err, storage.ErrResultTooLarge):
 		return http.StatusRequestEntityTooLarge, "result_too_large"
 	case errors.As(err, new(*xlsx.TooLargeError)):
@@ -270,6 +272,8 @@ func classify(err error) (int, string) {
 	case errors.Is(err, errSchemaNeedsDB):
 		// Konfigurator "Play": sxema o'zgarishi bazani ham o'zgartiradi (migratsiya yo'q).
 		return http.StatusConflict, "schema_db_change"
+	case errors.Is(err, errSchemaNotApplied):
+		return http.StatusConflict, "schema_not_applied"
 	case errors.Is(err, errIdemMismatch):
 		return http.StatusUnprocessableEntity, "idempotency_mismatch"
 	case errors.Is(err, errIdemGone):

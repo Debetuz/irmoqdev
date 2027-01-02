@@ -86,6 +86,13 @@ func listRegisterPeriodTurnover(ctx context.Context, conn execQuerier, conf *tot
 		}
 		filterConds = append(filterConds, fmt.Sprintf("%s = %s", pgColumnName(n), arg(q.Filter[n])))
 	}
+	if len(q.Where) > 0 {
+		sql, sargs, err := buildWhereAt(q.Where, len(args))
+		if err != nil {
+			return nil, err
+		}
+		filterConds, args = append(filterConds, sql), append(args, sargs...)
+	}
 
 	var query string
 	stride := 3

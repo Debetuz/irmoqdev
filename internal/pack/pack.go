@@ -117,7 +117,7 @@ func baseBytes(exePath string) ([]byte, error) {
 }
 
 // SkipFile - qadoqqa kirmaydigan fayllar: yashirin papkalar (.git), baza va zaxira fayllari, sinov yozuvlari,
-// konfiguratsiya testlari (tests/).
+// konfiguratsiya testlari (tests/), foydalanuvçilar fayli (SecretFile).
 func SkipFile(p string) bool {
 	// Konfiguratsiya testlari (`irmoq test`, B78) - ishlab chiqish vositasi, dasturga kirmaydi.
 	if p == "tests" || strings.HasPrefix(p, "tests/") {
@@ -134,7 +134,24 @@ func SkipFile(p string) bool {
 			return true
 		}
 	}
-	return path.Base(low) == "auth.json" || path.Base(low) == "oidc.json"
+	return SecretFile(p)
+}
+
+// SecretFile - foydalanuvçilar va SSO fayli (parol xeşlari, 2FA va OIDC kalitlari): dastur içiga ham, konfiguratsiya
+// versiyalariga ham kirmaydi. Nomning oxiri qaraladi: `auth.json`, `<baza>.auth.json`, `launcher_auth.json` (O133). Davomi bor
+// nom ham: yarim yozilgan `.tmp` va tiklaşdan oldingi `.before-restore-...` nusxasi.
+// Tiklaşdan oldingi baza nusxasi (`<baza>.before-restore-...`) ham şu yerda: uning kengaytmasi `.db` emas.
+func SecretFile(p string) bool {
+	low := strings.ToLower(path.Base(p))
+	if strings.Contains(low, ".before-restore-") {
+		return true
+	}
+	for _, name := range []string{"auth.json", "oidc.json"} {
+		if strings.HasSuffix(low, name) || strings.Contains(low, name+".") {
+			return true
+		}
+	}
+	return false
 }
 
 // Options - qadoqlash sozlamalari.

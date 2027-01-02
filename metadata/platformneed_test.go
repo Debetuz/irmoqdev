@@ -106,6 +106,25 @@ func TestLoad_NeededPlatform_ScriptNames(t *testing.T) {
 	}
 }
 
+// Bot tili nomlari (O124): eski platformada message.lang yöq va skript işlayotganda yiqiladi. message.from.language esa eski nom.
+func TestLoad_NeededPlatform_BotLanguage(t *testing.T) {
+	for script, want := range map[string]string{
+		`reply({ru: "a"}[message.lang])`:                          "0.70.0",
+		`for l in message.lang_buttons { log(l[0]) }`:             "0.70.0",
+		`if len(message.languages) > 1 { log("x") }`:              "0.70.0",
+		`log(message.from.language)`:                              "0.6.2",
+		`reply("message.lang") // message.lang hali işlatilmagan`: "0.6.2",
+	} {
+		reg, err := loadFiles(map[string]string{"processors/job.yaml": "kind: processor\nname: Job\nscript_inline: |\n  " + script + "\n"})
+		if err != nil {
+			t.Fatalf("%s: %v", script, err)
+		}
+		if n := reg.NeededPlatform; (n.Version == "0.70.0") != (want == "0.70.0") {
+			t.Errorf("%s: %+v, kutilgan %s", script, n, want)
+		}
+	}
+}
+
 // Faqat skript kalitlari tekşiriladi (2026-12-28, Codex topilmasi): tarjima yoki izohdagi "query.privileged" sözi
 // konfiguratsiyaga keraksiz 0.61.0 talabini qöyardi. Har skript kaliti esa avvalgidek körinadi.
 func TestLoad_NeededPlatform_ScriptKeysOnly(t *testing.T) {
@@ -254,6 +273,50 @@ func TestLoad_NeededPlatformValuesAndNested(t *testing.T) {
 	for k := range nodeShapes {
 		if schemaKeys()[k] == "" {
 			t.Errorf("nodeShapes: %q degan kalit yöq", k)
+		}
+	}
+}
+
+// `<<` bilan qöşilgan kalit ham işlatilgan kalit (O60): aks holda eski platforma yetarli deb hisoblanardi. Oçiq yozilgan qiymat
+// langardagisidan ustun: eskisi almaştirgan yangi qiymat versiya talab qilmaydi.
+func TestLoad_NeededPlatform_MergeKeys(t *testing.T) {
+	cat := "kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: code, type: string, length: 50}\n"
+	doc := "kind: document\nname: Sale\nheader:\n  - {name: note, type: string, length: 50}\n"
+	form := func(items string) string { return cat + "form:\n  layout:\n    - group: G\n      items:\n" + items }
+	for name, c := range map[string]struct{ file, body, ver, key string }{
+		"oçiq":           {"catalogs/items.yaml", form("        - {field: title, view: input}\n"), "0.55.0", "view"},
+		"bitta xarita":   {"catalogs/items.yaml", form("        - {field: title, <<: {view: input}}\n"), "0.55.0", "view"},
+		"langar":         {"catalogs/items.yaml", form("        - {field: title, <<: &a {view: input}}\n        - {<<: *a, field: code}\n"), "0.55.0", "view"},
+		"röyxat":         {"catalogs/items.yaml", form("        - {field: title, <<: [{width: 50}, {view: input}]}\n"), "0.55.0", "view"},
+		"içma-iç":        {"catalogs/items.yaml", form("        - {field: title, <<: {<<: {view: input}}}\n"), "0.55.0", "view"},
+		"rol xaritasi":   {"roles/r.yaml", "kind: role\nname: Seller\npermissions:\n  documents: {<<: {Sale: [read, post_only]}}\n", "0.59.0", "post_only"},
+		"qiymat ustun":   {"roles/r.yaml", "kind: role\nname: Seller\npermissions:\n  documents: {Sale: [read], <<: {Sale: [read, post_only]}}\n", "0.6.2", ""},
+		"xossa xaritasi": {"reports/r.yaml", "kind: report\nname: R\nsource: Catalog.Items\n<<: {filter_form: {columns: 2}}\n", "0.35.0", ""},
+	} {
+		files := map[string]string{"catalogs/items.yaml": cat, "documents/sale.yaml": doc}
+		files[c.file] = c.body
+		reg, err := loadFiles(files)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if n := reg.NeededPlatform; n.Version != c.ver || (c.key != "" && n.Key != c.key) {
+			t.Errorf("%s: %+v, kutilgan %s %s", name, n, c.ver, c.key)
+		}
+	}
+	// Özini özi qöşgan langar: xato qaytadi, dastur osilib qolmaydi.
+	for _, body := range []string{
+		"kind: journal\nname: J\ndocuments: [Sale]\ncolumns:\n  - &a {<<: *a, name: note, from: {Sale: note}}\n",
+		"kind: dataset\nname: D\nsource: Document.Sale\nmeasures:\n  n: &a {<<: *a, agg: count}\n",
+		"kind: dataset\nname: D\nsource: Document.Sale\nmeasures: &a {<<: *a, n: {agg: count}}\n",
+		"kind: dataset\nname: D\nsource: Document.Sale\nmeasures: &a {<<: [*a], n: {agg: count}}\n",
+		"kind: report\nname: R\nsource: Document.Sale\ndrill: &a {<<: *a, column: note, open: Report.R}\n",
+		"kind: document\nname: S2\nheader:\n  - &a {<<: *a, name: note, type: string, length: 50}\n",
+	} {
+		if _, err := loadFiles(map[string]string{"documents/sale.yaml": doc, "x/x.yaml": body}); err == nil {
+			t.Errorf("aylana langar qabul qilindi:\n%s", body)
+		} else {
+			t.Log(err)
 		}
 	}
 }

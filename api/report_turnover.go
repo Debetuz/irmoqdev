@@ -33,8 +33,14 @@ func (s *Server) runTurnoverReport(w http.ResponseWriter, r *http.Request, rep *
 	for _, f := range reg.Resources {
 		q.Resources = append(q.Resources, f.Name)
 	}
+	flt, err := s.reportFilter(r, rep, reg.Dim, nil)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	q.Where = flt.where
 	filter := map[string]any{}
-	for key, vals := range r.URL.Query() {
+	for key, vals := range flt.rest {
 		if len(vals) == 0 || vals[0] == "" {
 			continue
 		}
@@ -113,14 +119,7 @@ func (s *Server) runTurnoverReport(w http.ResponseWriter, r *http.Request, rep *
 		}
 		recs[i] = storage.Record{Fields: fields}
 	}
-	res, err := buildReportResult(rep, recs, len(recs))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	s.pivotLabels(r.Context(), res)
-	s.hideReportColumns(r.Context(), rep, res)
-	writeJSON(w, http.StatusOK, res)
+	s.writeReportResult(w, r, rep, recs, len(recs), q.Dimensions)
 }
 
 // reportResourceValue — storage'dan kelgan aniq decimal matnni resurs shkalasiga keltiradi
@@ -134,62 +133,4 @@ func reportResourceValue(f metadata.FieldDef, text string) any {
 		return d.IntPart()
 	}
 	return d.StringFixed(int32(f.Scale))
-}
-
-// overrideEdgeTotals — RegisterTurnover hisobotida `<res>_opening` / `<res>_closing` "Итого" qiymati davrlar
-// bo'yicha yig'indi EMAS (bu ma'nosiz): boshlang'ich qoldiq = BIRINCHI davrning barcha qatorlari boshlang'ich
-// qoldig'i yig'indisi, oxirgi qoldiq = SO'NGGI davrniki (manba qatorlaridan, aniq decimal). Guruhlash kaliti
-// `period` bo'lishi metadata'da tekshirilgan.
-func overrideEdgeTotals(rep *metadata.ReportDef, recs []storage.Record, totals map[string]any) error {
-	if rep.SourceKind != "register_turnover" || !rep.Balances || len(recs) == 0 {
-		return nil
-	}
-	first, last := "", ""
-	for _, r := range recs {
-		p, _ := r.Fields["period"].(string)
-		if first == "" || p < first {
-			first = p
-		}
-		if p > last {
-			last = p
-		}
-	}
-	for _, name := range rep.Totals {
-		var edge string
-		switch {
-		case strings.HasSuffix(name, "_opening"):
-			edge = first
-		case strings.HasSuffix(name, "_closing"):
-			edge = last
-		default:
-			continue
-		}
-		f, _ := rep.Field(name)
-		sum := decimal.Zero
-		var isum int64
-		for _, r := range recs {
-			if p, _ := r.Fields["period"].(string); p != edge {
-				continue
-			}
-			if f.Type == metadata.TypeInt64 {
-				n, err := toInt64(r.Fields[name])
-				if err != nil {
-					return fmt.Errorf("report %q: %q: %w", rep.Name, name, err)
-				}
-				isum += n
-				continue
-			}
-			d, err := toDecimal(r.Fields[name])
-			if err != nil {
-				return fmt.Errorf("report %q: %q: %w", rep.Name, name, err)
-			}
-			sum = sum.Add(d)
-		}
-		if f.Type == metadata.TypeInt64 {
-			totals[name] = isum
-		} else {
-			totals[name] = sum.StringFixed(int32(f.Scale))
-		}
-	}
-	return nil
 }

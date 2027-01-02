@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -142,8 +141,7 @@ func decodeLogin(w http.ResponseWriter, r *http.Request) (username, password, co
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	if wait, blocked := s.login.blocked(ip, s.loginNow()); blocked {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "juda ko'p noto'g'ri urinish — birozdan keyin qayta urining", "code": "rate_limited"})
+		rateLimited(w, wait)
 		return
 	}
 	username, password, code, ok := decodeLogin(w, r)
@@ -165,13 +163,20 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	slot, wait := s.login.begin(r.Context(), ip, username, s.loginNow) // tana öqilgandan keyin: sekin mijoz joyni band qilmaydi
+	if slot == nil {
+		rateLimited(w, wait)
+		return
+	}
+	defer slot.release()
+	// Navbat kutilgan bölsa, hisob şu orada özgargan bölişi mumkin - newSession qayta tekşiradi.
 	user, found := cfg.Users[username]
 	if !found {
 		// Foydalanuvchi yo'q bo'lsa ham bcrypt xarajati sarflanadi — javob vaqti login mavjudligini oshkor qilmasin.
 		_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(password))
 	}
 	if !found || user.Disabled || bcrypt.CompareHashAndPassword([]byte(user.Hash), []byte(password)) != nil {
-		s.login.failUser(ip, username, s.loginNow())
+		slot.fail(s.loginNow())
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login yoki parol noto'g'ri", "code": "login_failed"})
 		return
 	}
@@ -182,7 +187,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !s.checkTOTP(username, user.TOTPSecret, code) {
-			s.login.failUser(ip, username, s.loginNow())
+			slot.fail(s.loginNow())
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login, parol yoki kod noto'g'ri", "code": "login_failed"})
 			return
 		}
@@ -199,7 +204,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login yoki parol noto'g'ri", "code": "login_failed"})
 		return
 	}
-	s.login.success(ip, username)
+	slot.success()
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
 }
 
@@ -385,6 +390,7 @@ func (s *Server) withPrincipal(ctx context.Context, p *principal, audit string) 
 
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		canonicalID(r)
 		w, r = withUserMessages(w, r) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
 		cfg, err := loadAuthConfig(s.authFile())
 		if err != nil {
@@ -455,6 +461,18 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 		r = r.WithContext(s.withPrincipal(r.Context(), p, p.Name))
 		s.setViewer(r)
 		next(w, r) // audit izi: kim o'zgartirdi
+	}
+}
+
+// canonicalID - marşrutdagi {id} UUID bölsa kiçik harfga keltiriladi: SQLite id'ni matn sifatida soliştiradi, katta harfli id
+// bilan qator çeklovi yozuvni topmay "yöq" deb ötkazib yuborardi, handler esa uni kiçik harfda işlatardi (O134).
+func canonicalID(r *http.Request) {
+	id := r.PathValue("id")
+	if len(id) != 36 || id == strings.ToLower(id) {
+		return
+	}
+	if u, err := uuid.Parse(id); err == nil {
+		r.SetPathValue("id", u.String())
 	}
 }
 

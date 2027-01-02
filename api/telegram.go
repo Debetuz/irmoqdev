@@ -62,6 +62,9 @@ type tgBotConfig struct {
 	Token    string `json:"token,omitempty"`
 	Disabled bool   `json:"disabled,omitempty"`
 	Username string `json:"username,omitempty"` // getMe natijasi (havola uchun)
+	// Bot tillari (telegram_lang.go): yopilganlari va asosiysi ("" - eʼlondagi birinçi oçiq til).
+	ClosedLangs []string `json:"closed_langs,omitempty"`
+	MainLang    string   `json:"main_lang,omitempty"`
 }
 
 type tgLink struct {
@@ -374,7 +377,19 @@ func (s *Server) tgOutbox(ctx context.Context, sends []businesslogic.TelegramSen
 				continue
 			}
 		}
+		langs := tgLangSet{}
+		if m.HasLangs() {
+			langs = s.tgLangs(ctx, def)
+		}
 		for _, chat := range chats {
+			m := m
+			if m.HasLangs() {
+				lang := m.Lang
+				if !langs.has(lang) {
+					lang, _ = s.tgChatLang(ctx, def, langs, chat)
+				}
+				m = m.In(lang, langs.main)
+			}
 			p := tgPayload{Chat: chat, Text: m.Text, Buttons: m.Buttons, ContactButton: m.ContactButton, RemoveKeyboard: m.RemoveKeyboard}
 			if m.File != nil {
 				if len(m.File.Data) > tgFileMax {
@@ -731,6 +746,9 @@ func (s *Server) tgRestart(bot string) {
 func (s *Server) tgPoll(ctx context.Context, bot, token string) {
 	backoff := 5 * time.Second
 	ss, _ := s.tgSettings()
+	if def := s.reg().TelegramBot(bot); def != nil {
+		go s.tgSyncCommands(ctx, def, token) // alohida: Telegram sekin bölsa xabar qabul qiliş kutmaydi
+	}
 	for ctx.Err() == nil {
 		offset := int64(0)
 		if ss != nil {
@@ -874,6 +892,10 @@ func (s *Server) tgHandle(ctx context.Context, bot, token string, u tgUpdate) {
 		}
 		chat := strconv.FormatInt(cb.Message.Chat.ID, 10)
 		link, _ := s.tgLinkGet(ctx, bot, chat)
+		if tag, ok := strings.CutPrefix(cb.Data, tgLangCallback); ok && len(def.Languages) > 0 {
+			s.tgChooseLang(ctx, def, s.tgLangs(ctx, def), chat, link, cb.From, tag)
+			return
+		}
 		if strings.HasPrefix(cb.Data, "ai:") && def.Handler == "assistant" {
 			s.tgAIDecision(ctx, def, chat, link, cb.Data)
 			return
@@ -893,32 +915,43 @@ func (s *Server) tgHandle(ctx context.Context, bot, token string, u tgUpdate) {
 		text = strings.TrimSpace(m.Caption)
 	}
 	link, _ := s.tgLinkGet(ctx, bot, chat)
+	langs := s.tgLangs(ctx, def)
+	lang, langChosen := s.tgChatLang(ctx, def, langs, chat)
+	if len(def.Languages) > 0 && (text == "/"+tgLangCommand || text == "/lang") {
+		if langs.ask() {
+			s.tgAskLang(ctx, def, langs, chat)
+		} else {
+			s.tgStart(ctx, def, langs, chat, link, m.From, "language")
+		}
+		return
+	}
 	// Bog'lanish buyruqlari.
 	if cmd, arg, _ := strings.Cut(text, " "); strings.HasPrefix(cmd, "/start") {
 		if arg = strings.TrimSpace(arg); arg != "" {
 			s.tgLinkByCode(ctx, def, chat, m.From, arg)
 			return
 		}
-		if link == nil && def.Register == "contact" { // 0.34: mijoz özi bog'lanadi - /start skriptga
-			s.tgRunHandler(ctx, def, chat, nil, m.From, map[string]any{"text": "/start", "event": "start"})
+		if langs.ask() {
+			s.tgAskLang(ctx, def, langs, chat)
 			return
 		}
-		if link == nil {
-			s.tgReply(ctx, bot, chat, s.tgT("tg.welcome_unlinked"), nil)
-			return
-		}
-		if def.HandlerProcessor == "" {
-			s.tgReply(ctx, bot, chat, s.tgT("tg.welcome", "name", link.Name), nil)
+		if link == nil || def.HandlerProcessor == "" { // 0.34: register: contact - mijoz özi bog'lanadi, /start skriptga
+			s.tgStart(ctx, def, langs, chat, link, m.From, "start")
 			return
 		}
 	}
 	if text == "/stop" && link != nil {
 		link.OptOut = true
 		_ = s.tgLinkPut(ctx, link)
-		s.tgReply(ctx, bot, chat, s.tgT("tg.stopped"), nil)
+		s.tgReply(ctx, bot, chat, s.tgTL(lang, "tg.stopped"), nil)
 		return
 	}
 	if text == "/stop" {
+		return
+	}
+	// Yangi mijoz /start siz yozdi: avval til. Boğlangan çatning xabari yöqolmaydi - asosiy tilda javob oladi.
+	if link == nil && langs.ask() && !langChosen && m.Contact == nil {
+		s.tgAskLang(ctx, def, langs, chat)
 		return
 	}
 	fields := map[string]any{"text": text}
@@ -942,13 +975,13 @@ func (s *Server) tgHandle(ctx context.Context, bot, token string, u tgUpdate) {
 	}
 	if file != nil {
 		if file.FileSize > tgFileMax {
-			s.tgReply(ctx, bot, chat, s.tgT("tg.file_too_big", "mb", strconv.Itoa(tgFileMax>>20)), nil)
+			s.tgReply(ctx, bot, chat, s.tgTL(lang, "tg.file_too_big", "mb", strconv.Itoa(tgFileMax>>20)), nil)
 			return
 		}
 		data, err := s.tgDownload(ctx, token, file.FileID)
 		if err != nil {
 			slog.Warn("telegram download", "bot", bot, "err", redactToken(err.Error(), token))
-			s.tgReply(ctx, bot, chat, s.tgT("tg.file_failed"), nil)
+			s.tgReply(ctx, bot, chat, s.tgTL(lang, "tg.file_failed"), nil)
 			return
 		}
 		name := file.FileName
@@ -987,10 +1020,12 @@ func (s *Server) tgLinkByCode(ctx context.Context, def *metadata.TelegramBotDef,
 		return
 	}
 	code = strings.ToUpper(strings.TrimSpace(code))
+	langs := s.tgLangs(ctx, def)
+	lang, langChosen := s.tgChatLang(ctx, def, langs, chat)
 	raw, found, err := ss.Setting(ctx, settingTGCodePrefix+code)
 	var c tgCode
 	if err != nil || !found || raw == "" || json.Unmarshal([]byte(raw), &c) != nil || !strings.EqualFold(c.Bot, def.Name) || s.now().After(c.Expires) {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.code_invalid"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.code_invalid"), nil)
 		return
 	}
 	_ = ss.SetSetting(ctx, settingTGCodePrefix+code, "") // bir martalik
@@ -1005,7 +1040,11 @@ func (s *Server) tgLinkByCode(ctx context.Context, def *metadata.TelegramBotDef,
 		who = s.tgElementTitle(ctx, def.LinkCatalog, c.Target)
 	}
 	slog.Info("telegram linked", "bot", def.Name, "chat", chat, "target", c.Target)
-	s.tgReply(ctx, def.Name, chat, s.tgT("tg.linked", "name", who), nil)
+	s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.linked", "name", who), nil)
+	if langs.ask() && !langChosen { // tanlangaç skript event "start" bilan işlaydi (tgChooseLang)
+		s.tgAskLang(ctx, def, langs, chat)
+		return
+	}
 	if def.HandlerProcessor != "" {
 		s.tgRunHandler(ctx, def, chat, l, from, map[string]any{"text": "/start", "event": "linked"})
 	}
@@ -1047,26 +1086,27 @@ func (s *Server) tgPrincipal(link *tgLink) (*principal, bool) {
 }
 
 func (s *Server) tgAssistant(ctx context.Context, def *metadata.TelegramBotDef, chat string, link *tgLink, text string, fields map[string]any) {
+	lang, _ := s.tgChatLang(ctx, def, s.tgLangs(ctx, def), chat)
 	if link == nil {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.welcome_unlinked"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.welcome_unlinked"), nil)
 		return
 	}
 	p, ok := s.tgPrincipal(link)
 	if !ok {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.user_disabled"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.user_disabled"), nil)
 		return
 	}
 	if !p.canSystem(metadata.SystemAI) {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.no_ai"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.no_ai"), nil)
 		return
 	}
 	cfg, err := s.aiConfig(ctx)
 	if err != nil || !cfg.Enabled || cfg.Validate() != nil {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.ai_off"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.ai_off"), nil)
 		return
 	}
 	if strings.TrimSpace(text) == "" {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.empty"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.empty"), nil)
 		return
 	}
 	if vt, ok := fields["voice_text"].(string); ok && vt != "" {
@@ -1083,18 +1123,18 @@ func (s *Server) tgAssistant(ctx context.Context, def *metadata.TelegramBotDef, 
 	msgs := append(append([]llm.Message{}, h.msgs...), llm.Message{Role: "user", Text: text})
 	st.mu.Unlock()
 	if text == "/new" {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.new_chat"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.new_chat"), nil)
 		return
 	}
 	actx := s.withPrincipal(ctx, p, link.Target)
-	out, err := s.aiRunChat(actx, cfg, p, s.tgLang(), msgs)
+	out, err := s.aiRunChat(actx, cfg, p, lang, msgs)
 	if err != nil {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.ai_error")+" "+err.Error(), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.ai_error")+" "+err.Error(), nil)
 		return
 	}
 	answer := strings.TrimSpace(out.res.Text)
 	if answer == "" {
-		answer = s.tgT("tg.no_answer")
+		answer = s.tgTL(lang, "tg.no_answer")
 	}
 	st.mu.Lock()
 	h.msgs = append(msgs, llm.Message{Role: "assistant", Text: answer})
@@ -1112,13 +1152,13 @@ func (s *Server) tgAssistant(ctx context.Context, def *metadata.TelegramBotDef, 
 		if a.Summary != "" {
 			title += " - " + a.Summary
 		}
-		what := s.tgT("tg.act_processor", "name", title)
+		what := s.tgTL(lang, "tg.act_processor", "name", title)
 		if a.Kind == "create" {
-			what = s.tgT("tg.act_create", "name", title)
+			what = s.tgTL(lang, "tg.act_create", "name", title)
 		}
 		s.tgReply(ctx, def.Name, chat, what, [][]businesslogic.TelegramButton{{
-			{Text: "✓ " + s.tgT("tg.confirm"), Data: "ai:" + a.ID + ":confirm"},
-			{Text: "✕ " + s.tgT("tg.cancel"), Data: "ai:" + a.ID + ":cancel"},
+			{Text: "✓ " + s.tgTL(lang, "tg.confirm"), Data: "ai:" + a.ID + ":confirm"},
+			{Text: "✕ " + s.tgTL(lang, "tg.cancel"), Data: "ai:" + a.ID + ":cancel"},
 		}})
 	}
 }
@@ -1129,27 +1169,28 @@ func tgPlain(s string) string {
 }
 
 func (s *Server) tgAIDecision(ctx context.Context, def *metadata.TelegramBotDef, chat string, link *tgLink, data string) {
+	lang, _ := s.tgChatLang(ctx, def, s.tgLangs(ctx, def), chat)
 	parts := strings.Split(data, ":")
 	if link == nil || len(parts) != 3 {
 		return
 	}
 	p, ok := s.tgPrincipal(link)
 	if !ok {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.user_disabled"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.user_disabled"), nil)
 		return
 	}
 	a, _, err := s.decideAIAction(ctx, parts[1], p, parts[2])
 	if err != nil {
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.act_error")+" "+err.Error(), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.act_error")+" "+err.Error(), nil)
 		return
 	}
 	switch a.Status {
 	case aiActionDone:
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.act_done", "name", a.Title), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.act_done", "name", a.Title), nil)
 	case aiActionCanceled:
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.act_canceled"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.act_canceled"), nil)
 	default:
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.act_error")+" "+a.Error, nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.act_error")+" "+a.Error, nil)
 	}
 }
 
@@ -1170,6 +1211,7 @@ func (s *Server) tgRunHandler(ctx context.Context, def *metadata.TelegramBotDef,
 	fields["from"] = map[string]any{"id": strconv.FormatInt(from.ID, 10), "name": strings.TrimSpace(from.FirstName + " " + from.LastName),
 		"username": from.Username, "language": from.Lang}
 	fields["linked"] = link != nil
+	lang := s.tgLangFields(ctx, def, chat, fields)
 	if link != nil {
 		fields["target"] = link.Target
 		fields["opt_out"] = link.OptOut
@@ -1186,7 +1228,7 @@ func (s *Server) tgRunHandler(ctx context.Context, def *metadata.TelegramBotDef,
 	bctx := context.WithValue(storage.WithAuditUser(ctx, "telegram:"+def.Name), botMsgKey{}, bm)
 	if _, err := s.runProcessor(bctx, p, map[string]any{}, nil); err != nil {
 		slog.Warn("telegram handler", "bot", def.Name, "processor", p.Name, "err", err)
-		s.tgReply(ctx, def.Name, chat, s.tgT("tg.handler_error"), nil)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.handler_error"), nil)
 		return
 	}
 	if bm.LinkTo != "" { // 0.34: register: contact - skript telegram.link_chat(id) bilan tanlagan element (ishlov yozilgandan keyin)
@@ -1276,11 +1318,11 @@ func (s *Server) tgLang() string {
 	return "ru"
 }
 
-// tgT — bot matni server tilida (ui/i18n katalogidan, zaxira - en).
-func (s *Server) tgT(key string, kv ...string) string {
-	text := s.packCatalog(s.tgLang())[key]
+// tgTL — bot matni şu tilda (ui/i18n katalogidan, zaxira - en).
+func (s *Server) tgTL(lang, key string, kv ...string) string {
+	text := s.packCatalog(lang)[key]
 	if text == "" {
-		text = coreCatalog(s.tgLang())[key]
+		text = coreCatalog(lang)[key]
 	}
 	if text == "" {
 		text = coreCatalog("en")[key]

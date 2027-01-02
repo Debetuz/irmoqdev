@@ -39,8 +39,8 @@ func (p *page) reportDates(what string, want map[string]string) {
 
 func reportDate(name string) string {
 	return fmt.Sprintf(`(() => { const f = metaOf("reports", "DatesTest").filters.find((x) => x.name === %s);
-	  const all = [...document.querySelectorAll("main .report-filter input[type=datetime-local]")], pair = ["From", "To"].indexOf(f.name);
-	  if (pair >= 0) return document.querySelectorAll("main .report-filter .filter-range input[type=datetime-local]")[pair];
+	  const all = [...document.querySelectorAll("main .report-filter input[type^=date]")], pair = ["From", "To"].indexOf(f.name);
+	  if (pair >= 0) return document.querySelectorAll("main .report-filter .filter-range input[type^=date]")[pair];
 	  const l = [...document.querySelectorAll("main .report-filter label")].find((e) => e.textContent.replace("*", "").trim() === lbl(f));
 	  return all.find((e) => l && (l.contains(e) || l.nextElementSibling.contains(e))); })()`, js(name))
 }
@@ -67,17 +67,17 @@ func TestUI_ReportDatesFollowClock(t *testing.T) {
 	p.clock("2027-03-31T23:59:30")
 	p.do(`location.hash = "#/report/DatesTest"`)
 	p.until("birinçi sörov", `repSent.length === 1`)
-	p.reportDates("31-mart", map[string]string{"Now": "2027-03-31", "Today": "2027-03-31", "From": "2027-03-01", "To": "2027-04-01", "QuarterStart": "2027-01-01", "YearStart": "2027-01-01"})
+	p.reportDates("31-mart", map[string]string{"Now": "2027-03-31", "Today": "2027-03-31", "From": "2027-03-01", "To": "2027-03-31", "QuarterStart": "2027-01-01", "YearStart": "2027-01-01"})
 
 	p.clock("2027-04-01T00:00:30") // yarim tun ötdi, sahifa oçiq turgan
 	show := byText("main button", `t("common.show")`)
 	p.click("körsatiş", show)
 	p.until("ikkinçi sörov", `repSent.length === 2 && repSent[1].get("Today") === "2027-04-01T00:00:00Z" && repSent[1].get("From") === "2027-04-01T00:00:00Z"`)
-	p.reportDates("1-aprel", map[string]string{"Now": "2027-04-01", "Today": "2027-04-01", "From": "2027-04-01", "To": "2027-05-01", "QuarterStart": "2027-04-01", "YearStart": "2027-01-01"})
+	p.reportDates("1-aprel", map[string]string{"Now": "2027-04-01", "Today": "2027-04-01", "From": "2027-04-01", "To": "2027-04-30", "QuarterStart": "2027-04-01", "YearStart": "2027-01-01"})
 
 	// Qölda qöyilgani özgarmaydi. Davrning bir tomoni özgarsa, ikkinçisi ham joyida qoladi - davr teskari bölib qolmasin.
 	p.setDate("Today", "2027-01-15T00:00:00")
-	p.setDate("To", "2027-04-20T00:00:00")
+	p.setDate("To", "2027-04-20")
 	p.clock("2027-05-02T10:00:00")
 	p.click("körsatiş", show)
 	p.until("uçinçi sörov", `repSent.length === 3`)
@@ -148,7 +148,7 @@ func TestUI_ReportChosenPeriodIsKept(t *testing.T) {
 	save()
 	p.clock("2027-04-10T10:00:00")
 	open()
-	p.reportDates("tugma bilan tanlangan mart", map[string]string{"From": "2027-03-01", "To": "2027-04-01", "Today": "2027-04-10"})
+	p.reportDates("tugma bilan tanlangan mart", map[string]string{"From": "2027-03-01", "To": "2027-03-31", "Today": "2027-04-10"})
 
 	a.call("PUT", "/settings/user/report/DatesTest", map[string]any{}, nil)
 	open()
@@ -156,5 +156,38 @@ func TestUI_ReportChosenPeriodIsKept(t *testing.T) {
 	save()
 	p.clock("2027-05-10T10:00:00")
 	open()
-	p.reportDates("qölda yozilgan aprel", map[string]string{"From": "2027-04-01", "To": "2027-05-01", "Today": "2027-05-10"})
+	p.reportDates("qölda yozilgan aprel", map[string]string{"From": "2027-04-01", "To": "2027-04-30", "Today": "2027-05-10"})
+}
+
+// Davr oxiri - oxirgi kun, u hisobotga töliq kiradi; saqlangan eski çegara haqiqiy oxirgi kuni bilan körinadi (O140).
+func TestUI_ReportLastDayIncluded(t *testing.T) {
+	a := startAppWith(t, func(dir string) {
+		const yaml = "kind: report\nname: LastDay\nquery: |\n  SELECT d.number AS n FROM Document.Receipt AS d WHERE d.date >= &From AND d.date < &To\n"
+		if err := os.WriteFile(filepath.Join(dir, "reports", "last_day.yaml"), []byte(yaml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	r := a.seed()
+	for _, d := range []string{"2026-01-31T18:30:00Z", "2026-02-01T00:00:00Z"} {
+		a.create("/documents/Receipt", map[string]any{"header": map[string]any{"supplier": r.partner, "date": d},
+			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": "1", "price": "4000.00"}}}})
+	}
+	a.call("PUT", "/settings/user/report/LastDay", map[string]any{"dates": 1, "filters": map[string]any{"From": "2026-01-01T00:00:00Z", "To": "2026-01-31T00:00:00Z"}}, nil)
+	p := newPage(t, a.url)
+	p.open("/#/report/LastDay")
+	const last, rows = `document.querySelector("main .report-filter input[type=date]")`, `document.querySelectorAll("main table.grid tbody tr")`
+	p.until("eski saqlangan çegara", last+`?.value === "2026-01-30"`)
+	pick := func(day string) {
+		t.Helper()
+		p.do(`(() => { const e = ` + last + `; e.value = ` + js(day) + `; for (const x of ["input", "change"]) e.dispatchEvent(new Event(x, { bubbles: true })); })()`)
+		p.click("körsatiş", byText("main button", `t("common.show")`))
+	}
+	pick("2026-01-31")
+	p.until("31-yanvar kirdi, 1-fevral yöq", rows+`.length === 1`)
+	p.screenshot("reportlastday")
+	p.do(`(() => { const e = document.querySelector("main .report-filter input[type=datetime-local]"); e.value = "2026-01-31T00:00:00"; e.dispatchEvent(new Event("input", { bubbles: true })); })()`)
+	pick("2026-01-31") // bitta kunlik davr teskari emas
+	p.until("bir kunlik davr", rows+`.length === 1 && !document.querySelector("main .alert.err")`)
+	pick("2026-01-30")
+	p.until("teskari davr", `document.querySelector("main .alert.err")?.textContent.includes(t("report.period_reversed"))`)
 }

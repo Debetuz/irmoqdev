@@ -271,12 +271,15 @@ Platforma (IRMOQ):
   körmasdi. Endi oddiy yozuvdagidek xato (Codex 4-qism, 2026-12-30).
 - [x] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketardi.
   `immutable(...)` ikkala tekşiruv röyxatiga qöşildi (`businesslogic/safeops.go`) (Codex 4-qism, 2026-12-30).
-- [ ] O60. Örtaça. Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni hisobga olmaydi (`walk`, `metadata/platformneed.go`; sinovda
+- [x] O60. (2027-01-02, `walk` kalitlarni `eachYAMLPair` bilan aylanadi; özini özi qöşgan langar u yerda dasturni yiqitardi, u ham tuzatildi) Örtaça. Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni hisobga olmaydi (`walk`, `metadata/platformneed.go`; sinovda
   tasdiqlandi, 2026-12-30): `view: input` oçiq yozilsa 0.55.0, `<<: {view: input}` yozilsa 0.31.0 çiqadi, eski platforma ham
   yetarli deb hisoblanadi. Yeçim varianti: `walk` ham kalitlarni `eachYAMLPair` (`metadata/yamlmsg.go`) bilan aylanadi.
-- [ ] O61. Past. Skriptda `[5] == [decimal("5")]` - false, teskari tartibda - true; `{a: 5} == {a: decimal("5")}` ham false (sinovda
+- [x] O61. (2027-01-02, qaror: içi ham qiymat böyiça, `sameValue`) Past. Skriptda `[5] == [decimal("5")]` - false, teskari tartibda - true; `{a: 5} == {a: decimal("5")}` ham false (sinovda
   tasdiqlandi, 2026-12-30). Röyxat va lug'at içidagi qiymatlarni Tengo özi solişturadi, `eitherSide` (`businesslogic/safeops.go`)
   faqat yuqori qiymatga taʼsir qiladi. Qaror kerak: içini ham qiymat böyiça solişturiş yoki şunday qoldirib, hujjatda yoziş.
+- [ ] O149. Örtaça. Skriptda özini öz içiga olgan qiymat (`a := {}; a.x = a`) bilan `string(a)`, `format("%v", a)`, `copy(a)`, json.encode yoki
+  `index_by` çaqirilsa, stek töladi va butun dastur yopiladi: Go buni ushlay olmaydi, serverda hamma foydalanuvçi uziladi (sinovda
+  tasdiqlandi, 2027-01-02). `==` da tuzatilgan (O61). Yeçim varianti: şu funksiyalardan oldin aylana bor-yöqligini tekşiriş va qatorli xato.
 - [ ] O62. Past. `format("%.*f", -1, decimal("1.5"))` xatosiz `2` beradi: manfiy aniqlik 0 deb olinadi (`decimalFormat`,
   `businesslogic/safeops.go`; sinovda tasdiqlandi, 2026-12-30). Yeçim varianti: O9 dagidek aniq xato.
 - [ ] O63. Past, faqat test. `TestEdit_CommitReplyLost` (`api/edit_commit_test.go`) kompyuter band paytda baʼzan yiqiladi: 200 örniga 500
@@ -297,7 +300,7 @@ Platforma (IRMOQ):
   hujjat debugger'da qayta bajarilsa, `balances` da öz harakatlari ham bor: haqiqiy qayta ötkazişda ular ayiriladi.
 
 O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - kodda körilgan, hali sinab körilmagan:
-- [ ] O69. Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
+- [x] O69. (2027-01-01, commit 692f490, 0.68.0: oyna eski nomni `was` kalitida yuboradi; sinovi `api/configurator_rev_test.go`) Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
   `api/configurator_fields.go`: moslik yangi nom böyiça): `id`, sinonimlar, `optional` va boşqa xossalar tuşib qoladi. `id` yöqolsa baza
   ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
 - [ ] O70. Örtaça. Konfigurator, öqişda: (tuzatildi, 2026-12-31: maydon turi almaştirilganda eski turning xossalari ham ketardi); bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
@@ -424,9 +427,71 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   **Loyiha qarori (2027-01-01):** skript avvalgidek işlaydi, `irmoq check` ogohlantiradi. `businesslogic/hiddencheck.go`, `internal/schemacheck/hidden.go`,
   `storage.ColumnSources`. Aytilmaydi: sörov natijasi, modul funksiyasi yoki qayta yozilgan özgaruvçi orqali kelgan qiymat, yopiq maydonga yoziş.
   Test: `internal/schemacheck/hidden_test.go`.
+- [x] O132 (2027-01-02). Muhim. `[Opus 5.6, medium]` Hisoblar rejasi tarjimasi (`GET /chart-mappings/{name}/translate`) registr huquqini va `row_access` ni tekşirmaydi: `api/mappings.go`,
+  sinov `api/mapping_rights_test.go` (global tahlil, 2027-01-01).
+- [x] O133 (2027-01-02). Past. `[Opus 5.6, low]` `irmoq pack` va konfiguratsiya versiyalari `*.auth.json`, `*.oidc.json` fayllarini oladi: `internal/pack` (`SecretFile`).
+- [x] O134 (2027-01-02). Muhim. `[Opus 5.6, medium]` Uçta huquq teşigi: camelCase yaşirin maydon (`maskMap`), API tavsifi hamma nomlarni körsatadi (`api/openapi.go`, `api/schema.go`),
+  katta harfli id qator çeklovini chetlab ötadi (`canonicalID`). Sinov `api/rights_gaps_test.go`.
+- [x] O135 (2027-01-02). Muhim. `[Opus 5.6, medium]` Ötkazilgan hujjat faylini izsiz öçiriş mumkin: `attachmentGuard`, tarixda `file_add`, `file_delete`. Sinov `api/attachments_posted_test.go`.
+- [x] O136 (2027-01-02). Muhim. `[Opus 5.6, medium]` Kiriş çeklovi parallel sörovda işlamaydi, parol almaştiriş va 2FA da umuman yöq: urinişni oldindan band qiliş (`loginLimiter.begin`).
+  Sinov `api/login_parallel_test.go`.
+- [x] O137 (2027-01-02). Muhim. `[Opus 5.6, medium]` Sörov tanasiga umumiy çegara yöq: `api/bodylimit.go`, sinov `api/bodylimit_test.go`.
+- [x] O138 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Almaşuvda guruhlar aylanasi: `api/exchange_cycle.go`, sinov `api/exchange_cycle_test.go` (ikkala baza, markazli va markazsiz).
+- [x] O139 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Savdo: `Batches` da jamlanma yöq, sotuv tarix bilan sekinlaşadi. Ölçov: `docs/qarorlar_tarixi.md`.
+- [x] O140 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `&To` li hisobotda davrning oxirgi kuni tuşib qoladi: `lastDayInput` (`api/ui/app.js`), sinov `TestUI_ReportLastDayIncluded`.
+- [x] O147 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Launcher kirişida ham parallel urinişlar çeklovdan ötadi (O136 ning nusxasi): `launcher/loginlimit.go`,
+  sinov `launcher/login_parallel_test.go`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
+
+Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01):
+- [ ] O124. Muhim. `[Opus 5.6, high]` Ovozli buyurtma boti dasturda tayyor bölsin: mijoz botga ovoz yuboradi yoki yozadi, bot tovar va miqdorni
+  ajratadi, qoldiq va narxni bazadan aytadi, qoralama buyurtma tuzadi, sotuvçi ötkazgaç mijozga xabar ketadi. Foydalanuvçi faqat bot va SI
+  kalitini kiritadi. Namuna yiğildi: soxta Telegram va SI bilan 34 tekşiruv ötdi, haqiqiy bot va Gemini bilan dastlabki ovoz töğri tuşunildi.
+  - Namunani `configs/savdo` ga köçiriş: `VoiceRequests` jurnali, `client_bot.yaml`, `VoiceOrderNotice` va har daqiqalik iş, test `api/` da.
+  - Til - BAJARILDI (2027-01-01): `languages: [uz-Cyrl, ru]`, `/start` da tanlaş, `/til`, har çat uçun saqlaniş, `message.lang`, administrator
+    keraksiz tilni yopadi (tarix «Telegram boti tillari»). Savdo boti köçirilganda `message.from.language` örniga şu işlatilsin.
+  - Özbekça lotin yozuvi: bot `languages` iga `uz-Latn` qöşilib, matnlari yozilsa yetadi.
+  - Sozlaş ustasi: bot kaliti, SI kaliti, asosiy ombor va narx turi bitta sahifada tekşiriladi, yetişmagani aytiladi.
+  - Işlov yozuvida kataloglar hujjatlardan oldin yoziladi, şuning uçun katalog şu işlovda tuzilgan hujjatga havola qila olmaydi
+    ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.
+  - Keyin, alohida qaror bilan: bot içida jonli suhbat (Mini App mikrofoni tekşirilmagan) va telefon raqamiga qönğiroq (ATS).
+- [ ] O148. Katta. `[Opus 5.6, xhigh]` Telefon roboti platforma içida (loyiha qarori, 2027-01-02: rejaga yozildi, boşlaş alohida ruxsat bilan): mijoz
+  qönğiroq qiladi, robot özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, qoralama buyurtma tuzadi. Namuna alohida dastur bölib
+  işlaydi (`RobotSotuvchi`, Go): mikrofon bilan haqiqiy Gemini da, SIP operator qismi faqat soxta operatorda sinalgan. OneBase'da ovozli robot
+  yöq: faqat qönğiroq kartoçkasi, jurnal va bir bosişda qönğiroq (75-reja).
+  - Boşlaş şartlari: (a) namuna haqiqiy SIP raqamda 1-2 hafta qönğiroq qabul qilgan; (b) O124 dagi ovozli buyurtma `configs/savdo` ga köçgan.
+  - Çegara: Go'da faqat SIP, ovoz va SI bilan jonli aloqa. Robot nima sotişi, nimani söraşi va buyurtmani qanday yozişi YAML va Tengo'da,
+    Telegram boti kabi. Eʼlon qilinmasa port oçilmaydi, jadval va xarajat yöq. Yangi `kind:` kerakmi yoki mavjudiga bölim yetadimi - 1-bosqiçda.
+  - 1-bosqiç `[Opus 5.6, xhigh]`: loyiha va tahdidlar röyxati (begona qönğiroq, soxta raqam, SI xatosi, robot yiqilsa dastur işlayveradi). Kod yöq.
+  - 2-bosqiç `[Opus 5.6, high]`: SIP, ovoz va SI aloqasini namunadan `internal/` ga testlari bilan köçiriş; CGO va yangi majburiy kutubxona yöq.
+  - 3-bosqiç `[Opus 5.6, xhigh]`: YAML eʼloni, Tengo vositalari, huquqlar; buyurtma faqat qoralama va mijoz summani eşitib rozi bölgaç.
+  - 4-bosqiç `[Opus 5.6, high]`: sozlama oynasi, bazadagi qönğiroqlar jurnali, şifrlangan kalit va parol, sarf hisobi, 4 til.
+  - 5-bosqiç `[Sonnet 5.6, high]`: `configs/savdo` da tayyor robot, yöriqnoma va dars.
+  - Tayyor belgisi: foydalanuvçi faqat SIP login va SI kalitini kiritadi, haqiqiy qönğiroqda qoralama buyurtma yoziladi, alohida .exe kerak emas.
+
+Hisobot konstruktori (2027-01-01):
+- [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,
+  ustun nomi esa qölda yoziladi. Tayyor belgisi: fayl va baza özgarmaydi, köriş natijasi saqlagandan keyingi bilan bir xil.
+  Bajarildi: `api/configurator_report_preview.go`, `metadata.ParseReportSpec`, UI'da `rdDefine` va `rdPreview`. Testlar: `TestConfiguratorReport_Preview*`,
+  `TestParseReportSpec`, `TestUI_ReportPreview`.
+- [x] O121. (2027-01-01) Örtaça. `[Sonnet 5.6, high]` Hisobot dizaynerida nomlar va tartib: ustun va parametr nomlari faqat YAML'da yozilardi. Tayyor belgisi:
+  YAML'ga qöl tekkizmasdan hisobot 4 tilda töğri nomlanadi, izohlar joyida qoladi.
+  Bajarildi: `mergeNames` (izoh va yozilişni saqlaydi), `metadata.MergeSynonyms`, UI'da `rdColumnsBlock` va parametr jadvali. Testlar:
+  `TestConfiguratorReport_NamesKeepComments`, `TestConfiguratorReport_ParamNames`, `TestLoadFS_Report_SynonymsOverOwn`, `TestUI_ReportNames`.
+- [x] O123. (2027-01-01) Örtaça. `[Sonnet 5.6, high]` Hisobot dizaynerida drill va köp qatorli diagramma: `drill:` va `series` faqat YAML'da
+  yozilardi. Tayyor belgisi: YAML'da yoziladigan hamma oçiliş va diagramma sozlamasi dizaynerda ham bor, natija köriş oynasida darrov körinadi.
+  Bajarildi: `rdDrillBlock`, `rdChartBlock` (qatorlar), `drillTargets`, köriş oynasida `drillPreview`; `mergeNames` drill va chart izohini saqlaydi.
+  Testlar: `TestConfiguratorReport_DrillTargets`, `TestConfiguratorReport_DrillChartKeepComments`, `TestUI_ReportDrillChart`.
+- [x] O126. (2027-01-01) Katta. `[Opus 5.6, high]` Manbali hisobotda oraliq jamilar: jami faqat oxirida çiqardi. Tayyor belgisi: oraliq jamilar
+  yiğindisi umumiy jamiga teng, ekran, Excel va CSV bir xil.
+  Bajarildi: `reportTree` (javobda sörovdagi kabi `query_totals`), `reportTotals`, `overrideEdgeTotals` ölçov birikmasi böyiça, UI'da
+  `treeFold` va guruhlaş tartibi. Testlar: `TestReportTree_*`, `TestSQLite_ReportTree`, `TestIntegration_ReportTree`, `TestUI_ReportTree`.
+- [x] O127. (2027-01-01) Katta. `[Opus 5.6, high]` Manbali hisobot otborida şartlar: faqat tenglik va sana oraliği bor edi, pul böyiça tanlab
+  bölmasdi. Tayyor belgisi: SQLite va PostgreSQL bir xil javob beradi, eski variantlar özgarmay işlaydi.
+  Bajarildi: `api/report_filter.go` (`maydon__şart`), `storage.OpIsNull`, `OpNot`, `OpInTree`, `RegisterPeriodTurnoverQuery.Where`, UI'da
+  `condEntry`, `condList`. Testlar: `TestReportFilter_Conditions` (ikkala baza), `TestUI_ReportFilterConditions`.
 
 Global tahlil topilmalari (2027-01-01):
 - [x] O125 (2027-01-01). Muhim. `[Opus 5.6, high]` Taşqi tizim tasdig'i (`post_external` `result_fields`) oddiy saqlaşda ham yozilardi: `write` va `post` huquqi

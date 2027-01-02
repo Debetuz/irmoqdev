@@ -64,7 +64,23 @@ const (
 	// `Needle` bor (OpContains qoidasi bilan). Column (asosiy jadval) ishlatilmaydi. Bir neçta mos qator
 	// asosiy qatorni bir marta beradi (IN).
 	OpChildContains
+	// OpIsNull - ustunda qiymat yöq (NULL). Value işlatilmaydi.
+	OpIsNull
+	// OpNot - Value ([]Condition) dagi şartlar HAMMASI birga bajarilmagan qatorlar. NULL ustun bilan solişturiş "nomaʼlum"
+	// beradi va bunday qator ham çiqadi ("teng emas" da böş qiymatlar yöqolmaydi). Column işlatilmaydi.
+	OpNot
+	// OpInTree - ustundagi havola Value.(Tree).IDs dan biri yoki ularning istalgan pastki darajasidagi element (guruh içi).
+	OpInTree
 )
+
+// Tree - OpInTree qiymati: daraxt jadvali (id ustuni bor), ota ustuni va boşlangʼiç elementlar (UUID matni). Where - daraxtning
+// qaysi qatorlari köriniş mumkin (foydalanuvçi doirasi, faqat matn qiymatli tenglik va röyxat): boşqasi orqali pastga tuşilmaydi.
+type Tree struct {
+	Table  string
+	Parent string
+	IDs    []string
+	Where  []Condition
+}
 
 // ChildContains — OpChildContains qiymati. Table/Key/Column - identifikatorlar (backend tekşiradi).
 type ChildContains struct {
@@ -661,6 +677,7 @@ type RegisterPeriodTurnoverQuery struct {
 	Dimensions []string // guruhlanadigan o'lchovlar (bo'sh — davr bo'yicha jami)
 	Resources  []string
 	Filter     map[string]any // o'lchov -> qiymat (tenglik); istalgan registr o'lchovi
+	Where      []Condition    // ölçovlarga murakkab şartlar (Filter bilan VA), ustunlari - faqat registr ölçovi
 	From, To   *time.Time
 	HideZero   bool // kirim ham, chiqim ham nol qatorlarni yashirish
 	// WithBalances — har (davr, o'lchovlar) qatori uchun davr boshidagi va oxiridagi qoldiqni

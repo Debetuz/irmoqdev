@@ -57,6 +57,8 @@ type fieldJSON struct {
 	DefaultNow bool `json:"default_now,omitempty"`
 	// Chars — ПВХ maydoni uchun xususiyatlar ta'rifi (ref_kind chart_of_characteristics, 2026-10-02).
 	Chars []fieldJSON `json:"chars,omitempty"`
+	// Computed - hisobotda qiymati hisob natijasi (aylanma): guruhlaş va jamlaşda bor, otborda yöq.
+	Computed bool `json:"computed,omitempty"`
 	// PivotValue — pivot ustuni qaysi qiymatga tegishli (2026-12-01, hisobot javobida).
 	PivotValue *string `json:"pivot_value,omitempty"`
 	// Forma mantig'i (2026-12-07): hisoblanadigan maydon va shartlar (qarang metadata/fieldlogic.go).
@@ -371,13 +373,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	// reports (2026-09-18) — UI hisobotlar ro'yxatini shundan quradi.
 	reports := make([]map[string]any, 0, len(s.reg().Reports))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Reports)) {
-		rp := s.reg().Reports[n]
-		reports = append(reports, map[string]any{
-			"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
-			"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "drill": reportDrillJSON(rp), "query": rp.Query != "",
-			"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
-			"filter_form": reportFilterFormJSON(rp.FilterForm),
-		})
+		reports = append(reports, reportMetaJSON(s.reg().Reports[n]))
 	}
 
 	// dashboards (2026-09-18) — vidjetlar hisobotlarga havola qiladi.
@@ -481,6 +477,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	for _, m := range reports {
 		if hidden := fst.reportHidden(s.reg().Reports[m["name"].(string)]); len(hidden) > 0 {
 			m["filters"] = filterFieldJSON(m["filters"].([]fieldJSON), hidden)
+			m["numbers"] = filterFieldJSON(m["numbers"].([]fieldJSON), hidden)
 		}
 	}
 	s.maskMetadata(p, metadata.PermCatalogs, catalogs, "fields")
@@ -601,6 +598,30 @@ func reportMeasureFields(rp *metadata.ReportDef) []fieldJSON {
 	return fieldsJSON(fs)
 }
 
+// reportMetaJSON - hisobot taʼrifi: UI filtr formasi va natijani şundan çizadi.
+func reportMetaJSON(rp *metadata.ReportDef) map[string]any {
+	return map[string]any{
+		"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
+		"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "drill": reportDrillJSON(rp), "query": rp.Query != "",
+		"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
+		"filter_form": reportFilterFormJSON(rp.FilterForm), "numbers": reportNumberFilters(rp),
+	}
+}
+
+// reportNumberFilters - qiymati böyiça şart qöyiladigan decimal maydonlar (O127). Guruhlanmaydi, şuning uçun "filters" dan alohida.
+// RegisterTurnover'da resurslar - hisob natijasi, u yerda şart faqat ölçovga.
+func reportNumberFilters(rp *metadata.ReportDef) []fieldJSON {
+	var fs []metadata.FieldDef
+	if rp.Query == "" && rp.SourceKind != "register_turnover" {
+		for _, n := range rp.EffectiveSourceFields() {
+			if f, ok := rp.Field(n); ok && f.Type == metadata.TypeDecimal {
+				fs = append(fs, f)
+			}
+		}
+	}
+	return fieldsJSON(fs)
+}
+
 func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {
 	if rp.Query != "" {
 		// `query:` hisobotda filtr — so'rovning &Parametrlari (hammasi majburiy,
@@ -610,9 +631,7 @@ func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {
 			if out[i].Type == "timestamp" {
 				out[i].Default = builtinDateParam(out[i].Name, time.Now())
 				out[i].DefaultNow = out[i].Name == "Now"
-				if syn, ok := builtinDateParamSynonyms[out[i].Name]; ok && len(out[i].Synonyms) == 0 {
-					out[i].Synonyms = syn
-				}
+				out[i].Synonyms = metadata.MergeSynonyms(builtinDateParamSynonyms[out[i].Name], out[i].Synonyms)
 			}
 		}
 		return out
@@ -628,6 +647,9 @@ func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {
 	}
 	out := fieldsJSON(fs)
 	if rp.SourceKind == "register_turnover" {
+		for i := range out {
+			out[i].Computed = !rp.Filterable(out[i].Name)
+		}
 		// Davr oralig'i: UI timestamp filtrini `moment__from` / `moment__to` ga aylantiradi.
 		out = append(out, fieldJSON{Name: turnoverMomentField, Type: "timestamp", Synonyms: map[string]string{
 			"en": "Period", "ru": "Период", "uz-Cyrl": "Давр", "uz-Latn": "Davr",
@@ -667,6 +689,23 @@ func reportDrillJSON(rp *metadata.ReportDef) any {
 		out[i] = map[string]any{"column": d.Column, "kind": d.Kind, "name": d.Name, "filter": d.Filter}
 	}
 	return out
+}
+
+// resultDrillJSON - natijada işlaydigan qoidalar: ustuni ham, filtrga beradigan ustunlari ham javobda bor. Boşqaça guruhlangan
+// yoki svod jadvalda ustuni yöq qoida nişonni filtrsiz oçardi.
+func resultDrillJSON(rp *metadata.ReportDef, cols []string) any {
+	c := *rp
+	c.Drill = nil
+	for _, d := range rp.Drill {
+		ok := slices.Contains(cols, d.Column)
+		for _, col := range d.Filter {
+			ok = ok && slices.Contains(cols, col)
+		}
+		if ok {
+			c.Drill = append(c.Drill, d)
+		}
+	}
+	return reportDrillJSON(&c)
 }
 
 // printFormsJSON — hujjat bosma shakllari (2026-09-18, qarang metadata/printform.go).

@@ -1672,6 +1672,11 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				return fmt.Errorf("hujjat raqamlari: %w", err)
 			}
 		}
+		cut, err := s.breakGroupCycles(ctx, tx, reg, plan, self, node, msg, changed)
+		if err != nil {
+			return err
+		}
+		mets = append(mets, cut...)
 		for _, o := range docs {
 			doc := reg.Documents[o.Object]
 			fields := exchangeFields(o.Fields, "id", "version", "updated_at")

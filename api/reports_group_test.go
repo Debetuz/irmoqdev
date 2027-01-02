@@ -135,11 +135,11 @@ func runReportGrouped(t *testing.T, ts *httptest.Server, srv *Server, newID, num
 			}
 			signRegisterResources(reg, old)
 			signRegisterResources(reg, fast)
-			want, err := buildReportResult(rep, old, len(old))
+			want, _, err := buildReportResult(rep, old, len(old), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := buildReportResult(rep, fast, n)
+			got, _, err := buildReportResult(rep, fast, n, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -125,59 +125,93 @@ func oaQueryOp() map[string]any {
 
 var oaIDParam = map[string]any{"name": "id", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}}
 
+// oaVisible - yaşirin maydonlarsiz röyxat.
+func oaVisible(fields []metadata.FieldDef, hidden map[string]bool) []metadata.FieldDef {
+	if len(hidden) == 0 {
+		return fields
+	}
+	return slices.DeleteFunc(slices.Clone(fields), func(f metadata.FieldDef) bool { return hidden[f.Name] })
+}
+
+// handleOpenAPI - tavsif foydalanuvçining huquqi böyiça (O134): u çaqira olmaydigan amal, obyekt va yaşirin maydonning nomi
+// ham berilmaydi (/metadata dagidek).
 func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
-	reg := s.reg()
+	reg, p := s.reg(), principalOf(r)
+	type guarded struct {
+		method, action string
+		op             map[string]any
+	}
 	paths := map[string]any{}
 	schemas := map[string]any{
 		"Error": map[string]any{"type": "object", "properties": map[string]any{"error": map[string]any{"type": "string"}, "code": map[string]any{"type": "string"}}},
+	}
+	// add - faqat ruxsat etilgan amallar; bittasi ham bölmasa yöl yozilmaydi.
+	add := func(path, group, object string, ops ...guarded) {
+		item := map[string]any{}
+		for _, o := range ops {
+			if p.can(group, object, o.action) {
+				item[o.method] = o.op
+			}
+		}
+		if len(item) > 0 {
+			paths[path] = item
+		}
 	}
 	list := []any{oaQuery("limit", "sahifa hajmi", "integer"), oaQuery("offset", "siljish", "integer"), oaQuery("q", "matn maydonlari bo'yicha qidiruv", "string"), oaQuery("order", "asc | desc", "string")}
 
 	for _, n := range slices.Sorted(maps.Keys(reg.Catalogs)) {
 		c := reg.Catalogs[n]
+		if !p.can(metadata.PermCatalogs, n, metadata.ActionRead) && !p.can(metadata.PermCatalogs, n, metadata.ActionWrite) {
+			continue
+		}
 		sn := "Catalog_" + n
-		obj := oaObject(c.Attributes)
+		obj := oaObject(oaVisible(c.Attributes, p.hiddenSet(metadata.PermCatalogs, n)))
 		schemas[sn] = obj
 		tag := "Catalog." + n
 		item := map[string]any{"allOf": []any{oaRef(sn), map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string", "format": "uuid"}, "version": map[string]any{"type": "integer"}, "deleted": map[string]any{"type": "boolean"}}}}}
-		paths["/api/v1/catalogs/"+n] = map[string]any{
-			"get":  oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": item}),
-			"post": oaOp(tag, "Yaratish", nil, oaRef(sn), "201", item),
-		}
-		paths["/api/v1/catalogs/"+n+"/{id}"] = map[string]any{
-			"get": oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", item),
-			"put": oaOp(tag, "Yangilash (version majburiy)", []any{oaIDParam}, map[string]any{"type": "object", "properties": map[string]any{"version": map[string]any{"type": "integer"}}}, "200", item),
-		}
+		add("/api/v1/catalogs/"+n, metadata.PermCatalogs, n,
+			guarded{"get", metadata.ActionRead, oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": item})},
+			guarded{"post", metadata.ActionWrite, oaOp(tag, "Yaratish", nil, oaRef(sn), "201", item)})
+		add("/api/v1/catalogs/"+n+"/{id}", metadata.PermCatalogs, n,
+			guarded{"get", metadata.ActionRead, oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", item)},
+			guarded{"put", metadata.ActionWrite, oaOp(tag, "Yangilash (version majburiy)", []any{oaIDParam}, map[string]any{"type": "object", "properties": map[string]any{"version": map[string]any{"type": "integer"}}}, "200", item)})
 	}
 	for _, n := range slices.Sorted(maps.Keys(reg.Documents)) {
 		d := reg.Documents[n]
+		if !slices.ContainsFunc([]string{metadata.ActionRead, metadata.ActionWrite, metadata.ActionPost, metadata.ActionUnpost}, func(a string) bool {
+			return p.can(metadata.PermDocuments, n, a)
+		}) {
+			continue
+		}
 		sn := "Document_" + n
 		secs := map[string]any{}
 		for _, sec := range d.TabularOrder {
 			secs[sec] = map[string]any{"type": "array", "items": oaObject(d.TabularSections[sec])}
 		}
-		body := map[string]any{"header": oaObject(d.HeaderFields), "sections": map[string]any{"type": "object", "properties": secs}}
+		body := map[string]any{"header": oaObject(oaVisible(d.HeaderFields, p.hiddenSet(metadata.PermDocuments, n))), "sections": map[string]any{"type": "object", "properties": secs}}
 		if d.IncompleteDrafts { // api/draft.go: belgi bölmasa sxemadagi `required` avvalgidek talab qilinadi
 			body["incomplete"] = map[string]any{"type": "boolean", "description": "true - majburiy maydonlari böş qoralamani saqlaş (yaratiş va yangilaş); ötkazişda hammasi talab qilinadi"}
 		}
 		schemas[sn] = map[string]any{"type": "object", "properties": body}
 		tag := "Document." + n
 		period := map[string]any{"type": "object", "required": []string{"period"}, "properties": map[string]any{"period": map[string]any{"type": "string", "format": "date-time"}}}
-		paths["/api/v1/documents/"+n] = map[string]any{
-			"get":  oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": map[string]any{"type": "object"}}),
-			"post": oaOp(tag, "Yaratish (raqam avtomatik)", nil, oaRef(sn), "201", map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}}),
-		}
-		paths["/api/v1/documents/"+n+"/{id}"] = map[string]any{
-			"get": oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", oaRef(sn)),
-			"put": oaOp(tag, "Yangilash (o'tkazilmagan)", []any{oaIDParam}, oaRef(sn), "200", nil),
-		}
-		paths["/api/v1/documents/"+n+"/{id}/post"] = map[string]any{"post": oaOp(tag, "O'tkazish", []any{oaIDParam}, period, "200", map[string]any{"type": "object"})}
+		add("/api/v1/documents/"+n, metadata.PermDocuments, n,
+			guarded{"get", metadata.ActionRead, oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": map[string]any{"type": "object"}})},
+			guarded{"post", metadata.ActionWrite, oaOp(tag, "Yaratish (raqam avtomatik)", nil, oaRef(sn), "201", map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}})})
+		add("/api/v1/documents/"+n+"/{id}", metadata.PermDocuments, n,
+			guarded{"get", metadata.ActionRead, oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", oaRef(sn))},
+			guarded{"put", metadata.ActionWrite, oaOp(tag, "Yangilash (o'tkazilmagan)", []any{oaIDParam}, oaRef(sn), "200", nil)})
+		add("/api/v1/documents/"+n+"/{id}/post", metadata.PermDocuments, n,
+			guarded{"post", metadata.ActionPost, oaOp(tag, "O'tkazish", []any{oaIDParam}, period, "200", map[string]any{"type": "object"})})
 		unpost := oaOp(tag, "O'tkazishni bekor qilish", []any{oaIDParam}, nil, "204", nil)
 		unpost["responses"].(map[string]any)["200"] = map[string]any{"description": "Bekor qilindi, oldingi sanalarda qoldiq minusga tuşdi (warnings)", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object"}}}}
-		paths["/api/v1/documents/"+n+"/{id}/unpost"] = map[string]any{"post": unpost}
+		add("/api/v1/documents/"+n+"/{id}/unpost", metadata.PermDocuments, n, guarded{"post", metadata.ActionUnpost, unpost})
 	}
 	for _, n := range slices.Sorted(maps.Keys(reg.Registers)) {
 		rg := reg.Registers[n]
+		if !p.can(metadata.PermRegisters, n, metadata.ActionRead) {
+			continue
+		}
 		tag := "Register." + n
 		var dims []any
 		for _, d := range rg.Dimensions {
@@ -190,9 +224,12 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, n := range slices.Sorted(maps.Keys(reg.Reports)) {
 		rp := reg.Reports[n]
+		if !p.can(metadata.PermReports, n, metadata.ActionRun) {
+			continue
+		}
 		var ps []any
-		for _, p := range rp.QueryParams() {
-			ps = append(ps, oaQuery(p.Name, "so'rov parametri", "string"))
+		for _, qp := range rp.QueryParams() {
+			ps = append(ps, oaQuery(qp.Name, "so'rov parametri", "string"))
 		}
 		ps = append(ps, oaQuery("format", "xlsx — Excel fayl", "string"))
 		paths["/api/v1/reports/"+n] = map[string]any{"get": oaOp("Report."+n, pickSyn(rp.Synonyms, "ru", n), ps, nil, "200", map[string]any{"type": "object"})}
@@ -201,10 +238,13 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 	// HTTP servislar: har ishlovchi — o'z yo'li ({nom} — path parametr), tana erkin JSON.
 	for _, n := range slices.Sorted(maps.Keys(reg.HTTPServices)) {
 		hs := reg.HTTPServices[n]
+		if !p.can(metadata.PermHTTPServices, n, metadata.ActionRun) {
+			continue
+		}
 		for _, hd := range hs.Handlers {
-			p := "/hs/" + hs.Name
+			route := "/hs/" + hs.Name
 			if hd.Path != "" {
-				p += "/" + hd.Path
+				route += "/" + hd.Path
 			}
 			var ps []any
 			for _, sg := range hd.Segments {
@@ -216,10 +256,10 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 			if hd.Method == http.MethodPost || hd.Method == http.MethodPut {
 				body = map[string]any{"type": "object"}
 			}
-			item, _ := paths[p].(map[string]any)
+			item, _ := paths[route].(map[string]any)
 			if item == nil {
 				item = map[string]any{}
-				paths[p] = item
+				paths[route] = item
 			}
 			op := oaOp("HTTPService."+hs.Name, pickSyn(hs.Synonyms, "ru", hs.Name), ps, body, "200", map[string]any{})
 			if body != nil {

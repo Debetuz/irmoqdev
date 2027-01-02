@@ -181,61 +181,61 @@ func parseReportDrills(el errorList, name string, raw rawReportDrills) []ReportD
 // checkReportDrills — ustunlar va nishon (barça hisobotlar ustunlari ma'lum bo'lgandan keyin).
 func checkReportDrills(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	for _, name := range sortedKeys(reg.Reports) {
-		r := reg.Reports[name]
-		if len(r.Drill) == 0 {
-			continue
+		checkReportDrill(el.withFile(fileOf["Report."+name]), reg, name)
+	}
+}
+
+func checkReportDrill(rel errorList, reg *SchemaRegistry, name string) {
+	r := reg.Reports[name]
+	cols := map[string]bool{}
+	for _, c := range r.EffectiveColumns() {
+		cols[c] = true
+	}
+	for i, d := range r.Drill {
+		p := fmt.Sprintf("drill[%d]", i)
+		if !cols[d.Column] {
+			rel.addf(p+".column", "Report.%s: drill.column %q hisobot ustunlarida yo'q", name, d.Column)
 		}
-		rel := el.withFile(fileOf["Report."+name])
-		cols := map[string]bool{}
-		for _, c := range r.EffectiveColumns() {
-			cols[c] = true
+		var known map[string]bool
+		switch d.Kind {
+		case "journal":
+			j, ok := reg.Journals[d.Name]
+			if !ok {
+				rel.addf(p+".open", "Report.%s: %s topilmadi", name, d.Open)
+				continue
+			}
+			known = map[string]bool{}
+			for _, f := range j.Filters {
+				known[f] = true
+			}
+			for _, f := range j.Columns {
+				known[f] = true
+			}
+		case "report":
+			t, ok := reg.Reports[d.Name]
+			if !ok {
+				rel.addf(p+".open", "Report.%s: %s topilmadi", name, d.Open)
+				continue
+			}
+			known = map[string]bool{}
+			if t.Query != "" {
+				for _, f := range t.QueryParams() {
+					known[f.Name] = true
+				}
+			} else {
+				for _, k := range sortedKeys(d.Filter) {
+					if _, ok := t.Field(k); ok {
+						known[k] = true
+					}
+				}
+			}
 		}
-		for i, d := range r.Drill {
-			p := fmt.Sprintf("drill[%d]", i)
-			if !cols[d.Column] {
-				rel.addf(p+".column", "Report.%s: drill.column %q hisobot ustunlarida yo'q", name, d.Column)
+		for _, k := range sortedKeys(d.Filter) {
+			if !known[k] {
+				rel.addf(p+".filter."+k, "Report.%s: %s'da %q filtri yo'q", name, d.Open, k)
 			}
-			var known map[string]bool
-			switch d.Kind {
-			case "journal":
-				j, ok := reg.Journals[d.Name]
-				if !ok {
-					rel.addf(p+".open", "Report.%s: %s topilmadi", name, d.Open)
-					continue
-				}
-				known = map[string]bool{}
-				for _, f := range j.Filters {
-					known[f] = true
-				}
-				for _, f := range j.Columns {
-					known[f] = true
-				}
-			case "report":
-				t, ok := reg.Reports[d.Name]
-				if !ok {
-					rel.addf(p+".open", "Report.%s: %s topilmadi", name, d.Open)
-					continue
-				}
-				known = map[string]bool{}
-				if t.Query != "" {
-					for _, f := range t.QueryParams() {
-						known[f.Name] = true
-					}
-				} else {
-					for _, k := range sortedKeys(d.Filter) {
-						if _, ok := t.Field(k); ok {
-							known[k] = true
-						}
-					}
-				}
-			}
-			for _, k := range sortedKeys(d.Filter) {
-				if !known[k] {
-					rel.addf(p+".filter."+k, "Report.%s: %s'da %q filtri yo'q", name, d.Open, k)
-				}
-				if !cols[d.Filter[k]] {
-					rel.addf(p+".filter."+k, "Report.%s: drill.filter qiymati %q hisobot ustuni emas", name, d.Filter[k])
-				}
+			if !cols[d.Filter[k]] {
+				rel.addf(p+".filter."+k, "Report.%s: drill.filter qiymati %q hisobot ustuni emas", name, d.Filter[k])
 			}
 		}
 	}
