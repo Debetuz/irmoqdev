@@ -43,15 +43,38 @@ type exPeer struct {
 	ReceivedAt *time.Time `json:"received_at,omitempty"`
 }
 
-// exSent - bitta raqamda tugagan tasdiqlanmagan xabarlar: birinçisi va oxirgisi tuzilgan payt.
+// exSent - bitta raqamda tugagan tasdiqlanmagan xabarlar tuzilgan paytlar. Ikki serverning soati farq qilişi mumkin, şuning uçun oraliq
+// emas, har birining aniq payti (At) turadi. Undan eskilari First-Last oraliğiga qöşiladi.
 type exSent struct {
-	Upto  int64     `json:"upto"`
-	First time.Time `json:"first"`
-	Last  time.Time `json:"last"`
+	Upto  int64       `json:"upto"`
+	At    []time.Time `json:"at,omitempty"`
+	First time.Time   `json:"first,omitzero"`
+	Last  time.Time   `json:"last,omitzero"`
 }
 
-// exchangeSentLimit - tasdiqlanmagan raqamlar röyxatining çegarasi: javob bermaydigan tugun holatni kattalaştiravermaydi.
-const exchangeSentLimit = 200
+func (x *exSent) add(at time.Time) {
+	if x.At = append(slices.Clone(x.At), at); len(x.At) <= exchangeTimesLimit {
+		return
+	}
+	old := x.At[0]
+	x.At = x.At[1:]
+	if x.First.IsZero() || old.Before(x.First) {
+		x.First = old
+	}
+	if old.After(x.Last) {
+		x.Last = old
+	}
+}
+
+func (x exSent) has(at time.Time) bool {
+	return slices.ContainsFunc(x.At, at.Equal) || !x.First.IsZero() && !at.Before(x.First) && !at.After(x.Last)
+}
+
+// Tasdiqlanmagan raqamlar va har biridagi aniq paytlar çegarasi: javob bermaydigan tugun holatni kattalaştiravermaydi.
+const (
+	exchangeSentLimit  = 200
+	exchangeTimesLimit = 10
+)
 
 // sent - tuzilgan xabarni eslab qoladi. SentUpto özgarişidan OLDIN çaqiriladi.
 func (n *exNode) sent(msg *exMessage) {
@@ -62,16 +85,11 @@ func (n *exNode) sent(msg *exMessage) {
 		n.SentKnown = n.SentUpto
 	}
 	list := slices.Clone(n.Sent)
-	if i := slices.IndexFunc(list, func(x exSent) bool { return x.Upto == msg.Upto }); i >= 0 {
-		if msg.Created.Before(list[i].First) { // ikki serverning soati farq qilişi mumkin
-			list[i].First = msg.Created
-		}
-		if msg.Created.After(list[i].Last) {
-			list[i].Last = msg.Created
-		}
-	} else {
-		list = append(list, exSent{msg.Upto, msg.Created, msg.Created})
+	i := slices.IndexFunc(list, func(x exSent) bool { return x.Upto == msg.Upto })
+	if i < 0 {
+		i, list = len(list), append(list, exSent{Upto: msg.Upto})
 	}
+	list[i].add(msg.Created)
 	if len(list) > exchangeSentLimit {
 		n.SentKnown = max(n.SentKnown, list[0].Upto)
 		list = list[1:]
@@ -85,9 +103,7 @@ func (n *exNode) foreign(received int64, at *time.Time) bool {
 	if at == nil || len(n.Sent) == 0 || received <= max(n.AckedUpto, n.SentKnown) {
 		return false
 	}
-	return !slices.ContainsFunc(n.Sent, func(x exSent) bool {
-		return x.Upto == received && !at.Before(x.First) && !at.After(x.Last)
-	})
+	return !slices.ContainsFunc(n.Sent, func(x exSent) bool { return x.Upto == received && x.has(*at) })
 }
 
 func (n *exNode) peer() exPeer {

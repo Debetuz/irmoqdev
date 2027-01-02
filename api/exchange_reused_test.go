@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -271,4 +272,30 @@ func TestExchange_NodeCreatedTwice(t *testing.T) {
 		br.want("CashIn", id, "posted=true amount=3.00")
 		notRestored(hq)
 	})
+}
+
+// Bitta raqamli ikki fayl soati farqli ikki serverda tuzilgan, narigi bazaning eski tasdig'i esa ikkalasining orasiga tuşadi: u baribir
+// bizning xabarimizniki emas. Öz xabarlarimizning birortasi ham, qança qayta tuzilmasin, begona körinmaydi.
+func TestExchange_SentBetweenClocks(t *testing.T) {
+	at := func(min int) *time.Time { x := time.Date(2027, 1, 2, 12, min, 0, 0, time.UTC); return &x }
+	n := &exNode{AckedUpto: 90}
+	n.sent(&exMessage{Upto: 100, Created: *at(0)})
+	n.sent(&exMessage{Upto: 100, Created: *at(2)})
+	if !n.foreign(100, at(1)) {
+		t.Error("eski tasdiq öziniki deb olindi")
+	}
+	for i := 3; i < 50; i++ {
+		n.sent(&exMessage{Upto: 100, Created: *at(i)})
+	}
+	for _, i := range []int{0, 2, 3, 20, 49} {
+		if n.foreign(100, at(i)) {
+			t.Errorf("%d-daqiqadagi öz xabari begona", i)
+		}
+	}
+	if !n.foreign(100, at(50)) {
+		t.Error("tuzilmagan xabar öziniki deb olindi")
+	}
+	if len(n.Sent) != 1 || len(n.Sent[0].At) > exchangeTimesLimit {
+		t.Errorf("röyxat: %+v", n.Sent)
+	}
 }

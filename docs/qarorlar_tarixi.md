@@ -8047,10 +8047,11 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
   raqamlar qayta işlatiladi va eski tasdiq yangi özgarişnikidek körinadi. Yöldagi xabar çegarasi (`exSending.Before`) buni faqat javob
   kelganda va orada boşqa xabar tuzilmaganda ajratardi.
 - **Endi tasdiqda raqamni olib kelgan xabarning vaqti ham bor** (`exPeer.ReceivedAt`). U bizning soatimiz, bizning xabarimizdan olingan. Bizda
-  har tasdiqlanmagan raqam uçun birinçi va oxirgi xabar vaqti turadi (`exNode.Sent`). Vaqt mos kelmasa, raqam boşqa jurnalniki: baza yangi
+  har tasdiqlanmagan raqam uçun xabarlarning aniq vaqtlari turadi (`exNode.Sent`): oraliq emas, çunki ikki serverning soati farq qilsa, eski
+  vaqt oraliqqa tuşib qolardi. Vaqt mos kelmasa, raqam boşqa jurnalniki: baza yangi
   davr oçadi va odatdagi tiklaş tartibi işlaydi (`foreign`, `meet`).
 - **Aloqa uzilişi tiklaş deb olinmaydi.** Javobi yöqolgan xabar qayta yuborilsa, narigi baza birinçisining vaqtini aytadi, u röyxatda bor.
-- **Çegarasi.** Röyxatda köpi bilan 200 raqam: undan eskisi va eski platformadagi baza uçun oldingi qoida (faqat raqam) işlaydi.
+- **Çegarasi.** Röyxatda köpi bilan 200 raqam, har birida 10 ta aniq vaqt (undan eskilari oraliqqa qöşiladi). Undan eskisi va eski platformadagi baza uçun oldingi qoida (faqat raqam) işlaydi.
 - Rad etilgan: uzilgan xabarning `Before` çegarasini saqlab qoliş. Javobi yöqolgan oddiy xabar ham tiklaş deb olinar, har uzilişda baza
   töliq qayta almaşardi.
 - Test: `api/exchange_reused_test.go`.
