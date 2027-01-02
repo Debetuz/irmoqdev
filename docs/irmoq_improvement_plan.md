@@ -690,6 +690,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   kelardi (409, Savdo'da tasdiqlandi, 0.74.0 dan). Endi server ulanişda prefiks beradi (`nextNodePrefix`: K1, K2, ...), rejadagi hujjatda u doim qöşiladi. Ikkala bazada ham
   bor raqam xabarni töxtatmaydi: `placeNumbers` (`api/exchange_restored.go`) markaznikini qoldiradi, kelganiga yangi raqam beradi. Testlar: `TestExchangeLink_Numbers*`,
   `TestExchange_NumbersNoCenter`.
+- [x] O249 (2027-01-02). Muhim. `packages/period_close` oyni yopardi, lekin qulflamasdi: yopilgan oydagi hujjatni bekor qiliş va buzilgan ketma-ketlikda yopiş
+  mumkin edi (haqiqiy oyni parallel yuritişda topildi). Endi hujjatda `closes_period: true`. Test: `examples/period-close-mini`.
 
 Hisobot konstruktori (2027-01-01):
 - [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,

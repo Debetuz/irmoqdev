@@ -46,8 +46,13 @@ Dt hisob / Kt natija. Natija: `{entries, result, retained}`.
 
 ## Qoidalar
 
-- Hujjat oy oxirgi sanasi bilan ötkaziladi. Orqa sana bilan hujjat kiritilsa - ketma-ketlikni tiklang
-  (`/api/v1/repost`), yopiş qayta hisoblanadi.
+- Hujjat oy oxirgi sanasi bilan ötkaziladi.
+- Ötkazilgaç oy qulflanadi (1.1.0, `closes_period: true`): taqiqlaş sanasi hujjat kuniga qöyiladi, şu kungaça bölgan
+  hujjat ötmaydi, özgarmaydi va bekor qilinmaydi (409 `period_locked`).
+- Ketma-ketlik buzilgan bölsa (orqa sanali hujjatdan keyin) oy yopilmaydi (409 `sequence_broken`): avval uni tiklang
+  (`/api/v1/repost`).
+- Yopilgan oyni tuzatiş: yopişni bekor qiling (faqat eng oxirgi yopilgan oy), hujjatni tuzating, ketma-ketlikni tiklang,
+  oyni qayta yoping.
 - Qayta ötkazişdan oldin hujjat bekor qilinadi, şuning uçun öz provodkalarini körmaydi.
 - Natija hisobi va taqsimlanmagan foyda hisobi barg hisob bo'lişi kerak.
 

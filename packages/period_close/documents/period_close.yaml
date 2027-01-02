@@ -4,6 +4,9 @@
 kind: document
 name: PeriodClose
 synonyms: {ru: "Закрытие месяца", uz-Cyrl: "Ойни ёпиш", uz-Latn: "Oyni yopiş", en: "Month-end closing"}
+# Oy qulflanadi (O249): ötkazilgaç taqiqlaş sanasi şu kunga qöyiladi, yopiş bekor qilinsa avvalgisiga qaytadi. Hujjatlar
+# ketma-ketligi buzilgan bölsa (tannarx eskirgan) oy yopilmaydi - avval tiklanadi.
+closes_period: true
 header:
   - name: year_end
     # Belgilansa natija hisobi qoldiği taqsimlanmagan foyda hisobiga ötadi (dastur kengaytmasida "retained").

@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Oy yopilgaç qulflanadi (O249, `packages/period_close` 1.1.0).** «Oyni yopiş» ötkazilgandan keyin ham şu oyga hujjat kiritiş yoki undagisini bekor qiliş
+  mumkin edi, hujjatlar ketma-ketligi buzilgan bölsa ham oy yopilardi. Endi yopilgan oy özgarmaydi, ketma-ketlik tiklanmaguniça esa oy yopilmaydi. Tuzatiş
+  kerak bölsa «Oyni yopiş»ni bekor qiling: oy qayta oçiladi. Oldin yopilgan oylar özi qulflanmaydi: oxirgi yopişni bekor qilib, qayta ötkazing.
+  Test: `examples/period-close-mini`.
+
 ## 0.74.2 (2027-01-02)
 
 **Tuzatildi**
