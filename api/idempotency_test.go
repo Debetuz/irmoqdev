@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -148,5 +149,14 @@ func TestSQLite_IdempotencyHTTPService(t *testing.T) {
 	}
 	if n := countList(t, ts.URL+"/api/v1/documents/CustomerOrder"); n != 1 {
 		t.Fatalf("buyurtmalar soni %d, kutilgan 1", n)
+	}
+	// Manzildagi parametrlarni skript öqiydi (request.query): boşqa parametr - boşqa sörov, eski javob qaytarilmaydi (O59).
+	if c, b, rep := idemDo(t, ts.URL+"/hs/Shop/orders?branch=2", "ord-77", order); c != http.StatusUnprocessableEntity || rep {
+		t.Fatalf("parametri boşqa sörov: %d %v %v", c, b, rep)
+	}
+	c3, b3, _ := idemDo(t, ts.URL+"/hs/Shop/orders?branch=2", "ord-78", order)
+	c4, b4, rep := idemDo(t, ts.URL+"/hs/Shop/orders?branch=2", "ord-78", order)
+	if c3 != http.StatusCreated || c4 != c3 || !rep || fmt.Sprint(b3) != fmt.Sprint(b4) {
+		t.Fatalf("parametrli takror: %d %v / %d %v %v", c3, b3, c4, b4, rep)
 	}
 }

@@ -77,7 +77,11 @@ func (s *Server) idemBegin(w http.ResponseWriter, r *http.Request) (*idemReq, bo
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
-	sum := sha256.Sum256(append([]byte(r.Method+" "+r.URL.Path+"\n"), body...))
+	target := r.URL.Path
+	if r.URL.RawQuery != "" { // /hs/* skripti request.query ni öqiydi: parametri boşqa bölsa - boşqa sörov (O59)
+		target += "?" + r.URL.RawQuery
+	}
+	sum := sha256.Sum256(append([]byte(r.Method+" "+target+"\n"), body...))
 	q := &idemReq{scope: principalOf(r).accountKey(), key: key, hash: hex.EncodeToString(sum[:])}
 	rec, err := store.GetIdempotency(r.Context(), q.scope, q.key)
 	if err != nil {
