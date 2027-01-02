@@ -727,3 +727,21 @@ func TestGitAttributes_GoFilesStayLF(t *testing.T) {
 		}
 	}
 }
+
+// Brauzer testlari bitta ham testni boşlamay yiqilsa (Chrome işga tuşmadi), CI sahifasida sababi yozilişi kerak:
+// 2027-01-02 da annotatsiya böş çiqqan, jurnal esa GitHub'ga kirmasdan oçilmaydi.
+func TestCITest_FailureWithoutTest(t *testing.T) {
+	r := newRepo(t)
+	b, err := os.ReadFile(filepath.Join("..", "..", "tools", "citest.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.write("tools/citest.sh", string(b))
+	r.write("internal/uitest/a_test.go", "package uitest\n\nimport (\n\t\"fmt\"\n\t\"os\"\n\t\"testing\"\n)\n\n"+
+		"func TestMain(m *testing.M) {\n\tfmt.Println(\"uitest: Chrome 100% tayyor emas\")\n\tos.Exit(1)\n}\n\nfunc TestA(t *testing.T) {}\n")
+	out, err := r.exec([]string{"GITHUB_ACTIONS=true", "TMPDIR=" + filepath.ToSlash(t.TempDir())}, "bash", "tools/citest.sh", "ui")
+	if exitCode(err) != 1 {
+		t.Fatalf("kod %v, kutilgan 1:\n%s", err, out)
+	}
+	r.has(out, "::error title=yiqilgan testlar (ui)::uitest: Chrome 100%25 tayyor emas")
+}

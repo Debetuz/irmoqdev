@@ -41,6 +41,8 @@ fi
 rc=${PIPESTATUS[0]}
 if [ "$rc" -ne 0 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
   text=$(grep -v 'INFO http' "$log" | grep -E -A6 '^ *--- FAIL|^panic:|WARNING: DATA RACE|^FAIL.*(build|setup) failed|^[^ ]+\.go:[0-9]+:[0-9]+: ' | head -c 3500)
+  # Hali birorta test boşlanmay yiqilgan (masalan Chrome işga tuşmadi): sababi - çiqişning oxirida.
+  [ -n "$text" ] || text=$(grep -v 'INFO http' "$log" | tail -n 20 | head -c 3500)
   text=${text//'%'/%25}
   text=${text//$'\r'/}
   echo "::error title=yiqilgan testlar ($part)::${text//$'\n'/%0A}"

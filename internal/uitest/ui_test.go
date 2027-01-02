@@ -34,6 +34,9 @@ import (
 var browser *chrome
 
 func TestMain(m *testing.M) {
+	if state := os.Getenv(fakeChromeEnv); state != "" {
+		os.Exit(fakeChrome(state)) // chromestart_test.go
+	}
 	if os.Getenv("IRMOQ_UITEST") == "" {
 		fmt.Println("uitest: IRMOQ_UITEST=1 berilmagan - brauzer testlari ötkazib yuborildi")
 		os.Exit(0)
