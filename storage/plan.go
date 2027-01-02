@@ -198,14 +198,16 @@ type PlanSubquery struct {
 // jamlanma tanlovi qiymatga bog'liq), shuning uchun sqlgen.Generate bajarilish paytida (parametr qiymatlari bilan) chaqiriladi.
 // Cond — o'lchovlar bo'yicha shart (PColumn.Alias == CondAlias — taxallussiz yoziladi).
 type PlanVirtual struct {
-	Alias     string
-	Kind      string // "register_balance" | "register_turnover" | "info_slice_last" | "ledger_balance" | "ledger_turnover"
-	Register  string
-	AsOf      PlanExpr
-	From, To  PlanExpr
-	Period    string // Turnover: "" yoki day|week|month|quarter|year (natijada "period" ustuni)
-	Cond      PlanExpr
-	CondAlias string
+	Alias    string
+	Kind     string // "register_balance" | "register_turnover" | "info_slice_last" | "ledger_balance" | "ledger_turnover"
+	Register string
+	AsOf     PlanExpr
+	From, To PlanExpr
+	// ExclusiveEnd - To va AsOf lahzasining özi kirmaydi (`<`, odatda `<=`): query.ExclusiveEnd.
+	ExclusiveEnd bool
+	Period       string // Turnover: "" yoki day|week|month|quarter|year (natijada "period" ustuni)
+	Cond         PlanExpr
+	CondAlias    string
 	// Dims va Resources — registr tuzilishi (turlari bilan); Columns — virtual jadvalning natija ustunlari (tartib bilan).
 	Dims, Resources []PlanColumn
 	// Subconto — buxgalteriya virtual jadvalida guruhlanadigan subconto turlari (ustun nomi = tur nomi; turi UUID/havola).

@@ -13,6 +13,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -30,7 +31,7 @@ import (
 var errForbidden = errors.New("ruxsat yo'q")
 
 var periodStartParams = []string{"PeriodStart", "From", "DateFrom", "Begin", "MonthStart"}
-var periodEndParams = []string{"PeriodEnd", "To", "DateTo", "End", "NextMonthStart"}
+var periodEndParams = query.PeriodEndParams
 
 type kpiPeriod struct{ start, end time.Time }
 

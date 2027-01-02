@@ -64,7 +64,7 @@ POST /api/v1/bi/datasets/{name}/query
 ```
 
 - Davr: `date_field` böyiça `[start, end)`; dataset so'rovida `&PeriodStart/&PeriodEnd` (From/To, DateFrom/DateTo,
-  Begin/End, MonthStart/NextMonthStart) bo'lsa - ularga ham. Ikkalasi ham bo'lmasa va davr berilsa - 400.
+  Begin/End, MonthStart/NextMonthStart) bo'lsa - ularga ham (virtual jadvalda ham davr oxiri kirmaydi). Ikkalasi ham bo'lmasa va davr berilsa - 400.
 - Filtr op: eq, ne, gt, gte, lt, lte, in (1..1000). JSON son `json.Number` matni bo'lib o'tadi (float emas).
 - Javob hisobot javobi shaklida (`columns`, `rows: [{cells}]`) - UI jadval va diagramma çizuvçilari o'zgarmaydi.
   Sana bo'lagi kaliti matn: `2026-03`, `2026-Q1`, `2026`, kun/hafta - `2026-03-02` (hafta boşi - duşanba).

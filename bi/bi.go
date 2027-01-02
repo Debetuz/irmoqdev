@@ -111,7 +111,7 @@ var filterOps = map[string]string{"eq": "=", "ne": "<>", "gt": ">", "gte": ">=",
 
 // periodStartParams / periodEndParams — davrni dataset so'rovi parametrlariga (api'dagi hisobotlar bilan bir xil).
 var periodStartParams = []string{"PeriodStart", "From", "DateFrom", "Begin", "MonthStart"}
-var periodEndParams = []string{"PeriodEnd", "To", "DateTo", "End", "NextMonthStart"}
+var periodEndParams = query.PeriodEndParams
 
 var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -420,6 +420,9 @@ func runOne(ctx context.Context, eng storage.Engine, reg *metadata.SchemaRegistr
 	}
 	plan, err := query.Prepare(src, reg)
 	if err != nil {
+		return nil, err
+	}
+	if err := query.ExclusiveEnd(plan); err != nil {
 		return nil, err
 	}
 	res, err := query.RunPlan(ctx, eng, plan, args, storage.QueryOptions{MaxRows: MaxRows})

@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.71.1 (2027-01-02)
+
+**Tuzatildi**
+
+- **Hisobotda keyingi davrning birinçi lahzasi qöşilib ketmaydi (O209).** Virtual jadvalli hisobot, KPI va diagrammada (`Turnover(&From, &To)`,
+  `Balance(&To)`) keyingi kun 00:00 da yozilgan harakat ikki davrda ham körinardi. Endi davr oxiri u yerda ham kirmaydi, xuddi `< &To` şartidagidek.
+  Sörov konsoli, skriptdagi `query.run` va `Balance(&Now)` avvalgidek işlaydi.
+
 ## 0.71.0 (2027-01-02)
 
 **Yangi**

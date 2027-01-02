@@ -186,6 +186,9 @@ InfoRegister.X.SliceLast(&AsOf [, shart])            -> har o'lchov kaliti bo'yi
 - Şart qayerda yoziladi (O103): ölçov şartini qavs içida yozing, `Balance(&D, item = &I)`; `WHERE b.item = &I` ham şu natijani beradi, lekin sekinroq bölişi
   mumkin. `SliceLast` da ölçov bölmagan ustun (`price`, `period`) şarti WHERE'da boşqa maʼno beradi: avval har kalitning oxirgi yozuvi olinadi, keyin
   filtrlanadi. "Narxi 100 dan katta oxirgi yozuv" kerak bölsa, şartni qavs içida yozing. Sörov konsoli va konstruktor buni eslatadi (`query.Hints`).
+- **Hisobot va dataset'da davr oxiri kirmaydi (O209).** Parametr nomi `&To`, `&DateTo`, `&End`, `&NextMonthStart` yoki `&PeriodEnd` bölsa, qiymati
+  keyingi davrning boşi: `Turnover(&From, &To)`, `Balance(&To)` şu lahzaning özidagi harakatni olmaydi (`< &To`, `query.ExclusiveEnd`). Boşqa nomda
+  (`&Now`, `&AsOf`), sörov konsolida va skriptdagi `query.run` da çegara kiradi.
 - `Balance(&AsOf)` şu lahzadagi harakatlarni HAM oladi (`period <= AsOf`). 1C'dagi `Остатки(&Период)` ularni olmaydi: 1C'dan köçirilgan sörovda kun
   boşidagi qoldiq kerak bölsa, `&AsOf` ga şu lahzadan oldingi vaqtni bering yoki `BalanceAndTurnover(&From, &To)` dagi `_opening` ni oling.
 - Balance jamlanma bilan (Engine'da `ConfigureTotals` yoqilgan bo'lsa): oldingi oylar `totals_*`dan + oy "dumi" harakatlardan; yoqilmagan Engine

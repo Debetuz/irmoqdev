@@ -47,7 +47,15 @@ func (s *Server) runQueryReport(w http.ResponseWriter, r *http.Request, rep *met
 
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
-	res, err := query.Run(ctx, s.Store, s.reg(), rep.Query, args, storage.QueryOptions{MaxRows: reportMaxRows})
+	plan, err := query.Prepare(rep.Query, s.reg())
+	if err == nil {
+		err = query.ExclusiveEnd(plan) // davr oxiri - keyingi kunning boşi: u davrga kirmaydi
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	res, err := query.RunPlan(ctx, s.Store, plan, args, storage.QueryOptions{MaxRows: reportMaxRows})
 	if err != nil {
 		writeError(w, err)
 		return

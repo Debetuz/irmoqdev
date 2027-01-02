@@ -67,6 +67,14 @@ func (g *gen) constDate(e storage.PlanExpr) (time.Time, bool, error) {
 	return time.Time{}, false, fmt.Errorf("sqlgen: virtual jadval sanasi parametr yoki NULL bo'lishi kerak")
 }
 
+// until - davr oxiri bilan soliştiriş: odatda oxirgi lahza ham kiradi.
+func until(v *storage.PlanVirtual) string {
+	if v.ExclusiveEnd {
+		return " < "
+	}
+	return " <= "
+}
+
 // cond — virtual jadval sharti (o'lchovlar taxallussiz yoziladi).
 func (g *gen) cond(v *storage.PlanVirtual) (string, error) {
 	if v.Cond == nil {
@@ -166,7 +174,7 @@ func (g *gen) vBalance(v *storage.PlanVirtual) (string, error) {
 	case !useTotals:
 		var period string
 		if hasAsOf {
-			period = Ident("period") + " <= " + g.arg(asOf, tsType())
+			period = Ident("period") + until(v) + g.arg(asOf, tsType())
 		}
 		sel, err := outSel(func(r storage.PlanColumn) (string, error) { return g.sum(g.signed(r), r.Type) })
 		if err != nil {
@@ -194,7 +202,7 @@ func (g *gen) vBalance(v *storage.PlanVirtual) (string, error) {
 	at := g.arg(asOf, tsType())
 	inner := "SELECT " + priorSel + " FROM " + totals + where(Ident("month")+" < "+mk, cond) +
 		" UNION ALL SELECT " + strings.Join(tail, ", ") + " FROM " + reg +
-		where(Ident("period")+" >= "+ms, Ident("period")+" <= "+at, cond)
+		where(Ident("period")+" >= "+ms, Ident("period")+until(v)+at, cond)
 	sel, err := outSel(func(r storage.PlanColumn) (string, error) { return g.sum(Ident(r.Name), r.Type) })
 	if err != nil {
 		return "", err
@@ -227,7 +235,7 @@ func (g *gen) vTurnover(v *storage.PlanVirtual) (string, error) {
 		period = append(period, Ident("period")+" >= "+g.arg(from, tsType()))
 	}
 	if hasTo {
-		period = append(period, Ident("period")+" <= "+g.arg(to, tsType()))
+		period = append(period, Ident("period")+until(v)+g.arg(to, tsType()))
 	}
 
 	dims := idents(v.Dims)
@@ -294,7 +302,7 @@ func (g *gen) vSliceLast(v *storage.PlanVirtual) (string, error) {
 		corr = append(corr, g.d.Compare("=", Operand{SQL: s + "." + c, T: d.Type}, Operand{SQL: t + "." + c, T: d.Type}))
 	}
 	if hasAsOf {
-		corr = append(corr, s+"."+Ident("period")+" <= "+g.arg(asOf, tsType()))
+		corr = append(corr, s+"."+Ident("period")+until(v)+g.arg(asOf, tsType()))
 	}
 	latest := t + "." + Ident("period") + " = (SELECT MAX(" + s + "." + Ident("period") + ") FROM " + tbl + " AS " + s + where(corr...) + ")"
 
@@ -388,12 +396,12 @@ func (g *gen) vLedger(v *storage.PlanVirtual) (string, error) {
 		mk := g.arg(storage.TotalsMonthKey(asOf), strType())
 		ms := g.arg(storage.TotalsMonthStart(asOf), tsType())
 		at := g.arg(asOf, tsType())
-		bounds := []string{Ident("period") + " >= " + ms, Ident("period") + " <= " + at}
+		bounds := []string{Ident("period") + " >= " + ms, Ident("period") + until(v) + at}
 		src = totalsBranch(Ident("month")+" < "+mk) + " UNION ALL " + half("d", bounds) + " UNION ALL " + half("c", bounds)
 	case balance && !hasAsOf && useTotals:
 		src = totalsBranch()
 	case balance && hasAsOf:
-		bounds := []string{Ident("period") + " <= " + g.arg(asOf, tsType())}
+		bounds := []string{Ident("period") + until(v) + g.arg(asOf, tsType())}
 		src = half("d", bounds) + " UNION ALL " + half("c", bounds)
 	case balance:
 		src = half("d", nil) + " UNION ALL " + half("c", nil)
@@ -403,7 +411,7 @@ func (g *gen) vLedger(v *storage.PlanVirtual) (string, error) {
 			bounds = append(bounds, Ident("period")+" >= "+g.arg(from, tsType()))
 		}
 		if hasTo {
-			bounds = append(bounds, Ident("period")+" <= "+g.arg(to, tsType()))
+			bounds = append(bounds, Ident("period")+until(v)+g.arg(to, tsType()))
 		}
 		src = half("d", bounds) + " UNION ALL " + half("c", bounds)
 	}
@@ -543,7 +551,7 @@ func (g *gen) vLedgerBT(v *storage.PlanVirtual) (string, error) {
 		bounds = append(bounds, Ident("period")+" >= "+g.arg(from, tsType()))
 	}
 	if hasTo {
-		bounds = append(bounds, Ident("period")+" <= "+g.arg(to, tsType()))
+		bounds = append(bounds, Ident("period")+until(v)+g.arg(to, tsType()))
 	}
 	sources = append(sources, both(false, bounds))
 
@@ -628,7 +636,7 @@ func (g *gen) vLedgerDrCr(v *storage.PlanVirtual) (string, error) {
 		bounds = append(bounds, Ident("period")+" >= "+g.arg(from, tsType()))
 	}
 	if hasTo {
-		bounds = append(bounds, Ident("period")+" <= "+g.arg(to, tsType()))
+		bounds = append(bounds, Ident("period")+until(v)+g.arg(to, tsType()))
 	}
 
 	var keys []string // guruhlash kalitlari (ichki tanlov ustun nomlari)
@@ -759,7 +767,7 @@ func (g *gen) vBalanceAndTurnover(v *storage.PlanVirtual) (string, error) {
 		period = append(period, Ident("period")+" >= "+g.arg(from, tsType()))
 	}
 	if hasTo {
-		period = append(period, Ident("period")+" <= "+g.arg(to, tsType()))
+		period = append(period, Ident("period")+until(v)+g.arg(to, tsType()))
 	}
 	sources = append(sources, part(rows(func(r storage.PlanColumn) [3]string {
 		c := Ident(r.Name)
