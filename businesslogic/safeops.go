@@ -41,6 +41,8 @@ type script struct {
 	*tengo.Script
 	src string
 	reg *metadata.SchemaRegistry
+	// marked - bajariladigan matnga otladka belgilari qöşilgan: ustun raqamlari asl matnga qaytarilmaydi.
+	marked bool
 }
 
 // RunContext - tengo.Script'niki, lekin kompilyator panic'i xato bölib qaytadi.
@@ -85,14 +87,10 @@ func (s *script) explain(err error) error {
 	if s.reg != nil {
 		modules = s.reg.Modules
 	}
-	err = ExplainScriptError(err, s.src, modules)
-	if err != nil {
-		msg := fixSafeColumns(err.Error(), s.src, modules)
-		if msg != err.Error() {
-			return errors.New(msg)
-		}
+	if !s.marked {
+		err = originalColumns(err, s.src, modules)
 	}
-	return err
+	return ExplainScriptError(err, s.src, modules)
 }
 
 var safeModuleAttrs = map[string]tengo.Object{
@@ -726,7 +724,7 @@ var (
 	stackOverflowRe = regexp.MustCompile(`index out of range \[\d+\] with length ` + strconv.Itoa(tengo.StackSize) + `$`)
 )
 
-// unsafeCol - rewriteSafe qöşgan matnni hisobga olib, ëzilgan matndagi (line, col) ni asl matndagi ustun raqamiga qaytaradi.
+// unsafeCol - rewriteSafe qöşgan matnni hisobga olib, yozilgan matndagi (line, col) ni asl matndagi ustun raqamiga qaytaradi.
 // Qöşimçalar qator almaştirmaydi: faqat ustun suriladi.
 func unsafeCol(src string, ins []safeIns, line, col int) int {
 	if len(ins) == 0 || col <= 0 {
@@ -756,37 +754,52 @@ func unsafeCol(src string, ins []safeIns, line, col int) int {
 		if posInLine >= col {
 			break
 		}
+		if col < posInLine+x.length { // qöşilgan matnning içi
+			return posInLine - shift
+		}
 		shift += x.length
 	}
-	result := col - shift
-	if result < 1 {
-		return 1
-	}
-	return result
+	return col - shift
 }
 
-var safeColRe = regexp.MustCompile(`((?:\(main\)|[\w.]+):(\d+)):(\d+)`)
+// placedError - joylari asl matnga qaytarilgan xato. Zanjiri saqlanadi: rad etiş (RejectError) va muddat şundan taniladi.
+type placedError struct {
+	text string
+	err  error
+}
 
-// fixSafeColumns - xato matnidagi ustun raqamlarini asl matnga qaytaradi.
+func (e *placedError) Error() string { return e.text }
+func (e *placedError) Unwrap() error { return e.err }
+
+// originalColumns - Tengo xatosidagi ustun raqamlarini asl matnga qaytaradi. ExplainScriptError dan OLDIN çaqiriladi: u qöşadigan joylar
+// asl matndan olinadi.
+func originalColumns(err error, src string, modules map[string]string) error {
+	if err == nil {
+		return nil
+	}
+	text := err.Error()
+	if fixed := fixSafeColumns(text, src, modules); fixed != text {
+		return &placedError{fixed, err}
+	}
+	return err
+}
+
+// safeColRe - Tengo yozadigan joy qatori; skriptning öz xabaridagi "fayl:1:2" bunga kirmaydi.
+var safeColRe = regexp.MustCompile(`(\n\tat (\(main\)|[^\s:]+):(\d+)):(\d+)`)
+
 func fixSafeColumns(msg string, src string, modules map[string]string) string {
 	return safeColRe.ReplaceAllStringFunc(msg, func(m string) string {
 		parts := safeColRe.FindStringSubmatch(m)
-		if parts == nil {
-			return m
-		}
-		line, _ := strconv.Atoi(parts[2])
-		col, _ := strconv.Atoi(parts[3])
+		line, _ := strconv.Atoi(parts[3])
+		col, _ := strconv.Atoi(parts[4])
 		var origSrc string
 		var ins []safeIns
-		if strings.HasPrefix(m, "(main):") {
+		if parts[2] == mainScriptFile {
 			origSrc = strings.ReplaceAll(src, "\r\n", "\n")
 			ins = safeSourceResult(src).ins
-		} else {
-			name := strings.SplitN(parts[1], ":", 2)[0]
-			if code, ok := modules[name]; ok {
-				origSrc = strings.ReplaceAll(code, "\r\n", "\n")
-				ins = safeSourceResult(code).ins
-			}
+		} else if code, ok := modules[parts[2]]; ok {
+			origSrc = strings.ReplaceAll(code, "\r\n", "\n")
+			ins = safeSourceResult(code).ins
 		}
 		if len(ins) == 0 {
 			return m

@@ -32,3 +32,21 @@ func TestScript_SafeColumnUserText(t *testing.T) {
 		t.Errorf("matn özgardi: %v", err)
 	}
 }
+
+// Rekursiya xabaridagi joy asl matndan olinadi: u ikkinçi marta surilmaydi.
+func TestScript_SafeColumnRecursion(t *testing.T) {
+	_, err := RunProcessor(&metadata.SchemaRegistry{}, ProcessorContext{Processor: &metadata.ProcessorDef{Name: "T",
+		TengoScript: `a := string(1) + string(2); f := func(n) { return f(n) + 1 }; f(1)`}})
+	if err == nil || !strings.Contains(err.Error(), "(main):1:51") {
+		t.Errorf("1:51 kutilgan: %v", err)
+	}
+}
+
+func TestUnsafeCol(t *testing.T) {
+	ins := []safeIns{{offset: 2, length: 10}, {offset: 5, length: 1}} // "ab" dan keyin 10 belgi, "abcde" dan keyin 1 belgi
+	for col, want := range map[int]int{1: 1, 2: 2, 3: 3, 4: 3, 12: 3, 13: 3, 14: 4, 15: 5, 16: 6, 17: 6, 18: 7} {
+		if got := unsafeCol("abcdefgh", ins, 1, col); got != want {
+			t.Errorf("ustun %d: %d, kutilgan %d", col, got, want)
+		}
+	}
+}
