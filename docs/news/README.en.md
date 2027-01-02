@@ -11,6 +11,19 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.71.1 (2027-01-02)
+
+This version fixes errors in reports, the Windows service and the Launcher
+
+- A report no longer includes a movement from the first moment of the next period: it used to appear in both periods
+- Moving the program to a Windows service no longer requires the phone robot password again
+- If secrets stop opening after a Windows password change, entering them again is enough
+- One person sets the first Launcher password: anyone trying at the same time is refused
+- The window opens even if the program name is written in only one language
+- An amount with a capital letter in its name is no longer lost when translated to another chart of accounts
+
+Back up your database before updating.
+
 ## 0.71.0 (2027-01-02)
 
 A phone robot talks to the customer and writes a draft order

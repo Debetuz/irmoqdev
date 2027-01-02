@@ -11,6 +11,19 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.71.1 (2027-01-02)
+
+Bu versiya hisobot, xizmat va Launcher'dagi xatolarni tuzatadi
+
+- Hisobotga keyingi davrning birinçi lahzasidagi harakat qöşilib ketmaydi: ilgari u ikki davrda ham çiqardi
+- Dasturni Windows xizmatiga ötkazganda telefon robotining parolini qayta kiritiş kerak emas
+- Windows paroli almaşib, sirlar oçilmay qolsa, ularni qayta kiritişning özi yetarli
+- Launcher'da birinçi parolni bitta odam qöyadi: bir vaqtda uringan boşqa odamga rad javobi beriladi
+- Dastur nomi faqat bitta tilda yozilgan bölsa ham oyna oçiladi
+- Nomida katta harf bor summa boşqa hisoblar rejasiga ögirilganda yöqolmaydi
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.71.0 (2027-01-02)
 
 Telefon roboti mijoz bilan gaplaşadi va buyurtma qoralamasini yozadi
