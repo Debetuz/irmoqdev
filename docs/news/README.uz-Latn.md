@@ -11,6 +11,25 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.71.0 (2027-01-02)
+
+Telefon roboti mijoz bilan gaplaşadi va buyurtma qoralamasini yozadi
+
+- Robot özbekça va rusça gaplaşadi, narx va qoldiqni bazadan aytadi
+- Buyurtmani mijoz summani eşitib, rozi bölgandan keyin yozadi
+- Telefon raqamisiz, mikrofon bilan sinab köriş mumkin
+- Savdoda robot tayyor: internet-raqam (SIP) va SI kaliti kiritiladi
+- Nusxadan tiklangan baza almaşuvda maʼlumot yöqotmaydi
+- Buzuq zaxira butun nusxalarni siqib çiqarmaydi
+- Katta bazada röyxat va hisobotlar tez oçiladi
+- Kiriş himoyasi kuçaydi, Savdo xabarlari 4 tilda
+
+Robot haqiqiy telefon operatorida hali sinalmagan: avval sotuvçiga yönaltirişni yoqib qöying.
+
+Muhim: 0.70.0 da fayldan örnatiş işlamaydi. Dastur faylini qölda almaştiring yoki `Dastur.exe -update yangi.exe` ni işga tuşiring.
+
+Yangilaşdan oldin bazadan nusxa oling. Almaşuvdagi hamma bazani yangilang.
+
 ## 0.70.0 (2027-01-02)
 
 Telegram bot mijoz bilan u tanlagan tilda gaplaşadi, huquqlar va kiriş himoyasi kuçaydi

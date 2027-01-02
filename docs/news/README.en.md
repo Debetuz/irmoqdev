@@ -11,6 +11,25 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.71.0 (2027-01-02)
+
+A phone robot talks to the customer and writes a draft order
+
+- The robot speaks Uzbek and Russian and takes prices and stock from the database
+- An order is written only after the customer hears the total and agrees
+- You can try it with a microphone, no phone number needed
+- In Savdo the robot is ready: add an internet number (SIP) and an AI key
+- A database restored from a backup loses no data in an exchange
+- A damaged backup no longer pushes out the good ones
+- Lists and reports open quickly on large databases
+- Safer sign-in, and Savdo messages in 4 languages
+
+The robot has not been tested with a real phone operator yet: turn on call transfer to a salesperson first.
+
+Important: installing from a file does not work in 0.70.0. Replace the program file by hand or run `Dastur.exe -update yangi.exe`.
+
+Back up your database before updating. Update every database in the exchange.
+
 ## 0.70.0 (2027-01-02)
 
 The Telegram bot talks to each customer in the language they chose, and access rights and sign-in are better protected

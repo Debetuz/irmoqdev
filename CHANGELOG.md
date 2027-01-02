@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.71.0 (2027-01-02)
 
 **Yangi**
 
@@ -176,7 +176,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   fayliga ham tuşgan edi. Endi çegara ilgarigidek 512 MB. 0.70.0 ning özida bu tugma işlamaydi, undan çiqiş uçun dastur faylini qölda almaştiring yoki
   `Dastur.exe -update <yangi.exe>` dan foydalaning.
 - **Server (`irmoqapi`) jamlanma keyin yoqilgan registr bilan ham oçiladi (O202).** 0.70.0 dagi Savdo konfiguratsiyasini eski bazada işga tuşirganda
-  `totals_batches` jadvali yöqligi sababli server töxtardi. Endi jadval özi yaratiladi va harakatlardan töldiriladi; `-totals check` va `-totals rebuild`
+  `totals_batches` jadvali yöqligi sababli server töxtardi. Endi jadval özi qöşiladi va harakatlardan töldiriladi; `-totals check` va `-totals rebuild`
   ham işlaydi. Yiğilgan dasturda (`.exe`) bu xato bölmagan.
 - **Eski konfiguratsiya versiyasi foydalanuvçilar fayliga tegmaydi (O203).** 0.69 gaça saqlangan versiyada bunday fayl bölsa, u solişturişda körinmaydi va
   versiyaga qaytilganda joriy foydalanuvçilar almaşib qolmaydi.

@@ -598,8 +598,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
     `internal/sip`, `internal/vault`, `TestUI_Phone*`.
   - Qolgani (band şular uçun oçiq): (a) haqiqiy SIP operatorda bir neça kun sinov - hamma test soxta operatorda; (b) yangi kod bilan haqiqiy
     Gemini da özbekça va rusça suhbat (mikrofon oynasi); (c) bajarildi (2027-01-02): qönğiroqlar jurnali PostgreSQL'ga köçadi, liniya ijarasi
-    köçmaydi (`transfer/runtime.go`, `TestTransfer_RuntimeTables`); (d) telefon roboti
-    çiqadigan relizda (0.70.0 usiz çiqdi) `configs/savdo/app.yaml` da `min_platform` kötariladi.
+    köçmaydi (`transfer/runtime.go`, `TestTransfer_RuntimeTables`); (d) bajarildi (0.71.0): `configs/savdo/app.yaml` da
+    `min_platform` kötarildi.
 - [ ] O154. Örtaça. `[Opus 5.6, high]` Telegram tokeni, poçta paroli, almaşuv va SI kalitlari bazada oçiq matnda turadi: baza nusxasini olgan odam
   ularni öqiydi. Telefon roboti sirlari kabi `internal/vault` orqali şifrlansin. Eski oçiq qiymat birinçi saqlaşda yoki işga tuşişda şifrlanadi,
   kalit yöqolsa oyna "qayta kiriting" deydi. Zaxiradan boşqa kompyuterga tiklaş va xizmat hisobi ostida işlaş alohida sinalsin.
