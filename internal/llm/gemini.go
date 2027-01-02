@@ -1,13 +1,10 @@
 package llm
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 )
@@ -159,53 +156,37 @@ func (c *geminiClient) Run(ctx context.Context, req Request) (*Result, error) {
 }
 
 func (c *geminiClient) call(ctx context.Context, body map[string]any) (*gmResponse, error) {
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
 	base := strings.TrimRight(c.cfg.BaseURL, "/")
 	if base == "" {
 		base = geminiDefaultBase
 	}
 	url := base + "/v1beta/models/" + c.cfg.Model + ":generateContent"
-	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
-	if err != nil {
-		return nil, &Error{Kind: "bad_request", Message: "base_url noto'g'ri: " + err.Error()}
-	}
-	hreq.Header.Set("Content-Type", "application/json")
+	headers := map[string]string{}
 	if key := c.cfg.ResolvedKey(); key != "" {
-		hreq.Header.Set("x-goog-api-key", key)
+		headers["x-goog-api-key"] = key
 	}
-	hresp, err := c.http.Do(hreq)
+	reply, err := postJSON(ctx, c.http, url, headers, body)
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
-			return nil, err
-		}
-		return nil, &Error{Kind: "network", Message: "SI xizmatiga ulanib bo'lmadi (manzil yoki internetni tekshiring)"}
-	}
-	defer hresp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(hresp.Body, 16<<20))
-	if err != nil {
-		return nil, &Error{Kind: "network", Message: "SI xizmati javobini o'qib bo'lmadi"}
+		return nil, err
 	}
 	var out gmResponse
-	_ = json.Unmarshal(data, &out)
-	if hresp.StatusCode/100 != 2 {
+	_ = json.Unmarshal(reply.body, &out)
+	if reply.status/100 != 2 {
 		detail := ""
 		if out.Error != nil {
 			detail = ": " + out.Error.Message
 		}
 		switch {
-		case hresp.StatusCode == 401 || hresp.StatusCode == 403:
+		case reply.status == 401 || reply.status == 403:
 			return nil, &Error{Kind: "auth", Message: "API kaliti qabul qilinmadi (kalit va ruxsatlarni tekshiring)"}
-		case hresp.StatusCode == 429:
+		case reply.status == 429:
 			return nil, &Error{Kind: "rate_limit", Message: "so'rovlar chegarasiga yetildi, birozdan keyin urinib ko'ring"}
-		case hresp.StatusCode == 404:
+		case reply.status == 404:
 			return nil, &Error{Kind: "bad_request", Message: "model topilmadi (model nomini tekshiring)" + detail}
-		case hresp.StatusCode >= 500:
+		case reply.status >= 500:
 			return nil, &Error{Kind: "unavailable", Message: "SI xizmati vaqtincha ishlamayapti, keyinroq urinib ko'ring"}
 		default:
-			return nil, &Error{Kind: "bad_request", Message: fmt.Sprintf("SI xizmati so'rovni qabul qilmadi (%d)%s", hresp.StatusCode, detail)}
+			return nil, &Error{Kind: "bad_request", Message: fmt.Sprintf("SI xizmati so'rovni qabul qilmadi (%d)%s", reply.status, detail)}
 		}
 	}
 	return &out, nil

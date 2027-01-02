@@ -7,6 +7,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## 0.72.0 (2027-01-02)
 
+**Yangi**
+
+- **SI xizmati bir lahza band bölsa, dastur özi qayta urinadi (O214).** Gemini yoki OpenAI-mos xizmat «bandman» desa yoki aloqa uzilsa, chat, Telegram boti
+  va skriptdagi SI darhol «keyinroq urinib köring» derdi. Endi sörov 1-2 soniyadan keyin özi takrorlanadi (köpi bilan ikki marta). Kalit xato, pul
+  yoki kunlik limit tugagan bölsa kutilmaydi, sababi darhol aytiladi. Claude'da bu avval ham bor edi.
+
 **Tuzatildi**
 
 - **Nusxadan qölda tiklangan baza almaşuvda özgariş yöqotmaydi (O213).** Baza fayli `-restore` siz almaştirilsa, yangi özgarişlar eski raqamlarni qayta

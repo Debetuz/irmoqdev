@@ -95,6 +95,7 @@ func TestOpenAI_ErrorsAndStepLimit(t *testing.T) {
 	status := 401
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if status != 200 {
+			w.Header().Set("Retry-After-Ms", "1") // 429 va 500 takrorlanadi (retry_test.go)
 			w.WriteHeader(status)
 			io.WriteString(w, `{"error":{"message":"sk-maxfiy kalit xato"}}`)
 			return
