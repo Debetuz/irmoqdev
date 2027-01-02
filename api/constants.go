@@ -85,10 +85,8 @@ func (s *Server) handleConstantsPut(w http.ResponseWriter, r *http.Request) {
 		Values  map[string]any `json:"values"`
 		Version int64          `json:"version"`
 	}
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+	if err := decodeJSONNumbers(r, &req); err != nil {
+		writeError(w, err)
 		return
 	}
 	known := map[string]metadata.FieldDef{}
@@ -148,10 +146,8 @@ func (s *Server) handleDocumentOnChange(w http.ResponseWriter, r *http.Request) 
 		Row      map[string]any              `json:"row"`
 		Sections map[string][]map[string]any `json:"sections"`
 	}
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+	if err := decodeJSONNumbers(r, &req); err != nil {
+		writeError(w, err)
 		return
 	}
 	script, ok := doc.OnChange[req.Field]
@@ -179,10 +175,8 @@ func (s *Server) handleDocumentOnOpen(w http.ResponseWriter, r *http.Request) {
 		Header   map[string]any              `json:"header"`
 		Sections map[string][]map[string]any `json:"sections"`
 	}
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+	if err := decodeJSONNumbers(r, &req); err != nil {
+		writeError(w, err)
 		return
 	}
 	if doc.OnOpen == "" {
@@ -226,10 +220,8 @@ func (s *Server) handleDocumentCommand(w http.ResponseWriter, r *http.Request) {
 		Header   map[string]any              `json:"header"`
 		Sections map[string][]map[string]any `json:"sections"`
 	}
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+	if err := decodeJSONNumbers(r, &req); err != nil {
+		writeError(w, err)
 		return
 	}
 	cmd, ok := doc.FormCommand(req.Command)
@@ -319,10 +311,8 @@ func (s *Server) handleDocumentCompute(w http.ResponseWriter, r *http.Request) {
 		Header   map[string]any              `json:"header"`
 		Sections map[string][]map[string]any `json:"sections"`
 	}
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+	if err := decodeJSONNumbers(r, &req); err != nil {
+		writeError(w, err)
 		return
 	}
 	if req.Header == nil {

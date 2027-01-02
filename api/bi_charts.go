@@ -98,7 +98,7 @@ func (s *Server) handleBIChartPreview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: oldindan köriş - diagramma yasovçi (system: [bi_author]) uçun", errForbidden))
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256<<10))
 	if err != nil {
 		writeError(w, err)
 		return

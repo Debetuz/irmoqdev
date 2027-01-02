@@ -130,10 +130,8 @@ func (s *Server) handleBIQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q biRequestJSON
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&q); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
+	if err := decodeJSONNumbers(r, &q); err != nil {
+		writeError(w, err)
 		return
 	}
 	req, err := q.toRequest()

@@ -55,10 +55,8 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req dmlRequest
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+	if err := decodeJSONNumbers(r, &req); err != nil {
+		writeError(w, err)
 		return
 	}
 	if req.Query == "" {

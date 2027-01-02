@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -223,13 +222,5 @@ func (s *Server) handleRegisterBalancesList(w http.ResponseWriter, r *http.Reque
 // (coerceValue bilan mos kelishi uchun) — shuning uchun oddiy decodeJSON
 // o'rniga qo'lda, UseNumber() bilan.
 func decodeJSONBalances(r *http.Request, req *balanceQueryRequest) error {
-	if r.Body == nil {
-		return fmt.Errorf("so'rov tanasi bo'sh")
-	}
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(req); err != nil {
-		return fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err)
-	}
-	return nil
+	return decodeJSONNumbers(r, req)
 }

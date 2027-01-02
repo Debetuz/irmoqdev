@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -322,8 +323,32 @@ func decodeJSON(r *http.Request, v any) error {
 	if r.Body == nil {
 		return fmt.Errorf("so'rov tanasi bo'sh")
 	}
+	return decodeBody(json.NewDecoder(r.Body), v)
+}
+
+// decodeJSONNumbers - decodeJSON kabi, raqamlar json.Number: float64 katta yoki kasr sonni jim yaxlitlardi.
+func decodeJSONNumbers(r *http.Request, v any) error {
+	if r.Body == nil {
+		return fmt.Errorf("so'rov tanasi bo'sh")
+	}
 	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(v); err != nil {
+	dec.UseNumber()
+	return decodeBody(dec, v)
+}
+
+// decodeBody - tanada bitta qiymat bölişi kerak. Undan keyingisi öqilmasa, çegaradan oşgan yoki ikki marta ulangan sörov boşidagi
+// bölagi bilan bajarilib ketardi.
+func decodeBody(dec *json.Decoder, v any) error {
+	err := dec.Decode(v)
+	if err == nil {
+		if _, end := dec.Token(); !errors.Is(end, io.EOF) {
+			err = errors.New("qiymatdan keyin ortiqcha ma'lumot bor")
+			if errors.As(end, new(*http.MaxBytesError)) {
+				err = end
+			}
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err)
 	}
 	return nil
@@ -337,11 +362,9 @@ func decodeJSONFields(r *http.Request) (map[string]any, error) {
 	if r.Body == nil || r.ContentLength == 0 {
 		return map[string]any{}, nil
 	}
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
 	var raw map[string]any
-	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("so'rov tanasi (JSON obyekt) noto'g'ri: %w", err)
+	if err := decodeJSONNumbers(r, &raw); err != nil {
+		return nil, err
 	}
 	if raw == nil {
 		raw = map[string]any{}

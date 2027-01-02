@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Çegaradan katta tana - 413 va aniq kod, katta yuklaşga ruxsat bor yöllar esa umumiy çegaradan keyin ham işlaydi.
@@ -58,5 +59,55 @@ func TestBodyLimitFor(t *testing.T) {
 		if got := bodyLimitFor(path); got < want {
 			t.Errorf("%s: çegara %d, kamida %d kerak", path, got, want)
 		}
+	}
+}
+
+// Tanada bitta JSON qiymat bölişi kerak: davomi yoki çegaradan oşgani jimgina taşlab ketilmaydi.
+func TestSQLite_BodyEnd(t *testing.T) {
+	reg, err := metadata.LoadFS(biChartFS, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(url, body string) (int, string) {
+		t.Helper()
+		resp, err := http.Post(url, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	goods := testServerSQLiteReg(t, liveSchema(t), nil, nil).URL + "/api/v1/catalogs/Goods"
+	bi := testServerSQLiteReg(t, reg, nil, nil).URL + "/api/v1/bi/charts/preview"
+	conf, _ := testConfiguratorServer(t)
+	versions := conf.URL + "/api/v1/configurator/versions"
+	chart := `{"kind":"chart","name":"X","dataset":"Sales","type":"kpi","measures":["revenue"]}`
+	for _, c := range []struct {
+		name, url, body string
+		want            int
+	}{
+		{"ikkinçi qiymat", goods, `{"title":"a"}{"title":"b"}`, http.StatusBadRequest},
+		{"ortiqça belgi", goods, `{"title":"a"}]`, http.StatusBadRequest},
+		{"çegaradan oşgan davomi", goods, `{"title":"a"}` + strings.Repeat(" ", bodyLimit), http.StatusRequestEntityTooLarge},
+		{"oxirida qator", goods, "{\"title\":\"c\"}\r\n ", http.StatusCreated},
+		{"qoldiq sörovi", strings.Replace(goods, "catalogs/Goods", "registers/Stock/balances", 1), `{}{}`, http.StatusBadRequest},
+		{"diagramma 256 KB dan katta", bi, chart + strings.Repeat(" ", 256<<10), http.StatusRequestEntityTooLarge},
+		{"diagramma (nusxa hali yöq)", bi, chart, http.StatusConflict},
+		{"versiya: uzun izoh", versions, `{"note":"` + strings.Repeat("a", 5000) + `"}`, http.StatusRequestEntityTooLarge},
+		{"versiya: buzuq tana", versions, `{"note":`, http.StatusBadRequest},
+	} {
+		if code, b := send(c.url, c.body); code != c.want {
+			t.Errorf("%s: %d, kerak %d: %.200s", c.name, code, c.want, b)
+		}
+	}
+	if _, rows := doJSONArray(t, "GET", goods, nil); len(rows) != 1 {
+		t.Errorf("rad etilgan sörovdan yozuv qoldi: %v", rows)
+	}
+	if _, v := doJSONArray(t, "GET", versions, nil); len(v) != 0 {
+		t.Errorf("rad etilgan sörovdan versiya qoldi: %v", v)
+	}
+	if code, b := send(versions, ""); code != http.StatusOK {
+		t.Errorf("tanasiz versiya: %d %s", code, b)
 	}
 }

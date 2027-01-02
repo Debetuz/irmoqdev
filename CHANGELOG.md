@@ -39,6 +39,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tozalanmay qolardi. Endi jadvalda köpi bilan 4096 yozuv turadi: joy kerak bölsa bloklanmagan eng eskisi çiqariladi, yangi odamning kirişi
   yopilmaydi. Hisob öçirilib, şu login bilan yangisi oçilsa, eskisining bloki unga ötmaydi. Brauzer uzib yuborgan sörov parol tekşirtirmaydi. Dastur
   va Launcher uçun bir xil. Testlar: `TestLoginLimiter_Bounded`, `TestLauncherLoginLimiter_Bounded`, `TestSQLite_NewAccountNotBlocked`.
+- **Yarim kelgan sörov jimgina bajarilmaydi** (O231). JSON qiymatidan keyin ortiqça maʼlumot bölsa - 400, tana çegaradan oşsa - 413. Ilgari server
+  boşidagi bölagini bajarib, davomini taşlab ketardi: diagramma prevyusi 256 KB dan keyingisini kesardi, konfiguratsiya versiyasi uzun yoki buzuq izoh bilan
+  izohsiz saqlanardi.
 
 ## 0.72.0 (2027-01-02)
 

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -220,7 +221,11 @@ func (s *Server) handleVersionsCreate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Note string `json:"note"`
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := decodeJSON(r, &body); err != nil && !errors.Is(err, io.EOF) { // tanasiz - izohsiz versiya
+		writeError(w, err)
+		return
+	}
 	if s.SchemaDir == "" {
 		if l, err := s.layerMode(); err == nil {
 			s.layerVersionsCreate(w, r, l, strings.TrimSpace(body.Note))

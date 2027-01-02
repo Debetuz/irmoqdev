@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -44,10 +43,8 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req queryRequest
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber() // float64 katta yoki kasr sonni jim yaxlitlardi
-	if err := dec.Decode(&req); err != nil {
-		writeError(w, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
+	if err := decodeJSONNumbers(r, &req); err != nil {
+		writeError(w, err)
 		return
 	}
 	if req.Query == "" {

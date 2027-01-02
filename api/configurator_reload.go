@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -99,8 +98,8 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 		AllowDestructive bool `json:"allow_destructive"`
 	}
 	if r.Body != nil {
-		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil && !errors.Is(err, io.EOF) {
-			writeError(w, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
+		if err := decodeJSON(r, &opts); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, err)
 			return
 		}
 	}
