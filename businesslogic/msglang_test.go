@@ -67,3 +67,18 @@ reject(err) user_message("oxiri")`
 		t.Errorf("%v, kutilgan %v", got, want)
 	}
 }
+
+// Matn joy qatorining bir qismiga teng kelsa, tarjima faqat xabarni almaştiradi: xato joyi qoladi.
+func TestReject_TranslateKeepsPlace(t *testing.T) {
+	_, err := RunBefore(nil, `reject({en: "main", ru: "запрет"})`, HookContext{Ctx: WithLang(context.Background(), "ru", ""), Name: "T"})
+	if err == nil || !strings.Contains(err.Error(), "запрет") || !strings.Contains(err.Error(), "at (main):1:") {
+		t.Errorf("rad etiş: %v", err)
+	}
+	var re *RejectError
+	if !errors.As(err, &re) {
+		t.Fatal(err)
+	}
+	if got := re.Translate(WithLang(context.Background(), "en", ""), "posting: Order: "+err.Error()); !strings.Contains(got, "rad etdi: main\n") || !strings.Contains(got, "at (main):1:") {
+		t.Errorf("boşqa öquvçi: %q", got)
+	}
+}

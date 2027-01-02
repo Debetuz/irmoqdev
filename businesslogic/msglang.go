@@ -86,9 +86,9 @@ func (e *RejectError) relabel(ctx context.Context, err error) error {
 }
 
 // Translate - xato zanjiri matnidagi xabarni ctx dagi tilga almaştiradi: Tengo zanjirni xato çiqqan payt, til hali
-// maʼlum bölmaganda yozadi.
+// maʼlum bölmaganda yozadi. Xabar boşidagi matni bilan birga qidiriladi: qisqa xabar zanjirning boşqa joyiga ham öxşaşi mumkin.
 func (e *RejectError) Translate(ctx context.Context, chain string) string {
-	return strings.ReplaceAll(chain, e.Message, e.In(ctx))
+	return strings.ReplaceAll(chain, e.Error(), (&RejectError{Message: e.In(ctx)}).Error())
 }
 
 type relabeled struct {
