@@ -17,7 +17,7 @@ import (
 //
 //	GET /api/v1/openapi.json
 
-func oaField(f metadata.FieldDef) map[string]any {
+func oaField(p *principal, f metadata.FieldDef) map[string]any {
 	syn := pickSyn(f.Synonyms, "ru", "")
 	m := map[string]any{}
 	switch f.Type {
@@ -34,7 +34,9 @@ func oaField(f metadata.FieldDef) map[string]any {
 		m["type"], m["enum"] = "string", f.Values
 	case metadata.TypeRef:
 		m["type"], m["format"] = "string", "uuid"
-		m["description"] = "havola: " + f.RefTarget
+		if oaRefVisible(p, f.RefTarget) {
+			m["description"] = "havola: " + f.RefTarget
+		}
 	default:
 		m["type"] = "string"
 		if f.Length > 0 {
@@ -56,11 +58,18 @@ func oaField(f metadata.FieldDef) map[string]any {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-func oaObject(fields []metadata.FieldDef) map[string]any {
+// oaRefVisible - havola nişonining nomi: öqiş huquqi yöq obyekt nomi maydon tavsifida ham berilmaydi.
+func oaRefVisible(p *principal, target string) bool {
+	kind, name, _ := strings.Cut(target, ".")
+	group, ok := map[string]string{"Catalog": metadata.PermCatalogs, "Document": metadata.PermDocuments, "ChartOfAccounts": metadata.PermCharts}[kind]
+	return !ok || p.can(group, name, metadata.ActionRead)
+}
+
+func oaObject(p *principal, fields []metadata.FieldDef) map[string]any {
 	props := map[string]any{}
 	var req []string
 	for _, f := range fields {
-		props[f.Name] = oaField(f)
+		props[f.Name] = oaField(p, f)
 		if !f.Optional {
 			req = append(req, f.Name)
 		}
@@ -165,13 +174,18 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		sn := "Catalog_" + n
-		obj := oaObject(oaVisible(c.Attributes, p.hiddenSet(metadata.PermCatalogs, n)))
-		schemas[sn] = obj
+		hidden, locked := p.hiddenSet(metadata.PermCatalogs, n), p.lockedSet(metadata.PermCatalogs, n)
+		schemas[sn] = oaObject(p, oaVisible(c.Attributes, hidden))
+		in := sn // yoziş tanasi: öqiş va yoziş huquqi boşqa-boşqa rollardan kelsa, maydonlari ham farq qiladi
+		if !maps.Equal(hidden, locked) {
+			in = sn + "_input"
+			schemas[in] = oaObject(p, oaVisible(c.Attributes, locked))
+		}
 		tag := "Catalog." + n
 		item := map[string]any{"allOf": []any{oaRef(sn), map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string", "format": "uuid"}, "version": map[string]any{"type": "integer"}, "deleted": map[string]any{"type": "boolean"}}}}}
 		add("/api/v1/catalogs/"+n, metadata.PermCatalogs, n,
 			guarded{"get", metadata.ActionRead, oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": item})},
-			guarded{"post", metadata.ActionWrite, oaOp(tag, "Yaratish", nil, oaRef(sn), "201", item)})
+			guarded{"post", metadata.ActionWrite, oaOp(tag, "Yaratish", nil, oaRef(in), "201", item)})
 		add("/api/v1/catalogs/"+n+"/{id}", metadata.PermCatalogs, n,
 			guarded{"get", metadata.ActionRead, oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", item)},
 			guarded{"put", metadata.ActionWrite, oaOp(tag, "Yangilash (version majburiy)", []any{oaIDParam}, map[string]any{"type": "object", "properties": map[string]any{"version": map[string]any{"type": "integer"}}}, "200", item)})
@@ -186,21 +200,30 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 		sn := "Document_" + n
 		secs := map[string]any{}
 		for _, sec := range d.TabularOrder {
-			secs[sec] = map[string]any{"type": "array", "items": oaObject(d.TabularSections[sec])}
+			secs[sec] = map[string]any{"type": "array", "items": oaObject(p, d.TabularSections[sec])}
 		}
-		body := map[string]any{"header": oaObject(oaVisible(d.HeaderFields, p.hiddenSet(metadata.PermDocuments, n))), "sections": map[string]any{"type": "object", "properties": secs}}
-		if d.IncompleteDrafts { // api/draft.go: belgi bölmasa sxemadagi `required` avvalgidek talab qilinadi
-			body["incomplete"] = map[string]any{"type": "boolean", "description": "true - majburiy maydonlari böş qoralamani saqlaş (yaratiş va yangilaş); ötkazişda hammasi talab qilinadi"}
+		body := func(hidden map[string]bool) map[string]any {
+			b := map[string]any{"header": oaObject(p, oaVisible(d.HeaderFields, hidden)), "sections": map[string]any{"type": "object", "properties": secs}}
+			if d.IncompleteDrafts { // api/draft.go: belgi bölmasa sxemadagi `required` avvalgidek talab qilinadi
+				b["incomplete"] = map[string]any{"type": "boolean", "description": "true - majburiy maydonlari böş qoralamani saqlaş (yangi va mavjud hujjatda); ötkazişda hammasi talab qilinadi"}
+			}
+			return map[string]any{"type": "object", "properties": b}
 		}
-		schemas[sn] = map[string]any{"type": "object", "properties": body}
+		hidden, locked := p.hiddenSet(metadata.PermDocuments, n), p.lockedSet(metadata.PermDocuments, n)
+		schemas[sn] = body(hidden)
+		in := sn
+		if !maps.Equal(hidden, locked) {
+			in = sn + "_input"
+			schemas[in] = body(locked)
+		}
 		tag := "Document." + n
 		period := map[string]any{"type": "object", "required": []string{"period"}, "properties": map[string]any{"period": map[string]any{"type": "string", "format": "date-time"}}}
 		add("/api/v1/documents/"+n, metadata.PermDocuments, n,
 			guarded{"get", metadata.ActionRead, oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": map[string]any{"type": "object"}})},
-			guarded{"post", metadata.ActionWrite, oaOp(tag, "Yaratish (raqam avtomatik)", nil, oaRef(sn), "201", map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}})})
+			guarded{"post", metadata.ActionWrite, oaOp(tag, "Yaratish (raqam avtomatik)", nil, oaRef(in), "201", map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}})})
 		add("/api/v1/documents/"+n+"/{id}", metadata.PermDocuments, n,
 			guarded{"get", metadata.ActionRead, oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", oaRef(sn))},
-			guarded{"put", metadata.ActionWrite, oaOp(tag, "Yangilash (o'tkazilmagan)", []any{oaIDParam}, oaRef(sn), "200", nil)})
+			guarded{"put", metadata.ActionWrite, oaOp(tag, "Yangilash (o'tkazilmagan)", []any{oaIDParam}, oaRef(in), "200", nil)})
 		add("/api/v1/documents/"+n+"/{id}/post", metadata.PermDocuments, n,
 			guarded{"post", metadata.ActionPost, oaOp(tag, "O'tkazish", []any{oaIDParam}, period, "200", map[string]any{"type": "object"})})
 		unpost := oaOp(tag, "O'tkazishni bekor qilish", []any{oaIDParam}, nil, "204", nil)
@@ -224,7 +247,7 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, n := range slices.Sorted(maps.Keys(reg.Reports)) {
 		rp := reg.Reports[n]
-		if !p.can(metadata.PermReports, n, metadata.ActionRun) {
+		if !p.can(metadata.PermReports, n, metadata.ActionRun) || !s.reportOpen(p, rp) {
 			continue
 		}
 		var ps []any
@@ -234,11 +257,13 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 		ps = append(ps, oaQuery("format", "xlsx — Excel fayl", "string"))
 		paths["/api/v1/reports/"+n] = map[string]any{"get": oaOp("Report."+n, pickSyn(rp.Synonyms, "ru", n), ps, nil, "200", map[string]any{"type": "object"})}
 	}
-	paths["/api/v1/query"] = map[string]any{"post": oaQueryOp()}
+	if p.canQuery() {
+		paths["/api/v1/query"] = map[string]any{"post": oaQueryOp()}
+	}
 	// HTTP servislar: har ishlovchi — o'z yo'li ({nom} — path parametr), tana erkin JSON.
 	for _, n := range slices.Sorted(maps.Keys(reg.HTTPServices)) {
 		hs := reg.HTTPServices[n]
-		if !p.can(metadata.PermHTTPServices, n, metadata.ActionRun) {
+		if !p.can(metadata.PermHTTPServices, n, metadata.ActionRun) || p.restricted() { // handleHTTPService ham rad etadi
 			continue
 		}
 		for _, hd := range hs.Handlers {

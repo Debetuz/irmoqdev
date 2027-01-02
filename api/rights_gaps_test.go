@@ -127,3 +127,90 @@ func runRightsGaps(t *testing.T, ts *httptest.Server) {
 		}
 	})
 }
+
+// API tavsifi va /metadata serverda haqiqatan ruxsat etilganini beradi (O234): çaqirib bölmaydigan amal, öqib bölmaydigan havola
+// nişoni va yaşirin maydon nomi ularda yöq; yoziş tanasi yoziş huquqi böyiça.
+func discoveryReg(t *testing.T) *metadata.SchemaRegistry {
+	t.Helper()
+	reg := rvLoad(t, fstest.MapFS{
+		"vaults.yaml": rvFile("kind: catalog\nname: Vaults\nattributes:\n  - {name: title, type: string, length: 50}\n"),
+		"units.yaml":  rvFile("kind: catalog\nname: Units\nattributes:\n  - {name: title, type: string, length: 50}\n"),
+		"goods.yaml": rvFile("kind: catalog\nname: Goods\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: vault, type: ref, ref: Catalog.Vaults, optional: true}\n" +
+			"  - {name: buyPrice, type: int64, optional: true}\n  - {name: salePrice, type: int64, optional: true}\n" +
+			"order_by: [buyPrice desc]\nlist_form:\n  columns: [title, buyPrice]\n" +
+			"form:\n  layout:\n    - group: main\n      items:\n        - {field: title}\n        - {field: buyPrice}\n"),
+		"ask.yaml":   rvFile("kind: report\nname: AskGoods\nquery: |\n  SELECT g.title AS title FROM Catalog.Goods AS g\n"),
+		"cost.yaml":  rvFile("kind: report\nname: CostList\nsource: Catalog.Goods\ncolumns: [title, buyPrice]\n"),
+		"names.yaml": rvFile("kind: report\nname: NameList\nsource: Catalog.Units\ncolumns: [title]\n"),
+		"ping.yaml":  rvFile("kind: http_service\nname: Ping\nhandlers:\n  - {method: GET, path: \"\", script_inline: \"response.json({ok: true})\"}\n"),
+		"plain.yaml": rvFile("kind: role\nname: Plain\npermissions:\n  catalogs: {Goods: [read]}\n"),
+		"open.yaml":  rvFile("kind: role\nname: Open\npermissions:\n  system: [query]\n  catalogs: {Goods: [read, write], Units: [read]}\n  reports: {\"*\": [run]}\n  http_services: {Ping: [run]}\n"),
+		"see.yaml": rvFile("kind: role\nname: See\npermissions:\n  system: [query]\n  catalogs: {Goods: [read], Units: [read]}\n  reports: {\"*\": [run]}\n  http_services: {Ping: [run]}\n" +
+			"hidden_fields:\n  catalogs: {Goods: [buyPrice]}\n"),
+		"put.yaml": rvFile("kind: role\nname: Put\npermissions:\n  catalogs: {Goods: [write]}\nhidden_fields:\n  catalogs: {Goods: [salePrice]}\n"),
+	})
+	return reg
+}
+
+func TestSQLite_Discovery(t *testing.T) {
+	ts := testServerSQLiteReg(t, discoveryReg(t), nil, withAuthFile(t))
+	tok := gapUsers(t, ts, map[string][]string{"plain": {"Plain"}, "open": {"Open"}, "mixed": {"See", "Put"}}, nil)
+	get := func(user, path string) (int, map[string]any, string) {
+		t.Helper()
+		code, m := rbacCall(t, "GET", ts.URL+"/api/v1/"+path, tok[user], nil)
+		b, _ := json.Marshal(m)
+		return code, m, string(b)
+	}
+	has := func(what, s string, want bool, parts ...string) {
+		t.Helper()
+		for _, p := range parts {
+			if strings.Contains(s, p) != want {
+				t.Errorf("%s: %q bor-yöqligi, kutilgan %v", what, p, want)
+			}
+		}
+	}
+	_, _, plain := get("plain", "openapi.json")
+	has("faqat öqiş", plain, false, "/api/v1/query", "/api/v1/reports/", "/hs/Ping", "Vaults")
+	has("faqat öqiş", plain, true, "/api/v1/catalogs/Goods", "buyPrice")
+	_, _, all := get("open", "openapi.json")
+	has("çeklovsiz", all, true, "/api/v1/query", "/reports/AskGoods", "/reports/CostList", "/reports/NameList", "/hs/Ping")
+	has("çeklovsiz", all, false, "Goods_input", "Vaults")
+	_, _, boss := get("boss", "openapi.json")
+	has("administrator", boss, true, "havola: Catalog.Vaults", "/api/v1/query")
+
+	_, spec, mixed := get("mixed", "openapi.json")
+	has("yaşirin maydonli", mixed, false, "/api/v1/query", "/reports/AskGoods", "/reports/CostList", "/hs/Ping")
+	has("yaşirin maydonli", mixed, true, "/reports/NameList")
+	props := func(name string) string {
+		c, _ := spec["components"].(map[string]any)["schemas"].(map[string]any)[name].(map[string]any)
+		b, _ := json.Marshal(c["properties"])
+		return string(b)
+	}
+	has("öqiş sxemasi", props("Catalog_Goods"), false, "buyPrice")
+	has("öqiş sxemasi", props("Catalog_Goods"), true, "salePrice")
+	has("yoziş sxemasi", props("Catalog_Goods_input"), true, "buyPrice")
+	has("yoziş sxemasi", props("Catalog_Goods_input"), false, "salePrice")
+
+	for _, rep := range []string{"AskGoods", "CostList", "NameList"} { // tavsif va haqiqiy javob bir xil
+		for user, s := range map[string]string{"open": all, "mixed": mixed} {
+			if code, m, _ := get(user, "reports/"+rep); (code == http.StatusOK) != strings.Contains(s, "/reports/"+rep) {
+				t.Errorf("%s, %s hisoboti: %d %v, tavsifda %v", user, rep, code, m["error"], code != http.StatusOK)
+			}
+		}
+	}
+
+	// Sörov yubora olmaydigan odamga jadval va ustunlar röyxati ham berilmaydi.
+	for user, want := range map[string]int{"open": http.StatusOK, "mixed": http.StatusForbidden, "plain": http.StatusForbidden} {
+		if code, _, _ := get(user, "query/schema"); code != want {
+			t.Errorf("query/schema, %s: %d, kutilgan %d", user, code, want)
+		}
+	}
+	for _, user := range []string{"open", "mixed"} {
+		_, m, s := get(user, "metadata")
+		if q := m["me"].(map[string]any)["query"]; q != (user == "open") {
+			t.Errorf("%s: sörov konsoli %v", user, q)
+		}
+		has(user+", metadata", s, user == "open", "AskGoods", "CostList", "buyPrice")
+		has(user+", metadata", s, true, "NameList", "salePrice")
+	}
+}

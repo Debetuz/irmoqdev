@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -36,10 +37,14 @@ type queryResponse struct {
 	Hints   []query.Hint         `json:"hints,omitempty"` // adaştiradigan joylar (O103); natijaga taʼsir qilmaydi
 }
 
+// canQuery - sörov konsoli oçiladimi. Sörov tili RLS'ni aylanib ötadi: qator çeklovi bor foydalanuvçiga berilmaydi (fail-closed).
+func (p *principal) canQuery() bool { return p.canSystem(metadata.SystemQuery) && !p.restricted() }
+
+var errQueryRestricted = errors.New("so'rov konsoli qator cheklovi bor foydalanuvchiga ochilmaydi")
+
 func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
-	// So'rov tili RLS'ni aylanib o'tadi: qator cheklovi bor foydalanuvchiga berilmaydi (fail-closed).
 	if principalOf(r).restricted() {
-		writeRowForbidden(w, fmt.Errorf("so'rov konsoli qator cheklovi bor foydalanuvchiga ochilmaydi"))
+		writeRowForbidden(w, errQueryRestricted)
 		return
 	}
 	var req queryRequest
@@ -80,6 +85,10 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 // HAQIQIY jadval tavsiflaridan olinadi (query/schema_info.go), shuning uchun
 // takliflar til bilan hech qachon ajralib ketmaydi.
 func (s *Server) handleQuerySchema(w http.ResponseWriter, r *http.Request) {
+	if principalOf(r).restricted() { // sörov yubora olmaydi, jadval va ustun nomlari ham kerak emas
+		writeRowForbidden(w, errQueryRestricted)
+		return
+	}
 	writeJSON(w, http.StatusOK, query.Schema(s.reg()))
 }
 

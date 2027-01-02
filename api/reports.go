@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -129,14 +130,9 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 		s.runTurnoverReport(w, r, rep)
 		return
 	}
-	if g := reportRLSGroup(rep); g == metadata.PermCatalogs || g == metadata.PermDocuments || g == metadata.PermInfoRegisters {
-		hidden := principalOf(r).hiddenSet(g, s.canonicalName(g, rep.SourceName))
-		for _, n := range rep.EffectiveSourceFields() {
-			if hidden[n] {
-				writeRowForbidden(w, fmt.Errorf("hisobot %q siz uchun yashirin maydonni ishlatadi", rep.Name))
-				return
-			}
-		}
+	if s.reportHidden(principalOf(r), rep) {
+		writeRowForbidden(w, fmt.Errorf("hisobot %q siz uchun yashirin maydonni ishlatadi", rep.Name))
+		return
 	}
 	table, hasDeleted, orderBy := reportSourceTable(rep)
 	q := storage.Query{Table: table, OrderBy: orderBy, Limit: reportMaxRows + 1}
@@ -753,4 +749,19 @@ func reportDecimal(v any) (decimal.Decimal, bool) {
 		return x, true
 	}
 	return decimal.Zero, false
+}
+
+// reportHidden - hisobot p uçun yaşirin maydonni işlatadimi.
+func (s *Server) reportHidden(p *principal, rep *metadata.ReportDef) bool {
+	g := reportRLSGroup(rep)
+	if rep.Query != "" || g != metadata.PermCatalogs && g != metadata.PermDocuments && g != metadata.PermInfoRegisters {
+		return false
+	}
+	hidden := p.hiddenSet(g, s.canonicalName(g, rep.SourceName))
+	return slices.ContainsFunc(rep.EffectiveSourceFields(), func(n string) bool { return hidden[n] })
+}
+
+// reportOpen - hisobot p ga oçiladimi (runReport rad etadigan hollar): röyxatda va API tavsifida faqat oçiladigani turadi.
+func (s *Server) reportOpen(p *principal, rep *metadata.ReportDef) bool {
+	return !(rep.Query != "" && p.restricted()) && !s.reportHidden(p, rep)
 }

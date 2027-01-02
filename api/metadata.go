@@ -448,6 +448,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	charts = filterByPerm(charts, p, metadata.PermCharts, metadata.ActionRead)
 	ledgers = filterByPerm(ledgers, p, metadata.PermAccountingRegisters, metadata.ActionRead)
 	reports = filterByPerm(reports, p, metadata.PermReports, metadata.ActionRun)
+	reports = slices.DeleteFunc(reports, func(m map[string]any) bool { return !s.reportOpen(p, s.reg().Reports[m["name"].(string)]) })
 	dashboards = filterByPerm(dashboards, p, metadata.PermDashboards, metadata.ActionRun)
 	tasks = filterByPerm(tasks, p, metadata.PermTasks, metadata.ActionRead)
 	processors := filterByPerm(s.processorsJSON(), p, metadata.PermProcessors, metadata.ActionRun)
@@ -489,7 +490,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		if roles == nil {
 			roles = []string{}
 		}
-		me = map[string]any{"auth_enabled": true, "name": p.Name, "admin": p.Admin, "query": p.canSystem(metadata.SystemQuery), "roles": roles}
+		me = map[string]any{"auth_enabled": true, "name": p.Name, "admin": p.Admin, "query": p.canQuery(), "roles": roles}
 	}
 	// SI yordamchi (B33): chat tugmasi - yoqilgan va foydalanuvchida `ai` ruxsati bo'lsa.
 	me["ai"] = p.canSystem(metadata.SystemAI) && s.aiEnabled(r.Context())

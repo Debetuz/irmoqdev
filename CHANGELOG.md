@@ -12,6 +12,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Boşqa bölimga ötgan hujjatning maʼlumoti eski bölim xodimiga çiqib qolmaydi (O233).** Ruxsat tekşirilib, javob tayyorlanayotgan lahzada hujjat boşqa
   doiraga ötsa, kelişuv izohlari va taşqi tizim natijasi baribir berilardi. «Hozir falonçi tahrirlamoqda» xabari esa formani oldinroq oçgan odamga
   hujjat ötgandan keyin ham kelaverardi. Baza ruxsatni öqişda xato bersa, sörov endi bajarilmaydi. Testlar: `TestRowMoved_*`.
+- **API tavsifi va bosh sahifa faqat haqiqatan oçiladigan narsani körsatadi (O234).** Ruxsati yöq xodimga OpenAPI'da sörov yuboriş amali, sörov tilidagi hisobot
+  va HTTP servis körinardi, çaqirsa rad javobi kelardi. Endi ular tavsifda ham, menyuda ham yöq. Yaşirin maydon nomi forma tuzilişi, röyxat ustunlari va
+  tartibida, öqib bölmaydigan maʼlumotnoma nomi esa havola izohida qolmaydi. Öqiş va yoziş huquqi boşqa-boşqa rollardan kelsa, yoziş sxemasi alohida
+  (`Catalog_X_input`). Test: `TestSQLite_Discovery`.
 
 ## 0.72.1 (2027-01-02)
 

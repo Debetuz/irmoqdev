@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -237,28 +238,52 @@ func (s *Server) maskMetadata(p *principal, group string, list []map[string]any,
 			continue
 		}
 		if names, ok := it["search_fields"].([]string); ok && names != nil { // hammasi yaşirin bölsa [] - ekranda qidiruv öçiq
-			keep := make([]string, 0, len(names))
-			for _, n := range names {
-				if !hidden[n] { // "qism.maydon" yaşirilmaydi - hidden_fields faqat sarlavha maydonlari
-					keep = append(keep, n)
-				}
+			it["search_fields"] = dropNames(names, hidden) // "qism.maydon" yaşirilmaydi - hidden_fields faqat sarlavha maydonlari
+		}
+		if names, ok := it["on_change"].([]string); ok {
+			it["on_change"] = dropNames(names, hidden)
+		}
+		if lf, ok := it["list_form"].(map[string]any); ok {
+			lf["columns"], lf["hidden"] = dropNames(lf["columns"].([]string), hidden), dropNames(lf["hidden"].([]string), hidden)
+		}
+		if keys, ok := it["order_by"].([]map[string]any); ok && len(keys) > 0 {
+			if keys = slices.DeleteFunc(keys, func(k map[string]any) bool { return hidden[k["field"].(string)] }); len(keys) == 0 {
+				keys = nil // tartib qolmadi - UI standartini qöyadi
 			}
-			it["search_fields"] = keep
+			it["order_by"] = keys
+		}
+		if rules, ok := it["list_format"].([]map[string]any); ok { // şarti yaşirin maydonda: qiymati kelmaydi, rang ham bölmaydi
+			it["list_format"] = slices.DeleteFunc(rules, func(rl map[string]any) bool {
+				return rl["section"] == "" && hidden[rl["field"].(string)] ||
+					slices.ContainsFunc(rl["when"].([]condJSON), func(c condJSON) bool { return hidden[c.Field] })
+			})
 		}
 		if form, ok := it["form"].(map[string]any); ok {
 			if groups, ok := form["groups"].([]map[string]any); ok {
 				for _, g := range groups {
 					if names, ok := g["fields"].([]string); ok {
-						keep := make([]string, 0, len(names))
-						for _, n := range names {
-							if !hidden[n] {
-								keep = append(keep, n)
-							}
-						}
-						g["fields"] = keep
+						g["fields"] = dropNames(names, hidden)
 					}
 				}
 			}
+			if items, ok := form["layout"].([]map[string]any); ok {
+				form["layout"] = dropFormFields(items, hidden)
+			}
 		}
 	}
+}
+
+// dropFormFields - forma daraxtidan yaşirin maydonlarni oladi (formItemsJSON natijasi har sörovda yangi).
+func dropFormFields(items []map[string]any, hidden map[string]bool) []map[string]any {
+	keep := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		if it["kind"] == "field" && hidden[it["name"].(string)] {
+			continue
+		}
+		if sub, ok := it["items"].([]map[string]any); ok {
+			it["items"] = dropFormFields(sub, hidden)
+		}
+		keep = append(keep, it)
+	}
+	return keep
 }
