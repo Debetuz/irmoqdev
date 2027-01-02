@@ -100,7 +100,7 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 					if !ok {
 						return nil, tengo.ErrInvalidArgumentType{Name: "url", Expected: "string", Found: args[0].TypeName()}
 					}
-					bodyStr, err := httpBody(args[1])
+					bodyStr, err := httpPostBody(args[1])
 					if err != nil {
 						return nil, fmt.Errorf("http.post: %w", err)
 					}
@@ -118,9 +118,9 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 	}
 }
 
-// httpBody (O146) - sörov tanasi: lug'at va röyxat JSON böladi (decimal - matn, outbox.send dagidek), matn va oddiy qiymat öz
-// holiça ketadi. JSON bölmaydigan qiymat (funksiya, obyekt) - xato: ilgari uning Tengo yozuvi yuborilardi.
-func httpBody(o tengo.Object) (string, error) {
+// httpPostBody (O146) - http.post tanasi: lug'at va röyxat JSON böladi, matn va oddiy qiymat matn bölib ketadi. JSON bölmaydigan
+// qiymat (funksiya, obyekt) - xato: ilgari uning Tengo yozuvi yuborilardi.
+func httpPostBody(o tengo.Object) (string, error) {
 	switch o.(type) {
 	case *tengo.Undefined:
 		return "", nil
@@ -128,7 +128,12 @@ func httpBody(o tengo.Object) (string, error) {
 		s, _ := tengo.ToString(o)
 		return s, nil
 	}
-	v, err := tengoToJSON(o)
+	return httpJSON(o)
+}
+
+// httpJSON - qiymat JSON matni: decimal - matn, qolgan turlar json.Marshal qoidasida (bayt - base64, sana - RFC 3339).
+func httpJSON(o tengo.Object) (string, error) {
+	v, err := decimalsToText(tengo.ToInterface(o))
 	if err != nil {
 		return "", fmt.Errorf("body JSON qilinmadi: %w", err)
 	}
@@ -137,6 +142,38 @@ func httpBody(o tengo.Object) (string, error) {
 		return "", fmt.Errorf("body JSON qilinmadi: %w", err)
 	}
 	return string(b), nil
+}
+
+func decimalsToText(v any) (any, error) {
+	switch x := v.(type) {
+	case *Decimal:
+		return x.Value.String(), nil
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			n, err := decimalsToText(e)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = n
+		}
+		return out, nil
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			n, err := decimalsToText(e)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", k, err)
+			}
+			out[k] = n
+		}
+		return out, nil
+	case tengo.Object:
+		return nil, fmt.Errorf("%s qiymati JSON bölmaydi", x.TypeName())
+	case error:
+		return nil, fmt.Errorf("xato qiymati: %w", x)
+	}
+	return v, nil
 }
 
 // HTTPEndpointCaller — nomli tashqi manzilga so'rov (2026-12-08, app.yaml http_endpoints). businesslogic tarmoqni va
@@ -192,13 +229,13 @@ func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
 		var body string
 		hdrs := map[string]string{}
 		if len(args) >= 4 && args[3] != tengo.UndefinedValue {
-			var err error
-			if body, err = httpBody(args[3]); err != nil {
-				return nil, fmt.Errorf("http.call: %w", err)
-			}
-			switch args[3].(type) {
-			case *tengo.String, *tengo.Bytes: // turini skript özi aytadi
-			default:
+			if s, ok := args[3].(*tengo.String); ok {
+				body = s.Value
+			} else {
+				var err error
+				if body, err = httpJSON(args[3]); err != nil {
+					return nil, fmt.Errorf("http.call: %w", err)
+				}
 				hdrs["Content-Type"] = "application/json"
 			}
 		}
