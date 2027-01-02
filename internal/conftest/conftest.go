@@ -159,12 +159,10 @@ func runFile(ctx context.Context, reg *metadata.SchemaRegistry, name, file strin
 		return res
 	}
 	defer cleanup()
-	script := businesslogic.NewScript(reg, businesslogic.MarkCallLines(string(src), "assert", "assert_at"))
-	for k, v := range e.globals() {
-		if err := script.Add(k, v); err != nil {
-			res.Error = err.Error()
-			return res
-		}
+	script, err := businesslogic.NewScript(reg, businesslogic.MarkCallLines(string(src), "assert", "assert_at"), e.globals())
+	if err != nil {
+		res.Error = err.Error()
+		return res
 	}
 	cctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()

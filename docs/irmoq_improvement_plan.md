@@ -277,9 +277,13 @@ Platforma (IRMOQ):
 - [x] O61. (2027-01-02, qaror: içi ham qiymat böyiça, `sameValue`) Past. Skriptda `[5] == [decimal("5")]` - false, teskari tartibda - true; `{a: 5} == {a: decimal("5")}` ham false (sinovda
   tasdiqlandi, 2026-12-30). Röyxat va lug'at içidagi qiymatlarni Tengo özi solişturadi, `eitherSide` (`businesslogic/safeops.go`)
   faqat yuqori qiymatga taʼsir qiladi. Qaror kerak: içini ham qiymat böyiça solişturiş yoki şunday qoldirib, hujjatda yoziş.
-- [ ] O149. Örtaça. Skriptda özini öz içiga olgan qiymat (`a := {}; a.x = a`) bilan `string(a)`, `format("%v", a)`, `copy(a)`, json.encode yoki
+- [x] O149. (2027-01-02, `businesslogic/selfref.go`) Örtaça. Skriptda özini öz içiga olgan qiymat (`a := {}; a.x = a`) bilan `string(a)`, `format("%v", a)`, `copy(a)`, json.encode yoki
   `index_by` çaqirilsa, stek töladi va butun dastur yopiladi: Go buni ushlay olmaydi, serverda hamma foydalanuvçi uziladi (sinovda
   tasdiqlandi, 2027-01-02). `==` da tuzatilgan (O61). Yeçim varianti: şu funksiyalardan oldin aylana bor-yöqligini tekşiriş va qatorli xato.
+  Yopilmagan ikki joy: `s + a` (çap tomon matn ekani yozuvdan körinmasa) va `m[a]` - sababi qarorlar tarixida.
+- [ ] O158. Past. Skript xatosida qator raqami töğri, ustun raqami esa suriladi: bajarilişdan oldin qatorga `import(...)` qöşiladi (`/`, `%`, `==`,
+  `int`, `format`, `string`, `copy`, `"matn" + x`; `rewriteSafe`, `businesslogic/safeops.go`). `v := [string(1), decimal("x")]` da 18 örniga 36
+  çiqadi (sinovda tasdiqlandi, 2027-01-02). Yeçim varianti: qöşilgan joylar röyxati böyiça xatodagi ustunni qaytariş.
 - [ ] O62. Past. `format("%.*f", -1, decimal("1.5"))` xatosiz `2` beradi: manfiy aniqlik 0 deb olinadi (`decimalFormat`,
   `businesslogic/safeops.go`; sinovda tasdiqlandi, 2026-12-30). Yeçim varianti: O9 dagidek aniq xato.
 - [ ] O63. Past, faqat test. `TestEdit_CommitReplyLost` (`api/edit_commit_test.go`) kompyuter band paytda baʼzan yiqiladi: 200 örniga 500

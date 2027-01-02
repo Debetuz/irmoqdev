@@ -145,7 +145,11 @@ func evaluateCalculation(ctx context.Context, reg *metadata.SchemaRegistry, cr *
 	if err != nil {
 		return nil, fmt.Errorf("businesslogic: formula %q: skript ijrosida xato: %w", typeName, err)
 	}
-	rawResult, err := mapArgToGo(compiled.Get("result").Object())
+	result := compiled.Get("result").Object()
+	if err := noSelfRef("result", result); err != nil {
+		return nil, fmt.Errorf("businesslogic: formula %q: %w", typeName, err)
+	}
+	rawResult, err := mapArgToGo(result)
 	if err != nil {
 		return nil, fmt.Errorf("businesslogic: formula %q: result xarita bo'lishi kerak: %w", typeName, err)
 	}

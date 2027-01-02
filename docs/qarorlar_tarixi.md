@@ -7694,6 +7694,20 @@ O132-O140.
   qiymatda Tengo'niki töxtamay, Go stekini töldirib dasturni yopardi. Literal bilan tenglik (`x == []`) avvalgidek Tengo'da.
 - Test: `TestScript_DecimalEqualityInside`.
 
+## Özini öz içiga olgan qiymat: xato işlatilganda çiqadi (2027-01-02)
+
+- **Savol (O149).** `a.x = a` dan keyin `string(a)`, `copy(a)`, `json.encode(a)` Go stekini töldiradi. Buni `recover` ushlamaydi: dastur
+  yopiladi, serverda hamma foydalanuvçi uziladi. Xato qaçon çiqsin: aylana yasalganda yoki u işlatilganda?
+- **Qaror: işlatilganda.** Daraxtda ota havolasi (`bola.parent = ota`) - odatiy uslub: uni yasaş, öqiş va `find_rows`, `sort_by`,
+  `index_by`, `calc_formula`, `value_table` ga beriş bugun işlaydi va işlayveradi. Faqat ilgari dastur yopiladigan joyda qatorli xato çiqadi.
+- **Qanday.** `guarded` (`businesslogic/selfref.go`) skriptga beriladigan har Go funksiyasini örab, argumentlarini oldindan tekşiradi.
+  Skript nomlari `(*script).Add` orqali qöşiladi, şuning uçun yangi funksiya özi himoyalanadi. `string`, `copy`, `format` va
+  `"matn" + x` matnda almaştiriladi (`rewriteSafe`).
+- **Yopilmagan ikki joy.** `s + a` (çap tomon matn ekani yozuvdan körinmasa) va xarita kaliti `m[a]`. Buning uçun har qöşiş va har indeksni
+  örab çiqiş kerak: 100 ming amalda indeks 11 -> 30 ms, kasr qöşiş 48 -> 89 ms, butun son qöşiş 15 -> 25 ms. Bahosi: şu ikki yozuvda
+  aylana qiymat hali ham dasturni yopadi.
+- Test: `TestScript_SelfReference*`, `TestRun_SelfReference`, `TestDebug_CyclicError`.
+
 ## Zaxiradan tiklangan baza va almaşuv (O128, 2027-01-01)
 
 Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiqlangan deb biladi) va öz jurnalining keyingi raqamlarini.
