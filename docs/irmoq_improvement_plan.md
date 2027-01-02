@@ -271,12 +271,19 @@ Platforma (IRMOQ):
   körmasdi. Endi oddiy yozuvdagidek xato (Codex 4-qism, 2026-12-30).
 - [x] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketardi.
   `immutable(...)` ikkala tekşiruv röyxatiga qöşildi (`businesslogic/safeops.go`) (Codex 4-qism, 2026-12-30).
-- [ ] O60. Örtaça. Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni hisobga olmaydi (`walk`, `metadata/platformneed.go`; sinovda
+- [x] O60. (2027-01-02, `walk` kalitlarni `eachYAMLPair` bilan aylanadi; özini özi qöşgan langar u yerda dasturni yiqitardi, u ham tuzatildi) Örtaça. Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni hisobga olmaydi (`walk`, `metadata/platformneed.go`; sinovda
   tasdiqlandi, 2026-12-30): `view: input` oçiq yozilsa 0.55.0, `<<: {view: input}` yozilsa 0.31.0 çiqadi, eski platforma ham
   yetarli deb hisoblanadi. Yeçim varianti: `walk` ham kalitlarni `eachYAMLPair` (`metadata/yamlmsg.go`) bilan aylanadi.
-- [ ] O61. Past. Skriptda `[5] == [decimal("5")]` - false, teskari tartibda - true; `{a: 5} == {a: decimal("5")}` ham false (sinovda
+- [x] O61. (2027-01-02, qaror: içi ham qiymat böyiça, `sameValue`) Past. Skriptda `[5] == [decimal("5")]` - false, teskari tartibda - true; `{a: 5} == {a: decimal("5")}` ham false (sinovda
   tasdiqlandi, 2026-12-30). Röyxat va lug'at içidagi qiymatlarni Tengo özi solişturadi, `eitherSide` (`businesslogic/safeops.go`)
   faqat yuqori qiymatga taʼsir qiladi. Qaror kerak: içini ham qiymat böyiça solişturiş yoki şunday qoldirib, hujjatda yoziş.
+- [x] O149. (2027-01-02, `businesslogic/selfref.go`) Örtaça. Skriptda özini öz içiga olgan qiymat (`a := {}; a.x = a`) bilan `string(a)`, `format("%v", a)`, `copy(a)`, json.encode yoki
+  `index_by` çaqirilsa, stek töladi va butun dastur yopiladi: Go buni ushlay olmaydi, serverda hamma foydalanuvçi uziladi (sinovda
+  tasdiqlandi, 2027-01-02). `==` da tuzatilgan (O61). Yeçim varianti: şu funksiyalardan oldin aylana bor-yöqligini tekşiriş va qatorli xato.
+  Yopilmagan ikki joy: `s + a` (çap tomon matn ekani yozuvdan körinmasa) va `m[a]` - sababi qarorlar tarixida.
+- [ ] O158. Past. Skript xatosida qator raqami töğri, ustun raqami esa suriladi: bajarilişdan oldin qatorga `import(...)` qöşiladi (`/`, `%`, `==`,
+  `int`, `format`, `string`, `copy`, `"matn" + x`; `rewriteSafe`, `businesslogic/safeops.go`). `v := [string(1), decimal("x")]` da 18 örniga 36
+  çiqadi (sinovda tasdiqlandi, 2027-01-02). Yeçim varianti: qöşilgan joylar röyxati böyiça xatodagi ustunni qaytariş.
 - [ ] O62. Past. `format("%.*f", -1, decimal("1.5"))` xatosiz `2` beradi: manfiy aniqlik 0 deb olinadi (`decimalFormat`,
   `businesslogic/safeops.go`; sinovda tasdiqlandi, 2026-12-30). Yeçim varianti: O9 dagidek aniq xato.
 - [ ] O63. Past, faqat test. `TestEdit_CommitReplyLost` (`api/edit_commit_test.go`) kompyuter band paytda baʼzan yiqiladi: 200 örniga 500
@@ -297,7 +304,7 @@ Platforma (IRMOQ):
   hujjat debugger'da qayta bajarilsa, `balances` da öz harakatlari ham bor: haqiqiy qayta ötkazişda ular ayiriladi.
 
 O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - kodda körilgan, hali sinab körilmagan:
-- [ ] O69. Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
+- [x] O69. (2027-01-01, commit 692f490, 0.68.0: oyna eski nomni `was` kalitida yuboradi; sinovi `api/configurator_rev_test.go`) Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
   `api/configurator_fields.go`: moslik yangi nom böyiça): `id`, sinonimlar, `optional` va boşqa xossalar tuşib qoladi. `id` yöqolsa baza
   ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
 - [ ] O70. Örtaça. Konfigurator, öqişda: (tuzatildi, 2026-12-31: maydon turi almaştirilganda eski turning xossalari ham ketardi); bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
@@ -472,8 +479,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
     `internal/sip`, `internal/vault`, `TestUI_Phone*`.
   - Qolgani (band şular uçun oçiq): (a) haqiqiy SIP operatorda bir neça kun sinov - hamma test soxta operatorda; (b) yangi kod bilan haqiqiy
     Gemini da özbekça va rusça suhbat (mikrofon oynasi); (c) `zaxira-wal` şoxçasi qöşilgaç, `irmoq_calls` `transfer/runtime.go` da köçiriladigan,
-    `irmoq_phone_lease` esa `notCopied` röyxatiga yozilsin (AGENTS 88), aks holda jurnal PostgreSQL'ga köçişda yöqoladi; (d) 0.70.0 relizida
-    `configs/savdo/app.yaml` da `min_platform` kötariladi.
+    `irmoq_phone_lease` esa `notCopied` röyxatiga yozilsin (AGENTS 88), aks holda jurnal PostgreSQL'ga köçişda yöqoladi; (d) telefon roboti
+    çiqadigan relizda (0.70.0 usiz çiqdi) `configs/savdo/app.yaml` da `min_platform` kötariladi.
 - [ ] O154. Örtaça. `[Opus 5.6, high]` Telegram tokeni, poçta paroli, almaşuv va SI kalitlari bazada oçiq matnda turadi: baza nusxasini olgan odam
   ularni öqiydi. Telefon roboti sirlari kabi `internal/vault` orqali şifrlansin. Eski oçiq qiymat birinçi saqlaşda yoki işga tuşişda şifrlanadi,
   kalit yöqolsa oyna "qayta kiriting" deydi. Zaxiradan boşqa kompyuterga tiklaş va xizmat hisobi ostida işlaş alohida sinalsin.

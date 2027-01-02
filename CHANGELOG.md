@@ -9,13 +9,6 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Yangi**
 
-- **Telegram boti bir neça tilda (O124).** `telegram_bots` da `languages: [uz-Cyrl, ru]` yozilsa, bot `/start` da tilni özi söraydi va mijoz
-  tanlovini saqlaydi (telefonini hali yubormagan bölsa ham). Tilni istalgan paytda `/til` buyruği yoki menyudagi tugma almaştiradi. Telegram
-  ilovasining tili hisobga olinmaydi.
-- **Keraksiz tilni yopiş.** «Система -> Telegram» sahifasida har bot uçun tillar belgilanadi va asosiy til tanlanadi. Bitta til qolsa, bot til
-  haqida söramaydi. Yopilgan tilni ilgari tanlagan mijozga asosiy tilda yozadi.
-- Bot skriptida `message.lang`, `message.languages` va `message.lang_buttons` bor. `reply`, `telegram.send` va `telegram.broadcast` da matn örniga
-  `{"uz-Cyrl": "...", ru: "..."}` berilsa, har mijozga öz tilida ketadi. `languages` yozilmagan botlar avvalgidek işlaydi.
 - **Telefon roboti (O148).** Mijoz qönğiroq qiladi, ovozli SI özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, mijoz summani eşitib rozi
   bölsa buyurtma **qoralamasini** yozadi. Konfiguratsiyada `phone_lines:` bilan eʼlon qilinadi, robotning gapi va qoidalari Tengo'da (`call`), yöriqnoma
   `docs/phone.md` da. Alohida dastur, port oçiş yoki kutubxona kerak emas; eʼlon qilinmasa heç narsa özgarmaydi.
@@ -24,6 +17,25 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - SIP paroli va SI kaliti bazada şifrlangan, şifr kaliti bazadan taşqarida: baza nusxasi ular bilan birga ketmaydi.
 - **Savdo:** tayyor robot - tovar qidiradi, butun buyurtma narxini hisoblaydi, mijoz buyurtmasi qoralamasini yozadi (`docs/savdo_telefon_roboti.md`).
 - Haqiqiy telefon operatorida hali sinalmagan: birinçi kunlari operatorda sotuvçiga yönaltirişni yoqib qöying.
+
+**Tuzatildi**
+
+- **Özini öz içiga olgan qiymat dasturni yopmaydi (O149).** Skriptda `a.x = a` kabi qiymatni matnga ögirsangiz, nusxalasangiz, JSON'ga yozsangiz yoki
+  platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
+  havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
+  ikki yozuv: `s + a` (`s` - matnli özgaruvçi) va xarita kaliti `m[a]`.
+
+## 0.70.0 (2027-01-02)
+
+**Yangi**
+
+- **Telegram boti bir neça tilda (O124).** `telegram_bots` da `languages: [uz-Cyrl, ru]` yozilsa, bot `/start` da tilni özi söraydi va mijoz
+  tanlovini saqlaydi (telefonini hali yubormagan bölsa ham). Tilni istalgan paytda `/til` buyruği yoki menyudagi tugma almaştiradi. Telegram
+  ilovasining tili hisobga olinmaydi.
+- **Keraksiz tilni yopiş.** «Система -> Telegram» sahifasida har bot uçun tillar belgilanadi va asosiy til tanlanadi. Bitta til qolsa, bot til
+  haqida söramaydi. Yopilgan tilni ilgari tanlagan mijozga asosiy tilda yozadi.
+- Bot skriptida `message.lang`, `message.languages` va `message.lang_buttons` bor. `reply`, `telegram.send` va `telegram.broadcast` da matn örniga
+  `{"uz-Cyrl": "...", ru: "..."}` berilsa, har mijozga öz tilida ketadi. `languages` yozilmagan botlar avvalgidek işlaydi.
 
 **Tuzatildi**
 
@@ -51,6 +63,18 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Davr bilan işlaydigan hisobotlarda (yalpi foyda, pul oqimi, kurs farqlari va boşqalar) davr oxiri endi oddiy kun bölib tanlanadi va u kun töliq
   kiradi: «31.12» tanlansa, 31-dekabr hujjatlari ham körinadi. Ilgari oxirgi kun jimgina tuşib qolardi. Saqlangan sozlamalar özgarmaydi, faqat haqiqiy
   oxirgi kuni bilan körinadi; API'da `&To` avvalgidek keyingi kun boşi.
+- Köp ustunli guruh (`form.groups[].columns: 2..4`, hisobot filtri): joy yetmasa ustunlar soni özi kamayadi, oyna kengaysa qaytadi.
+  Ilgari uzun nomli maydonlar oddiy 1366 px ekranda ham 53 px ga, 800 px da 18 px ga siqilib, kartadan çiqib ketardi.
+  Hisobot otborida şart tanlovi (teng, katta, röyxatda) yonidagi qiymat ham hisobga olinadi: 800 px da unga 47 px qolardi. Yaşirin maydon
+  (`visible_when`) ustunlarni kamaytirmaydi, `required_when` yulduzçasi çiqqanda ustunlar qayta hisoblanadi.
+- **Özini özi qöşgan langar dasturni yiqitmaydi (O60).** Nusxa (`kind: dataset`) faylida `measures: &a {<<: *a, ...}` kabi yozuv bölsa, platforma
+  faylni öqiyotganda xotira tugab butunlay yopilardi. Endi fayl nomi va kaliti bilan oddiy sxema xatosi çiqadi.
+- **Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni ham hisobga oladi (O60).** `<<: {view: input}` yozilgan konfiguratsiya uçun eski
+  platforma ham yetarli deb hisoblanardi. Ustunlik avvalgidek: oçiq yozilgan qiymat langardagisidan ustun.
+- **Skriptda röyxat va lug'at içidagi decimal ham qiymat böyiça tenglaştiriladi (O61).** `[5] == [decimal("5")]` va `{a: 5} == {a: decimal("5")}`
+  false berardi, teskari tartibda esa true. Endi ikkala tartib bir xil, içma-iç qiymatlarda ham; `find_rows` ham şu qoida bilan qidiradi.
+  `matn[:1] == decimal("5")` kabi kesma ham töğri solişturiladi. Decimal qatnaşmagan tenglik özgarmaydi.
+- Skriptda özini öz içiga olgan ikki qiymat (`a.x = a`) `==` bilan solişturilganda dastur butunlay yopilardi, endi soliştiriş tugaydi (O61).
 
 ## 0.69.0 (2027-01-02)
 

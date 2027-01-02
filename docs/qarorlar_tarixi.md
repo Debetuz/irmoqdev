@@ -7674,6 +7674,40 @@ O132-O140.
   (kirmaydi) va hisobot matnlari özgarmadi, aks holda mijozlarning öz hisobotlari va saqlangan variantlari buzilardi. Bahosi: sörov hisobotida davr
   oxiriga soat berib bölmaydi.
 
+## Tekşiruv qulfi: navbat blokirovkasiz kutiladi (2027-01-02)
+
+- **Nima böldi.** Qulf egasi bölgan `check.sh full` majburan töxtatildi (Windows `TerminateProcess`), navbatda turgan törtta papka esa
+  yarim soat qotib qoldi: jarayonlar orasida qulf egasi yöq, lekin uni heç kim ololmaydi.
+- **Sabab.** Git Bash'dagi `flock` egasiz qolgan qulfni faqat kutuvçi yolg'iz bölsa taniydi. Blokirovkada turgan ikki kutuvçi qulfni
+  bir-biri uçun "band" qilib turadi. `kill -9` da bu körinmaydi: u jarayonga qulfni özi yopişga imkon beradi.
+- **Yeçim.** `os_lock` navbatni 0,2 soniyalik urinişlar bilan kutadi (`LOCK_NB`). Navbat tartibi kafolatlanmaydi, avval ham yöq edi.
+- Eski şoxçadagi skript hali eskiça kutadi: yangisi bilan birga yurişi mumkin, lekin ikkita eski kutuvçi yana qotişi mumkin.
+- Test: `TestLock_KilledOwner` (`internal/devtools`).
+
+## Skriptda tenglik: röyxat va lug'at içi ham qiymat böyiça (2027-01-02)
+
+- **Savol (O61).** `5 == decimal("5")` true, `[5] == [decimal("5")]` esa false edi, teskari tartibda true. Yo içini ham qiymat böyiça
+  solişturiş, yo şunday qoldirib hujjatda yoziş kerak edi.
+- **Qaror.** Içi ham qiymat böyiça. Natija tartibga bog'liq bölsa, xato körinmaydi: skript jim boşqa yöldan ketadi. Faqat false berib,
+  teskarisi true bergan joylar özgaradi; Decimal qatnaşmagan tenglik (`5 == "5"`, `5 == 5.0`) avvalgidek false.
+- **Qanday.** `sameValue` (`businesslogic/safeops.go`) Tengo tengligini özi aylanadi va körilgan juftliklarni eslab qoladi: özini öz içiga olgan
+  qiymatda Tengo'niki töxtamay, Go stekini töldirib dasturni yopardi. Literal bilan tenglik (`x == []`) avvalgidek Tengo'da.
+- Test: `TestScript_DecimalEqualityInside`.
+
+## Özini öz içiga olgan qiymat: xato işlatilganda çiqadi (2027-01-02)
+
+- **Savol (O149).** `a.x = a` dan keyin `string(a)`, `copy(a)`, `json.encode(a)` Go stekini töldiradi. Buni `recover` ushlamaydi: dastur
+  yopiladi, serverda hamma foydalanuvçi uziladi. Xato qaçon çiqsin: aylana yasalganda yoki u işlatilganda?
+- **Qaror: işlatilganda.** Daraxtda ota havolasi (`bola.parent = ota`) - odatiy uslub: uni yasaş, öqiş va `find_rows`, `sort_by`,
+  `index_by`, `calc_formula`, `value_table` ga beriş bugun işlaydi va işlayveradi. Faqat ilgari dastur yopiladigan joyda qatorli xato çiqadi.
+- **Qanday.** `guarded` (`businesslogic/selfref.go`) skriptga beriladigan har Go funksiyasini örab, argumentlarini oldindan tekşiradi.
+  Skript nomlari `(*script).Add` orqali qöşiladi, şuning uçun yangi funksiya özi himoyalanadi. `string`, `copy`, `format` va
+  `"matn" + x` matnda almaştiriladi (`rewriteSafe`).
+- **Yopilmagan ikki joy.** `s + a` (çap tomon matn ekani yozuvdan körinmasa) va xarita kaliti `m[a]`. Buning uçun har qöşiş va har indeksni
+  örab çiqiş kerak: 100 ming amalda indeks 11 -> 30 ms, kasr qöşiş 48 -> 89 ms, butun son qöşiş 15 -> 25 ms. Bahosi: şu ikki yozuvda
+  aylana qiymat hali ham dasturni yopadi.
+- Test: `TestScript_SelfReference*`, `TestRun_SelfReference`, `TestDebug_CyclicError`.
+
 ## Telefon roboti platforma içida (O148, 2027-01-02)
 
 Loyiha qarori: bosqiçlar kutilmasdan ketma-ket bajariladi. Rejadagi ikki şart (namuna haqiqiy raqamda 1-2 hafta işlaşi va O124) bajarilmagan

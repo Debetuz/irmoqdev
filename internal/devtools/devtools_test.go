@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -541,6 +542,80 @@ exit 1`)
 	// Majburan töxtatilgan yangi tekşiruvdan qolgan papka: pid raqami boşqa dasturga tegib qolgan bölsa ham kutilmaydi.
 	if out, err := r.exec(env, "bash", "-c", `d=.git/irmoq-check.lock; [ ! -e $d ] && mkdir $d && echo $$ >$d/pid && : >$d/flock && bash scripts/check.sh full && [ ! -e $d ]`); err != nil || strings.Contains(out, "kutilmoqda") {
 		t.Fatalf("qolgan papka tozalanmadi: %v\n%s", err, out)
+	}
+}
+
+// Qulf egasi majburan öldirilsa (kompyuter öçişi, TerminateProcess) uni bir neça kutuvçidan biri oladi. Git Bash'da blokirovka qiluvçi
+// flock bunday qulfni faqat kutuvçi YOLG'IZ bölganda taniydi: ikkitasi bir-birini abadiy kutgan (2027-01-01, törtta papka qotgan edi).
+func TestLock_KilledOwner(t *testing.T) {
+	r := newRepo(t)
+	start := func(after string) (*exec.Cmd, *bufio.Reader, string) {
+		// os.Process.Kill Git'ning bash.exe öramasini öldirardi, qulf esa içki jarayonda: uning Windows raqami alohida olinadi.
+		c := exec.Command("bash", "-c", "cat /proc/$$/winpid 2>/dev/null || echo $$; . scripts/lock.sh; exec 9>>.git/qulf; os_lock 9 nowait; rc=$?; "+
+			"[ $rc != 1 ] || { echo band; os_lock 9; rc=$?; }; [ $rc = 0 ] || exit $rc; echo olindi; "+after)
+		c.Dir = r.dir
+		if _, err := c.StdinPipe(); err != nil {
+			t.Fatal(err)
+		}
+		stdout, err := c.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		in := bufio.NewReader(stdout)
+		pid, err := in.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, in, strings.TrimSpace(pid)
+	}
+	owner, in, pid := start("read -r _")
+	if line, err := in.ReadString('\n'); err != nil || strings.TrimSpace(line) != "olindi" {
+		t.Fatalf("qulf olinmadi: %q %v", line, err)
+	}
+	done := make(chan string, 2)
+	for range 2 {
+		c, in, _ := start(":")
+		if line, err := in.ReadString('\n'); err != nil || strings.TrimSpace(line) != "band" { // qulf bandligini kördi, endi kutadi
+			t.Fatalf("band qulf: %q %v", line, err)
+		}
+		go func() {
+			line, _ := in.ReadString('\n')
+			if err := c.Wait(); err != nil {
+				line += " " + err.Error()
+			}
+			done <- strings.TrimSpace(line)
+		}()
+	}
+	select {
+	case <-done:
+		t.Error("band qulf berildi")
+	case <-time.After(1500 * time.Millisecond): // ikkalasi ham kutişga ötsin
+	}
+	n, err := strconv.Atoi(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := os.FindProcess(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = owner.Wait()
+	for range 2 {
+		select {
+		case got := <-done:
+			if got != "olindi" {
+				t.Errorf("kutuvçi qulfni olmadi: %q", got)
+			}
+		case <-time.After(15 * time.Second):
+			_, _ = r.exec(nil, "bash", "-c", `for d in /proc/[0-9]*; do [ "$d" = /proc/$$ ] || [ "$(readlink "$d/cwd")" != "$(pwd -P)" ] || kill -9 "${d#/proc/}"; done`)
+			t.Fatal("egasi öldi, kutuvçilar esa qotib qoldi")
+		}
 	}
 }
 

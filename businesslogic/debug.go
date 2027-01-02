@@ -399,7 +399,7 @@ func debugEval(expr string, vars map[string]tengo.Object) (DebugVar, bool, error
 		}
 	}
 	if _, ok := vars["decimal"]; !ok {
-		if err := s.Add("decimal", NewDecimalConstructor()); err != nil {
+		if err := s.Add("decimal", guarded(NewDecimalConstructor())); err != nil {
 			return DebugVar{}, false, err
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,8 +24,9 @@ import (
 //   - `a / b`, `a % b`, `/=`, `%=`: butun sonni nolga böliş VM içida Go panic bölib, xabar qatorsiz çiqardi, kasr son
 //     esa jim cheksizlik (+Inf) berardi. Endi böluvçi oldindan tekşiriladi - xatoda qator bor.
 //   - `int(x)` va `format(...)`: Tengo'nikilar Decimal'ni tanimaydi (int - undefined, `%.2f` - "%!f(...)").
+//   - `string(x)`, `copy(x)`, `format(...)` va `"matn" + x`: özini öz içiga olgan qiymatda dastur yopilardi (selfref.go).
 //   - `a == b`, `a != b`: Tengo faqat çap tomonning Equals'ini çaqiradi, int va string esa Decimal'ni tanimaydi -
-//     `5 == decimal("5")` jim false edi, teskari tartibda true. Endi ikkala tartib bir xil.
+//     `5 == decimal("5")` jim false edi, teskari tartibda true. Endi ikkala tartib bir xil, röyxat va lug'at içida ham (O61).
 //
 // Modullar global'larni körmagani uçun bular `import(safeModule)` orqali çaqiriladi.
 const safeModule = "__irmoq"
@@ -90,16 +92,30 @@ var safeModuleAttrs = map[string]tengo.Object{
 	"eq":     &tengo.UserFunction{Name: "eq", Value: eitherSide},
 	"nz":     &tengo.UserFunction{Name: "nz", Value: nonZeroDivisor},
 	"int":    &tengo.UserFunction{Name: "int", Value: safeInt},
-	"format": &tengo.UserFunction{Name: "format", Value: safeFormat},
+	"format": guarded(&tengo.UserFunction{Name: "format", Value: safeFormat}),
+	"string": guarded(&tengo.UserFunction{Name: "string", Value: tengoBuiltins["string"]}),
+	"copy":   guarded(&tengo.UserFunction{Name: "copy", Value: tengoBuiltins["copy"]}),
+	"part":   &tengo.UserFunction{Name: "part", Value: textPart},
 }
 
-// eitherSide - `==` çap operandi: öng tomonda Decimal bölsa, soliştiriş uning qoidasi böyiça.
+// safeNames - Tengo funksiyalari, ularning örniga şu moduldagisi çaqiriladi.
+var safeNames = map[string]bool{"int": true, "format": true, "string": true, "copy": true}
+
+// textPart - `"matn" + x` ning öng tomoni.
+func textPart(args ...tengo.Object) (tengo.Object, error) {
+	if len(args) != 1 {
+		return nil, tengo.ErrWrongNumArguments
+	}
+	return args[0], noSelfRef("matn + qiymat", args[0])
+}
+
+// eitherSide - `==` çap operandi: öng tomonda (yoki uning içida) Decimal bölsa, soliştiriş uning qoidasi böyiça.
 func eitherSide(args ...tengo.Object) (tengo.Object, error) {
 	if len(args) != 1 {
 		return nil, tengo.ErrWrongNumArguments
 	}
 	switch args[0].(type) {
-	case *tengo.Int, *tengo.String:
+	case *tengo.Int, *tengo.String, *tengo.Array, *tengo.ImmutableArray, *tengo.Map, *tengo.ImmutableMap:
 		return &leftOperand{Object: args[0]}, nil
 	}
 	return args[0], nil
@@ -108,11 +124,61 @@ func eitherSide(args ...tengo.Object) (tengo.Object, error) {
 // leftOperand faqat `==` va `!=` içida yaşaydi, skript qiymatiga aylanmaydi.
 type leftOperand struct{ tengo.Object }
 
-func (l *leftOperand) Equals(r tengo.Object) bool {
-	if d, ok := r.(*Decimal); ok {
-		return d.Equals(l.Object)
+func (l *leftOperand) Equals(r tengo.Object) bool { return sameValue(l.Object, r, nil) }
+
+// sameValue - Tengo tengligi, faqat Decimal har qanday çuqurlikda va ikkala tomonda ham qiymat böyiça. met - solişturilgan
+// juftliklar: özini öz içiga olgan qiymatda (`a.x = a`) Tengo'niki töxtamay, butun dasturni yopardi.
+func sameValue(a, b tengo.Object, met map[[2]tengo.Object]bool) bool {
+	if d, ok := b.(*Decimal); ok {
+		return d.Equals(a)
 	}
-	return l.Object.Equals(r)
+	la, lb := listItems(a), listItems(b)
+	ma, mb := mapItems(a), mapItems(b)
+	if (la == nil || lb == nil) && (ma == nil || mb == nil) {
+		return a.Equals(b)
+	}
+	if len(la) != len(lb) || len(ma) != len(mb) {
+		return false
+	}
+	pair := [2]tengo.Object{a, b}
+	if met[pair] {
+		return true
+	}
+	if met == nil {
+		met = map[[2]tengo.Object]bool{}
+	}
+	met[pair] = true
+	for i, x := range la {
+		if !sameValue(x, lb[i], met) {
+			return false
+		}
+	}
+	for k, x := range ma {
+		if y, ok := mb[k]; !ok || !sameValue(x, y, met) {
+			return false
+		}
+	}
+	return true
+}
+
+func listItems(o tengo.Object) []tengo.Object {
+	switch x := o.(type) {
+	case *tengo.Array:
+		return x.Value
+	case *tengo.ImmutableArray:
+		return x.Value
+	}
+	return nil
+}
+
+func mapItems(o tengo.Object) map[string]tengo.Object {
+	switch x := o.(type) {
+	case *tengo.Map:
+		return x.Value
+	case *tengo.ImmutableMap:
+		return x.Value
+	}
+	return nil
 }
 
 func nonZeroDivisor(args ...tengo.Object) (tengo.Object, error) {
@@ -323,9 +389,11 @@ var safeCache = struct {
 	m map[string]string
 }{m: map[string]string{}}
 
+var safeNeededRe = regexp.MustCompile(`[/%+]|[=!]=|int|format|string|copy`)
+
 // safeSource - bajariladigan matn. Tahlil bölmaydigan matn özgarmaydi: xatosini kompilyator aytadi.
 func safeSource(src string) string {
-	if !strings.ContainsAny(src, "/%") && !strings.Contains(src, "==") && !strings.Contains(src, "!=") && !strings.Contains(src, "int") && !strings.Contains(src, "format") {
+	if !safeNeededRe.MatchString(src) {
 		return src
 	}
 	safeCache.Lock()
@@ -356,7 +424,7 @@ func rewriteSafe(src string) string {
 	if err != nil {
 		return src
 	}
-	// Skriptning özi `int` yoki `format` nomini egallagan bölsa, u nomga tegilmaydi.
+	// Skriptning özi `int` yoki `string` kabi nomni egallagan bölsa, u nomga tegilmaydi.
 	own := map[string]bool{}
 	name := func(e parser.Expr) {
 		if id, ok := e.(*parser.Ident); ok && id != nil {
@@ -403,13 +471,16 @@ func rewriteSafe(src string) string {
 			if (x.Token == token.Equal || x.Token == token.NotEqual) && needsEitherSide(x.LHS, x.RHS) {
 				wrap("eq", x.LHS)
 			}
+			if x.Token == token.Add && isText(x.LHS) && !plainLiteral(x.RHS) && !isText(x.RHS) {
+				wrap("part", x.RHS)
+			}
 		case *parser.AssignStmt:
 			if (x.Token == token.QuoAssign || x.Token == token.RemAssign) && len(x.RHS) == 1 {
 				divisor(x.RHS[0])
 			}
-		case *parser.CallExpr:
-			if id, ok := x.Func.(*parser.Ident); ok && (id.Name == "int" || id.Name == "format") && !own[id.Name] {
-				ins = append(ins, insert{file.Offset(id.Pos()), 1, safeRefOpen})
+		case *parser.Ident:
+			if safeNames[x.Name] && !own[x.Name] {
+				ins = append(ins, insert{file.Offset(x.Pos()), 1, safeRefOpen})
 			}
 		}
 	})
@@ -468,20 +539,48 @@ func startPos(e parser.Expr) parser.Pos {
 	return e.Pos()
 }
 
-// needsEitherSide - çapda int yoki string, öngda Decimal bölişi mumkinmi. Öngdagi literal Decimal emas: skriptlardagi
-// tenglikning köpi (`x == "abc"`, `x == undefined`) özgarmaydi va sekinlaşmaydi.
+// needsEitherSide - çapda int, string yoki ular turgan röyxat, öngda Decimal bölişi mumkinmi. Öngdagi literal Decimal emas:
+// skriptlardagi tenglikning köpi (`x == "abc"`, `x == undefined`, `x == []`) özgarmaydi va sekinlaşmaydi.
 func needsEitherSide(l, r parser.Expr) bool {
-	switch r.(type) {
-	case *parser.IntLit, *parser.FloatLit, *parser.StringLit, *parser.CharLit, *parser.BoolLit, *parser.UndefinedLit, *parser.ArrayLit, *parser.MapLit:
+	if plainLiteral(r) {
 		return false
 	}
 	switch x := l.(type) {
 	case *parser.CallExpr:
 		id, ok := x.Func.(*parser.Ident)
 		return !ok || id.Name != "decimal"
-	case *parser.IntLit, *parser.StringLit, *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr,
-		*parser.BinaryExpr, *parser.ImmutableExpr:
+	case *parser.IntLit, *parser.StringLit, *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.SliceExpr, *parser.ParenExpr,
+		*parser.UnaryExpr, *parser.BinaryExpr, *parser.ImmutableExpr, *parser.ArrayLit, *parser.MapLit:
 		return true
+	}
+	return false
+}
+
+// plainLiteral - özida ham, içida ham Decimal bölolmaydigan literal.
+func plainLiteral(e parser.Expr) bool {
+	switch x := e.(type) {
+	case *parser.IntLit, *parser.FloatLit, *parser.StringLit, *parser.CharLit, *parser.BoolLit, *parser.UndefinedLit:
+		return true
+	case *parser.ArrayLit:
+		return !slices.ContainsFunc(x.Elements, func(e parser.Expr) bool { return !plainLiteral(e) })
+	case *parser.MapLit:
+		return !slices.ContainsFunc(x.Elements, func(e *parser.MapElementLit) bool { return !plainLiteral(e.Value) })
+	}
+	return false
+}
+
+// isText - qiymati matn ekani yozuvdan körinib turgan ifoda: literal, undan boşlangan qöşiş yoki string(...).
+func isText(e parser.Expr) bool {
+	switch x := e.(type) {
+	case *parser.StringLit:
+		return true
+	case *parser.BinaryExpr:
+		return x.Token == token.Add && isText(x.LHS)
+	case *parser.ParenExpr:
+		return isText(x.Expr)
+	case *parser.CallExpr:
+		id, ok := x.Func.(*parser.Ident)
+		return ok && (id.Name == "string" || id.Name == "format")
 	}
 	return false
 }

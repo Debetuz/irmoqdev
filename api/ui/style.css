@@ -181,6 +181,8 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 .form-grid.cols-2 { grid-template-columns: repeat(2, max-content minmax(0, 320px)); }
 .form-grid.cols-3 { grid-template-columns: repeat(3, max-content minmax(0, 260px)); }
 .form-grid.cols-4 { grid-template-columns: repeat(4, max-content minmax(0, 200px)); }
+.form-grid:has(> .fit-ruler) { position: relative; }
+.fit-ruler { position: absolute; left: 0; right: 0; top: 0; height: 0; visibility: hidden; } /* fitColumns (app.js) */
 .form-group-title { margin: 0 0 10px; }
 .period { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
 .period input { width: auto; }

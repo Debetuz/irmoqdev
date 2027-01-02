@@ -628,7 +628,11 @@ func queryArgValue(v interface{}) (interface{}, error) {
 	case float64, float32:
 		return nil, fmt.Errorf("float qabul qilinmaydi — decimal qiymatni matn yoki decimal(...) bilan bering")
 	case *ValueTable: // jadval parametri: `FROM &Rows(...)` (O101)
-		return queryArgValue(tengo.ToInterface(&tengo.Array{Value: x.rowObjects()}))
+		rows := &tengo.Array{Value: x.rowObjects()}
+		if err := noSelfRef("query", rows); err != nil {
+			return nil, err
+		}
+		return queryArgValue(tengo.ToInterface(rows))
 	case []interface{}: // röyxat parametri `IN (&Ids)` (O100) yoki jadval qatorlari
 		out := make([]interface{}, len(x))
 		for i, it := range x {
