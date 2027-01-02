@@ -5,6 +5,19 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Qöşildi**
+
+- **Ikki kompyuterdagi baza bitta kod bilan ulanadi.** «Maʼlumot almaşuvi» sahifasida asosiy bazada «Kompyuter ulaş», ikkinçi kompyuterda «Boş bazaga
+  ulaş» tugmasi bor. Kod bir marta, 24 soat işlaydi. Tugun kodi, login va parolni yoziş kerak emas: ulangan kompyuter öz kalitini oladi, u faqat almaşuvga yaraydi va
+  bazada şifrlangan turadi. Yangi kompyuterda dastur bilan kelgan tayyor röyxatlar serverniki bilan almaşadi va ikkilanmaydi. U yerda odam yozgan maʼlumot bölsa, heç narsa
+  öçmaydi, örniga ikkala bazani birlaştiriş taklif qilinadi. Testlar: `TestExchangeLink_*`, `TestUI_ExchangeLink`.
+- **Bazalar özi sinxronlanadi.** Har tugunga jadval qöyiladi: har N daqiqa yoki soatda, har kuni belgilangan vaqtlarda, dastur oçilganda yoki faqat tugma bilan. Aloqa bölmasa
+  1, 2, 5, 15 daqiqadan keyin qayta uriniladi. Kod bilan ulangan baza har 15 daqiqada va dastur oçilganda sinxronlanadi. Testlar: `TestExchangeAuto_*`, `TestUI_ExchangeAuto`.
+- **Ekransiz serverda birinçi administrator fayldagi parol bilan yaratiladi** (`IRMOQ_ADMIN_PASSWORD_FILE`, Docker va VPS uçun, `docs/LINUX.md`). Foydalanuvçi bor
+  bazada fayl heç narsani özgartirmaydi. Test: `TestSetupAdminFile`.
+
 ## 0.73.1 (2027-01-02)
 
 **Özgardi (yangilaşdan oldin qarang)**

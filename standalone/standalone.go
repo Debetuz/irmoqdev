@@ -246,6 +246,12 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	apiSrv.DBPath = opts.DBPath
 	// Foydalanuvchilar va rollar biriktirilishi baza fayli yonida (2026-10-01, RBAC). Fayl yo'q bo'lsa — ochiq rejim.
 	apiSrv.AuthPath = autobackup.AuthFile(opts.DBPath)
+	if created, err := apiSrv.SetupAdminFile(ctx, os.Getenv(api.AdminPasswordEnv)); err != nil {
+		_ = ln.Close()
+		return err
+	} else if created {
+		logf("administrator yaratildi: admin")
+	}
 	// Konfigurator bazadagi qatlamga yozadi (B64); "▶" dan keyin bazadagi sxema versiyasi yangilanadi.
 	apiSrv.SetIndexProblems(indexProblems)
 	apiSrv.SetChartProblems(chartProblems)

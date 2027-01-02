@@ -620,6 +620,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
    (`numbering.base_prefix: true`) live in `irmoq_settings`. Do not add an
    exchange-specific write path in business code - use the normal storage
    writes.
+   A base is linked with a one-time code (2027-01-02, `api/exchange_link.go`):
+   the linked node signs in with its own key, accepted only by the export and
+   import routes of that node (`withNodeKey`). Never let it reach another route;
+   the server keeps only hashes, the other side seals the key with
+   `internal/vault`. The button and the schedule (`exNode.Auto`,
+   `api/exchange_auto.go`) both go through `syncNode`.
 37. **Script helpers: one place, distinctive names, decimal only
    (2026-12-07).** Helpers available to every script context are added in
    `businesslogic/stdlib.go` (`newScript` adds them as globals and as the

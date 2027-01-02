@@ -339,6 +339,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		srv.Backups.Start(ctx, time.Minute)
 		log.Printf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, srv.Backups.Dir, reg.App.Backup.KeepLast)
 	}
+	if created, err := srv.SetupAdminFile(ctx, os.Getenv(api.AdminPasswordEnv)); err != nil {
+		return err
+	} else if created {
+		log.Printf("administrator yaratildi: admin")
+	}
 	// Port band bölsa - fon işlari boşlanmasdan oldin xato.
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {

@@ -138,7 +138,7 @@ var errorCodes = []string{
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "schema_invalid", "cross_origin",
-	"query_error", "result_too_large", "request_too_large", "file_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_undelivered", "exchange_version", "exchange_unreachable", "exchange_no_center", "exchange_two_centers",
+	"query_error", "result_too_large", "request_too_large", "file_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_undelivered", "exchange_version", "exchange_unreachable", "exchange_no_center", "exchange_two_centers", "exchange_code", "exchange_relink", "exchange_linked", "exchange_not_new",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_result", "external_locked", "external_done", "external_failed", "phone_busy",
 }
 
@@ -237,6 +237,14 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "exchange_no_center"
 	case errors.Is(err, errExchangeTwoCenters):
 		return http.StatusConflict, "exchange_two_centers"
+	case errors.Is(err, errExchangeCode):
+		return http.StatusForbidden, "exchange_code"
+	case errors.Is(err, errExchangeRelink):
+		return http.StatusConflict, "exchange_relink"
+	case errors.Is(err, errExchangeLinked):
+		return http.StatusConflict, "exchange_linked"
+	case errors.Is(err, errExchangeNotNew):
+		return http.StatusConflict, "exchange_not_new"
 	case errors.Is(err, errExchangeReset):
 		return http.StatusConflict, "exchange_reset"
 	case errors.Is(err, errExchangeBusy):

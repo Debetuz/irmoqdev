@@ -1650,3 +1650,17 @@ table.report th.th-group { text-align: center; border-bottom: 1px solid var(--bo
   .page-tabs { height: 44px; }
   .tabs .ptab, .tabs .ptab .ptab-link { height: 40px; line-height: 40px; }
 }
+
+/* Tugunning avtomatik sinxronlaş jadvali (syncAutoInput). */
+.sync-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; }
+.sync-auto [hidden] { display: none; }
+.sync-auto input[type=number] { width: 90px; }
+.exchange-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; }
+.exchange-link .link-box { flex: 1 1 100%; max-width: 720px; }
+.exchange-link .link-box textarea { display: block; width: 100%; margin: 4px 0; word-break: break-all; }
+.exchange-link .link-box label.period { display: block; margin: 8px 0; }
+.grid td.exchange-actions { white-space: normal; }
+.grid td.exchange-actions .btn { margin: 2px 4px 2px 0; }
+.exchange-link [hidden] { display: none; }
+.auto-daily, .auto-times { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.auto-time { display: inline-flex; align-items: center; }

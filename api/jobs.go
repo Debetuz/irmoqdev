@@ -241,12 +241,14 @@ func (s *Server) StartJobs(ctx context.Context) {
 		t := time.NewTicker(20 * time.Second)
 		defer t.Stop()
 		s.tickJobs(ctx)
+		s.tickExchange(ctx)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
 				s.tickJobs(ctx)
+				s.tickExchange(ctx)
 			}
 		}
 	}()

@@ -90,6 +90,7 @@ type Server struct {
 	// exchangeSyncMu - /sync va tugun sozlamalari navbati (lockExchangeConfig); xabar qabul qiliş va beriş uni kutmaydi.
 	exchangeMu     sync.Mutex
 	exchangeSyncMu sync.Mutex
+	exchangeAuto   exAutoState // avtomatik sinxronlaş (exchange_auto.go)
 	basePfx        basePrefixCache
 	// bgJobs - fon ishlari (2026-12-07, bgjobs.go): fon ishlovlari, holati va bekor qilish.
 	bgJobs bgJobStore
@@ -274,9 +275,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/nodes/{code}", s.withAuth(s.handleExchangeNodeDelete))
 	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/met", s.withAuth(s.handleExchangeMetSeen))
 	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/met/{id}", s.withAuth(s.handleExchangeMetSeen))
-	mux.HandleFunc("GET /api/v1/exchange/{plan}/nodes/{code}/export", s.withAuth(s.handleExchangeExport))
-	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/import", s.withAuth(s.handleExchangeImport))
+	mux.HandleFunc("GET /api/v1/exchange/{plan}/nodes/{code}/export", s.withNodeKey(s.handleExchangeExport))
+	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/import", s.withNodeKey(s.handleExchangeImport))
 	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/sync", s.withAuth(s.handleExchangeSync))
+	mux.HandleFunc("POST /api/v1/exchange/{plan}/invites", s.withAuth(s.handleExchangeInvite)) // kod bilan ulaş (exchange_link.go)
+	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/invites/{invite}", s.withAuth(s.handleExchangeInviteDelete))
+	mux.HandleFunc("POST /api/v1/exchange/join", s.withAuth(s.handleExchangeJoin))
+	mux.HandleFunc("POST /api/v1/exchange/{plan}/join", s.handleExchangeAccept) // kirişsiz: kodning özi ruxsat
 	mux.HandleFunc("GET /api/v1/constants", s.withAuth(s.handleConstantsGet))
 	mux.HandleFunc("GET /api/v1/settings/lock-date", s.withAuth(s.handleLockDateGet))
 	mux.HandleFunc("GET /api/v1/settings/user/{scope}/{name}", s.withAuth(s.handleUserSettingGet))

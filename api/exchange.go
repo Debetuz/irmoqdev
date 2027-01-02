@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -94,6 +95,8 @@ type exNode struct {
 	URL          string     `json:"url,omitempty"`
 	User         string     `json:"user,omitempty"`
 	Password     string     `json:"password,omitempty"`
+	Key          string     `json:"key,omitempty"`         // kod bilan ulangan: bizning kalitimiz, şifrlangan (exchange_link.go)
+	KeyHash      string     `json:"key_hash,omitempty"`    // kod bilan ulangan: tugun şu kalit bilan kiradi
 	AckedUpto    int64      `json:"acked_upto"`            // tugun tasdiqlagan bizning seq
 	AckedStart   bool       `json:"acked_start,omitempty"` // AckedUpto hali tasdiq emas: tugun oçilgandagi jurnal oxiri
 	ReceivedUpto int64      `json:"received_upto"`         // tugundan qabul qilingan uning seq'i
@@ -105,6 +108,12 @@ type exNode struct {
 	LastImport   *time.Time `json:"last_import,omitempty"`
 	LastSync     *time.Time `json:"last_sync,omitempty"`
 	LastError    string     `json:"last_error,omitempty"`
+	// Avtomatik sinxronlaş (exchange_auto.go).
+	Auto      *exAuto    `json:"auto,omitempty"`
+	AutoSet   *time.Time `json:"auto_set,omitempty"`   // jadval belgilangan payt
+	SyncedAt  *time.Time `json:"synced_at,omitempty"`  // ikki tomon ham ötgan oxirgi sinxronlaş (LastSync - yiqilgani ham)
+	SyncTry   *time.Time `json:"sync_try,omitempty"`   // oxirgi uriniş; SyncedAt dan keyin va xatosiz - hozir ketyapti
+	SyncFails int        `json:"sync_fails,omitempty"` // ketma-ket yiqilganlari
 	// Sending - sinxronlaş xabari yölda, javobi kutilmoqda (inFlight).
 	Sending *exSending `json:"sending,omitempty"`
 	// LastError ning sabablari (noteErrors): jadval ularni explainError bilan foydalanuvçi tilida körsatadi.
@@ -574,14 +583,21 @@ func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
 		for _, n := range nodes[name] {
 			pending, _ := s.exchangePending(ctx, p, n)
 			m := map[string]any{"code": n.Code, "title": n.Title, "url": n.URL, "user": n.User, "has_password": n.Password != "",
+				"linked":     n.Key != "" || n.KeyHash != "",
 				"acked_upto": n.AckedUpto, "received_upto": n.ReceivedUpto, "sent_upto": n.SentUpto, "full_pending": n.FullPending, "restored": n.Restored,
-				"pending": pending, "last_error": n.LastError, "send_error": n.SendError, "receive_error": n.ReceiveError, "center": n.Center}
+				"pending": pending, "last_error": n.LastError, "send_error": n.SendError, "receive_error": n.ReceiveError, "center": n.Center,
+				"auto": n.Auto, "next_sync": n.nextSync(s.now(), true)}
 			for k, t := range map[string]*time.Time{"last_export": n.LastExport, "last_import": n.LastImport, "last_sync": n.LastSync} {
 				if t != nil {
 					m[k] = *t
 				}
 			}
 			list = append(list, m)
+		}
+		invites, err := s.openInvites(ctx, name)
+		if err != nil {
+			writeError(w, err)
+			return
 		}
 		met := []exMet{}
 		all, err := s.exchangeMets(ctx, name)
@@ -594,7 +610,7 @@ func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
 				met = append(met, m)
 			}
 		}
-		plans = append(plans, map[string]any{"name": name, "synonyms": synJSON(p.Synonyms), "content": content, "self": self, "nodes": list, "met": met})
+		plans = append(plans, map[string]any{"name": name, "synonyms": synJSON(p.Synonyms), "content": content, "self": self, "nodes": list, "met": met, "invites": invites})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"plans": plans, "base_prefix": s.basePrefix(ctx)})
 }
@@ -697,6 +713,8 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 		User          string `json:"user"`
 		Password      string `json:"password"`
 		ClearPassword bool   `json:"clear_password"`
+		// Auto - berilmasa özgarmaydi, null - öçiriladi.
+		Auto json.RawMessage `json:"auto"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -712,6 +730,17 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 	if len(body.Title) > 200 || len(body.User) > 128 || len(body.Password) > 512 || len(body.URL) > 500 {
 		writeError(w, fmt.Errorf("qiymat juda uzun"))
 		return
+	}
+	var auto *exAuto
+	if len(body.Auto) > 0 {
+		if auto, err = parseAuto(body.Auto); err != nil {
+			writeError(w, err)
+			return
+		}
+		if auto != nil && strings.TrimSpace(body.URL) == "" {
+			writeError(w, errors.New("avtomatik sinxronlaş uçun tugun manzili (url) kerak"))
+			return
+		}
 	}
 	defer s.lockExchangeConfig()()
 	ctx := r.Context()
@@ -732,16 +761,18 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 		if body.ClearPassword {
 			n.Password = ""
 		}
+		if len(body.Auto) > 0 && !reflect.DeepEqual(n.Auto, auto) {
+			now := s.now().UTC()
+			n.Auto, n.AutoSet = auto, &now
+		}
+		n.SyncTry, n.SyncFails = nil, 0 // manzil yoki parol tuzatilgan bölişi mumkin: keyingi uriniş kutib turmaydi
 	}
 	n, err := s.updateNode(ctx, plan.Name, code, edit)
 	created := errors.Is(err, storage.ErrNotFound)
 	if created {
-		// Yangi tugun: birinchi yuborish to'liq bo'ladi, jurnaldagi eski yozuvlar unga kerak emas.
-		n = &exNode{Code: code, FullPending: true}
-		if cl, err := s.changeLog(); err == nil {
-			if max, err := cl.MaxChangeSeq(ctx); err == nil {
-				n.AckedUpto, n.AckedStart = max, true
-			}
+		if n, err = s.newNode(ctx, code); err != nil {
+			writeError(w, err)
+			return
 		}
 		edit(n)
 		err = s.inTx(ctx, func(tx storage.Tx) error {
@@ -2004,14 +2035,34 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	code := r.PathValue("code")
-	defer s.lockExchangeConfig()()
 	ctx := r.Context()
-	sync := uuid.NewString()
-	out, send, receive, err := s.exchangeSync(ctx, principalName(r), plan, code, sync)
-	if errors.Is(err, errExchangeSending) { // mijoz navbatni kutmadi: bu sinxronlaş tugun holatiga heç narsa qöşmaydi
-		writeError(w, err)
+	res := s.syncNode(ctx, principalName(r), plan, r.PathValue("code"))
+	if res.err != nil {
+		writeError(w, res.err)
 		return
+	}
+	for key, e := range map[string]error{"busy": res.send, "receive_error": res.receive} {
+		if e != nil {
+			res.out[key] = s.errorCause(ctx, principalOf(r), e)
+		}
+	}
+	writeJSON(w, http.StatusOK, res.out)
+}
+
+// syncResult - send, receive: yarmi ötgan sinxronlaşning sabablari (exchangeSync), fails - ketma-ket yiqilganlari, şunisi bilan.
+type syncResult struct {
+	out                map[string]any
+	send, receive, err error
+	fails              int
+}
+
+// syncNode - bitta tugun bilan sinxronlaş va natijasini tugunga yoziş: tugma ham, avtomatik ham (exchange_auto.go).
+func (s *Server) syncNode(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string) syncResult {
+	defer s.lockExchangeConfig()()
+	sync := uuid.NewString()
+	out, send, receive, err := s.exchangeSync(ctx, user, plan, code, sync)
+	if errors.Is(err, errExchangeSending) { // mijoz navbatni kutmadi: bu sinxronlaş tugun holatiga heç narsa qöşmaydi
+		return syncResult{err: err}
 	}
 	sendCause, receiveCause := s.exchangeCause(ctx, send), s.exchangeCause(ctx, receive)
 	last, lastErr := int64(0), error(nil)
@@ -2021,8 +2072,14 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	saved, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second) // mijoz uzilsa ham yoziladi, baza jim qolsa kutilmaydi
 	defer cancel()
 	n, saveErr := s.updateNode(saved, plan.Name, code, func(n *exNode) {
-		now := time.Now().UTC()
+		now := s.now().UTC()
 		n.LastSync = &now
+		if send == nil && receive == nil && err == nil {
+			n.SyncedAt, n.SyncFails = &now, 0
+		} else {
+			n.SyncTry = &now
+			n.SyncFails++
+		}
 		if n.Sending != nil && n.Sending.Sync == sync {
 			n.Sending = nil // javobsiz qolgan xabarni tugunning keyingi xabari tasdiqlaydi
 		}
@@ -2045,16 +2102,11 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	if saveErr == nil && sendCause == nil { // boşqa serverniki qolgan bölsa: yuborilmagan narsa bormi
 		s.dropDelivered(saved, plan.Name, n)
 	}
-	if err != nil {
-		writeError(w, err)
-		return
+	res := syncResult{out: out, send: send, receive: receive, err: err}
+	if n != nil {
+		res.fails = n.SyncFails
 	}
-	for key, e := range map[string]error{"busy": send, "receive_error": receive} {
-		if e != nil {
-			out[key] = s.errorCause(ctx, principalOf(r), e)
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
+	return res
 }
 
 // lastChange - jurnalning oxirgi raqami. Muddati alohida: jurnal jim qolsa, undan keyingi yakuniy yozuvga vaqt qoladi.
@@ -2139,7 +2191,11 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	}
 	base := strings.TrimRight(n.URL, "/") + "/api/v1/exchange/" + url.PathEscape(plan.Name) + "/nodes/" + url.PathEscape(self.Code)
 	token := ""
-	if n.User != "" {
+	if n.Key != "" {
+		if token, err = s.nodeToken(plan.Name, n); err != nil {
+			return failed(err)
+		}
+	} else if n.User != "" {
 		b, _ := json.Marshal(map[string]string{"username": n.User, "password": secretValue(n.Password)})
 		var lr struct {
 			Token string `json:"token"`
@@ -2361,7 +2417,8 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 			if e.Code == "exchange_busy" {
 				return &exchangeBusyError{e.Info.Document}
 			}
-			for code, known := range map[string]error{"exchange_no_center": errExchangeNoCenter, "exchange_two_centers": errExchangeTwoCenters} {
+			for code, known := range map[string]error{"exchange_no_center": errExchangeNoCenter, "exchange_two_centers": errExchangeTwoCenters,
+				"exchange_code": errExchangeCode, "exchange_relink": errExchangeRelink} {
 				if e.Code == code {
 					return known
 				}
