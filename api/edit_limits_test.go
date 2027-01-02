@@ -71,13 +71,26 @@ func TestEdit_SlowScript(t *testing.T) {
 				id := e.newPosted("Move", moveBody("A", moveDay, rvRow("receipt", "A", "x", "10", "100")))
 				same := e.create("documents/Move", moveBody("B", moveDay, rvRow("receipt", "A", "x", "1", "1")))
 				before := e.version("Move", id)
-				e.srv.editTest.limits = tc.limits
+				// Band kompyuterda muddat skriptgaça, tayyorgarlikning özida tugaydi: boşqa yozuvçi boşlanmagan, hujjat avvalgidek. Kengroq
+				// muddat bilan qaytadan (ilgari test kelmaydigan javobni kutib qolardi).
+				limits, most := tc.limits, tc.most
+				var a timed
 				var other chan timed
-				e.srv.editWritten = sync.OnceFunc(func() { other = e.timed("POST", "documents/Move/"+same+"/post", map[string]any{}) }) // öşa qoldiq kaliti
-				a := <-e.timed("POST", "documents/Move/"+id+"/repost", moveBody(tc.note, moveDay, rvRow("receipt", "A", "x", "9", "90")))
+				for try := 1; other == nil; try++ {
+					if try > 4 {
+						t.Fatalf("tahrir skriptgaça yetmadi: %d %v", a.code, a.body)
+					}
+					if try > 1 {
+						most += limits.Hold
+						limits.Hold *= 2
+					}
+					e.srv.editTest.limits = limits
+					e.srv.editWritten = sync.OnceFunc(func() { other = e.timed("POST", "documents/Move/"+same+"/post", map[string]any{}) }) // öşa qoldiq kaliti
+					a = <-e.timed("POST", "documents/Move/"+id+"/repost", moveBody(tc.note, moveDay, rvRow("receipt", "A", "x", "9", "90")))
+				}
 				busyText(t, "tahrir", a, "ötkazişdan çiqaring, özgartiring va qayta ötkazing")
-				if a.took > tc.most {
-					t.Errorf("tahrir %v da töxtadi, kutilgan %v gaça", a.took, tc.most)
+				if a.took > most {
+					t.Errorf("tahrir %v da töxtadi, kutilgan %v gaça", a.took, most)
 				}
 				if b := <-other; b.code != 200 {
 					t.Errorf("boşqa yozuvçi: %d %v (%v)", b.code, b.body, b.took)

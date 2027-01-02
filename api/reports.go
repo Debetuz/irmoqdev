@@ -23,9 +23,8 @@ import (
 // hisoblaydi (taqqoslash ham decimal — brauzerda arifmetika yo'q).
 //
 // Cheklov: manbaning barcha mos qatorlari xotiraga olinadi (reportMaxRows
-// dan oshsa — aniq xato, filtr berish kerak). DB darajasidagi agregatsiya
-// (GROUP BY) — kelajakdagi optimizatsiya, storage kontraktini kengaytirishni
-// talab qiladi.
+// dan oshsa - aniq xato, filtr berish kerak). Guruhlangan registr hisoboti
+// bundan mustasno: uning yig'indisi bazada hisoblanadi (reports_group.go).
 
 const reportMaxRows = 100000
 
@@ -184,6 +183,19 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 	// to'liq (yig'indi sahifaga bog'liq bo'lmasligi kerak).
 	q.Limit, q.Offset = reportMaxRows+1, 0
 
+	// Jami bazada hisoblansa harakatlar öqilmaydi (reports_group.go). flt.checks har bir harakatga tegişli, guruh yiğindisiga emas.
+	if !denyAll && len(flt.checks) == 0 {
+		recs, n, ok, err := s.groupedInDB(r.Context(), rep, q.Where)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if ok {
+			s.signReport(rep, recs)
+			s.writeReportResult(w, r, rep, recs, n, nil)
+			return
+		}
+	}
 	var recs []storage.Record
 	if !denyAll {
 		var err error
@@ -197,19 +209,22 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 		return
 	}
 
-	if rep.SourceKind == "register" {
-		if reg, ok := s.reg().Registers[rep.SourceName]; ok {
-			signRegisterResources(reg, recs)
-		}
-	}
+	s.signReport(rep, recs)
 	recs = flt.apply(recs)
-
-	s.writeReportResult(w, r, rep, recs, nil)
+	s.writeReportResult(w, r, rep, recs, len(recs), nil)
 }
 
-// writeReportResult - manbali hisobotning javobi; dims - RegisterTurnover registrining ölçovlari (qoldiq jamisi uçun).
-func (s *Server) writeReportResult(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef, recs []storage.Record, dims []string) {
-	res, rows, err := buildReportResult(rep, recs, dims)
+// signReport - registr hisobotida çiqim resurslari manfiy.
+func (s *Server) signReport(rep *metadata.ReportDef, recs []storage.Record) {
+	if reg, ok := s.reg().Registers[rep.SourceName]; ok && rep.SourceKind == "register" {
+		signRegisterResources(reg, recs)
+	}
+}
+
+// writeReportResult - manbali hisobotning javobi. recs - manba qatorlari yoki bazada yiğilgan guruhlar, sourceRows - manbadagi
+// qatorlar soni, dims - RegisterTurnover registrining ölçovlari (qoldiq jamisi uçun).
+func (s *Server) writeReportResult(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef, recs []storage.Record, sourceRows int, dims []string) {
+	res, rows, err := buildReportResult(rep, recs, sourceRows, dims)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -299,7 +314,7 @@ func reportRangeFilters(rep *metadata.ReportDef, in url.Values) ([]storage.Condi
 }
 
 // buildReportResult - javob va uning qatorlari (javobdagi tartibda, hamma maydoni bilan); svod jadvalda qatorlar nil.
-func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, dims []string) (map[string]any, []map[string]any, error) {
+func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, sourceRows int, dims []string) (map[string]any, []map[string]any, error) {
 	cols := rep.EffectiveColumns()
 	colDefs := make([]metadata.FieldDef, len(cols))
 	for i, c := range cols {
@@ -323,7 +338,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, dims []st
 	}
 
 	if rep.PivotField != "" && rep.Grouped() {
-		res, err := buildPivotResult(rep, rows, len(recs))
+		res, err := buildPivotResult(rep, rows, sourceRows)
 		return res, nil, err
 	}
 	if len(rep.Calculated) > 0 {
@@ -358,7 +373,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record, dims []st
 	}
 	return map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": rep.Source, "grouped": rep.Grouped(),
-		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": len(recs),
+		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": sourceRows,
 		"chart": reportChartJSON(rep), "drill": resultDrillJSON(rep, cols),
 	}, rows, nil
 }

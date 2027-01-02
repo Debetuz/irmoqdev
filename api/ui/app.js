@@ -5636,12 +5636,15 @@ async function backupsView() {
     h("pre", { class: "muted small" }, "backup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
   const now = h("button", { type: "button", class: "btn primary" }, t("backup.now"));
   now.addEventListener("click", () => act(slot, [now], async () => { await api("POST", "/api/v1/backups"); toast(t("common.saved")); render(); }));
-  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
+  const kb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
   const info = [
     [t("backup.dir"), st.dir], [t("backup.every"), st.every], [t("backup.keep"), String(st.keep_last || "∞")],
     [t("backup.last"), st.last_at && !st.last_at.startsWith("0001") ? localTime(st.last_at) + (st.last_error ? " — " + st.last_error : "") : "—"],
     [t("backup.next"), st.next_at && !st.next_at.startsWith("0001") ? localTime(st.next_at) : "—"],
   ];
+  if (st.free_bytes || st.low_space) info.push([t("backup.free"), kb(st.free_bytes || 0) + (st.low_space ? " - " + t("backup.low_space", { need: kb(st.need_bytes) }) : "")]); // O144
+  if (state.meta) state.meta.backup_errors = [st.last_error, st.verify_error, st.upload_error].filter(Boolean);
+  showBackupNotice();
   // B77: oxirgi tiklash tekshiruvi va S3 ga yuklash natijasi.
   const when = (at) => (at && !at.startsWith("0001") ? localTime(at) + " — " : "");
   if (st.verify_enabled) info.push([t("backup.verified"), (st.verify_error ? when(st.verified_at) + t("backup.verify_failed") + ": " + st.verify_error : (st.verified ? when(st.verified_at) + verifyText(st.verified) : "—"))]);
@@ -12452,6 +12455,9 @@ async function metBlock(plan, pbase, reload) {
 
 // Almashuv rejalari (2026-12-07): shu bazaning kodi va raqam prefiksi, tugunlar, sinxronlash, fayl orqali
 // yuborish va qabul qilish. Faqat administrator.
+// renumbered - tiklangan bazada raqami almaşgan hujjatlar (almaşuv natijasi), bir qatordan.
+const renumbered = (res) => (res.renumbered || []).map((x) => `${lbl(metaOf("documents", x.document) || { name: x.document })} ${t("exchange.renumbered", x)}`);
+
 async function exchangeView() {
   const data = await api("GET", "/api/v1/exchange");
   const parts = [pageHead(t("exchange.title"), t("exchange.subtitle"))];
@@ -12478,7 +12484,8 @@ async function exchangeView() {
         try {
           const res = await api("POST", nbase + "/import", JSON.parse(await file.files[0].text()));
           toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : "") + metText(res.met), res.post_errors.length || res.errors.length ? "err" : undefined);
-          if (res.post_errors.length || res.errors.length) window.alert([...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`).join("\n"));
+          const lines = [...[...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`), ...renumbered(res)];
+          if (lines.length) window.alert(lines.join("\n"));
         } catch (err) { toast(err, "err"); }
         reload();
       });
@@ -12486,7 +12493,8 @@ async function exchangeView() {
       return h("tr", null,
         h("td", null, h("b", null, n.code), n.center ? h("span", { class: "badge ok" }, t("exchange.center_badge")) : null, n.title ? h("div", { class: "muted" }, n.title) : null),
         h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
-        h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null),
+        h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null,
+          n.restored ? h("div", { class: "badge warn", title: t("exchange.restored_hint", { code: n.code }) }, t("exchange.restored")) : null),
         h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", n.last_error ? h("div", { class: "err" }, n.last_error) : null),
         h("td", null,
           n.url ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
@@ -12495,7 +12503,7 @@ async function exchangeView() {
               const res = await api("POST", nbase + "/sync", {});
               const cnt = (list) => list.reduce((a, r) => a + r.applied, 0);
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
-              const lines = perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`);
+              const lines = [...perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`), ...[...res.sent, ...res.received].flatMap(renumbered)];
               if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band: qolgan özgarişlar keyingi sinxronlaşda
               toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }) + metText(res.received.reduce((a, r) => a + (r.met || 0), 0)), lines.length ? "err" : undefined);
               if (lines.length) window.alert(lines.join("\n"));
@@ -14419,6 +14427,11 @@ function liveDispatch(type, ev) {
     return;
   }
   if (type === "editing") { editingShow(ev); return; }
+  if (type === "backup") { // jadval böyiça zaxira tugadi: ogohlantiriş çiqadi yoki ketadi
+    if (state.meta) state.meta.backup_errors = ev.errors;
+    showBackupNotice();
+    return;
+  }
   if (type === "approval") {
     // Kelishuv: joriy qadam roliga so'rov, yuboruvchiga natija. Ochiq forma kartasi o'zi yangilanadi.
     window.dispatchEvent(new CustomEvent("irmoq-approval", { detail: ev }));
@@ -14557,6 +14570,7 @@ async function init() {
   render();
   showLayerNotice();
   showIndexNotice();
+  showBackupNotice();
   showChartNotice();
   showNavNotice();
   showNamesNotice();
@@ -14592,6 +14606,16 @@ function showIndexNotice() {
   box.replaceChildren(h("span", null, t("index.problems", { n: list.length })));
   box.title = list.join("\n");
   box.hidden = false;
+}
+
+// Oxirgi zaxira nusxa olinmagan, tekşiruvdan ötmagan yoki S3 ga yuklanmagan (O144) - administratorga.
+function showBackupNotice() {
+  const box = document.getElementById("backup-notice");
+  const list = (state.meta && state.meta.backup_errors) || [];
+  if (!box) return;
+  box.replaceChildren(h("a", { href: "#/backups" }, t("backup.problems")));
+  box.title = list.join("\n");
+  box.hidden = !list.length;
 }
 
 // Sxemadagi balansdan taşqari belgilar bazaga yozilmagan: dastur bazadagi eski belgilar bilan işlayapti (2026-12-31).

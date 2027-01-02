@@ -29,6 +29,7 @@ func TestReportFilter_Conditions(t *testing.T) {
 					"post_registers: [Stock]\nscript_inline: |\n  for r in rows { movements.Stock.add({movement_kind: header.kind, item: r.item, batch: r.batch, qty: decimal(r.qty)}) }\n"),
 				"reports/list.yaml":  rvFile("kind: report\nname: List\nsource: Catalog.Items\ncolumns: [title, price]\n"),
 				"reports/moves.yaml": rvFile("kind: report\nname: Moves\nsource: Register.Stock\ncolumns: [item, batch, qty]\n"),
+				"reports/sum.yaml":   rvFile("kind: report\nname: Sum\nsource: Register.Stock\ngroup_by: [item]\ntotals: [qty]\n"),
 				"reports/turn.yaml": rvFile("kind: report\nname: Turn\nsource: RegisterTurnover.Stock\nperiod: month\nbalances: true\n" +
 					"columns: [item, batch, qty_opening, qty_receipt, qty_expense, qty_closing]\n"),
 				"constants/c.yaml": rvFile("kind: constants\nconstants:\n  - name: use_secret\n    type: bool\n    default: false\n    feature:\n      hides: [Catalog.Items.secret]\n"),
@@ -111,7 +112,7 @@ func TestReportFilter_Conditions(t *testing.T) {
 					switch report {
 					case "List":
 						out = append(out, fmt.Sprint(c["title"]))
-					case "Moves":
+					case "Moves", "Sum":
 						out = append(out, names[fmt.Sprint(c["item"])]+c["qty"].(string))
 					default:
 						out = append(out, fmt.Sprint(names[fmt.Sprint(c["item"])], c["qty_opening"], "+", c["qty_receipt"], "-", c["qty_expense"], "=", c["qty_closing"]))
@@ -167,6 +168,21 @@ func TestReportFilter_Conditions(t *testing.T) {
 				{"Moves", "qty__eq=-7", "Nok-7.000"},
 				{"Moves", "batch__empty=true", "Nok-7.000 Nok7.000"},
 				{"Moves", "batch__ne=A1", "Nok-7.000 Nok7.000 Uzum5.000"},
+				// guruhlangan: yiğindi bazada hisoblanadi (O145), son şarti esa guruhga emas, har bir harakatga tegişli
+				{"Sum", "", "Nok0.000 Olma6.000 Uzum5.000"},
+				{"Sum", "qty__lt=0", "Nok-7.000 Olma-4.000"},
+				{"Sum", "qty__gt=5", "Nok7.000 Olma10.000"},
+				{"Sum", "qty__in=-4|5", "Olma-4.000 Uzum5.000"},
+				{"Sum", "item__eq=@GG", "Olma6.000"},
+				{"Sum", "item__ne=@GG", "Nok0.000 Uzum5.000"},
+				{"Sum", "batch__in=A1|yöq", "Olma6.000"},
+				{"Sum", "batch__in=a1", ""},
+				{"Sum", "batch__in=", ""},
+				{"Sum", "batch__ne=A1", "Nok0.000 Uzum5.000"},
+				{"Sum", "batch__empty=true", "Nok0.000"},
+				{"Sum", "batch__has=-", "Uzum5.000"},
+				{"Sum", "period__gt=2026-02-01T00:00:00Z", "Nok-7.000 Olma-4.000"},
+				{"Sum", "movement_kind__eq=expense & batch=A1", "Olma-4.000"},
 				// aylanma va qoldiq (jamlanma yöli bilan ham)
 				{"Turn", "item__eq=@GG & moment__from=2026-02-01T00:00:00Z", "Olma10.000+0.000-4.000=6.000"},
 				{"Turn", "batch__has=-", "Uzum0.000+5.000-0.000=5.000"},

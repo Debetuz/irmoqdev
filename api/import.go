@@ -47,7 +47,7 @@ func (s *Server) handleImportParse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(data) > importMaxBytes {
-		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "fayl 10 MB dan katta", Code: "invalid_request"})
+		writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "fayl 10 MB dan katta", Code: "file_too_large"})
 		return
 	}
 	var rows [][]string

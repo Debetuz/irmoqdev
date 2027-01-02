@@ -70,6 +70,9 @@ func (s *Server) mailboxProfile(ctx context.Context, box *metadata.MailboxDef) (
 type mailReader struct {
 	s   *Server
 	ctx context.Context
+	// SI asbobi (O143). peek - xat "öqilgan" deb belgilanmaydi, amal hali tasdiqlanmagan; readOnly - belgilaş soralsa xato: tasdiqlanadigan
+	// amal ham bölmaydi, jim öqilsa asbob "belgiladim" deb öylardi.
+	peek, readOnly bool
 }
 
 func (s *Server) scriptMail(ctx context.Context) businesslogic.MailReader {
@@ -99,7 +102,10 @@ func (m mailReader) Receive(name string, o businesslogic.MailOptions) ([]busines
 	if err != nil {
 		return nil, err
 	}
-	opts := mailrecv.Options{Max: o.Max, MaxSize: o.MaxSize, MarkSeen: o.MarkSeen, Skip: map[string]bool{}}
+	if m.readOnly && o.MarkSeen && strings.EqualFold(strings.TrimSpace(p.Protocol), "imap") {
+		return nil, &businesslogic.ExternalRequestError{Target: "IMAP " + box.Name + " mark_seen", Request: "IMAP " + box.Name + " mark_seen"}
+	}
+	opts := mailrecv.Options{Max: o.Max, MaxSize: o.MaxSize, MarkSeen: o.MarkSeen && !m.peek, Skip: map[string]bool{}}
 	for _, id := range o.Skip {
 		opts.Skip[strings.TrimSpace(id)] = true
 	}

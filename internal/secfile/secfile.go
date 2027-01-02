@@ -41,7 +41,9 @@ func WriteLike(path, model string, data []byte) error {
 		return err
 	}
 	protect(tmp, model)
-	_, err = f.Write(data)
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

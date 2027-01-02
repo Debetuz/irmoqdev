@@ -1673,6 +1673,16 @@ RETURNING last_no`
 	return n, nil
 }
 
+// RaiseNumber - storage.NumberRaiser.
+func (t *sqliteTx) RaiseNumber(ctx context.Context, docType, periodKey string, last int64) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO `+docNumberTable+` (doc_type, period_key, last_no) VALUES (?, ?, ?)
+ON CONFLICT (doc_type, period_key) DO UPDATE SET last_no = max(last_no, excluded.last_no)`, docType, periodKey, last)
+	if err != nil {
+		return fmt.Errorf("sqlite: RaiseNumber (%s/%s): %w", docType, periodKey, translateError(err))
+	}
+	return nil
+}
+
 func (t *sqliteTx) Commit(ctx context.Context) error {
 	defer t.forgetAltered()
 	if err := t.e.writeVersions(ctx, t.tx, t.hist); err != nil {

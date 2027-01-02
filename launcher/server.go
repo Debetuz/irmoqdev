@@ -23,7 +23,9 @@ var uiAssetTypes = map[string]string{
 type Server struct {
 	Store   *Store
 	Manager *Manager
-	login   loginLimiter
+	// Addr - Launcher'ning öz manzili (-addr): unda yozilgan nom bilan ham oçiladi.
+	Addr  string
+	login loginLimiter
 	// Platform - platformani yangilash (B74, update.go); nil - yo'q. UpdateSettings - kanal manzili fayli.
 	Platform       *selfupdate.Host
 	UpdateSettings string
@@ -52,7 +54,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/setup", s.handleSetupAuth)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	return mux
+	return s.guard(mux)
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -120,7 +122,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]baseJSON, len(bases))
 	for i, b := range bases {
-		out[i] = baseJSON{Base: b, Running: IsRunning(b.Addr), TrackedByMe: s.Manager.TrackedByMe(b.ID), LanURLs: lanURLs(b)}
+		out[i] = baseJSON{Base: b.public(), Running: IsRunning(b.Addr), TrackedByMe: s.Manager.TrackedByMe(b.ID), LanURLs: lanURLs(b)}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -136,7 +138,7 @@ func (s *Server) handleAdd(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, saved)
+	writeJSON(w, http.StatusCreated, saved.public())
 }
 
 func (s *Server) handleRemove(w http.ResponseWriter, r *http.Request) {
@@ -202,12 +204,21 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
 		return
 	}
+	saved, err := s.Store.Get(id)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	if err := b.keepPassword(saved); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
 	updated, err := s.Store.Update(id, b)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, updated)
+	writeJSON(w, http.StatusOK, updated.public())
 }
 
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {

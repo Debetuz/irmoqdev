@@ -116,7 +116,8 @@ ta'rif: `source: Register.Stock`, `columns`, `group_by`, `totals`, `sort`,
 /api/v1/reports/{name}?<maydon>=<qiymat>` — teng-filtrli bajarish; javob:
 `columns`, `rows[{cells, styles}]`, `totals`, `source_rows`. Guruhlash va
 decimal yig'ish Go'da (aniq, shopspring), o'chirishga belgilanganlar
-chiqmaydi, 100000 qatordan ortiq manba — aniq xato. `/api/v1/metadata`
+chiqmaydi, 100000 qatordan ortiq manba - aniq xato. Guruhlangan registr
+hisobotida çegara yöq: yiğindi bazada hisoblanadi (`reports_group.go`). `/api/v1/metadata`
 `reports` ro'yxatini beradi; UI'da "Hisobotlar" menyusi.
 
 ## Interfeys tillari (2026-09-19)

@@ -100,6 +100,7 @@ func (s *Server) exchangeChoose(ctx context.Context, self exSelf, node *exNode, 
 		return nil, err
 	}
 	centered := self.Center || msg.Center
+	both, older, lostOurs := node.compare(msg)
 	for _, o := range changed {
 		was := local[o.ID]
 		seq := mine[o.ID].seq
@@ -111,14 +112,15 @@ func (s *Server) exchangeChoose(ctx context.Context, self exSelf, node *exNode, 
 		}
 		// Yuboruvçi obyektni biz oxirgi marta olganimizdan keyin özgartirmagan: bizdagi keyingi tahrir yangiroq.
 		first := msg.Full && !node.GotFull
-		if o.Seq != nil && *o.Seq <= node.ReceivedUpto && !first && seq > 0 {
+		if o.Seq != nil && (*o.Seq <= node.ReceivedUpto && !first && seq > 0 || older && *o.Seq <= *msg.After && *msg.After > 0) {
 			out[o.ID] = exTake{keep: true}
 			continue
 		}
 		// Bizning mazmun yuboruvçiga hali yetmagan: yo özgariş tasdiqlanmagan, yo bazalar hali heç töliq almaşmagan (bu yerdagi
 		// mazmunni yuboruvçining özi olib kelgan bölsa - u yangilayapti, uçraşuv emas).
-		unsent := node.FullPending && !msg.ReceivedFull && !mine[o.ID].theirs && (self.Center || msg.Center && first)
-		if seq <= node.AckedUpto && !unsent {
+		unsent := !both && node.FullPending && !msg.ReceivedFull && !mine[o.ID].theirs && (self.Center || msg.Center && first)
+		dropped := lostOurs || older && mine[o.ID].theirs // tahrirni yuboruvçi tiklanganda yöqotgan bölişi mumkin
+		if seq <= node.AckedUpto && !unsent && !dropped {
 			continue
 		}
 		take := exTake{keep: self.Center, echo: !centered}

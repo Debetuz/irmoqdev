@@ -625,6 +625,32 @@ Global tahlil topilmalari (2027-01-01):
   Endi `externalResultInput` (`api/external.go`): yaratiş, `PUT`, `/repost`, DML, 1C standart qiymatlari, SI qoralamasi. Testlar:
   `TestExternalResult_NotByHand`, `TestExternalResult_NotByOneCDefaults`, `TestUI_ExternalResultField`. Çegara: `client` transportida javobni brauzer
   yetkazadi, uni yasab yuboriş mumkin (`docs/kassa.md`).
+- [x] O128 (2027-01-01). Muhim. `[Opus 5.6, high]` Zaxiradan tiklangan baza bilan almaşuv maʼlumotni jimgina yöqotardi (global tahlil, M2). Endi jurnal davri va töliq
+  xabar (`api/exchange_restored.go`), hisoblagiç (`storage.NumberRaiser`), `sqlite.RestoreMarked`. Testlar: `TestExchange_Restored*`, `TestRestoreMarked`.
+  Qolgani: 256 MB dan katta töliq xabar qabul qilinmaydi (O86 j) - şunday baza tiklansa almaşuv töxtab turadi; PostgreSQL `pg_restore` belgi
+  qöymaydi, yangi raqamlar eskisiga aynan teng kelsa sezilmaydi; filialning özi sezgan uçraşuv yozuvi markazdan qaytmaydi.
+- [x] O129 (2027-01-01). Muhim. `[Opus 5.6, medium]` `-restore`: `.db` bölmasa qolib ketgan `-wal` tiklangan nusxa ustiga yozilardi (global tahlil, M1). Endi yöldoş
+  fayllar har doim çetga suriladi (`moveAside`, `storage/sqlite/backup.go`), nusxaning öz `-wal` i esa hisobga olinadi (`settle`). Testlar:
+  `TestRestore_StaleWAL`, `TestRestore_BackupWithWAL`.
+- [x] O130 (2027-01-01). Muhim. `[Opus 5.6, medium]` Importga berilgan kiçik fayl server xotirasini töldirardi (global tahlil, X2). Endi fayl element-element öqiladi,
+  kataklar, satrlar va matn hajmi çegaralangan (`grid`, `TooLargeError`, `internal/xlsx/limits.go`), 413 `file_too_large`. Testlar: `TestRead_TooLarge`,
+  `TestRead_LargeButFine`, `TestSQLite_ImportParse_TooLarge`.
+- [x] O131 (2027-01-01). Muhim. `[Opus 5.6, high]` SQLite'dan PostgreSQL'ga köçiriş (global tahlil, M4, M7, M11): `irmoq_outbox`, `irmoq_changes`, `irmoq_idempotency`
+  köçmasdi, uzilsa nişonda jadvallar qolardi, katta yiğindida tekşiruv yiqilardi. Yeçim: `transfer/runtime.go`. Testlar: `TestTransfer_RuntimeTables`,
+  `TestTransfer_InterruptedLeavesNothing`, `TestTransfer_TargetHasRuntimeTables`, `TestTransfer_HugeSum`, `TestIntegration_TransferKeepsQueues`.
+- [x] O141 (2027-01-02). Muhim. `[Opus 5.6, high]` Outbox (global tahlil, M3, M13): javob matni UTF-8 çegarasidan kesilar, NUL yoki buzuq bayt PostgreSQL'da
+  saqlanmas, xabar "sending" da qolib 3 marta yuborilardi; `CancelFor` yuborilayotganini bekor qilmasdi. Yeçim: `storable`, `Finish`
+  (`storage/outboxsql`). Testlar: `TestSQLite_OutboxAnyResponse`, `TestIntegration_OutboxAnyResponse`, `TestSQLite_OutboxCancelForSending`.
+- [x] O142 (2027-01-02). Muhim. `[Opus 5.6, high]` Launcher boşqa saytdan kelgan sörovni qabul qilardi, DSN paroli javobda çiqardi (global tahlil, X3). Yeçim:
+  `internal/webguard` (asosiy server bilan umumiy), `launcher/guard.go`. Testlar: `TestLauncher_RefusesOtherSites`, `TestLauncher_HidesDSNPassword`.
+  Çegara: `-addr 0.0.0.0` bilan oçilgan Launcher tarmoqdagi odamdan hamon parol söramaydi.
+- [x] O143 (2027-01-02). Muhim. `[Opus 5.6, high]` `ai_tool` taşqi sörovni tasdiqdan oldin yuborardi (global tahlil, X4). Yeçim:
+  `businesslogic/aitool_external.go` (`ExternalRequestError`), `heldTool` (`api/ai_actions.go`). Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`,
+  `TestCheck_AIToolReadExternal`.
+- [x] O144 (2027-01-02). Muhim. `[Opus 5.6, high]` Zaxira (global tahlil, M5, M6, T5): foydalanuvçilar fayli, tekşiruvdan keyin öçiriş, böş joy. Yeçim: `autobackup`
+  (`Auth`, `Need`, `rotate`, `Command`), `internal/diskfree`. Testlar: `autobackup/keep_test.go`, `TestUI_BackupProblem`.
+- [x] O145 (2027-01-02). Muhim. `[Opus 5.6, high]` Guruhlangan registr hisoboti 100 000 harakatdan oşsa oçilmasdi (global tahlil, T1). Yeçim:
+  `groupedInDB` (`api/reports_group.go`), sabab `docs/qarorlar_tarixi.md` da. Testlar: `TestSQLite_ReportGroupedInDB`, `TestIntegration_ReportGroupedInDB`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

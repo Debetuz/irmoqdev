@@ -158,3 +158,36 @@ func mustNextNumber(t *testing.T, ctx context.Context, e *Engine, docType, perio
 	}
 	return n
 }
+
+// RaiseNumber hisoblagiçni kötaradi, lekin pasaytirmaydi; qatori yöq davrda yaratadi.
+func TestSQLite_RaiseNumber(t *testing.T) {
+	ctx := context.Background()
+	e := numberingEngine(t, numberingSchemaFS(t, true))
+	in := func(fn func(tx storage.Tx) error) {
+		t.Helper()
+		tx, err := e.BeginTx(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fn(tx); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		period     string
+		last, want int64
+	}{{"2026", 7, 8}, {"2026", 3, 9}, {"2027", 1, 2}} {
+		in(func(tx storage.Tx) error { return tx.(storage.NumberRaiser).RaiseNumber(ctx, "Sale", c.period, c.last) })
+		in(func(tx storage.Tx) error {
+			n, err := tx.NextNumber(ctx, "Sale", c.period)
+			if err == nil && n != c.want {
+				t.Errorf("%s, %d dan keyin: %d, kutilgan %d", c.period, c.last, n, c.want)
+			}
+			return err
+		})
+	}
+}

@@ -555,6 +555,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"configurator":   s.configuratorEnabled(),
 		"index_problems": s.indexProblems(p),                          // B66
 		"chart_problems": s.chartProblems(p),                          // bazaga yozilmagan balansdan taşqari belgilar
+		"backup_errors":  s.backupProblems(p),                         // O144: oxirgi zaxira nusxa xatosi
 		"nav_problems":   s.navProblems(p),                            // 2026-12-06: menyuda bir xil nomli elementlar
 		"config_layer":   s.configLayerJSON(r.Context(), p),           // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
 		"can_test":       s.SchemaDir != "" && s.RunConfigTest != nil, // 2026-12-26: Konfiguratorda "Testlar"

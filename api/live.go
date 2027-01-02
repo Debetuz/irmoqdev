@@ -22,6 +22,7 @@ import (
 //     id'siz (qaysi yozuv o'zgargani oshkor bo'lmasin). `client` - o'zgarishni qilgan brauzer yorlig'i (X-Irmoq-Client),
 //     UI o'z o'zgarishini qayta yuklamaydi.
 //   - editing {document, id, editors, rev} - shu hujjat formasi ochiq yorliqlarga: kim tahrirlayapti (editing.go).
+//   - backup  {errors} - zaxira tugadi, oxirgi nusxadagi xatolar; faqat administratorga (backups.go).
 //   - notify  {message, from} - skriptdan `notify(kimga, "matn")`: login, "role:Nom" yoki "*" (hamma onlayn).
 //
 // Huquq oqim oçilganda bir marta emas, har hodisadan oldin qayta tekşiriladi (2026-12-27, liveaccess.go): kiriş bekor

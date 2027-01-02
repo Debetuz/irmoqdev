@@ -49,6 +49,7 @@ func Main(args []string, apiExe string, apiArgs []string) int {
 	mgr := launcher.NewManager()
 	mgr.IrmoqAPIPath, mgr.IrmoqAPIArgs = apiExe, apiArgs
 	srv := launcher.NewServer(store, mgr)
+	srv.Addr = *addr
 	// Platformani yangilash (B74): Launcher faylini imzolangan yangisiga almashtirib qayta ishga tushadi.
 	if exe, err := os.Executable(); err == nil {
 		if r, err := filepath.EvalSymlinks(exe); err == nil {

@@ -20,7 +20,8 @@ const (
 
 // newHTTPGlobal — P1 (2026-12-02): ishlov (processor) skriptlari uchun tashqi HTTP mijoz.
 // Faqat `app.yaml` dagi `http_allowed_domains` ro'yxatidagi domenlarga so'rov yuboradi.
-func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo.ImmutableMap {
+// gate - SI asbobining tasdiqlaş nazorati (aitool_external.go).
+func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller, gate *externalGate) *tengo.ImmutableMap {
 	// Yo'naltirish (redirect) ham ruxsat ro'yxati bo'yicha tekshiriladi (2026-12-06, ko'rib chiqishda topilgan):
 	// aks holda ruxsat etilgan domendagi yo'naltirish so'rovni istalgan (ichki tarmoqdagi ham) manzilga olib borardi.
 	client := &http.Client{Timeout: httpClientTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -44,6 +45,9 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 		host := strings.ToLower(u.Hostname())
 		if !isDomainAllowed(host, allowedDomains) {
 			return nil, fmt.Errorf("http: domen %q app.yaml http_allowed_domains ro'yxatida ruxsat etilmagan", host)
+		}
+		if err := gate.check(method, host, ""); err != nil {
+			return nil, err
 		}
 		var bodyReader io.Reader
 		if bodyStr != "" {
@@ -113,7 +117,7 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 					return doReq(http.MethodPost, u, bodyStr, hdrs)
 				},
 			},
-			"call": newHTTPCallFunction(endpoints),
+			"call": newHTTPCallFunction(endpoints, gate),
 		},
 	}
 }
@@ -180,6 +184,8 @@ func decimalsToText(v any) (any, error) {
 // sozlamani bilmaydi: manzil, kalit va sarlavhalarni chaqiruvchi (api) qo'shadi. path - "/" bilan boshlanadi
 // (so'rov qatori bilan bo'lishi mumkin); headers - skript bergan qo'shimcha sarlavhalar (sozlamadagilar ustun).
 type HTTPEndpointCaller interface {
+	// Check - manzil eʼlon qilingan va sozlanganmi (tarmoqsiz).
+	Check(name string) error
 	Call(name, method, path, body string, headers map[string]string) (status int, respBody []byte, err error)
 }
 
@@ -204,7 +210,7 @@ func httpResponseObject(status int, raw []byte) tengo.Object {
 }
 
 // newHTTPCallFunction — `http.call(nom, method, path[, body[, headers]])`: body - matn yoki xarita (JSON qilinadi).
-func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
+func newHTTPCallFunction(endpoints HTTPEndpointCaller, gate *externalGate) *tengo.UserFunction {
 	return &tengo.UserFunction{Name: "call", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) < 3 || len(args) > 5 {
 			return nil, fmt.Errorf("http.call(nom, method, path[, body[, headers]]) 3-5 ta argument talab qiladi, %d ta berildi", len(args))
@@ -246,6 +252,14 @@ func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
 		}
 		if endpoints == nil {
 			return nil, fmt.Errorf("http.call: bu kontekstda nomli manzillar mavjud emas")
+		}
+		if gate.preparing { // yuborib bölmaydigan sörov tasdiqqa taklif qilinmaydi
+			if err := endpoints.Check(name); err != nil {
+				return nil, fmt.Errorf("http.call(%q): %w", name, err)
+			}
+		}
+		if err := gate.check(method, name, path); err != nil {
+			return nil, err
 		}
 		status, raw, err := endpoints.Call(name, method, path, body, hdrs)
 		if err != nil {

@@ -39,6 +39,7 @@ import (
 const (
 	settingBISnapshot = "bi_snapshot/"
 	biMaxRows         = 500000
+	biMaxCells        = 10_000_000 // Excel/CSV manbasidagi qator x ustun
 	biRefreshTimeout  = 10 * time.Minute
 )
 
@@ -281,9 +282,9 @@ func excelRows(ds *metadata.DatasetDef, name string, data []byte) ([]map[string]
 	var grid [][]string
 	var err error
 	if strings.HasSuffix(strings.ToLower(name), ".csv") || !bytes.HasPrefix(data, []byte("PK")) {
-		grid, err = xlsx.ReadCSV(data, biMaxRows+1)
+		grid, err = xlsx.ReadCSVLimit(data, biMaxRows+1, biMaxCells)
 	} else {
-		grid, err = xlsx.Read(data, biMaxRows+1)
+		grid, err = xlsx.ReadLimit(data, biMaxRows+1, biMaxCells)
 	}
 	if err != nil {
 		return nil, err

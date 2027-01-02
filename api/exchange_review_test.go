@@ -328,6 +328,7 @@ func TestExchange_ReceivedOutOfRange(t *testing.T) {
 	s.hq.setItem(id, "markaz")
 	s.b1.setItem(id, "filial")
 	msg := s.export(downUp[1])
+	delete(msg, "after") // eski platforma xabari; yangisida bu baza tiklanganini bildiradi (TestExchange_Restored)
 	msg["received"] = 1e6
 	s.apply(downUp[1], msg)
 	if got := s.hq.itemTitle(id); got != "markaz" || metCount(s.hq) != 1 {

@@ -3,6 +3,7 @@ package transfer
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -157,5 +158,279 @@ func TestTransfer_FailureLeavesTargetEmpty(t *testing.T) {
 	}
 	if n != 0 {
 		t.Errorf("xatodan keyin nishonda %d ta jadval qolgan (0 kutilgandi)", n)
+	}
+}
+
+// runtimeRows - iş vaqtida yaratiladigan jadvallar (sxema DDL'iga kirmaydi) manbada bor va böş emas.
+func runtimeRows(t *testing.T, sq *sqlite.Engine) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(sq.EnsureOutbox(ctx))
+	_, err := sq.MaxChangeSeq(ctx)
+	must(err)
+	_, err = sq.GetIdempotency(ctx, "", "")
+	must(err)
+	_, err = sq.AllVersions(ctx)
+	must(err)
+	must(sq.SetSetting(ctx, "lock_date", "2026-01-31"))
+	must(sq.AddAttachment(ctx, storage.Attachment{ID: uuid.NewString(), Table: "catalog_items", ObjectID: uuid.NewString(), FileName: "a.txt", CreatedAt: now}, []byte("mazmun")))
+	must(sq.AppendEvent(ctx, storage.ObjectEvent{Kind: "catalog", Object: "Items", ObjectID: uuid.NewString(), Action: "create"}))
+	for _, q := range []string{
+		"INSERT INTO irmoq_outbox (id, endpoint, method, path, body, headers, msg_key, recorder_type, recorder_id, status, attempts, next_at, locked_until, last_error, resp_status, resp_body, created_at, sent_at) VALUES " +
+			"('m1', 'soliq', 'POST', '/x', '{\"s\":\"Қ 12.50\"}', '{\"A\":\"b\"}', 'k1', 'Invoice', 'd1', 'pending', 2, 1700000000123, 0, 'xato', 503, 'band', 1700000000000, NULL), " +
+			"('m2', 'soliq', 'POST', '/x', '{}', '{}', 'k2', 'Invoice', 'd2', 'sent', 1, 1700000000123, 0, '', 200, 'ok', 1700000000000, 1700000009999)",
+		"INSERT INTO irmoq_changes (kind, object, object_id, origin, at) VALUES ('catalog', 'Items', 'o1', '', '2026-09-01T00:00:00.5Z'), ('catalog', 'Items', 'o2', 'B1', '2026-09-02T00:00:00Z'), ('catalog', 'Items', 'o3', '', '2026-09-03T00:00:00Z')",
+		"DELETE FROM irmoq_changes WHERE seq IN (1, 3)", // tasdiqlangani tozalangan: oxirgi raqam jurnalda qolmagan
+		"INSERT INTO irmoq_idempotency (scope, key, hash, status, body, created_at) VALUES ('s', 'k', 'h', 201, '{\"id\":\"1\"}', " + fmt.Sprint(now.Unix()) + ")",
+	} {
+		if _, err := sq.DB().ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+}
+
+func publicTables(t *testing.T, db *sql.DB) (out []string) {
+	t.Helper()
+	rows, err := db.Query("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// Yuborilmagan xabarlar va almaşuv jurnali ham köçadi (M4): ilgari ular jimgina tuşib qolardi, jurnal raqami esa 1 dan boşlanib, yangi
+// özgarişlar «yuborilgan» deb hisoblanardi.
+func TestTransfer_RuntimeTables(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, pg, db := testEnv(t)
+	runtimeRows(t, sq)
+	var logs []string
+	if _, err := SQLiteToPostgres(ctx, reg, sq, pg, Options{Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range logs {
+		if strings.Contains(l, "DIQQAT") {
+			t.Errorf("ogohlantiriş: %s", l)
+		}
+	}
+	// Manbadagi hamma xizmat jadvali nişonda ham bor va qatorlari teng.
+	rows, err := sq.DB().Query("SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'irmoq~_%' ESCAPE '~' OR name LIKE 'sys~_%' ESCAPE '~') ORDER BY name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, n)
+	}
+	rows.Close()
+	if len(names) < 7 {
+		t.Fatalf("test manbasida jadvallar kam: %v", names)
+	}
+	for _, n := range names {
+		if notCopied[n] != "" {
+			continue
+		}
+		var a, b int
+		if err := sq.DB().QueryRow("SELECT count(*) FROM " + n).Scan(&a); err != nil {
+			t.Fatal(err)
+		}
+		if a == 0 {
+			continue // nişonda birinçi işlatilganda yaratiladi
+		}
+		if err := db.QueryRow("SELECT count(*) FROM " + n).Scan(&b); err != nil || a != b {
+			t.Errorf("%s: manbada %d, nişonda %d (%v)", n, a, b, err)
+		}
+	}
+	msgs, err := pg.ListOutbox(ctx, storage.OutboxFilter{})
+	if err != nil || len(msgs) != 2 {
+		t.Fatalf("navbat: %v %v", msgs, err)
+	}
+	for _, m := range msgs {
+		if m.ID == "m1" && (m.Status != storage.OutboxPending || m.Attempts != 2 || m.Body != `{"s":"Қ 12.50"}` || m.Headers["A"] != "b" || m.NextAt.UnixMilli() != 1700000000123 || m.RespStatus != 503) {
+			t.Errorf("kutayotgan xabar: %+v", m)
+		}
+		if m.ID == "m2" && (m.Status != storage.OutboxSent || m.SentAt == nil || m.SentAt.UnixMilli() != 1700000009999) {
+			t.Errorf("yuborilgan xabar: %+v", m)
+		}
+	}
+	chs, err := pg.ChangesAfter(ctx, 0, 10)
+	if err != nil || len(chs) != 1 || chs[0].Seq != 2 || chs[0].ObjectID != "o2" || chs[0].Origin != "B1" || !chs[0].At.Equal(time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("jurnal: %+v %v", chs, err)
+	}
+	if n, err := pg.MaxChangeSeq(ctx); n != 3 || err != nil { // keyingisi 4: 3 tugunlarga yuborilgan
+		t.Errorf("oxirgi raqam %d %v, 3 kutilgan", n, err)
+	}
+	if r, err := pg.GetIdempotency(ctx, "s", "k"); err != nil || r == nil || r.Status != 201 {
+		t.Errorf("idempotentlik kaliti: %+v %v", r, err)
+	}
+}
+
+// Köçiriş istalgan joyda uzilsa nişonda heç narsa qolmaydi va qayta urinilsa ötadi (M7).
+func TestTransfer_InterruptedLeavesNothing(t *testing.T) {
+	reg, sq, _, db := testEnv(t)
+	runtimeRows(t, sq)
+	if _, err := db.Exec("CREATE TABLE begona (x int)"); err != nil { // nişondagi boşqa jadvalga tegilmaydi
+		t.Fatal(err)
+	}
+	for _, at := range []string{"jamlanmalar", "sozlamalar ko'chirildi", "ilova fayllar ko'chirildi", "obyekt tarixi ko'chirildi"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		hit := false
+		_, err := SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db), Options{Logf: func(f string, a ...any) {
+			if strings.Contains(fmt.Sprintf(f, a...), at) {
+				hit = true
+				cancel()
+			}
+		}})
+		cancel()
+		if !hit || err == nil {
+			t.Fatalf("%s: uzilmadi (%v, %v)", at, hit, err)
+		}
+		if left := publicTables(t, db); len(left) != 1 || left[0] != "begona" {
+			t.Errorf("%s da uzilgaç nişonda qoldi: %v", at, left)
+		}
+	}
+	if _, err := SQLiteToPostgres(context.Background(), reg, sq, postgres.NewEngine(db), Options{}); err != nil {
+		t.Errorf("qayta uriniş: %v", err)
+	}
+}
+
+// Nişonda boşqa bazaning xizmat jadvallari bor (masalan eski versiyada uzilgan köçirişdan): ikki baza aralaşmaydi.
+func TestTransfer_TargetHasRuntimeTables(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, pg, db := testEnv(t)
+	if err := pg.SetSetting(ctx, "lock_date", "2020-01-01"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SQLiteToPostgres(ctx, reg, sq, pg, Options{}); err == nil || !strings.Contains(err.Error(), "irmoq_settings") {
+		t.Errorf("rad etilişi kerak edi: %v", err)
+	}
+	if left := publicTables(t, db); len(left) != 1 {
+		t.Errorf("nişon özgardi: %v", left)
+	}
+}
+
+// Ikki köçiriş bir nişonga bir vaqtda: ikkinçisi darhol rad etiladi va birinçisining jadvallariga tegmaydi. Ilgari yutqazgani yiqilib,
+// "özi yaratgan" deb golibning jadvallarini öçirardi (O131).
+func TestTransfer_TwoAtOnce(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, pg, db := testEnv(t)
+	runtimeRows(t, sq)
+	var second error
+	ran := false
+	rep, err := SQLiteToPostgres(ctx, reg, sq, pg, Options{Logf: func(f string, a ...any) {
+		if !ran && strings.Contains(f, "ta jadval yaratilmoqda") { // tekşiruvdan ötdi, hali jadval yöq
+			ran = true
+			_, second = SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db), Options{})
+		}
+	}})
+	if !ran || second == nil || !strings.Contains(second.Error(), "boshqa ko'chirish") {
+		t.Errorf("ikkinçi köçiriş: %v", second)
+	}
+	if err != nil || rep == nil {
+		t.Fatalf("birinçi köçiriş: %v", err)
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM irmoq_outbox").Scan(&n); err != nil || n != 2 {
+		t.Errorf("birinçisining navbati: %d %v", n, err)
+	}
+	if _, err := SQLiteToPostgres(ctx, reg, sq, pg, Options{}); err == nil || strings.Contains(err.Error(), "boshqa ko'chirish") {
+		t.Errorf("qulf boşamagan yoki töla nişon qabul qilindi: %v", err)
+	}
+}
+
+// search_path dagi keyingi sxemada boşqa baza bor: böş "tenant" sxemasi uni yaşirmaydi (O131).
+func TestTransfer_TargetVisibleInSearchPath(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, _, db := testEnv(t)
+	if _, err := db.Exec("CREATE TABLE irmoq_settings (key text); DROP SCHEMA IF EXISTS tenant CASCADE; CREATE SCHEMA tenant"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = db.Exec("DROP SCHEMA tenant CASCADE") }()
+	dsn := os.Getenv("IRMOQ_TEST_DATABASE_URL")
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	db2, err := sql.Open("postgres", dsn+sep+"search_path=tenant,public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db2.Close()
+	if _, err := SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db2), Options{}); err == nil || !strings.Contains(err.Error(), "irmoq_settings") {
+		t.Errorf("rad etilişi kerak edi: %v", err)
+	}
+}
+
+// Yuborilmagan xabarning tanasi yoki kaliti jimgina özgarmaydi: PostgreSQL uni saqlay olmasa köçiriş sababini aytib töxtaydi. Taşqi tizim
+// javobi va yuborib bölingan xabar esa köçirişga tösiq emas. Nomi tirnoqli eski xizmat jadvali ham (O131).
+func TestTransfer_OddBytes(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, _, db := testEnv(t)
+	runtimeRows(t, sq)
+	run := func(q string, args ...any) {
+		t.Helper()
+		if _, err := sq.DB().Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(`CREATE TABLE "irmoq_eski-v1" (x)`)
+	run(`INSERT INTO "irmoq_eski-v1" VALUES (1)`)
+	run("UPDATE irmoq_outbox SET resp_body = ?, last_error = ?", "a\x00b", "c\xffd")
+	run("UPDATE irmoq_outbox SET body = ? WHERE id = 'm2'", "yuborilgan\x00")
+	for col, was := range map[string]string{"body": "{}", "msg_key": "k1"} {
+		run("UPDATE irmoq_outbox SET "+col+" = ? WHERE id = 'm1'", "x\x00y")
+		if _, err := SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db), Options{}); err == nil || !strings.Contains(err.Error(), "id=m1") || !strings.Contains(err.Error(), col) {
+			t.Errorf("%s: %v", col, err)
+		}
+		run("UPDATE irmoq_outbox SET "+col+" = ? WHERE id = 'm1'", was)
+	}
+	var logs strings.Builder
+	if _, err := SQLiteToPostgres(ctx, reg, sq, postgres.NewEngine(db), Options{Logf: func(f string, a ...any) { fmt.Fprintf(&logs, f+"\n", a...) }}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logs.String(), "DIQQAT: irmoq_eski-v1") {
+		t.Error("notaniş jadval haqida ogohlantiriş yöq")
+	}
+	var resp, last string
+	if err := db.QueryRow("SELECT resp_body, last_error FROM irmoq_outbox WHERE id = 'm1'").Scan(&resp, &last); err != nil || resp != "ab" || last != "c\uFFFDd" {
+		t.Errorf("diagnostika: %q %q %v", resp, last, err)
+	}
+}
+
+// Yiğindi 64 bitli butun songa siğmasa ham tekşiruv aniq hisoblaydi (M11).
+func TestTransfer_HugeSum(t *testing.T) {
+	ctx := context.Background()
+	reg, sq, pg, _ := testEnv(t)
+	item := uuid.NewString()
+	insertRow(t, sq, postgres.CatalogTable("Items"), item, map[string]any{"code": "A", "title": "A"})
+	if _, err := sq.DB().Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+INSERT INTO info_prices (item, period, price, created_at) SELECT ?, strftime('%Y-%m-%dT%H:%M:%SZ', '2026-01-01', '+' || i || ' minutes'), '99999999999999.99', '2026-01-01T00:00:00Z' FROM n`, item); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := SQLiteToPostgres(ctx, reg, sq, pg, Options{})
+	if err != nil {
+		t.Fatalf("katta yiğindi: %v", err)
+	}
+	if rep.Rows < 1000 {
+		t.Errorf("qatorlar: %d", rep.Rows)
 	}
 }

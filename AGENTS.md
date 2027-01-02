@@ -602,6 +602,15 @@ and vet steps. Failed tests are printed as annotations on the run page.
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change
    writers with an advisory lock so sequence order equals commit order.
+   A base restored from a backup (2027-01-01, `api/exchange_restored.go`)
+   starts a new journal generation (`exNode.Log`), takes a FULL message from
+   the other base first and sends no objects until then: its old content would
+   overwrite the newer one. If both were restored, one sends first, but its
+   content wins only where it is not the older one (`exNode.compare`,
+   2027-01-02). Sequence numbers mean something only together with
+   their generation: a new check or acknowledgement goes through `meet`,
+   `knows`, `ackSince`. A restore command a user runs calls
+   `sqlite.RestoreMarked`.
    A temporary draft never leaves the base (2026-12-28): the export waits
    for a running edit and sends a document held by the stopped repost queue
    as posted (`exchangeOutgoing`), unless its approval no longer matches.
@@ -700,7 +709,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     Automatic backups run this check after each copy; only a copy that
     passed goes to S3 (internal/s3put, SigV4 without an SDK). The S3 secret
     lives in `irmoq_settings` (or `${env:NAME}`) and is never returned by
-    the API.
+    the API. Old copies are deleted only after the new one passed, and the
+    users file travels with every copy (`autobackup.AuthFile`): a base
+    restored without it opens without a password (2027-01-02).
 45. **Configuration tests run against the real API on a fresh database
     (2026-12-07).** `irmoq test` (internal/conftest) runs every
     `<schema>/tests/*.tengo` in its own temporary SQLite database with an
@@ -744,7 +755,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     writes on its own: `ai_tool: {mode: read}` processors run, but their
     result is rejected if they try to write; `mode: write` processors and
     `create_draft` only store an action (`irmoq_settings ai_action/<id>`,
-    24 h). The action runs when the same user presses Confirm, through the
+    24 h). Requests to other systems wait for Confirm too
+    (`ProcessorContext.Preparing`, `externalGate`): a new script function that
+    sends something outside must call it (2027-01-02). The AI service is told
+    only the method and endpoint name, never the path; after Confirm the
+    first request must be the one the user saw, or nothing is sent. The action runs when the same user presses Confirm, through the
     normal HTTP route (`internalCall` with a short-lived session), so roles,
     row limits, `before_write` and history apply exactly as in the browser.
     Figures the AI quotes come from processors (exact decimal), not from the
@@ -1450,6 +1465,13 @@ and vet steps. Failed tests are printed as annotations on the run page.
     upgraded, `TestGuarded_KeepsDriverFeatures` tells whether the wrapper
     hides something new. `TestEdit_NetworkSilent` and `TestSilentNetwork`
     show it.
+
+88. **A table created at run time is moved to PostgreSQL too (2027-01-01).**
+    `irmoq_*` and `sys_*` tables are not in the schema DDL, so
+    `transfer/runtime.go` lists them: `copiedByEngine`, `rawTables` or
+    `notCopied` with the reason. A new one that is missing there is lost when a
+    customer moves from SQLite; `TestTransfer_RuntimeTables` creates the known
+    ones, add yours to `runtimeRows`.
 
 89. **A phone robot trusts neither the caller nor the model (2027-01-02).**
     `phone_lines:` lets a stranger talk to the base through a voice model, so

@@ -7906,3 +7906,61 @@ edi: haqiqiy operator bilan sinov hali oldinda.
   har xil manzildan ulanadi va zaxira server asosiysining örniga ötganda robot jim qolardi. Istisno `docs/phone.md` da yozilgan.
 - **Ikki serverda bir vaqtda saqlangan sozlama: oxirgisi qoladi.** Bir necha millisekundlik tuynuk uçun sozlamaga versiya ustuni qöşilmadi.
 - **Sinalmagan:** haqiqiy operator. SIP qismi soxta operatorda (`internal/sip/trunk_test.go`), ovozli SI soxta serverda tekşirilgan.
+
+## Zaxiradan tiklangan baza va almaşuv (O128, 2027-01-01)
+
+Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiqlangan deb biladi) va öz jurnalining keyingi raqamlarini.
+
+- **Sezişi xabarning özidan** (`exPeer.After`): narigi baza «sen şunça olgansan» deydi, biz esa kamroq olganmiz. Fayl qölda almaştirilsa yoki PostgreSQL
+  tiklansa ham işlaydi. `-restore` qöşimça belgi qöyadi: raqamlar aynan teng kelgan hol xabardan bilinmaydi.
+- **Raqam davr bilan birga maʼno beradi** (`Log`). Davrsiz narigi baza qabul raqamini pasaytirsa, tiklaşdan oldin faylda qolgan xabarlar yana ötib ketardi.
+- **Avval oladi, keyin yuboradi.** Teskarisi markazning yangi mazmunini nusxadagi eskisi bilan bosardi: narigi baza öz tahririni tasdiqlangan deb
+  biladi va uçraşuv sezmasdi. Ikkala baza tiklangan bölsa markaz, markazsiz - kodi kiçigi birinçi yuboradi.
+- **Birinçi yuborgan haq degani emas** (2027-01-02, `exNode.compare`). Nusxalar har xil vaqtniki: eskiroq baza birinçi yuborsa, yagona qolgan yangi
+  mazmunni jim almaştirardi. Kim eskiroqligini jurnal raqamlari aytadi (`Drift`): soat bazalarda har xil, jurnal yozuvlari esa tasdiqlangaç öçirilgan.
+  Bitta baza tiklanganda bu solişturuv işlatilmaydi: qoldirilgan mazmun narigi bazaga qayta ketmaydi, `-restore` siz nusxada bazalar ajralib qolardi.
+- **Töliq xabar, oraliq emas:** narigi bazaning jurnali tasdiqlangan qismni allaqaçon öçirgan.
+- **Tiklangandan keyingi mahalliy tahrir** narigi bazaniki bilan uçraşsa odatdagi qoida işlaydi va yozuvi qoladi. Narigi baza yozuvni nusxadan keyin
+  özgartirganini bilib bölmaydi, şuning uçun uçraşuv ortiqça yozilişi mumkin - jim yöqotişdan yaxşi.
+- **Band raqam:** qaytgan hujjat öz raqamini saqlaydi (narigi bazada, çop etilgan qoğozda şu), yangisiga keyingi böş raqam beriladi. Rad etiş almaşuvni butunlay
+  töxtatardi, foydalanuvçi esa raqamni qölda özgartira olmaydi.
+- **Eski platforma bilan** tiklangan baza almaşmaydi: u davrni bilmaydi, yangi yozuvlarni olmay turib tasdiqlardi.
+
+## SQLite'dan PostgreSQL'ga köçirişda xizmat jadvallari (O131, 2027-01-01)
+
+- **Almaşuv jurnali raqamlari bilan köçadi**, hisoblagiç ham manbadagi oxirgi raqamdan davom etadi. Muqobili - hamma tugunga töliq xabar: sodda, lekin katta
+  bazada 256 MB çegarasiga uriladi va kutilmagan uçraşuvlar beradi.
+- **Xizmat jadvallari röyxati bitta joyda** (`transfer/runtime.go`), notanişi haqida ogohlantiriladi. Xato emas: eski versiyadan qolgan jadval mijozni
+  köçirişdan töxtatib qöymasin.
+- **Bitta umumiy tranzaksiya qilinmadi:** jadvallar va indekslar undan taşqarida yaratiladi. Örniga yiqilganda köçirişdan oldin yöq bölgan öz jadvallari
+  öçiriladi, begona jadvalga tegilmaydi.
+- **Matndagi notöğri bayt faqat tarixda almaştiriladi** (taşqi tizim javobi, yuborib bölingan xabar): PostgreSQL uni qabul qilmaydi. Hali yuborilmagan
+  xabarning tanasida yoki kalitida bölsa köçiriş töxtaydi va id ni aytadi: özgartirilgan tölov jim ketib qolmasin (2027-01-02).
+
+## Zaxira: avval tekşiruv, keyin öçiriş (O144, 2027-01-02)
+
+- **Eski nusxa faqat yangisi tekşiruvdan ötgaç öçadi**, öçirişda birinçi bölib tekşiruvdan ötmaganlari ketadi, hozirgina olingani esa heç qaçon (kompyuter
+  soati orqaga surilgan bölişi mumkin). Buzuq nusxa darhol öçirilmaydi: boşqasi bölmasa undan ham nimadir tiklanadi.
+- **Uç narsaga joy kerak** (`diskfree.WithRoom`): nusxa, uning yonidagi tiklaş sinovi va bazaning özi yozişda davom etişi (köpi bilan 1 GB). Böş joyni
+  bilib bölmasa nusxa olinaveradi.
+- **Yaroqsizlik belgisi faylda** (`<nusxa>.bad`), xotirada emas: dastur har kuni qayta yoqiladigan kompyuterda buzuq nusxalar butunini siqib çiqarardi.
+- **Foydalanuvçilar fayli nusxa yonida turadi** (`<nusxa>.auth.json`), içida emas: nusxa oddiy SQLite yoki pg_dump fayli bölib qoladi.
+
+## Registr hisoboti yiğindisi bazada (O145, 2027-01-02)
+
+- **Savdo hisobotlari `query:` ga ötkazilmadi**, platforma tuzatildi. `query:` hisoboti qator çeklovi bor foydalanuvçiga oçilmaydi, unda foydalanuvçi
+  guruhlaşi, pivot va hisoblanadigan körsatkiçlar (marja) yöq: ötkaziş mavjud imkoniyatlarni olib qöyardi. Mijoz özi yozgan hisobotlar ham tuzalmay qolardi.
+- **Sörov tili orqali** (`Register.X` böyiça `SUM ... GROUP BY`), alohida SQL emas: ikkala baza, aniq decimal va davr boşi u yerda bor. Yönaliş
+  (`movement_kind`) ham guruhga kiradi, işora avvalgi `signRegisterResources` da qöyiladi.
+- **Sig'magan hol eski yölda** (harakatlarni öqib yiğiş, 100 000 çegarasi bilan): aniq vaqt böyiça guruh, qidiruv filtri, boşqa manbalar.
+  Otbordagi murakkab şartlar (O127) ham: resursga son şarti guruh yiğindisiga emas, har bir harakatga tegişli; «teng emas», «böş», guruh içi va
+  matn qidiruvi esa sörov tiliga köçirilmagan.
+
+## Codex tekşiruvidan keyin tuzatilmagan ikki taklif (2027-01-02)
+
+O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani ataylab:
+
+- **`http.get` tasdiq kutmaydi (O143).** Baʼzi tizimlarda GET ham maʼlumotni özgartiradi, lekin HTTP uni xavfsiz öqiş deb belgilaydi va narx yoki qoldiqni
+  söragan har bir asbob tasdiq kutib qolardi. Kerak bölsa `http_endpoints` ga «bu manzil özgartiradi» belgisi qöşiladi: bu sxema tilini kengaytiriş,
+  alohida loyiha qarori.
+- **Katta-kiçik harfi har xil yozilgan UUID hisobotda bitta guruh (O145).** Bu xato emas: PostgreSQL'da ham bitta qiymat, jami esa töğri.

@@ -71,6 +71,9 @@ func (s *Server) authFile() string {
 	return ""
 }
 
+// AuthFile - işlayotgan foydalanuvçilar fayli ("" - autentifikatsiya yöq): zaxira uni baza bilan birga oladi.
+func (s *Server) AuthFile() string { return s.authFile() }
+
 // loadAuthConfig auth faylini o'qiydi. Agar yo'q bo'lsa nil qaytaradi.
 func loadAuthConfig(path string) (*AuthConfig, error) {
 	if path == "" {

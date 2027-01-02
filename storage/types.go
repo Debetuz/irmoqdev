@@ -724,3 +724,9 @@ type QueryResult struct {
 	Columns []PlanColumn
 	Rows    [][]any
 }
+
+// NumberRaiser - hisoblagiçni kamida last gaça kötaradi (pasaytirmaydi): zaxiradan tiklangan bazaga undagidan keyingi raqamli
+// hujjatlar narigi bazadan qaytganda (api/exchange_restored.go). Ikkala backend tranzaksiyasi bajaradi.
+type NumberRaiser interface {
+	RaiseNumber(ctx context.Context, docType, periodKey string, last int64) error
+}
