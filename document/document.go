@@ -501,6 +501,37 @@ func closedByOther(ctx context.Context, st any, doc *metadata.DocumentDef, id, d
 	return "", nil
 }
 
+// PeriodLock - hujjat taqiqlaş sanasi bilan yopiqmi (ctx dagi foydalanuvçi uçun): ötkazilgani - bekor qiliş bilan bir qarorda
+// (unpostLock), qoralama - sanasi böyiça. Yopiq bölsa storage.PeriodLockedError.
+func PeriodLock(ctx context.Context, st any, doc *metadata.DocumentDef, id string, cur storage.Record) error {
+	if posted, _ := cur.Fields["posted"].(bool); posted {
+		_, _, err := unpostLock(ctx, st, doc, id, cur)
+		return err
+	}
+	if d, ok := documentDate(cur); ok {
+		return storage.CheckPeriodLock(ctx, st, d)
+	}
+	return nil
+}
+
+// unpostLock - bekor qiliş taqiqlaş sanasiga qarşi emasmi. reopen - davr yopuvçi hujjat öz davrini qayta oçadi (lastClosing):
+// umumiy sana tekşirilmaydi (u şu hujjatniki), foydalanuvçining rol sanasi esa amal qiladi (0.59).
+func unpostLock(ctx context.Context, st any, doc *metadata.DocumentDef, id string, cur storage.Record) (reopen bool, prev string, err error) {
+	if reopen, prev, err = lastClosing(ctx, st, doc, id); err != nil {
+		return false, "", err
+	}
+	check := storage.CheckPeriodLock
+	if reopen {
+		check = storage.CheckRoleLock
+	}
+	if d, ok := documentDate(cur); ok {
+		if err := check(ctx, st, d); err != nil {
+			return false, "", fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+	}
+	return reopen, prev, nil
+}
+
 // unpostAttempts - qulf kutilganda nişon qatorlari yana özgarib, ularning kaliti band bölsa yoki ketma-ketlik belgisi özgarsa
 // (storage.LockSettings), amal boşidan boşlanadi.
 const unpostAttempts = 5
@@ -509,35 +540,12 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	docTable := postgres.DocumentTable(doc.Name)
 	version, _ := cur.Fields["version"].(int64)
 
-	// 0-qadam: davr yopuvçi hujjat (B57) - öz davrini qayta oçadimi (lastClosing). Oçsa taqiq tekşiruvi ötkazib yuboriladi va
-	// şu tranzaksiyada avvalgi taqiqlaş sanasi qaytariladi. Bu yerda - erta rad etiş uçun; qaror 6-qadamda, qulf ostida.
-	reopen, reopenPrev, err := lastClosing(ctx, store, doc, id)
+	// 0-qadam: davr yopuvçi hujjat (B57) - öz davrini qayta oçadimi. Oçsa umumiy sana tekşirilmaydi va şu tranzaksiyada avvalgi
+	// taqiqlaş sanasi qaytariladi. Taqiq hujjatning özi böyiça ham (2026-12-20, tekşiruv №8): harakat yozmaydigan ötkazilgan
+	// hujjat ham yopilgan davrda ötkazişdan çiqarilmaydi. Bu yerda - erta rad etiş uçun; qaror 6-qadamda, qulf ostida.
+	reopen, reopenPrev, err := unpostLock(ctx, store, doc, id, cur)
 	if err != nil {
 		return err
-	}
-	// Davrni qayta oçişda umumiy sana tekşirilmaydi (u şu hujjatniki), foydalanuvçining rol sanasi esa amal qiladi (0.59).
-	reopenLock := func(st any) error {
-		if d, ok := documentDate(cur); ok {
-			if err := storage.CheckRoleLock(ctx, st, d); err != nil {
-				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-			}
-		}
-		return nil
-	}
-	if reopen {
-		if err := reopenLock(store); err != nil {
-			return err
-		}
-	}
-	// 0.1-qadam: taqiqlaş sanasi hujjatning özi böyiça ham (2026-12-20, tekşiruv №8) - harakat yozmaydigan
-	// ötkazilgan hujjat ham yopilgan davrda ötkazişdan çiqarilmaydi va öçirişga belgilanmaydi (avval faqat
-	// harakatlar sanasi tekşirilardi).
-	if !reopen {
-		if d, ok := documentDate(cur); ok {
-			if err := storage.CheckPeriodLock(ctx, store, d); err != nil {
-				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-			}
-		}
 	}
 
 	// 1-qadam: ushbu hujjat HAR BIR post_register'ga yozgan harakatlarini
@@ -1022,14 +1030,11 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
 		// Sana şu paytgaça özgargan bölişi mumkin (O46): eski qaror bilan administrator yopgan davr oçilib ketardi.
-		if reopen, reopenPrev, err = lastClosing(ctx, tx, doc, id); err != nil {
+		if reopen, reopenPrev, err = unpostLock(ctx, tx, doc, id, cur); err != nil {
 			return err
 		}
 		if !reopen {
 			var periods []time.Time
-			if d, ok := documentDate(cur); ok {
-				periods = append(periods, d)
-			}
 			for _, tk := range byHash {
 				periods = append(periods, tk.period)
 			}
@@ -1047,9 +1052,6 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 				}
 			}
 		} else {
-			if err := reopenLock(tx); err != nil {
-				return err
-			}
 			if err := storage.ReopenPeriod(ctx, tx, id, reopenPrev); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): taqiqlaş sanasi qaytarilmadi: %w", doc.Name, id, err)
 			}

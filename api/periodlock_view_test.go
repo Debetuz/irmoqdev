@@ -37,5 +37,17 @@ func TestDocumentView_PeriodLock(t *testing.T) {
 		e.call("POST", "documents/Close/"+feb+"/post", map[string]any{}, 200)
 		want("boss", jan, "map[date:2026-02-28 role:false]")
 		want("boss", feb, "<nil>")
+
+		// Rol sanasi şu kunning özida: umumiy sana oçiladi, rolniki yöq - bekor qiliş rad etiladi (document.Unpost).
+		lock := func(date string, roles map[string]any) {
+			t.Helper()
+			e.call("PUT", "settings/lock-date", map[string]any{"date": date, "roles": roles}, 200)
+		}
+		lock("2026-02-28", map[string]any{"Oper": map[string]any{"kind": "date", "date": "2026-02-28"}})
+		want("boss", feb, "<nil>")
+		want("oper", feb, "map[date:2026-02-28 role:true]")
+		// Administrator sanani qölda oldinga surgan: hujjat endi bekor qilinmaydi.
+		lock("2026-03-10", map[string]any{})
+		want("boss", feb, "map[date:2026-03-10 role:false]")
 	})
 }
