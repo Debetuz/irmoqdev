@@ -104,7 +104,10 @@ function Get-IrmoqPlatform([string]$Root, [string]$Irmoq = "", [version]$MinVers
     }
     $cache = Join-Path $Root ".irmoq\platform"
     $cached = Get-ChildItem -Path $cache -Filter irmoq.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cached -and -not $Refresh -and (Get-IrmoqVersion $cached.FullName) -ge $MinVersion) { return $cached.FullName }
+    if ($cached -and -not $Refresh -and (Get-IrmoqVersion $cached.FullName) -ge $MinVersion) {
+        Write-Host "Using the IRMOQ platform downloaded earlier (.irmoq\platform). To get the latest release add -Refresh."
+        return $cached.FullName
+    }
     # Platform built from this repository earlier: reuse while the sources have the same version.
     $srcDir = Join-Path $Root ".irmoq\platform-src"
     $srcExe = Join-Path $srcDir "irmoq.exe"

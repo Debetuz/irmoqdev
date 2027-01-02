@@ -508,8 +508,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O183 (2027-01-02). Import: eksponentali son (`1.2E-2`) xom qiymatda aniq yoyiladi (matnda, float'siz); ekran matnidagi yaxlitlangan "1,23E+05" avvalgidek
   rad etiladi
 - [x] O184 (2027-01-02). `build-app.cmd -Overlay`: testlar naşr qatlami bilan yuradi, qatlamning öz testlari ham
-- [x] O185 (2027-01-02). `new-app.cmd`: sarlavhadagi `\\` va `$1` app.yaml'ga aynan tuşadi; xatoda yarimta papka qolmaydi, `-Force` eskisini yangisi tayyor
+- [x] O185 (2027-01-02). `new-app.cmd`: sarlavhadagi `\` va `$1` app.yaml'ga aynan tuşadi; xatoda yarimta papka qolmaydi, `-Force` eskisini yangisi tayyor
   bölgaç almaştiradi
+- [x] O186 (2027-01-02). `-Refresh` BUILD_APP.md da; keşdagi platforma işlatilganda skript uni qanday yangilaşni aytadi
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
