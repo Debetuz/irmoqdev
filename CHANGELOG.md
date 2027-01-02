@@ -84,6 +84,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Savdo'da bir xil artikulli ikkinçi tovar qabul qilinmaydi (O181).** Dökon API tovarni artikul böyiça topadi: ikkita bölsa boşqasi sotilib ketişi
   mumkin edi. Bazada takror artikul bölsa dastur işlayveradi, administratorga qaysilari takrorlangani körsatiladi, tuzatib qayta işga tuşirilgaç
   noyoblik yoqiladi. 1C'dan sinxronlaşda takror artikulli tovar ötkazib yuboriladi va hisobotda sababi yoziladi.
+- **"1904 sana tizimi" belgilangan Excel faylida sanalar töğri öqiladi (O182).** Bunday fayl odatda eski Mac Excel'da saqlanadi; import undagi
+  sanalarni 4 yil va 1 kun oldinga yozardi.
 
 ## 0.70.0 (2027-01-02)
 

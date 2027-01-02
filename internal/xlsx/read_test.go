@@ -83,3 +83,38 @@ func TestReadCSV(t *testing.T) {
 		t.Error("UTF-8 emas — xato kutilgandi")
 	}
 }
+
+// readSheet - bitta varaqli kitob: workbookPr va kataklar; B uslubi (s="1") - sana.
+func readSheet(t *testing.T, workbookPr, cells string) [][]string {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for n, body := range map[string]string{
+		"xl/workbook.xml":          `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` + workbookPr + `<sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+		"xl/styles.xml":            `<styleSheet><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>`,
+		"xl/worksheets/sheet1.xml": `<worksheet><sheetData><row r="1">` + cells + `</row></sheetData></worksheet>`,
+	} {
+		w, _ := zw.Create(n)
+		_, _ = w.Write([]byte(body))
+	}
+	_ = zw.Close()
+	rows, err := Read(buf.Bytes(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+// O182: "1904 sana tizimi" belgilangan kitobda (eski Mac Excel) sana raqami 1462 kunga kam.
+func TestRead_Date1904(t *testing.T) {
+	for pr, want := range map[string]string{
+		"":                              "2026-01-01",
+		`<workbookPr date1904="0"/>`:    "2026-01-01",
+		`<workbookPr date1904="1"/>`:    "2030-01-02",
+		`<workbookPr date1904="true"/>`: "2030-01-02",
+	} {
+		if got := readSheet(t, pr, `<c r="A1" s="1"><v>46023</v></c>`)[0][0]; got != want {
+			t.Errorf("%s: %s, kutilgan %s", pr, got, want)
+		}
+	}
+}

@@ -425,13 +425,15 @@ func ReadBlank(data []byte) (*Blank, error) {
 var errBlankLarge = errors.New("blank juda katta: birinçi varaqda kataklar yoki matn haddan taşqari köp")
 
 // date1904 - kitob sanalari 1904-yildan sanaladi (eski Mac Excel).
-func (b *tplBook) date1904() bool {
+func (b *tplBook) date1904() bool { return date1904(b.files["xl/workbook.xml"]) }
+
+func date1904(workbook []byte) bool {
 	var wb struct {
 		Pr struct {
 			On string `xml:"date1904,attr"`
 		} `xml:"workbookPr"`
 	}
-	return xml.Unmarshal(b.files["xl/workbook.xml"], &wb) == nil && xlTrue(wb.Pr.On)
+	return xml.Unmarshal(workbook, &wb) == nil && xlTrue(wb.Pr.On)
 }
 
 func sortedNotes(m map[string][]string) []string {

@@ -63,7 +63,15 @@ func Read(data []byte, maxRows int) ([][]string, error) {
 	if raw == nil {
 		return nil, fmt.Errorf("varaq topilmadi (%s)", sheetPath)
 	}
-	return parseSheet(raw, shared, dateStyles, maxRows)
+	wb, err := read("xl/workbook.xml")
+	if err != nil {
+		return nil, err
+	}
+	shift := 0.0
+	if date1904(wb) {
+		shift = days1904
+	}
+	return parseSheet(raw, shared, dateStyles, shift, maxRows)
 }
 
 func firstSheet(read func(string) ([]byte, error)) (string, error) {
@@ -185,7 +193,8 @@ func dateStyleSet(read func(string) ([]byte, error)) (map[int]bool, error) {
 	return out, nil
 }
 
-func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, maxRows int) ([][]string, error) {
+// parseSheet - dateShift: 1904 tizimidagi kitobda sana raqamiga qöşiladigan kunlar.
+func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, dateShift float64, maxRows int) ([][]string, error) {
 	var ws struct {
 		Rows []struct {
 			Cells []struct {
@@ -240,7 +249,7 @@ func parseSheet(raw []byte, shared []string, dateStyles map[int]bool, maxRows in
 				v = c.V
 				if (c.Type == "" || c.Type == "n") && dateStyles[c.Style] {
 					if f, err := strconv.ParseFloat(v, 64); err == nil {
-						v = excelDate(f)
+						v = excelDate(f + dateShift)
 					}
 				}
 			}
