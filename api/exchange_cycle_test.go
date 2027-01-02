@@ -1,10 +1,17 @@
 package api
 
 import (
+	"database/sql"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
+	"strings"
 	"testing"
+	"testing/fstest"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Bir bazada A guruhi B içiga, boşqasida B guruhi A içiga köçirilsa, almaşuvdan keyin aylana qolmaydi: ikkala baza bir xil
@@ -17,6 +24,9 @@ func TestSQLite_ExchangeGroupCycle(t *testing.T) {
 }
 
 func TestIntegration_ExchangeGroupCycle(t *testing.T) {
+	if os.Getenv("IRMOQ_TEST_DATABASE_URL") == "" { // iç testdan tuşgan Skip ota testni yiqitadi
+		t.Skip("IRMOQ_TEST_DATABASE_URL örnatilmagan")
+	}
 	reg := exchangeSchema(t)
 	runExchangeGroupCycle(t, func() (*httptest.Server, *httptest.Server) {
 		return testServerSQLiteReg(t, reg, nil, nil), testServerPostgresReg(t, reg, nil, nil)
@@ -76,5 +86,65 @@ func TestGroupCycles(t *testing.T) {
 	got := groupCycles(map[string]string{"a": "", "b": "a", "d": "c", "c": "e", "e": "d", "f": "c", "h": "h", "x": "yöq"})
 	if !slices.Equal(got, []string{"c", "h"}) {
 		t.Errorf("aylanalar: %v", got)
+	}
+}
+
+// Manbada turgan aylana böş bazaga birinçi almaşuvda ham tuşadi: avval xabar havola xatosi bilan rad etilardi (O205). Guruh
+// bölmagan özaro havola (analog) esa xato emas, u ösandayligiça qoladi.
+func TestSQLite_ExchangeCycleToEmpty(t *testing.T) {
+	runExchangeCycleToEmpty(t, func(reg *metadata.SchemaRegistry) *httptest.Server { return testServerSQLiteReg(t, reg, nil, nil) })
+}
+
+func TestIntegration_ExchangeCycleToEmpty(t *testing.T) {
+	runExchangeCycleToEmpty(t, func(reg *metadata.SchemaRegistry) *httptest.Server { return testServerPostgresReg(t, reg, nil, nil) })
+}
+
+func runExchangeCycleToEmpty(t *testing.T, branch func(*metadata.SchemaRegistry) *httptest.Server) {
+	reg, err := metadata.LoadFS(fstest.MapFS{
+		"items.yaml": &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nhierarchical: true\nattributes:\n  - {name: title, type: string, length: 50}\n" +
+			"  - {name: analog, type: ref, ref: Catalog.Items, optional: true}\n")},
+		"branches.yaml": &fstest.MapFile{Data: []byte("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Items]\n")},
+	}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var src *Server
+	hq, br := testServerSQLiteReg(t, reg, nil, func(s *Server) { src = s }), branch(reg)
+	H, B := hq.URL+"/api/v1", br.URL+"/api/v1"
+	exDo(t, "HQ", "PUT", H+"/exchange/Branches/self", map[string]any{"code": "HQ"})
+	exDo(t, "B1", "PUT", B+"/exchange/Branches/self", map[string]any{"code": "B1"})
+	exDo(t, "tugun", "PUT", H+"/exchange/Branches/nodes/B1", map[string]any{"url": br.URL}, 201)
+	exDo(t, "tugun", "PUT", B+"/exchange/Branches/nodes/HQ", map[string]any{}, 201)
+	add := func(body map[string]any) string {
+		return exDo(t, "yangi", "POST", H+"/catalogs/Items", body, 201)["id"].(string)
+	}
+	g1, g2 := add(map[string]any{"title": "G1", "is_group": true}), add(map[string]any{"title": "G2", "is_group": true})
+	db := src.Store.(interface{ DB() *sql.DB }).DB() // 0.70 gaça almaşuv qoldirgan aylana: API uni yaratmaydi
+	for id, parent := range map[string]string{g1: g2, g2: g1} {
+		if _, err := db.Exec("UPDATE catalog_items SET parent = ? WHERE id = ?", parent, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := add(map[string]any{"title": "A"})
+	b := add(map[string]any{"title": "B", "analog": a})
+	cur := exDo(t, "A", "GET", H+"/catalogs/Items/"+a, nil)
+	exDo(t, "A", "PUT", H+"/catalogs/Items/"+a, map[string]any{"version": cur["version"], "title": "A", "analog": b})
+
+	for range 2 { // ikkinçisida filialdagi yeçim markazga qaytadi
+		exDo(t, "almaşuv", "POST", H+"/exchange/Branches/nodes/B1/sync", map[string]any{})
+	}
+	for name, base := range map[string]string{"HQ": H, "B1": B} {
+		get := func(id, field string) any { return exDo(t, name, "GET", base+"/catalogs/Items/"+id, nil)[field] }
+		if top, in := get(g1, "parent"), get(g2, "parent"); top != nil || in != g1 {
+			t.Errorf("%s: G1 yuqorida, G2 uning içida kutilgan: %v, %v", name, top, in)
+		}
+		if x, y := get(a, "analog"), get(b, "analog"); x != b || y != a {
+			t.Errorf("%s: analoglar: %v, %v", name, x, y)
+		}
+	}
+	// Uçinçi almaşuvda yangi narsa yöq: havolani keyin yozgan qadam qaytma özgariş bölib aylanib yurmaydi.
+	res := exDo(t, "almaşuv", "POST", H+"/exchange/Branches/nodes/B1/sync", map[string]any{})
+	if s := fmt.Sprint(res); strings.Contains(s, "error:") {
+		t.Errorf("uçinçi almaşuv: %s", s)
 	}
 }

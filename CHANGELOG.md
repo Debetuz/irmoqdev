@@ -182,6 +182,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   versiyaga qaytilganda joriy foydalanuvçilar almaşib qolmaydi.
 - **Yopilgan davrdagi hujjat butunlay öçmaydi (O204).** Öçirişga belgilangan qoralama davr yopilgaç ham savatdan fayllari bilan öçib ketardi. Endi u
   sababi bilan qoladi, davr oçilgaç öçadi. Oçiq davrdagi hujjatlar avvalgidek öçadi.
+- **Bir-biriga havola qilgan elementlar yangi bazaga ham ötadi (O205).** Manbada guruhlar aylanasi yoki özaro havola (A tovarning analogi B, B niki A)
+  bölsa, böş bazaga almaşuv «notöğri havola» xatosi bilan töxtardi. Endi ular yoziladi, guruhlar aylanasi esa 0.70.0 dagidek oçiladi.
 
 ## 0.70.0 (2027-01-02)
 

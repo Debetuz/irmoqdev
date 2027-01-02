@@ -1385,7 +1385,7 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 				out = append(out, r)
 			}
 		}
-		if !progress { // halqa - qolganlari o'z tartibida (FK xatosi aniq xabar beradi)
+		if !progress { // halqa - qolganlari öz tartibida, ixtiyoriy havolasi keyin yoziladi (lateRefs)
 			for _, r := range rows {
 				if !placed[r.ID] {
 					placed[r.ID] = true
@@ -1649,6 +1649,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 			return tx.BulkInsert(ctx, table, []storage.Record{{Table: table, ID: id, Fields: fields}})
 		}
+		late := newLateRefs(catalogs, local)
 		for _, o := range catalogs {
 			table := postgres.CatalogTable(o.Object)
 			recs, err := rd.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
@@ -1656,7 +1657,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				err = errExchangeMoved
 			}
 			if err == nil {
-				err = put(table, o.ID, exchangeFields(o.Fields, "id", "version", "updated_at"), len(recs) > 0, compared[o.ID])
+				fields := exchangeFields(o.Fields, "id", "version", "updated_at")
+				late.hold(reg.Catalogs[o.Object], table, o.ID, fields, compared[o.ID]+1) // yangi yozuvda 1
+				err = put(table, o.ID, fields, len(recs) > 0, compared[o.ID])
 				if errors.Is(err, storage.ErrStaleState) {
 					err = errExchangeMoved
 				}
@@ -1665,6 +1668,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				return fmt.Errorf("Catalog.%s %s: %w", o.Object, o.ID, err)
 			}
 			res.Applied++
+		}
+		if err := late.write(ctx, tx); err != nil {
+			return err
 		}
 		var freed map[string]bool
 		if node.Restored {
