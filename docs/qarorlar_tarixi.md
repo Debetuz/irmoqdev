@@ -8052,6 +8052,9 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
   davr oçadi va odatdagi tiklaş tartibi işlaydi (`foreign`, `meet`).
 - **Aloqa uzilişi tiklaş deb olinmaydi.** Javobi yöqolgan xabar qayta yuborilsa, narigi baza birinçisining vaqtini aytadi, u röyxatda bor.
 - **Çegarasi.** Röyxatda köpi bilan 200 raqam, har birida 10 ta aniq vaqt (undan eskilari oraliqqa qöşiladi). Undan eskisi va eski platformadagi baza uçun oldingi qoida (faqat raqam) işlaydi.
+- **Oçilgan tugunning raqami tasdiq emas (`AckedStart`, O223).** Yangi tugunda `AckedUpto` jurnalning oxiriga qöyiladi, uni heç kim tasdiqlamagan.
+  Xabarda bu aytiladi: narigi baza undan "men orqada qolibman" degan xulosa qilmaydi va oldingi töliq xabarni hisobga olmaydi. Ikkinçisi
+  bölmasa, markaz töliq xabarni yubormay qöyar va tasdiqlanmagan özgariş yöqolardi (buni sinov körsatdi).
 - Rad etilgan: uzilgan xabarning `Before` çegarasini saqlab qoliş. Javobi yöqolgan oddiy xabar ham tiklaş deb olinar, har uzilişda baza
   töliq qayta almaşardi.
 - Test: `api/exchange_reused_test.go`.

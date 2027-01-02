@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -298,4 +299,49 @@ func TestExchange_SentBetweenClocks(t *testing.T) {
 	if len(n.Sent) != 1 || len(n.Sent[0].At) > exchangeTimesLimit {
 		t.Errorf("röyxat: %+v", n.Sent)
 	}
+}
+
+// Markaz filial tugunini qayta oçdi (jurnali filial olganidan oldinda) va töliq xabar yetib bormasidan nusxadan tiklandi. Filial sog'lom:
+// u markaz tasdiq olmagan raqam uçun tiklangan hisoblanmaydi.
+func TestExchange_NodeReopenedThenRestored(t *testing.T) {
+	for _, center := range []bool{false, true} {
+		for _, first := range []string{"HQ", "B1"} {
+			t.Run(fmt.Sprintf("markaz=%v/birinçi %s", center, first), func(t *testing.T) { nodeReopened(t, center, first == "HQ") })
+		}
+	}
+}
+
+func nodeReopened(t *testing.T, center, hqFirst bool) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		hq.ok("PUT", "exchange/Branches/self", map[string]any{"code": "HQ", "title": "", "center": center})
+		synced(hq, br)
+		id := hq.doc("CashIn", "3", twoJan2, true)
+		mine := br.doc("CashIn", "4", twoJan2, true)
+		hq.ok("DELETE", "exchange/Branches/nodes/B1", nil)
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"title": "B1"})
+		if err := hq.srv.Store.(storage.SettingsStore).SetSetting(t.Context(), storage.SettingRestored, "x"); err != nil {
+			t.Fatal(err)
+		}
+		if hqFirst {
+			send(hq, br)
+		}
+		for range 3 {
+			send(br, hq)
+			send(hq, br)
+		}
+		send(br, hq)
+		if n, err := br.srv.exchangeNode(t.Context(), "Branches", "HQ"); err != nil || n.Log != 0 {
+			t.Errorf("filial tiklangan deb olindi: %+v %v", n, err)
+		}
+		br.want("CashIn", id, "posted=true amount=3.00")
+		hq.want("CashIn", mine, "posted=true amount=4.00")
+		for _, e := range []*repostEnv{hq, br} {
+			if nodes, err := e.srv.exchangeNodes(t.Context()); err != nil || nodes["Branches"][0].Restored || nodes["Branches"][0].FullPending || nodes["Branches"][0].AckedStart {
+				t.Errorf("almaşuv tinmadi: %+v %v", nodes["Branches"][0], err)
+			}
+		}
+		if got := metCount(hq) + metCount(br); got != 0 {
+			t.Errorf("uçraşuv yozuvlari: %d", got)
+		}
+	})
 }

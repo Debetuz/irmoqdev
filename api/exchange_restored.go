@@ -35,10 +35,12 @@ import (
 
 // exPeer - yuboruvçining qabul qiluvçi haqidagi holati: xabarda (exMessage) va javobda (exResult) boradi.
 type exPeer struct {
-	After    *int64 `json:"after,omitempty"`    // qabul qiluvçi tasdiqlagan raqam: xabar şundan keyingisi; nil - eski platforma
-	Log      int64  `json:"log,omitempty"`      // yuboruvçi jurnalining davri
-	PeerLog  int64  `json:"peer_log,omitempty"` // yuboruvçi biladigan qabul qiluvçi davri: tasdiqlari şu davr raqamlari
-	Restored bool   `json:"restored,omitempty"` // yuboruvçi tiklangan, töliq xabar kutyapti
+	After *int64 `json:"after,omitempty"` // qabul qiluvçi tasdiqlagan raqam: xabar şundan keyingisi; nil - eski platforma
+	// AfterStart - After ni qabul qiluvçi tasdiqlamagan: u yuboruvçi tugunni oçgandagi jurnal oxiri.
+	AfterStart bool  `json:"after_start,omitempty"`
+	Log        int64 `json:"log,omitempty"`      // yuboruvçi jurnalining davri
+	PeerLog    int64 `json:"peer_log,omitempty"` // yuboruvçi biladigan qabul qiluvçi davri: tasdiqlari şu davr raqamlari
+	Restored   bool  `json:"restored,omitempty"` // yuboruvçi tiklangan, töliq xabar kutyapti
 	// ReceivedAt - yuboruvçi bizdan olgan oxirgi raqam (received) qaysi xabarimizdan: u tuzilgan payt, bizning soatimiz. nil - nomaʼlum.
 	ReceivedAt *time.Time `json:"received_at,omitempty"`
 }
@@ -108,7 +110,7 @@ func (n *exNode) foreign(received int64, at *time.Time) bool {
 
 func (n *exNode) peer() exPeer {
 	after := n.AckedUpto
-	return exPeer{After: &after, Log: n.Log, PeerLog: n.PeerLog, Restored: n.Restored, ReceivedAt: n.ReceivedAt}
+	return exPeer{After: &after, AfterStart: n.AckedStart, Log: n.Log, PeerLog: n.PeerLog, Restored: n.Restored, ReceivedAt: n.ReceivedAt}
 }
 
 // restored - şu baza eski nusxadan tiklangan: yangi jurnal davri, narigi bazadan töliq xabar kutiladi.
@@ -131,8 +133,9 @@ func (n *exNode) meet(x exPeer, received int64, part, first bool) (old bool) {
 	behind := false
 	if x.Log > n.PeerLog { // narigi baza tiklangan: biz olganimiz endi uning After raqamigaça
 		had := n.ReceivedUpto + n.Drift
-		behind = had > 0 && had < *x.After // u yuborib tasdiq olgani bizda yöq: biz ham eskiroq nusxadan
+		behind = had > 0 && had < *x.After && !x.AfterStart // u yuborib tasdiq olgani bizda yöq: biz ham eskiroq nusxadan
 		n.PeerLog, n.ReceivedUpto, n.ReceivedAt, n.Drift, n.FullPending = x.Log, *x.After, nil, had-*x.After, true
+		n.GotFull = n.GotFull && !x.AfterStart // tugun qayta oçilgan: oldingi töliq xabar hisobga ötmaydi, u yangisini yuborsin
 		// Uçraşuv yozuvlari ham ikki tomonga qaytadan: nusxada yöq bölişi mumkin, borini qabul qiluvçi id böyiça taşlaydi.
 		n.MetAcked, n.MetReceived = 0, 0
 	}

@@ -19,6 +19,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   olardi. Aloqa uzilsa, fayl bilan almaşilsa yoki ikkinçi server şu payt fayl tuzsa, narigi baza «bu raqamni olganman» der va özgariş heç kimga
   yetmay navbatdan öçardi; markazning tahriri filialniki bilan uçraşuv yozuvisiz almaşib ham ketardi. Endi narigi baza raqamni qaysi xabardan
   olganini ham aytadi. Almaşuvdagi hamma bazani yangilang: eski versiyali baza bilan avvalgi himoya işlaydi.
+- **Tugun qayta oçilib, baza darhol nusxadan tiklansa, narigi sog'lom baza tiklangan hisoblanmaydi (O223).** U hamma narsani qaytadan olardi.
 - **Almaşuvda jurnal javob bermay qolsa, keyingi sinxronlaş besh daqiqa kutmaydi (O215).** Yuboriş yiqilgandan keyin jurnal jim qolsa, «xabar yölda»
   belgisi olinmay qolardi. Ikki serverda esa birinçisining muvaffaqiyatli yakuni ikkinçisining «yuborilmadi» ogohlantirişini öçirib yuborardi.
 - **Almaşuv tugunini ikki server bir vaqtda qöşsa, yuborilganlar tarixi öçmaydi (O220).** Ikkinçi server birinçisining hozirgina oçgan tugunini

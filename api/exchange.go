@@ -94,8 +94,9 @@ type exNode struct {
 	URL          string     `json:"url,omitempty"`
 	User         string     `json:"user,omitempty"`
 	Password     string     `json:"password,omitempty"`
-	AckedUpto    int64      `json:"acked_upto"`    // tugun tasdiqlagan bizning seq
-	ReceivedUpto int64      `json:"received_upto"` // tugundan qabul qilingan uning seq'i
+	AckedUpto    int64      `json:"acked_upto"`            // tugun tasdiqlagan bizning seq
+	AckedStart   bool       `json:"acked_start,omitempty"` // AckedUpto hali tasdiq emas: tugun oçilgandagi jurnal oxiri
+	ReceivedUpto int64      `json:"received_upto"`         // tugundan qabul qilingan uning seq'i
 	SentUpto     int64      `json:"sent_upto"`
 	FullPending  bool       `json:"full_pending"` // birinchi (to'liq) yuborish hali tasdiqlanmagan
 	FullUpto     int64      `json:"full_upto"`
@@ -219,10 +220,11 @@ func (n *exNode) ack(received int64, gotFull bool) {
 	if x := n.inFlight(); received > n.SentUpto || x != nil && received > x.Before {
 		return
 	}
+	n.AckedStart = n.AckedStart && received <= n.AckedUpto // teng raqam tasdiq bölmasligi mumkin: taşlangan xabarda u AckedUpto ning özi
 	n.AckedUpto = max(n.AckedUpto, received)
 	n.Sent = slices.DeleteFunc(slices.Clone(n.Sent), func(x exSent) bool { return x.Upto <= n.AckedUpto })
 	if n.FullPending && gotFull && n.LastExport != nil && received >= n.FullUpto {
-		n.FullPending = false
+		n.FullPending, n.AckedStart = false, false
 	}
 }
 
@@ -734,7 +736,7 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 		n = &exNode{Code: code, FullPending: true}
 		if cl, err := s.changeLog(); err == nil {
 			if max, err := cl.MaxChangeSeq(ctx); err == nil {
-				n.AckedUpto = max
+				n.AckedUpto, n.AckedStart = max, true
 			}
 		}
 		edit(n)
