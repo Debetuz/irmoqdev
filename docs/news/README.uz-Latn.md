@@ -11,6 +11,18 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.74.1 (2027-01-02)
+
+Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
+
+- Savdo'da yangi kompyuterni bitta kod bilan ulaş işlaydi. Oldin dastur özi qöygan asosiy taşkilot va narx turi tufayli «bu bazada siz yozgan maʼlumot bor» deb rad etilardi. Endi ular serverdagisiga almaşadi
+- Skriptda sörov natijasining ustuni xato yozilsa, tekşiruv buni aytadi. Oldin qiymat böş qolib, natija notöğri çiqardi
+- Kelişilgan hujjatning vaqti sezilmas darajada özgartirilsa ham, eski kelişuv bilan ötib ketmaydi
+
+Kod bilan ulaş uçun ikkala kompyuterda ham 0.74.1 bölsin.
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.74.0 (2027-01-02)
 
 - Ikki kompyuterdagi baza bitta kod bilan ulanadi. Boş bazada «Kompyuter ulaş» ni bosib kod olasiz, ikkinçi kompyuterda «Boş bazaga ulaş» ga qöyasiz. Login, parol va sozlama yoziş şart emas. Kod bir marta va 24 soat işlaydi

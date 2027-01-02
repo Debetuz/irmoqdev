@@ -11,6 +11,18 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.74.1 (2027-01-02)
+
+This version has no new features, only fixes
+
+- In Savdo, connecting a new computer with one code now works. It used to be refused with "this base already has your records" because of the main organization and price type the program adds itself. They are now replaced with the server's
+- If a script misspells a query result column, the check now says so. The value used to stay empty and the result was wrong
+- Even a tiny change to the time in an approved document no longer passes with the old approval
+
+To connect with a code, both computers need version 0.74.1.
+
+Back up your database before updating.
+
 ## 0.74.0 (2027-01-02)
 
 - Databases on two computers are linked with a single code. In the main one choose "Connect a computer", then paste the code into "Connect to the main base" on the second computer. No login or password to type. The code works once, for 24 hours
