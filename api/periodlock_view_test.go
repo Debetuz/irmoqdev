@@ -49,5 +49,8 @@ func TestDocumentView_PeriodLock(t *testing.T) {
 		// Administrator sanani qölda oldinga surgan: hujjat endi bekor qilinmaydi.
 		lock("2026-03-10", map[string]any{})
 		want("boss", feb, "map[date:2026-03-10 role:false]")
+		// Rol sanasi undan ham keyin: foydalanuvçiga amaldagisi aytiladi.
+		lock("2026-03-10", map[string]any{"Oper": map[string]any{"kind": "date", "date": "2026-03-15"}})
+		want("oper", feb, "map[date:2026-03-15 role:true]")
 	})
 }

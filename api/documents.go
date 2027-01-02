@@ -630,7 +630,7 @@ func (s *Server) documentView(r *http.Request, doc *metadata.DocumentDef, id str
 	// Hujjat sanasi şu foydalanuvçi uçun yopilgan davrda (O195): {date - qaysi kungaça yopiq, role - rolining öz sanasimi}. Forma uni
 	// oçilişda aytadi, rad etiş esa avvalgidek yozuvda. Sozlama öqilmasa hujjat baribir köriladi: xatoni yozuv aytadi.
 	var pe *storage.PeriodLockedError
-	if errors.As(document.PeriodLock(r.Context(), s.Store, doc, id, header), &pe) {
+	if errors.As(document.PeriodLock(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id, header), &pe) {
 		out["period_lock"] = map[string]any{"date": pe.Lock.Format("2006-01-02"), "role": pe.Role != ""}
 	}
 	return out, nil

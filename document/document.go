@@ -502,16 +502,22 @@ func closedByOther(ctx context.Context, st any, doc *metadata.DocumentDef, id, d
 }
 
 // PeriodLock - hujjat taqiqlaş sanasi bilan yopiqmi (ctx dagi foydalanuvçi uçun): ötkazilgani - bekor qiliş bilan bir qarorda
-// (unpostLock), qoralama - sanasi böyiça. Yopiq bölsa storage.PeriodLockedError.
+// (unpostLock), qoralama - sanasi böyiça. Yopiq bölsa storage.PeriodLockedError, undagi sana - umumiy va rol sanasining
+// keyingisi. ctx - WithSchema bilan, Unpost dagidek.
 func PeriodLock(ctx context.Context, st any, doc *metadata.DocumentDef, id string, cur storage.Record) error {
-	if posted, _ := cur.Fields["posted"].(bool); posted {
-		_, _, err := unpostLock(ctx, st, doc, id, cur)
-		return err
-	}
+	var byDate error
 	if d, ok := documentDate(cur); ok {
-		return storage.CheckPeriodLock(ctx, st, d)
+		byDate = storage.CheckPeriodLock(ctx, st, d)
 	}
-	return nil
+	if posted, _ := cur.Fields["posted"].(bool); !posted {
+		return byDate
+	}
+	_, _, err := unpostLock(ctx, st, doc, id, cur)
+	var own, common *storage.PeriodLockedError
+	if errors.As(err, &own) && errors.As(byDate, &common) && common.Lock.After(own.Lock) {
+		return byDate
+	}
+	return err
 }
 
 // unpostLock - bekor qiliş taqiqlaş sanasiga qarşi emasmi. reopen - davr yopuvçi hujjat öz davrini qayta oçadi (lastClosing):
