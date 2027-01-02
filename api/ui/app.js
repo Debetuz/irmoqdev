@@ -13605,6 +13605,20 @@ async function fixedFilterBar(fields, filter) {
     h("a", { class: "btn small", href: location.hash.split("?")[0] }, t("list.fixed_filter_clear")));
 }
 
+// pageLoading (O180) - sahifa 300 ms da tayyor bölmasa tepada ingiçka yuklaniş çizig'i: eski sahifa turganida bosiş ötgani
+// bilinadi, odam qayta bosmaydi. Jonli yangilaşda (hold) çiqmaydi.
+let loadTimer = 0;
+function pageLoading(on) {
+  clearTimeout(loadTimer);
+  const show = (v) => {
+    const bar = document.getElementById("load-bar");
+    bar.setAttribute("aria-label", t("common.loading"));
+    bar.hidden = !v;
+    $main.setAttribute("aria-busy", String(v));
+  };
+  if (on) loadTimer = setTimeout(show, 300, true); else show(false);
+}
+
 async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (jonli yangilaş: foydalanuvçi yozyapti)
   const seq = ++state.renderSeq, hash = location.hash;
   const [kind, name, id, extra] = routeParts();
@@ -13622,6 +13636,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
     dropUserMessages("form-open");
   }
   moveUserMessages(!!id && !!pendingTabClose);
+  if (!hold) pageLoading(true);
 
   let view;
   let failed = false;
@@ -13686,6 +13701,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
     view = h("div", null, pageHead(t("common.error"), ""), errorBox(err));
   }
   if (seq !== state.renderSeq) return; // foydalanuvchi boshqa sahifaga o'tib ulgurdi
+  pageLoading(false);
   if (hold && hold()) { liveScheduleRefresh(hash); return; }
   if (!failed) { // 0.31: buyruqlar paneli (konfiguratsiyadagi command_panel)
     const pv = kind === "formpreview";

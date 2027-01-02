@@ -98,6 +98,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Telefon va tor oynada hujjat va röyxat darhol körinadi (O179).** Hujjat paneli bitta qatorga yiğiladi (holat, ötkaziş, saqlaş), qolgan amallar va
   tarix «Yana» tugmasida; röyxat otbori telefonda «Otbor» tugmasi ostida. Ilgari birinçi ekranni tugma va otbor egallab, hujjatning özi pastda
   qolardi.
+- **Sekin sahifada yuklaniş çizig'i çiqadi (O180).** Bölim bosilganda yangi sahifa 300 ms da tayyor bölmasa, ekran tepasida harakatlanuvçi çiziq
+  körinadi. Ilgari eski sahifa qimirlamay turar, odam bosiş ötmadi deb qayta bosardi.
 
 ## 0.70.0 (2027-01-02)
 
