@@ -770,8 +770,8 @@ Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
   provodka xatosi hisoblar rejasini köra oladigan foydalanuvçiga uning kodini aytadi.
 - [ ] O88. Past. (a) `irmoq check` taymersiz buyruq va `on_change` dagi `stop_timer()` ni ötkazib yuboradi, xato faqat işlaganda çiqadi;
   (b) Excel'da kasr xonasi 6 dan köp son töliq saqlanadi, lekin 6 xona bilan körinadi.
-- [ ] O111. Past. Formadan çiqişda «saqlanmagan özgariş bor» savoli formatlangan matn va rasm maydonini körmaydi: `formSnapshot`
-  (`api/ui/app.js`) faqat input, select va textarea qiymatini soliştiradi. Bunday maydon uçun `raw()` tayyor.
+- [x] O111 (2027-01-02). Past. Formadan çiqişda «saqlanmagan özgariş bor» savoli formatlangan matn va rasmni ham köradi (`formSnapshot`, `rawState`,
+  `api/ui/app.js`). Skript qöygani va qaytarilgani özgariş emas. Test: `TestUI_UnsavedRichTextAndImage`.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

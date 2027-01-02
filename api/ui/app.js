@@ -2205,6 +2205,7 @@ function buildInput(f, value, opts) {
     // B69: rasm - ko'rinish, yuklash, olib tashlash; qiymat - rasm identifikatori.
     let cur = value || "", turn = 0; // turn - qiymat necha marta almaşgani: keçikkan yuklaş keyingi tanlovni bosmaydi
     const view = h("div", { class: "img-field" });
+    view.rawState = () => cur;
     const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", hidden: true });
     const pick = h("button", { type: "button", class: "btn", disabled }, t("image.choose"));
     const clear = h("button", { type: "button", class: "btn", disabled }, "✕");
@@ -2244,6 +2245,7 @@ function buildInput(f, value, opts) {
       cmd("underline", h("u", null, "U"), t("rich.underline")), cmd("insertUnorderedList", "•", t("rich.ul")), cmd("insertOrderedList", "1.", t("rich.ol")));
     const el = h("div", { class: "rich-input" }, disabled ? null : bar, ed);
     const raw = () => (ed.textContent.trim() === "" ? "" : richHTML(ed));
+    ed.rawState = raw;
     let entered = raw(); // contenteditable "change" bermaydi: çiqişda matn almaşgan bölsa şu yerda beriladi (on_change)
     ed.addEventListener("focus", () => { entered = raw(); });
     ed.addEventListener("blur", () => { if (ed.isConnected && raw() !== entered) { entered = raw(); ed.dispatchEvent(new Event("change", { bubbles: true })); } });
@@ -13707,11 +13709,11 @@ let dirtyGuard = null;
 // Surat: element -> qiymat, sahifadagi tartibda. Bosqiç darhol yoziladi, formula hisoblanadi, .ref-text - havolaning nomi (qiymati
 // yonidagi yaşirin maydonda): bular saqlanmagan özgariş emas.
 function formSnapshot(root) {
-  return new Map([...root.querySelectorAll("input, select, textarea")]
+  return new Map([...root.querySelectorAll("input, select, textarea, .rich-edit, .img-field")]
     .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay, .stage-bar, [data-formula], .ref-text"))
     .map((e) => [e, inputState(e)]));
 }
-const inputState = (e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : halfDate(e) ? "\u0003" : e.value); // çala sana ham özgariş
+const inputState = (e) => (e.rawState ? e.rawState() : e.type === "checkbox" ? (e.checked ? "1" : "0") : halfDate(e) ? "\u0003" : e.value); // çala sana ham özgariş; rawState - formatlangan matn va rasm
 const TOUCHED = "\u0002"; // suratgaça foydalanuvçi özgartirgan: heç qaysi qiymatga teng emas
 function watchDirty(root) {
   const g = { root, snap: null, typed: new Set() };

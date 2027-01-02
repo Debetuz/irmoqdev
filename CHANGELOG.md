@@ -14,6 +14,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qilinadi. Test: `TestExchangeLink_AddedText`.
 - `irmoq check` ning çakana savdo maslahati har safar bir xil hujjat nomini körsatadi. Bir nechta hujjat kassaga öxşasa,
   nom har işga tuşirişda boşqa çiqardi.
+- **Formatlangan matn va rasm savolsiz yöqolmaydi (O111).** Hujjat yoki maʼlumotnomada faqat formatlangan matn yoki rasm özgartirilib, saqlamasdan çiqilsa,
+  dastur «saqlanmagan özgariş bor» demasdi. Endi söraydi. Test: `TestUI_UnsavedRichTextAndImage`.
 
 ## 0.74.1 (2027-01-02)
 
