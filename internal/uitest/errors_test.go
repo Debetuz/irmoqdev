@@ -401,7 +401,7 @@ func TestUI_ErrorPosAndRepost(t *testing.T) {
 	}
 	mk("CashIn", "1000", "2026-03-10T15:00:00Z")
 	mk("CashOut", "400", "2026-03-10T10:00:00Z")
-	p.open("/#/repost")
+	p.do(`location.hash = "#/repost"`) // töla savat bilan sahifani tark etiş söraladi (O151), ilova içida - yöq
 	p.fill("sana", `document.querySelector("main input[type=datetime-local]")`, "")
 	p.click("qayta ötkaziş", byText("main button", `t("repost.run")`))
 	p.until("late sababi", `document.querySelector("#repost-late .group-reason")?.textContent.includes("Asosiy bank hisobi") && document.querySelector("#repost-late details").textContent.includes("non_negative")`)

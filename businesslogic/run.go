@@ -448,11 +448,12 @@ func runScript(ctx context.Context, s *script, limit time.Duration) (*tengo.Comp
 	if err != nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
 		return nil, fmt.Errorf("skript %s ichida tugamadi (cheksiz tsikl bo'lishi mumkin): %w", limit, err)
 	}
+	err = s.explain(err)
 	var re *RejectError
 	if errors.As(err, &re) {
-		re.Message = re.In(ctx) // err.Error() (jurnal, fon işi tarixi) ham şu tilda
+		err = re.relabel(ctx, err)
 	}
-	return c, s.explain(err)
+	return c, err
 }
 
 // addConstantsGlobal — `constants` global'i (2026-12-01): o'zgarmas map, decimal

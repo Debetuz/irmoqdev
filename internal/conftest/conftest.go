@@ -196,6 +196,7 @@ type env struct {
 	client *http.Client
 	token  string // joriy foydalanuvchi ("" - ochiq rejim yoki administrator)
 	admin  string // test administratori tokeni (birinchi users.add dan keyin)
+	lang   string // xabarlar tili (Accept-Language), "" - dastur tili
 	users  map[string]bool
 	mu     sync.Mutex
 	now    *time.Time
@@ -280,6 +281,9 @@ func (e *env) call(method, path string, body any) (any, int, error) {
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if e.lang != "" {
+		req.Header.Set("Accept-Language", e.lang)
 	}
 	if e.token != "" {
 		req.Header.Set("Authorization", "Bearer "+e.token)

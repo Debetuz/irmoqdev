@@ -31,6 +31,7 @@ dasturga qöşmaydi.
 | `query(matn, parametrlar)` | sörov tili |
 | `api.get/post/put/delete(yöl, tana)` | istalgan API |
 | `users.add(nom, [rollar], {atributlar})`, `login(nom)`, `logout()` | rol va qator çeklovi tekşiruvi (`logout` - administratorga qaytadi) |
+| `lang("uz-Latn")` | köp tilli xabarlar (`reject({til: matn})`) qaysi tilda kelişi; `lang("")` - dastur tili |
 | `clock.set("2026-01-15T10:00:00Z")`, `clock.reset()` | "bugun" (operativ ötkaziş, qoldiq nazorati) |
 
 Tekşiruvlar: `assert.equal(a, b, izoh)`, `not_equal`, `is_true`, `is_false`, `ok(natija, izoh)` (xato qiymati yoki `false` - yiqiladi),

@@ -74,7 +74,7 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	body := errorBody{Error: info.visibleText(publicText(err, code), code), Code: code}
 	var rejected *businesslogic.RejectError
 	if errors.As(err, &rejected) {
-		body = errorBody{Error: rejected.In(viewerOf(w).context()), Code: code, Detail: body.Error}
+		body = errorBody{Error: rejected.In(viewerOf(w).context()), Code: code, Detail: rejected.Translate(viewerOf(w).context(), body.Error)}
 	}
 	var ee *editError
 	if errors.As(err, &ee) {

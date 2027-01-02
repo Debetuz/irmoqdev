@@ -25,6 +25,7 @@ import (
 //	query(matn, {parametr: qiymat}) -> qatorlar (so'rov tili)
 //	api.get(yo'l) / api.post(yo'l, tana) / api.put / api.delete - qolgan hamma narsa
 //	users.add(nom, [rollar], {atributlar}); login(nom); logout() - rol va qator cheklovlarini sinash
+//	lang("uz-Latn") - köp tilli xabar (reject({til: matn})) şu tilda keladi; böş bölsa dastur tili
 //	clock.set("2026-03-31T10:00:00Z") / clock.reset() - server vaqti (operativ o'tkazish va boshqalar)
 //	assert.equal(a, b[, nom]) / not_equal / true / false / ok(x) / fails(x, matn) / fail(nom)
 //	assert.role_can(rol, guruh, obyekt, amal) / role_cannot(...) - rol ta'rifi bo'yicha
@@ -64,6 +65,13 @@ func (e *env) globals() map[string]tengo.Object {
 		"login": fn("login", e.loginFn),
 		"logout": fn("logout", func(args ...tengo.Object) (tengo.Object, error) {
 			e.token = e.admin
+			return tengo.UndefinedValue, nil
+		}),
+		"lang": fn("lang", func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 1 {
+				return nil, tengo.ErrWrongNumArguments
+			}
+			e.lang, _ = tengo.ToString(args[0])
 			return tengo.UndefinedValue, nil
 		}),
 		"clock": &tengo.ImmutableMap{Value: map[string]tengo.Object{

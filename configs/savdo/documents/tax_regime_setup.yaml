@@ -39,9 +39,9 @@ script_inline: |
       {O: org, A: day_start(period), B: day_end(period), Id: document_id})
   if len(same) > 0 {
       n := query.run("SELECT d.number AS n FROM Document.TaxRegimeSetup AS d WHERE d.id = &Id", {Id: same[0].id})
-      reject("Bu taşkilotning " + fmt_date(period) + " sanasidagi soliq rejimi allaqaçon belgilangan: " + n[0].n + ". Rejimni şu hujjatda özgartiring yoki boşqa sana qöying")
+      reject(import("msg").regime_exists(fmt_date(period), n[0].n))
   }
   records.TaxRegimes.add({org: org, regime: header.regime})
   // Orqa sana: şu davrda ötkazilgan hujjatlar özi qayta hisoblanmaydi - neçta ekani aytiladi.
   n := orgs.posted_since(query, constants, org, period, header.regime, document_id)
-  if n > 0 { user_message("Şu sanadan boşlab ötkazilgan " + string(n) + " ta kirim va sotuv hujjati avvalgi hisobida qoldi. Yangi rejim ularga ham tegişli bölsa, hujjatlarni qayta ötkazing") }
+  if n > 0 { user_message(import("msg").regime_repost(n)) }

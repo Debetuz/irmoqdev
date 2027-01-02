@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -81,6 +82,9 @@ func runMessageLang(t *testing.T, ts *httptest.Server) {
 				t.Helper()
 				if want := word + " " + what; a.code != code || a.body["error"] != want {
 					t.Errorf("%s: %d %v, kutilgan %d %q", what, a.code, a.body["error"], code, want)
+				}
+				if d, ok := a.body["detail"].(string); ok && !strings.Contains(d, word+" "+what) {
+					t.Errorf("%s: texnik tafsilot boşqa tilda: %s", what, d)
 				}
 			}
 			note := func(what string, a answer) {

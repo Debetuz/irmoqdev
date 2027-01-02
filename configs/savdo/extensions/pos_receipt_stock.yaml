@@ -8,9 +8,9 @@ script_inline: |
   pricing := import("pricing")
   zero := decimal("0")
   customer := constants.retail_customer
-  if is_undefined(customer) || customer == "" { reject("Konstanta \"Chakana xaridor (kassa)\" to'ldirilmagan") }
+  if is_undefined(customer) || customer == "" { reject(import("msg").retail_customer_empty()) }
   t := query.run("SELECT t.warehouse AS w, t.warehouse.org AS org FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: header.terminal})
-  if len(t) == 0 { reject("Kassa topilmadi") }
+  if len(t) == 0 { reject(import("msg").pos_not_found()) }
   wh := t[0].w
   org := import("org").of(t[0].org, constants, reject)
   import("org").must_regime(query, constants, reject, org, period)
@@ -22,14 +22,14 @@ script_inline: |
       need[row.item] = need[row.item] + q
   }
   // Kassa çekida xarakteristika yöq (fiskal çekdan oldin modules/kassa_app.tengo ham tekşiradi).
-  for item, _ in import("variants").with_variants(query, constants, order) { reject(import("variants").name(query, item, "") + ": kassada xarakteristikali tovar hozirça sotilmaydi, \"Sotuv\" hujjatidan foydalaning") }
+  for item, _ in import("variants").with_variants(query, constants, order) { reject(import("msg").pos_variant(import("variants").name(query, item, ""))) }
   lots := {}
   for item in order {
       list := fifo.lots(balances.Batches.list({item: item, warehouse: wh}), org, undefined)
       others := zero
       for r in balances.Reserves.list({item: item, warehouse: wh}) { if r.org == org && is_undefined(r.variant) { others = others + r.quantity } }
       avail := fifo.available(list, zero) - others
-      if avail < need[item] { reject("Omborda yetarli emas: kerak " + string(need[item]) + ", bo'sh " + string(avail)) }
+      if avail < need[item] { reject(import("msg").no_free_stock(import("variants").name(query, item, ""), need[item], avail)) }
       lots[item] = list
   }
   for row in rows {

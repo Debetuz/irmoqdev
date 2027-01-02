@@ -38,7 +38,7 @@ type Problem struct {
 
 // testGlobals - `tests/*.tengo` skriptlarida körinadigan nomlar (internal/conftest).
 var testGlobals = []string{"assert", "catalogs", "documents", "registers", "info_registers", "reports", "processors",
-	"query", "api", "users", "login", "logout", "clock"}
+	"query", "api", "users", "login", "logout", "lang", "clock"}
 
 // Check - fsys dagi butun sxemani yuklaydi. only böş bölmasa skriptlar faqat şu fayllarda tekşiriladi (sxema
 // xatolari doim hammasi). Natija fayl va qator tartibida.

@@ -63,7 +63,7 @@ func runSavdoPacks(t *testing.T, ts *httptest.Server) {
 		t.Errorf("buyurtmaning qolgan qismi: %v", left)
 	}
 	resp2, b := doJSON(t, http.MethodPut, base+"/catalogs/ItemUnits/"+box, map[string]any{"owner": tea, "title": "Quti (12)", "ratio": "10", "version": 1})
-	if resp2.StatusCode < 400 || !strings.Contains(fmt.Sprint(b), "işlatilgan") {
+	if resp2.StatusCode < 400 || !strings.Contains(fmt.Sprint(b), "уже используется") {
 		t.Errorf("işlatilgan öram miqdori özgardi: %d %v", resp2.StatusCode, b)
 	}
 

@@ -1,5 +1,6 @@
 // Savdo 2.0: narx turlari - belgilaş hujjati, sana böyiça narx, hisoblanadigan tur, xaridor va şartnoma turi, kassa.
 // Işga tuşiriş: irmoq test -schema configs/savdo -run price_types
+lang("uz-Latn")
 const := func(values) { return api.put("/api/v1/constants", {values: values, version: int(api.get("/api/v1/constants").version)}) }
 form := func(doc, field, header, row, rows) {
 	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})

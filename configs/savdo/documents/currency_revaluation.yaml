@@ -79,4 +79,4 @@ script_inline: |
       fx(r.c, "settlements", d)
       n = n + 1
   }
-  if n == 0 { reject("Qayta baholaşga narsa yöq: valyutadagi qoldiqlar kurs bilan mos") }
+  if n == 0 { reject(import("msg").nothing_to_revalue()) }

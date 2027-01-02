@@ -1,5 +1,6 @@
 // Savdo 2.0: öramlar - 1 quti = 12 dona. Hujjatda miqdor va narx öramda, qoldiq va FIFO tannarx asosiy birlikda.
 // Işga tuşiriş: irmoq test -schema configs/savdo -run packs
+lang("uz-Latn")
 form := func(doc, field, header, row, rows) {
 	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
 }
@@ -89,7 +90,7 @@ rt := documents.CustomerReturn.create({customer: cp, warehouse: wh, sale: s}, {r
 assert.ok(documents.CustomerReturn.post(rt, "2026-03-05T09:00:00Z"), "1 quti qaytdi")
 assert.equal(stock(tea, wh), "90", "78 + 12")
 rt2 := documents.CustomerReturn.create({customer: cp, warehouse: wh, sale: s}, {rows: [{item: tea, quantity: "2", pack: box, price: "11500"}]})
-assert.fails(documents.CustomerReturn.post(rt2, "2026-03-05T10:00:00Z"), "ko'p", "sotilganidan köp qaytmaydi")
+assert.fails(documents.CustomerReturn.post(rt2, "2026-03-05T10:00:00Z"), "köp", "sotilganidan köp qaytmaydi")
 t := documents.Transfer.create({from_warehouse: wh, to_warehouse: wh2}, {rows: [{item: tea, quantity: "3", pack: box}]})
 assert.ok(documents.Transfer.post(t, "2026-03-06T09:00:00Z"), "3 quti köçirildi")
 assert.equal(stock(tea, wh2), "36", "dökonda 36 dona")

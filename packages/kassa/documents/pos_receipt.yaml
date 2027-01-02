@@ -111,16 +111,16 @@ script_inline: |
   // Kassa cheki: naqd pul kassaga, qaytarish mumkin bo'lgan miqdor. Ombor va foyda - dastur kengaytmasida.
   zero := decimal("0")
   total := zero
-  for r in rows {
+  for i, r in rows {
       q := decimal(r.quantity)
-      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if q <= zero { reject(import("kassa_msg").qty_row(i + 1)) }
       total = total + decimal(r.amount)
       movements.PosReturnable.add({movement_kind: "receipt", receipt: document_id, item: r.item, quantity: q})
   }
   cash := decimal(header.cash)
   card := decimal(header.card)
-  if cash < zero || card < zero { reject("To'lov summasi manfiy bo'lishi mumkin emas") }
-  if cash + card != total { reject("To'lovlar yig'indisi chek summasiga teng emas: " + string(cash + card) + " / " + string(total)) }
+  if cash < zero || card < zero { reject(import("kassa_msg").payment_negative()) }
+  if cash + card != total { reject(import("kassa_msg").payment_sum(cash + card, total)) }
   if cash > zero {
       movements.PosCash.add({movement_kind: "receipt", terminal: header.terminal, amount: cash})
   }

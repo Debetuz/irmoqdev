@@ -26,18 +26,18 @@ base := func(query, decimal, reject, rows) {
 	out := []
 	for row in rows {
 		q := decimal(row.quantity)
-		if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+		if q <= zero { reject(import("msg").qty_positive()) }
 		if !blank(row.pack) {
 			if is_undefined(packs[row.pack]) {
 				u := query.run("SELECT u.title AS title, u.ratio AS ratio, u.owner AS item FROM Catalog.ItemUnits AS u WHERE u.id = &Id", {Id: row.pack})
-				if len(u) == 0 { reject("Öram topilmadi") }
+				if len(u) == 0 { reject(import("msg").pack_not_found()) }
 				packs[row.pack] = u[0]
 			}
 			p := packs[row.pack]
-			if p.item != row.item { reject("\"" + p.title + "\" örami boşqa tovarga tegişli: qatorda öramni qayta tanlang") }
+			if p.item != row.item { reject(import("msg").pack_other_item(p.title)) }
 			exact := q * p.ratio
 			q = exact.round(3)
-			if q != exact || q <= zero { reject("\"" + p.title + "\" örami: miqdor asosiy birlikda 3 xonadan ortiq kasr böladi - " + string(exact)) }
+			if q != exact || q <= zero { reject(import("msg").pack_fraction(p.title, exact)) }
 		}
 		out = append(out, q)
 	}

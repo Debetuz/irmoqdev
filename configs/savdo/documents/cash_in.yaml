@@ -101,10 +101,10 @@ script_inline: |
   org := import("org").of(header.org, constants, reject)
   // Pul kirimi: hisobga pul tushadi; modda "hisob-kitob" bo'lsa kontragent qarzi kamayadi.
   amount := decimal(header.amount)
-  if amount <= decimal("0") { reject("Summa musbat bo'lishi kerak") }
+  if amount <= decimal("0") { reject(import("msg").amount_positive()) }
   items := query.run("SELECT f.kind AS kind FROM Catalog.CashFlowItems AS f WHERE f.id = &Id", {Id: header.flow_item})
-  if len(items) != 1 { reject("Modda topilmadi") }
-  if items[0].kind == "expense" { reject("Pul kirimida xarajat moddasini tanlab bo'lmaydi") }
+  if len(items) != 1 { reject(import("msg").cash_item_not_found()) }
+  if items[0].kind == "expense" { reject(import("msg").expense_in_receipt()) }
   // Valyuta hisobi (B58): summa hisob valyutasida, so'mdagi registrlarga kursda.
   cur := import("currency")
   ci := cur.account(query, decimal, header.cash_account, header.rate, period)

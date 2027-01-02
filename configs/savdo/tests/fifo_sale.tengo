@@ -1,5 +1,6 @@
 // Tovar kirimi va sotuvi: ombordagi qoldiq FIFO bo'yicha kamayadi, qoldiqdan ortiq sotib bo'lmaydi.
 // Ishga tushirish: irmoq test -schema configs/savdo -run fifo
+lang("uz-Latn")
 assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2020-01-01T00:00:00Z"), "soliq rejimi")   // Savdo 2.1: rejimsiz hujjat ötmaydi
 unit := catalogs.Units.create({title: "dona"})
 item := catalogs.Items.create({title: "Choynak", sku: "T-1", unit: unit})

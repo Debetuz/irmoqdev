@@ -8,7 +8,7 @@ lib := import("irmoq")
 of := func(value, constants, reject) {
 	if !is_undefined(value) && value != "" { return value }
 	m := constants.main_organization
-	if is_undefined(m) || m == "" { reject("Taşkilot tanlanmagan: hujjatda yoki \"Asosiy taşkilot\" konstantasida körsating") }
+	if is_undefined(m) || m == "" { reject(import("msg").org_missing()) }
 	return m
 }
 
@@ -29,22 +29,22 @@ regime := func(query, constants, org, at) {
 	return r[0].regime
 }
 
-// no_regime - rejim belgilanmagan bölsa nima qiliş kerakligi (matn), aks holda "".
+// no_regime - rejim belgilanmagan bölsa nima qiliş kerakligi ({til: matn}, modules/msg.tengo), aks holda "".
 no_regime := func(query, constants, org, at) {
 	if !is_undefined(regime(query, constants, org, at)) { return "" }
 	id := org
 	if is_undefined(id) || id == "" { id = constants.main_organization }
 	name := ""
-	later := ""
+	first := ""
 	if !is_undefined(id) && id != "" {
 		o := query.run("SELECT o.title AS t FROM Catalog.Organizations AS o WHERE o.id = &Id", {Id: id})
-		if len(o) > 0 { name = "\"" + o[0].t + "\" uçun " }
+		if len(o) > 0 { name = o[0].t }
 		f := query.run("SELECT MIN(r.period) AS p FROM InfoRegister.TaxRegimes AS r WHERE r.org = &Id", {Id: id})
-		if len(f) > 0 && !is_undefined(f[0].p) { later = " (hozirgi birinçi yozuv " + lib.fmt_date(f[0].p, "DD.MM.YYYY hh:mm") + " dan boşlanadi)" }
+		if len(f) > 0 && !is_undefined(f[0].p) { first = lib.fmt_date(f[0].p, "DD.MM.YYYY hh:mm") }
 	}
 	day := ""
-	if !is_undefined(at) && at != "" { day = lib.fmt_date(at) + " sanasida " }
-	return name + day + "soliq rejimi belgilanmagan. \"Sozlamalar\" bölimidagi \"Soliq rejimini belgilaş\" hujjatini kiriting: rejim va u kuçga kirgan sana" + later
+	if !is_undefined(at) && at != "" { day = lib.fmt_date(at) }
+	return import("msg").no_regime(name, day, first)
 }
 
 // must_regime - ötkaziş uçun: rejim belgilanmagan bölsa hujjat rad etiladi.

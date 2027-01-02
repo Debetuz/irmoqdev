@@ -78,14 +78,14 @@ form_commands:
   - name: change_percent
     synonyms: {ru: "Изменить на процент", uz-Cyrl: "Фоизга ўзгартириш", uz-Latn: "Foizga özgartiriş", en: "Change by percent"}
     script: |
-      if is_undefined(header.percent) || header.percent == "" { reject("\"Özgariş foizi\" ni kiriting (masalan 5 yoki -10)") }
+      if is_undefined(header.percent) || header.percent == "" { reject(import("msg").percent_missing()) }
       set_rows("rows", import("pricing").setup_percent(query, constants, decimal, header.price_type, section_rows("rows"), "old_price", decimal(header.percent)))
   - name: from_purchase
     synonyms: {ru: "От цены закупки + процент", uz-Cyrl: "Кирим нархи + фоиз", uz-Latn: "Kirim narxi + foiz", en: "Purchase price + percent"}
     script: |
       p := header.percent
       if is_undefined(p) || p == "" { p = constants.retail_markup }
-      if is_undefined(p) { reject("\"Özgariş foizi\" ni kiriting") }
+      if is_undefined(p) { reject(import("msg").percent_missing()) }
       set_rows("rows", import("pricing").setup_percent(query, constants, decimal, header.price_type, section_rows("rows"), "cost", decimal(p)))
 based_on:
   - source: Purchase
@@ -106,18 +106,18 @@ based_on:
 script_inline: |
   type := header.price_type
   if is_undefined(type) || type == "" { type = constants.main_price_type }
-  if is_undefined(type) || type == "" { reject("Narx turi tanlanmagan: hujjatda yoki \"Asosiy narx turi\" konstantasida körsating") }
+  if is_undefined(type) || type == "" { reject(import("msg").price_type_missing()) }
   t := query.run("SELECT t.title AS title, t.base AS base FROM Catalog.PriceTypes AS t WHERE t.id = &Id", {Id: type})
-  if len(t) == 0 { reject("Narx turi topilmadi") }
-  if !is_undefined(t[0].base) && t[0].base != "" { reject("\"" + t[0].title + "\" narxi boşqa turdan hisoblanadi, uni qölda belgilab bölmaydi") }
-  if len(rows) == 0 { reject("Narxlar jadvali böş") }
+  if len(t) == 0 { reject(import("msg").price_type_not_found()) }
+  if !is_undefined(t[0].base) && t[0].base != "" { reject(import("msg").price_calculated(t[0].title)) }
+  if len(rows) == 0 { reject(import("msg").prices_empty()) }
   seen := {}
   for row in rows {
       price := decimal(row.price)
-      if price < decimal("0") { reject("Narx manfiy bölmaydi") }
+      if price < decimal("0") { reject(import("msg").price_negative()) }
       if !is_undefined(seen[row.item]) {
           i := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: row.item})
-          reject("Tovar jadvalda ikki marta: " + i[0].t)
+          reject(import("msg").item_twice(i[0].t))
       }
       seen[row.item] = true
       records.Prices.add({price_type: type, item: row.item, price: price})

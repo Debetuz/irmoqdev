@@ -1,5 +1,6 @@
 // Savdo 2.0: bitta bazada ikki taşkilot - qoldiq, FIFO tannarxi, kassa, qarz va soliq rejimi alohida; taşkilot
 // körsatilmagan hujjat - asosiy taşkilotniki. Işga tuşiriş: irmoq test -schema configs/savdo -run organizations
+lang("uz-Latn")
 main := api.get("/api/v1/constants").values.main_organization
 assert.ok(main, "migratsiya asosiy taşkilotni yaratgan")
 second := catalogs.Organizations.create({title: "Ikkinçi MChJ", tin: "301234567"})

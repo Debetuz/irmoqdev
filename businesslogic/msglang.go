@@ -76,6 +76,29 @@ func langText(v tengo.Object) (string, map[string]string, error) {
 	return pickLang(out, "", ""), out, nil
 }
 
+// relabel - rad etiş xatosini ctx dagi tilga ötkazadi: err.Error() jurnal va fon işi tarixiga ham tuşadi.
+func (e *RejectError) relabel(ctx context.Context, err error) error {
+	text := e.Translate(ctx, err.Error())
+	if e.Message = e.In(ctx); text == err.Error() {
+		return err
+	}
+	return &relabeled{text, err}
+}
+
+// Translate - xato zanjiri matnidagi xabarni ctx dagi tilga almaştiradi: Tengo zanjirni xato çiqqan payt, til hali
+// maʼlum bölmaganda yozadi.
+func (e *RejectError) Translate(ctx context.Context, chain string) string {
+	return strings.ReplaceAll(chain, e.Message, e.In(ctx))
+}
+
+type relabeled struct {
+	text string
+	err  error
+}
+
+func (e *relabeled) Error() string { return e.text }
+func (e *relabeled) Unwrap() error { return e.err }
+
 // pickLang - aniq til (uz-Latn-UZ -> uz-Latn -> uz), keyin şu tilning boşqa yozuvi (uz-Latn -> uz-Cyrl), keyin asosiy til,
 // oxirida alifbo böyiça birinçisi.
 func pickLang(m map[string]string, lang, main string) string {

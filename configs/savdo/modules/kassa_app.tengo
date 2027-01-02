@@ -42,10 +42,10 @@ check := func(ctx) {
 	query := ctx.query
 	zero := ctx.decimal("0")
 	t := query.run("SELECT t.warehouse AS w FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: ctx.object.terminal})
-	if len(t) == 0 { return "Kassa topilmadi" }
+	if len(t) == 0 { return import("msg").pos_not_found() }
 	wh := t[0].w
 	org := pos_org(ctx)
-	if is_undefined(org) { return "Konstanta \"Asosiy taşkilot\" töldirilmagan" }
+	if is_undefined(org) { return import("msg").main_org_empty() }
 	need := {}
 	order := []
 	for r in ctx.rows {
@@ -55,7 +55,7 @@ check := func(ctx) {
 	varied := import("variants").with_variants(query, ctx.constants, order)
 	for item in order {
 		if is_undefined(varied[item]) { continue }
-		return import("variants").name(query, item, "") + ": kassada xarakteristikali tovar hozirça sotilmaydi, \"Sotuv\" hujjatidan foydalaning"
+		return import("msg").pos_variant(import("variants").name(query, item, ""))
 	}
 	free := {}
 	for item in order { free[item] = zero }
@@ -75,10 +75,7 @@ GROUP BY x.item`, args) {
 	for item in order {
 		have := free[item]
 		if have < need[item] {
-			title := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
-			name := item
-			if len(title) > 0 { name = title[0].t }
-			return "Omborda yetarli emas: " + name + " - kerak " + string(need[item]) + ", bo'sh " + string(have)
+			return import("msg").no_free_stock(import("variants").name(query, item, ""), need[item], have)
 		}
 	}
 	return ""

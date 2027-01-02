@@ -136,13 +136,13 @@ func runSavdoBatch(t *testing.T, ts *httptest.Server, count *atomic.Int64) {
 	pos := func(i int, qty string) any { return m{"item": item[i], "quantity": qty, "price": "100"} }
 	one := queries(func() { check(http.StatusOK, pos(4, "1")) })
 	three := queries(func() { check(http.StatusOK, pos(4, "10"), pos(1, "1"), pos(3, "10")) })
-	if got := check(http.StatusUnprocessableEntity, pos(4, "6"), pos(1, "1"), pos(4, "5"), pos(0, "1")); !strings.Contains(got, "T04 - kerak 11, bo'sh 10") {
+	if got := check(http.StatusUnprocessableEntity, pos(4, "6"), pos(1, "1"), pos(4, "5"), pos(0, "1")); !strings.Contains(got, "T04 - нужно 11, свободно 10") {
 		t.Errorf("ikki qatorga bölingan tovar: %s", got)
 	}
-	if got := check(http.StatusUnprocessableEntity, pos(1, "2"), pos(0, "1")); !strings.Contains(got, "T01 - kerak 2, bo'sh 1") {
+	if got := check(http.StatusUnprocessableEntity, pos(1, "2"), pos(0, "1")); !strings.Contains(got, "T01 - нужно 2, свободно 1") {
 		t.Errorf("band qoldiq: %s", got)
 	}
-	if got := check(http.StatusUnprocessableEntity, pos(0, "1")); !strings.Contains(got, "T00 - kerak 1, bo'sh 0") {
+	if got := check(http.StatusUnprocessableEntity, pos(0, "1")); !strings.Contains(got, "T00 - нужно 1, свободно 0") {
 		t.Errorf("qoldiği yöq tovar: %s", got)
 	}
 

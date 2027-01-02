@@ -55,14 +55,14 @@ script_inline: |
   // Ko'chirish: partiyalar o'z sanasi va tannarxi bilan boshqa omborga o'tadi (FIFO saqlanadi).
   fifo := import("fifo")
   zero := decimal("0")
-  if header.from_warehouse == header.to_warehouse { reject("Bir omborning o'ziga ko'chirib bo'lmaydi") }
+  if header.from_warehouse == header.to_warehouse { reject(import("msg").same_warehouse()) }
   base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
   lines := import("variants").lines(query, constants, reject, rows, undefined)
   lots := {}
   for g in import("variants").total(lines, base) {
       list := fifo.lots(balances.Batches.list({item: g.item, warehouse: header.from_warehouse}), org, g.variant)
       if fifo.available(list, zero) < g.quantity {
-          reject("Omborda yetarli emas: " + import("variants").name(query, g.item, g.variant) + " — kerak " + string(g.quantity) + ", bor " + string(fifo.available(list, zero)))
+          reject(import("msg").no_stock(import("variants").name(query, g.item, g.variant), g.quantity, fifo.available(list, zero)))
       }
       lots[g.key] = list
   }

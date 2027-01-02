@@ -1,0 +1,50 @@
+// Xabarlar foydalanuvçi tilida (IRMOQ 0.71, modules/msg.tengo): har tilda öz matni; tilsiz sörovda dastur tili (rusça).
+contains := import("text").contains
+says := func(res, l, want) { assert.fails(res, want, l) }
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Ombor"})
+cp := catalogs.Counterparties.create({title: "Mijoz"})
+cup := catalogs.Items.create({title: "Choynak", sku: "C1", unit: unit, ikpu: "01234567890123456", package_code: "1"})
+main := api.get("/api/v1/constants").values.main_organization
+sale := func(qty) { return documents.Sale.create({customer: cp, warehouse: wh, date: "2026-03-03T09:00:00Z"}, {rows: [{item: cup, quantity: qty, price: "0", amount: "0"}]}) }
+
+// Rejim belgilanmagan: bölaklar (taşkilot, sana, birinçi yozuv) har tilda öz örnida.
+org := catalogs.Organizations.get(main).title
+bad := documents.Purchase.create({supplier: cp, warehouse: wh}, {rows: [{item: cup, quantity: "1", price: "1", amount: "1"}]})
+for l, want in {
+	ru: "Не задан налоговый режим для \"" + org + "\" на 01.03.2026. Введите документ \"Установка налогового режима\"",
+	"uz-Cyrl": "\"" + org + "\" учун 01.03.2026 санасида солиқ режими белгиланмаган. \"Созламалар\" бўлимидаги",
+	"uz-Latn": "\"" + org + "\" uçun 01.03.2026 sanasida soliq rejimi belgilanmagan. \"Sozlamalar\" bölimidagi",
+	en: "The tax regime is not set for \"" + org + "\" on 01.03.2026. Enter a \"Tax regime setup\" document"
+} {
+	lang(l)
+	says(documents.Purchase.post(bad, "2026-03-01T09:00:00Z"), l, want)
+}
+lang("")
+assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2026-06-01T00:00:00Z"), "soliq rejimi")
+says(documents.Purchase.post(bad, "2026-03-01T09:00:00Z"), "tilsiz - rusça", "(первая запись действует с 01.06.2026 00:00)")
+assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2020-01-01T00:00:00Z"), "soliq rejimi")
+
+// Sotuv va kassa (paket xabari va dasturning öz tekşiruvi).
+assert.ok(documents.Purchase.post(bad, "2026-03-01T09:00:00Z"), "kirim")
+shop := catalogs.PosTerminals.create({title: "Kassa", warehouse: wh, provider: "test", company_name: "Savdo", company_inn: "123456789"})
+receipt := func(qty, cash) { return documents.PosReceipt.create({terminal: shop, date: "2026-03-03T10:00:00Z", cash: cash, card: "0"}, {rows: [{item: cup, quantity: qty, price: "10", amount: string(int(qty) * 10)}]}) }
+fiscalize := func(id) { return api.post("/api/v1/documents/PosReceipt/" + id + "/external/prepare", {}) }
+for l, want in {
+	ru: ["Недостаточно на складе: Choynak - нужно 4, свободно 1 (в резерве по другим заказам: 0)", "Сумма оплат не равна сумме чека: 5 / 10", "Недостаточно на складе: Choynak - нужно 4, свободно 1"],
+	"uz-Cyrl": ["Омборда етарли эмас: Choynak - керак 4, бўш 1 (бошқа буюртмалар резерви: 0)", "Тўловлар йиғиндиси чек суммасига тенг эмас: 5 / 10", "Омборда етарли эмас: Choynak - керак 4, бўш 1"],
+	"uz-Latn": ["Omborda yetarli emas: Choynak - kerak 4, böş 1 (boşqa buyurtmalar rezervi: 0)", "Tölovlar yiğindisi çek summasiga teng emas: 5 / 10", "Omborda yetarli emas: Choynak - kerak 4, böş 1"],
+	en: ["Not enough in stock: Choynak - needed 4, free 1 (reserved by other orders: 0)", "The payments do not add up to the receipt total: 5 / 10", "Not enough in stock: Choynak - needed 4, free 1"]
+} {
+	lang(l)
+	says(documents.Sale.post(sale("4"), "2026-03-03T09:00:00Z"), l, want[0])
+	says(fiscalize(receipt("1", "5")), l, want[1])
+	says(fiscalize(receipt("4", "40")), l, want[2])
+}
+
+// Formadagi eslatma (user_message) ham.
+for l, want in {ru: "Товаров без цены в выбранном виде: 1", "uz-Cyrl": "нархи йўқ товарлар: 1 та", "uz-Latn": "narxi yöq tovarlar: 1 ta", en: "Items without a price of the selected type: 1"} {
+	lang(l)
+	f := api.post("/api/v1/documents/Sale/on-change", {field: "price_type", header: {warehouse: wh, price_type: ""}, sections: {rows: [{item: catalogs.Items.create({title: "Narxsiz " + l, sku: l, unit: unit}), quantity: "1"}]}})
+	assert.ok(len(f.messages) == 1 && contains(f.messages[0], want), l + ": " + string(f))
+}

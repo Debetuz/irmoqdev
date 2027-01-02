@@ -102,10 +102,10 @@ script_inline: |
   // Pul chiqimi: hisobdan pul chiqadi; modda "hisob-kitob" bo'lsa qarzimiz kamayadi.
   // Operativ o'tkazishda (sana bugun) hisob qoldig'i tekshiriladi.
   amount := decimal(header.amount)
-  if amount <= decimal("0") { reject("Summa musbat bo'lishi kerak") }
+  if amount <= decimal("0") { reject(import("msg").amount_positive()) }
   items := query.run("SELECT f.kind AS kind FROM Catalog.CashFlowItems AS f WHERE f.id = &Id", {Id: header.flow_item})
-  if len(items) != 1 { reject("Modda topilmadi") }
-  if items[0].kind == "income" { reject("Pul chiqimida daromad moddasini tanlab bo'lmaydi") }
+  if len(items) != 1 { reject(import("msg").cash_item_not_found()) }
+  if items[0].kind == "income" { reject(import("msg").income_in_payment()) }
   // Valyuta hisobi (B58): summa hisob valyutasida; çiqimning so'mdagi qiymati - hisobdagi o'rtaça kursda emas, hujjat
   // kursida (farq oy oxiridagi qayta baholaşda kurs farqiga tuşadi).
   cur := import("currency")
@@ -116,12 +116,12 @@ script_inline: |
       if ci.foreign {
           bal := balances.CurrencyCash.get({org: org, cash_account: header.cash_account, currency: ci.currency})
           if bal.amount_cur < amount {
-              reject("Hisobda pul yetarli emas: bor " + string(bal.amount_cur) + " " + ci.code + ", kerak " + string(amount))
+              reject(import("msg").no_money(string(bal.amount_cur) + " " + ci.code, amount))
           }
       } else {
           bal := balances.Cash.get({org: org, cash_account: header.cash_account})
           if bal.amount < amount {
-              reject("Hisobda pul yetarli emas: bor " + string(bal.amount) + ", kerak " + string(amount))
+              reject(import("msg").no_money(bal.amount, amount))
           }
       }
   }

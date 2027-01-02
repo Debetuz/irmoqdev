@@ -84,7 +84,7 @@ func runSavdoReports(t *testing.T, ts *httptest.Server) {
 	}
 	// Summa miqdor x narxga teng emas — rad.
 	bad := doc("Sale", map[string]any{"customer": cus, "warehouse": wh}, "1", "125.00", "130.00")
-	if code, b := post("Sale", bad, thisMonth); code != http.StatusUnprocessableEntity || !strings.Contains(b["error"].(string), "summa") {
+	if code, b := post("Sale", bad, thisMonth); code != http.StatusUnprocessableEntity || !strings.Contains(b["error"].(string), "Сумма в строке") {
 		t.Errorf("noto'g'ri summa: 422 kutilgandi, %d %v", code, b)
 	}
 	cin := mustCreate(t, ts, "CashIn", map[string]any{"cash_account": kassa, "counterparty": cus, "flow_item": fromCus, "amount": "300.00"})

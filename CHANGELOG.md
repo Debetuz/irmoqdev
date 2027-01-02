@@ -53,6 +53,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Skript xabari foydalanuvçi tilida (O168).** `reject`, `user_message` va `ask` matn örniga `{ru: "...", "uz-Cyrl": "...", en: "..."}` jadvalini ham
   oladi: har kim xabarni interfeys tilida köradi. Oddiy matnli eski konfiguratsiyalar avvalgidek işlaydi. `irmoq check` bitta tilda qolgan xabarlarni
   aytadi.
+- **Savdo 2.1.4: hamma xabar 4 tilda.** Hujjat rad etilganda va formada çiqadigan 75 ta xabar, kassa paketi (1.3.0) xabarlari ham foydalanuvçi tilida:
+  rusça, özbekça (kirill, lotin) va inglizça. Kassada qoldiq yetmasa tovar nomi ham aytiladi. Xabardagi bölim, hujjat va tugma nomlari ekrandagidek.
+  `irmoq test` da `lang("uz-Latn")` xabar tilini tanlaydi. Bular IRMOQ 0.71 ni talab qiladi: relizda Savdo va kassa `min_platform` i 0.71 ga
+  köpariladi, buni test eslatadi
 
 ## 0.70.0 (2027-01-02)
 

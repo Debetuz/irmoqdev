@@ -156,10 +156,10 @@ script_inline: |
       qty := base[i]
       res := zero
       if !is_undefined(row.reserve) && row.reserve != "" { res = decimal(row.reserve) }
-      if res < zero || res > decimal(row.quantity) { reject("Rezerv 0 dan miqdorgacha bo'lishi kerak") }
+      if res < zero || res > decimal(row.quantity) { reject(import("msg").reserve_range()) }
       res = (res * units.ratio(query, decimal, row.pack)).round(3)
       amount := (decimal(row.quantity) * decimal(row.price)).round(2)
-      if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
+      if decimal(row.amount) != amount { reject(import("msg").line_amount(row.amount, amount)) }
       movements.OrdersToShip.add({movement_kind: "receipt", customer_order: document_id, item: row.item, variant: lines[i].variant, quantity: qty, amount: amount})
       if res > zero {
           reserve_lines = append(reserve_lines, lines[i])
@@ -172,7 +172,7 @@ script_inline: |
       for r in balances.Reserves.list({item: g.item, warehouse: header.warehouse}) { if r.org == org && r.variant == g.variant { reserved = reserved + r.quantity } }
       free := stock - reserved
       if g.quantity > free {
-          reject("Rezerv uchun bo'sh qoldiq yetarli emas: " + import("variants").name(query, g.item, g.variant) + " — kerak " + string(g.quantity) + ", bo'sh " + string(free))
+          reject(import("msg").no_reserve(import("variants").name(query, g.item, g.variant), g.quantity, free))
       }
       movements.Reserves.add({movement_kind: "receipt", org: org, item: g.item, variant: g.variant, warehouse: header.warehouse, customer_order: document_id, quantity: g.quantity})
   }

@@ -1,5 +1,6 @@
 // Savdo 2.1: soliq rejimi sana böyiça. Hujjat öz sanasidagi rejimda hisoblanadi, rejim keyin almaşsa ham eski hujjat
 // qayta ötkazilganda tannarxi, QQSi va tuşumi özgarmaydi. Işga tuşiriş: irmoq test -schema configs/savdo -run tax_regime
+lang("uz-Latn")
 form := func(doc, field, header, row, rows) {
 	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
 }

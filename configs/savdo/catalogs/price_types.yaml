@@ -31,13 +31,13 @@ before_write: |
   zero := decimal("0")
   has_base := !is_undefined(object.base) && object.base != ""
   if has_base {
-      if !is_new && object.base == id { reject("Narx turi özidan hisoblanmaydi") }
+      if !is_new && object.base == id { reject(import("msg").price_type_self()) }
       b := query.run("SELECT t.base AS base FROM Catalog.PriceTypes AS t WHERE t.id = &Id", {Id: object.base})
-      if len(b) > 0 && !is_undefined(b[0].base) && b[0].base != "" { reject("Asos sifatida özi hisoblanadigan tur tanlangan: qölda belgilanadigan narx turini tanlang") }
+      if len(b) > 0 && !is_undefined(b[0].base) && b[0].base != "" { reject(import("msg").price_type_chain()) }
       if !is_new {
-          if len(query.run("SELECT t.id AS id FROM Catalog.PriceTypes AS t WHERE t.base = &Id LIMIT 1", {Id: id})) > 0 { reject("Bu turdan boşqa narx turlari hisoblanadi - uni hisoblanadigan qilib bölmaydi") }
-          if id == constants.main_price_type { reject("Asosiy narx turi hisoblanadigan bölmaydi") }
+          if len(query.run("SELECT t.id AS id FROM Catalog.PriceTypes AS t WHERE t.base = &Id LIMIT 1", {Id: id})) > 0 { reject(import("msg").price_type_is_base()) }
+          if id == constants.main_price_type { reject(import("msg").price_type_main()) }
       }
-      if !is_undefined(object.percent) && object.percent <= decimal("-100") { reject("Çegirma 100% dan kam bölişi kerak") }
+      if !is_undefined(object.percent) && object.percent <= decimal("-100") { reject(import("msg").discount_limit()) }
   }
-  if !is_undefined(object.round_to) && object.round_to < zero { reject("Yaxlitlaş manfiy bölmaydi") }
+  if !is_undefined(object.round_to) && object.round_to < zero { reject(import("msg").round_negative()) }

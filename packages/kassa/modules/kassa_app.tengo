@@ -14,7 +14,7 @@ vat_percent := func(ctx) {
 	return ctx.item_vat_rate
 }
 
-// check(ctx) - fiskal chekdan oldingi qo'shimcha tekshiruv: "" - hammasi joyida, matn - rad etish sababi.
+// check(ctx) - fiskal chekdan oldingi qo'shimcha tekshiruv: "" - hammasi joyida, matn yoki {til: matn} - rad etish sababi.
 // ctx {query, decimal, constants, op ("sale" | "refund" | "close_shift"), object, rows, doc, id}.
 check := func(ctx) {
 	return ""

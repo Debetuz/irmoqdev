@@ -112,7 +112,7 @@ func runSavdoMoney(t *testing.T, ts *httptest.Server) {
 	now := time.Now().Format("2006-01-02T15:04:05") + "Z"
 	tooMuch := cash("CashOut", kassa, supplier, toSupplier, "700.00")
 	code, body := post("CashOut", tooMuch, now)
-	if code != http.StatusUnprocessableEntity || !strings.Contains(body["error"].(string), "yetarli emas") {
+	if code != http.StatusUnprocessableEntity || !strings.Contains(body["error"].(string), "Недостаточно") {
 		t.Fatalf("ortiqcha to'lov: 422 kutilgandi, %d %v", code, body)
 	}
 	// 400 to'lov ta'minotchiga -> qarzimiz -600, kassada 200.

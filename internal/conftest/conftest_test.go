@@ -195,3 +195,24 @@ func TestRun_Overlay(t *testing.T) {
 		t.Fatalf("qatlamsiz faqat asos testi kutilgan: %v %+v", err, res)
 	}
 }
+
+// lang(til): köp tilli xabar şu tilda keladi, qöyilmasa - dastur tilida (rusça).
+func TestRun_MessageLanguage(t *testing.T) {
+	dir := copySchema(t, map[string]string{"messages": `
+assert.fails(processors.Say.run({}), "по-русски", "til qöyilmagan")
+lang("en")
+assert.fails(processors.Say.run({}), "in English", "inglizça")
+lang("")
+assert.fails(processors.Say.run({}), "по-русски", "qaytarildi")`})
+	yaml := "kind: processor\nname: Say\nscript_inline: |\n  reject({ru: \"по-русски\", en: \"in English\"})\n"
+	if err := os.WriteFile(filepath.Join(dir, "say.yaml"), []byte(yaml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(context.Background(), Options{SchemaDir: dir, Run: regexp.MustCompile("^messages$")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 || !res[0].Passed() || len(res[0].Checks) != 3 {
+		t.Fatalf("natija: %+v", res)
+	}
+}
