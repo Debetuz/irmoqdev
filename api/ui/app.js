@@ -3983,9 +3983,12 @@ function attachmentsPanel(kind, name, id, readOnly, onCount, keep) {
   {
     const listEl = h("div", { class: "table-wrap" });
     const slot = h("div");
+    let turn = 0;
     const refresh = async () => {
+      const my = ++turn; // jonli hodisa va öz amalimiz ketma-ket çaqirsa, keçikkan eski javob yangisini bosmasin
       let files = [];
-      try { files = await api("GET", base); } catch (err) { setError(slot, err); return; }
+      try { files = await api("GET", base); } catch (err) { if (my === turn) setError(slot, err); return; }
+      if (my !== turn) return;
       onCount(files.length);
       listEl.replaceChildren(files.length ? h("table", { class: "grid" },
         h("thead", null, h("tr", null, h("th", null, t("files.name")), h("th", { class: "num" }, t("files.size")), h("th", null, t("files.added")), h("th", null, ""))),
@@ -4012,7 +4015,7 @@ function attachmentsPanel(kind, name, id, readOnly, onCount, keep) {
       act(slot, [up], async () => {
         const fd = new FormData();
         fd.append("file", f, f.name);
-        const headers = {};
+        const headers = { "X-Irmoq-Client": CLIENT_ID };
         const token = localStorage.getItem("irmoq_token");
         if (token) headers["Authorization"] = "Bearer " + token;
         const resp = await fetch(base, { method: "POST", body: fd, headers });
@@ -4029,6 +4032,8 @@ function attachmentsPanel(kind, name, id, readOnly, onCount, keep) {
       slot,
       listEl,
       readOnly ? null : h("div", { class: "form-actions" }, fileInp, up, h("span", { class: "muted small" }, t("files.limit"))));
+    // Fayl boşqa oynada özgardi (liveDispatch). id bölmasa - qator çeklovi bor foydalanuvçi: qaysi obyektligi aytilmaydi.
+    el.addEventListener("irmoq-files", ({ detail: ev }) => { if (ev.kind + "s" === kind && ev.object === name && (!ev.id || ev.id === id)) refresh(); });
     return { el, refresh };
   }
 }
@@ -14488,6 +14493,10 @@ function liveDispatch(type, ev) {
     return;
   }
   if (type !== "change" || (ev.client && ev.client === CLIENT_ID)) return;
+  if (ev.action === "files") { // yozuvning özi özgarmagan: forma eskirmaydi, faqat fayllar röyxati
+    for (const el of document.querySelectorAll(".attachments")) el.dispatchEvent(new CustomEvent("irmoq-files", { detail: ev }));
+    return;
+  }
   const [kind, name, id] = routeParts();
   const routes = LIVE_ROUTES[ev.kind] || [];
   if (kind === "journal" && ev.kind === "document") {

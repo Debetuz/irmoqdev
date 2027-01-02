@@ -302,3 +302,50 @@ type idemStepStore struct {
 	*stepStore
 	storage.IdempotencyStore
 }
+
+// Fayl qöşilsa yoki öçirilsa boşqa oynalarga hodisa boradi: u yerdagi fayllar röyxati eskirib qolmasin.
+func TestSQLite_FileEvents(t *testing.T) {
+	runFileEvents(t, testServerSQLiteReg(t, liveSchema(t), nil, nil))
+}
+
+func TestIntegration_FileEvents(t *testing.T) {
+	runFileEvents(t, testServerPostgresReg(t, liveSchema(t), nil, nil))
+}
+
+func runFileEvents(t *testing.T, ts *httptest.Server) {
+	good := postClient(t, ts.URL+"/api/v1/catalogs/Goods", "", map[string]any{"title": "Qalam"})["id"]
+	for _, c := range []struct {
+		kind, object string
+		body         map[string]any
+	}{
+		{"catalog", "Goods", map[string]any{"title": "Daftar"}},
+		{"document", "Receipt", map[string]any{"header": map[string]any{"good": good}, "sections": map[string]any{}}},
+	} {
+		url := ts.URL + "/api/v1/" + c.kind + "s/" + c.object
+		id := postClient(t, url, "", c.body)["id"].(string)
+		url += "/" + id + "/attachments"
+		ch, closeFn := sseOpen(t, ts.URL, "")
+		defer closeFn()
+		files := func(what string) {
+			t.Helper()
+			ev := sseNext(t, ch)
+			if ev.Type != "change" || ev.Data["kind"] != c.kind || ev.Data["object"] != c.object || ev.Data["id"] != id || ev.Data["action"] != "files" {
+				t.Errorf("%s, %s: %v", c.object, what, ev)
+			}
+		}
+		code, a := uploadAs(t, url, "", "asos.txt", []byte("x"))
+		if code != http.StatusCreated {
+			t.Fatalf("%s, fayl: %d %v", c.object, code, a)
+		}
+		files("qöşildi")
+		if resp, b := doJSON(t, "DELETE", url+"/"+a["id"].(string), nil); resp.StatusCode/100 != 2 {
+			t.Fatalf("%s, öçiriş: %d %v", c.object, resp.StatusCode, b)
+		}
+		files("öçirildi")
+		if resp, b := doJSON(t, "DELETE", url+"/"+a["id"].(string), nil); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s, yöq faylni öçiriş: %d %v", c.object, resp.StatusCode, b)
+		}
+		sseNone(t, ch)
+		closeFn()
+	}
+}

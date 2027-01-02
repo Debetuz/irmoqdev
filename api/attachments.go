@@ -188,13 +188,18 @@ func (s *Server) changeAttachment(r *http.Request, as storage.AttachmentStore, o
 	if del {
 		action = "file_delete"
 	}
-	if kind := map[string]string{metadata.PermCatalogs: "catalog", metadata.PermDocuments: "document"}[o.group]; kind != "" { // topşiriqda tarix yöq
+	kind := map[string]string{metadata.PermCatalogs: "catalog", metadata.PermDocuments: "document", metadata.PermTasks: "task"}[o.group]
+	if kind != "task" { // topşiriqda tarix yöq
 		if err := eventInTx(ctx, tx, storage.ObjectEvent{Kind: kind, Object: o.object, ObjectID: o.id, Action: action, User: storage.AuditUser(ctx),
 			Detail: fmt.Sprintf("%s (sha256 %.12s)", a.FileName, a.SHA256), Scope: s.scopeOf(o.group, o.object, row)}); err != nil {
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.publishChange(kind, o.object, o.id, "files", clientOf(r)) // boşqa oynadagi fayllar röyxati
+	return nil
 }
 
 // attachmentAllowed - hujjat faylini özgartiriş qoidasi (loyiha qarori, 2027-01-02): fayl buxgalteriya hujjatining asosi, şuning

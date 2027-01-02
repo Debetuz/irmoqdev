@@ -42,6 +42,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Yarim kelgan sörov jimgina bajarilmaydi** (O231). JSON qiymatidan keyin ortiqça maʼlumot bölsa - 400, tana çegaradan oşsa - 413. Ilgari server
   boşidagi bölagini bajarib, davomini taşlab ketardi: diagramma prevyusi 256 KB dan keyingisini kesardi, konfiguratsiya versiyasi uzun yoki buzuq izoh bilan
   izohsiz saqlanardi.
+- **Biriktirilgan fayllar röyxati boşqa oynada ham yangilanadi** (O232). Fayl qöşilsa yoki öçirilsa, şu yozuv oçiq turgan boşqa oynalar röyxatni özi qayta
+  öqiydi. Ilgari u yerda eski röyxat turardi.
 
 ## 0.72.0 (2027-01-02)
 
