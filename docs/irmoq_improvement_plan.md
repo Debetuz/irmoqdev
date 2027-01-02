@@ -630,8 +630,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
 - [ ] O154. Örtaça. `[Opus 5.6, high]` Telegram tokeni, poçta paroli, almaşuv va SI kalitlari bazada oçiq matnda turadi: baza nusxasini olgan odam
   ularni öqiydi. Telefon roboti sirlari kabi `internal/vault` orqali şifrlansin. Eski oçiq qiymat birinçi saqlaşda yoki işga tuşişda şifrlanadi,
   kalit yöqolsa oyna "qayta kiriting" deydi. Zaxiradan boşqa kompyuterga tiklaş va xizmat hisobi ostida işlaş alohida sinalsin.
-- [ ] O155. Past. `[Sonnet 5.6, medium]` `internal/llm/gemini.go` sarfga faqat `candidatesTokenCount` ni qöşadi, Gemini öylaş tokenlarini
-  (`thoughtsTokenCount`) alohida beradi va ular ham pullik: körsatilgan sarf haqiqiysidan kam. `internal/llm/live.go` da töğri hisoblangan.
+- [x] O155 (2027-01-02). Past. Gemini öylaş tokenlari (`thoughtsTokenCount`) ham çiqiş sarfiga qöşiladi (`internal/llm/gemini.go`).
+  Test: `TestGemini_ToolLoopAndAttachments`.
 - [x] O208 (2027-01-02). Örtaça. `[Opus 5.6, high]` Windows xizmatiga ötganda sirlar kaliti ham ötadi, oçilmay qolgan kalit fayli yangilanadi.
   Bajarildi: `vault.Share`, `vault.Renew`, `internal/winsvc` (`giveKey`, `takeKey`), `phoneLost`. Testlar: `TestVaultRenew`, `TestVaultService`,
   `TestServiceKey`, `TestPhoneAPI_KeyFile`, haqiqiy xizmatda - `TestRealService` (faqat CI).

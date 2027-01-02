@@ -42,6 +42,7 @@ type gmResponse struct {
 	UsageMetadata struct {
 		PromptTokenCount     int64 `json:"promptTokenCount"`
 		CandidatesTokenCount int64 `json:"candidatesTokenCount"`
+		ThoughtsTokenCount   int64 `json:"thoughtsTokenCount"` // öylaş alohida keladi, lekin çiqiş narxida hisoblanadi
 	} `json:"usageMetadata"`
 	Error *struct {
 		Message string `json:"message"`
@@ -101,7 +102,7 @@ func (c *geminiClient) Run(ctx context.Context, req Request) (*Result, error) {
 			return nil, err
 		}
 		res.InputTokens += resp.UsageMetadata.PromptTokenCount
-		res.OutputTokens += resp.UsageMetadata.CandidatesTokenCount
+		res.OutputTokens += resp.UsageMetadata.CandidatesTokenCount + resp.UsageMetadata.ThoughtsTokenCount
 		if len(resp.Candidates) == 0 {
 			if resp.PromptFeedback != nil && resp.PromptFeedback.BlockReason != "" {
 				return nil, &Error{Kind: "refusal", Message: "model bu so'rovga javob berishni rad etdi (" + resp.PromptFeedback.BlockReason + ")"}

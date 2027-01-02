@@ -26,7 +26,7 @@ func TestGemini_ToolLoopAndAttachments(t *testing.T) {
 		bodies = append(bodies, b)
 		w.Header().Set("Content-Type", "application/json")
 		if len(bodies) == 1 {
-			_, _ = w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"o'ylayman","thought":true},{"functionCall":{"name":"lookup","args":{"q":"narx"}},"thoughtSignature":"SIG1"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3}}`))
+			_, _ = w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"o'ylayman","thought":true},{"functionCall":{"name":"lookup","args":{"q":"narx"}},"thoughtSignature":"SIG1"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":3,"thoughtsTokenCount":50}}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"Javob: natija"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":20,"candidatesTokenCount":4}}`))
@@ -42,7 +42,7 @@ func TestGemini_ToolLoopAndAttachments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Text != "Javob: natija" || len(calls) != 1 || calls[0] != "narx" || res.InputTokens != 30 || len(res.Steps) != 1 {
+	if res.Text != "Javob: natija" || len(calls) != 1 || calls[0] != "narx" || res.InputTokens != 30 || res.OutputTokens != 57 || len(res.Steps) != 1 {
 		t.Fatalf("natija: %+v %v", res, calls)
 	}
 	first, _ := json.Marshal(bodies[0])
