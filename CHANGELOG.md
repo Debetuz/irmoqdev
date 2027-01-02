@@ -79,6 +79,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   özingiz sozlagan bölsangiz, hammasi siz tanlagandek qoladi; "Röyxat sozlamasi" oynasida böş ustun yonida şunday deb yoziladi.
 - **Qorong'i mavzuda bosma şakl öqiladi (O177).** Jadval sarlavhasi va jami qatori qora fonda qora edi, hisobot esa qog'ozga oq matn bilan çiqardi.
   Endi bosma varaq ham, çop etiladigan har sahifa ham yorug' ranglarda; Windows qorong'i rejimda bölsa ham.
+- **Kassir ekrani menyuda (O178).** "Kassa (çakana)" bölimida birinçi band - "Kassir ekrani". Oldin unga faqat çeklar röyxatidagi tugmadan ötilardi,
+  "+ Çek" esa oddiy hujjat formasini oçardi. `pos:` li hujjat turgan har bölimda şunday, çek yaratiş huquqi yöq foydalanuvçiga körinmaydi.
 
 ## 0.70.0 (2027-01-02)
 

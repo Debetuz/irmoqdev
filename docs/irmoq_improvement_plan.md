@@ -502,6 +502,7 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O176 (2027-01-02). Hujjat röyxati: hamma qatorda böş ixtiyoriy ustunlar (şartnoma, buyurtma) körsatilmaydi, hujjat summasi ixtiyoriy havolalardan oldin
   turadi; foydalanuvçi sozlagan röyxatga tegmaydi
 - [x] O177 (2027-01-02). Bosma şakl va qog'ozga çiqariladigan sahifalar (hisobot ham) mavzudan qat'i nazar yorug' ranglarda
+- [x] O178 (2027-01-02). Kassir ekrani bölim menyusida birinçi band: `pos:` li hujjat turgan har bölimda, yozuv yaratiş huquqi bölsa
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

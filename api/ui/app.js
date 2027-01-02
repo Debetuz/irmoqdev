@@ -11873,6 +11873,7 @@ function pickSubsystem(kind, name) {
   if (!(state.meta.subsystems || []).length) return;
   if (!kind) { state.sub = ""; return; }
   if (SETTINGS_ROUTES.has(kind)) { state.sub = SETTINGS_SUB; return; }
+  if (kind === "pos") kind = "document"; // kassir ekrani - şu hujjat bölimida (O178)
   if (!KIND_GROUP[kind]) return; // print, turnover ...
   const subs = visibleSubsystems();
   const has = (s) => s.dashboard === name && kind === "dashboard" || s.groups.some((g) => g.items.some((it) => it.kind === kind && it.name === name))
@@ -12738,11 +12739,17 @@ function buildNav() {
   $tabs.hidden = false;
   sysWrap.hidden = false;
 
+  // Kassir ekrani (O178): `pos:` li hujjat turgan bölimda tepada. Sotuvçi kun böyi şu ekranda işlaydi.
+  const posLinks = (items) => {
+    const docs = (state.meta.documents || []).filter((d) => d.pos && d.can_write !== false && d.can_create !== false && items.some((it) => it.kind === "document" && it.name === d.name));
+    return docs.map((d) => h("a", { href: objHref("pos", d.name), "data-key": `pos/${d.name}`, class: "nav-important" }, icon("cash"),
+      h("span", null, docs.length > 1 ? `${t("pos.open_screen")}: ${lbl(d)}` : t("pos.open_screen"))));
+  };
   if (!(state.meta.subsystems || []).length) {
     // Tekis menyu (podsistemasiz sxemalar): obyekt guruhlari va oxirida o'rnatilgan "Настройки".
     document.body.classList.remove("with-subsystems");
     document.getElementById("sys-menu").replaceChildren(...systemLinks(), langMenuBlock());
-    const links = [];
+    const links = posLinks((state.meta.documents || []).map((d) => ({ kind: "document", name: d.name })));
     for (const [group, kind, title] of GROUPS) {
       if (!state.meta[group].length) continue;
       links.push(h("div", { class: "nav-group" }, t(title)));
@@ -12798,6 +12805,7 @@ function buildNav() {
     const block2 = flat ? flatBlock : block;
     const hidden = new Set(s.hide_create || []);
     const out = [];
+    out.push(...posLinks(s.groups.flatMap((g) => g.items)));
     if (s.dashboard) out.push(h("a", { href: objHref("dashboard", s.dashboard), "data-key": `dashboard/${s.dashboard}` }, icon("grid"), h("span", null, objLabel("dashboard", s.dashboard))));
     const imp = new Set((s.important || []).map((it) => `${it.kind}/${it.name}`));
     const role = (it) => (imp.has(`${it.kind}/${it.name}`) ? "main" : NAV_ROLE[it.kind] || "main");

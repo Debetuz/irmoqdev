@@ -364,3 +364,25 @@ func TestUI_ConstantsUnsaved(t *testing.T) {
 	p.until("söraldi, sahifa joyida", `window.asked.length === 1 && location.hash === "#/constants" && `+in+`.value === "7"`)
 	p.confirmed("form.unsaved")
 }
+
+// O178: kassir ekrani bölim menyusida birinçi band va menyudan oçiladi; boşqa bölimda yöq.
+func TestUI_PosInMenu(t *testing.T) {
+	a, _ := savdoApp(t)
+	p := savdoPage(t, a)
+	p.open("/#/")
+	const pos = `document.querySelector('.nav-popover [data-key="pos/PosReceipt"]')`
+	p.until("menyu", `document.querySelector('#nav [data-sub="Retail"]')`)
+	p.click("kassa bölimi", `document.querySelector('#nav [data-sub="Retail"]')`)
+	p.until("bölim oçildi", `document.querySelector(".nav-popover .nav-pop-cols a")`)
+	if got := p.str(`document.querySelector(".nav-popover .nav-pop-cols a").getAttribute("href")`); got != "#/pos/PosReceipt" {
+		t.Errorf("bölimning birinçi havolasi: %s", got)
+	}
+	p.click("kassir ekrani", pos)
+	p.until("ekran oçildi", `document.querySelector(".pos-search")`)
+	p.click("savdo bölimi", `document.querySelector('#nav a.nav-section:not([data-sub="Retail"])')`)
+	p.until("boşqa bölim", `document.querySelector(".nav-popover .nav-pop-cols a") && !`+pos)
+
+	// Yon menyu (ui.nav_style: popover emas): kassir ekranida öz bölimi oçiq va band belgilangan.
+	p.do(`state.meta.ui = { ...state.meta.ui, nav_style: "" }; state.sub = ""; render()`)
+	p.until("yon menyuda belgilangan", `document.querySelector('#nav .nav-section-body a')?.dataset.key === "pos/PosReceipt" && document.querySelector('#nav [data-key="pos/PosReceipt"].active')`)
+}
