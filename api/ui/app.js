@@ -95,7 +95,9 @@ async function initI18n() {
 // lbl — metadata obyektining ko'rinadigan nomi ({name, synonyms, title?}):
 // tanlangan til -> en -> title -> identifikator (2026-09-19, `synonyms:`).
 // Identifikator faqat zaxira: kod, YAML va API doim identifikator bilan ishlaydi.
-function lbl(o, lang = i18n.lang) {
+function lbl(o) { return lblIn(o, i18n.lang); }
+// lblIn - nom berilgan tilda. Alohida funksiya: names.map(lbl) ikkinçi argument qilib tartib raqamini uzatadi.
+function lblIn(o, lang) {
   if (!o) return "";
   const sy = o.synonyms;
   return (sy && (sy[lang] || sy.en)) || o.title || o.name;
@@ -13443,7 +13445,7 @@ function tabRelabel(x) {
   }
   const fresh = id === "new" && { catalog: "catalog.new_item", document: "doc.new_title", task: "task.new" }[kind];
   if (fresh) return t(fresh, { name: lbl(obj) });
-  const was = lbl(obj, x.g), old = String(x.l || "");
+  const was = lblIn(obj, x.g), old = String(x.l || "");
   return old.startsWith(was) ? lbl(obj) + old.slice(was.length) : old;
 }
 // rememberPageTab - joriy sahifani ro'yxatga qo'shadi/yangilaydi; ro'yxatni qaytaradi.
