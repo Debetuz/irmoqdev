@@ -101,6 +101,11 @@ type Server struct {
 	TelegramHTTP *http.Client
 	tgInit       sync.Once
 	tgSt         *tgState
+	// SecretFile - bazadagi sirlar şifrlanadigan kalit fayli (O148, internal/vault); böş - foydalanuvçi papkasidagisi.
+	SecretFile string
+	PhoneAI    string // ovozli SI manzili; böş - odatdagi (testlar soxta server beradi)
+	phoneInit  sync.Once
+	phoneSt    *phoneState // telefon roboti (phone.go)
 	// aiActionMu - SI amallarini tasdiqlash ketma-ketligi (2026-12-08, ai_actions.go): bitta amal ikki marta bajarilmasin.
 	aiActionMu sync.Mutex
 
@@ -335,6 +340,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/telegram/link-code", s.withAuth(s.handleTGLinkCode))
 	mux.HandleFunc("GET /api/v1/telegram/me", s.withAuth(s.handleTGMe))
 	mux.HandleFunc("POST /api/v1/telegram/me/link-code", s.withAuth(s.handleTGMeLinkCode))
+	mux.HandleFunc("GET /api/v1/phone/lines", s.withAuth(s.handlePhoneLines)) // O148: telefon roboti (phone_api.go)
+	mux.HandleFunc("PUT /api/v1/phone/lines/{name}", s.withAuth(s.handlePhoneLinePut))
+	mux.HandleFunc("POST /api/v1/phone/lines/{name}/test", s.withAuth(s.handlePhoneTest))
+	mux.HandleFunc("GET /api/v1/phone/lines/{name}/talk", s.withAuth(s.handlePhoneTalk))
+	mux.HandleFunc("GET /api/v1/phone/calls", s.withAuth(s.handlePhoneCalls))
+	mux.HandleFunc("GET /api/v1/phone/calls/{id}", s.withAuth(s.handlePhoneCall))
 	mux.HandleFunc("GET /api/v1/bi/datasets", s.withAuth(s.handleBIDatasets)) // 0.30 BI-0 (bi.go)
 	mux.HandleFunc("GET /api/v1/bi/datasets/{name}", s.withAuth(s.handleBIDataset))
 	mux.HandleFunc("POST /api/v1/bi/datasets/{name}/query", s.withAuth(s.handleBIQuery))

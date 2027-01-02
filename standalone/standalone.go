@@ -304,6 +304,11 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		apiSrv.StartTelegram(ctx)
 		logf("telegram: %d ta bot", n)
 	}
+	// Telefon roboti (O148).
+	if n := len(reg.PhoneLines()); n > 0 {
+		apiSrv.StartPhone(ctx)
+		logf("telefon: %d ta liniya", n)
+	}
 	if opts.Update != nil {
 		apiSrv.Update = opts.Update(reg, ln.Addr().String())
 		if h := apiSrv.Update; h != nil && h.Busy == nil {

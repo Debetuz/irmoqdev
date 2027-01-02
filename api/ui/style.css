@@ -170,6 +170,12 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 .form-grid label { color: var(--muted); }
 .form-grid .tg-lang { display: inline-block; margin-right: 18px; }
+.phone-more { margin-top: 14px; }
+.phone-more > summary { cursor: pointer; margin-bottom: 10px; }
+.phone-filter { margin-bottom: 12px; }
+.phone-filter input, .phone-filter select { width: auto; }
+.phone-detail > td { background: var(--hover); white-space: normal; }
+.phone-text p { margin: 2px 0; }
 /* Forma joylashuvi guruhlari (2026-09-18, "Forma dizayneri") — N ustunli
    grid: har ustun o'zining label+input jufti (schema'dagi form.groups[].columns). */
 .form-grid.cols-2 { grid-template-columns: repeat(2, max-content minmax(0, 320px)); }

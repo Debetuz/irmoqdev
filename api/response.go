@@ -138,7 +138,7 @@ var errorCodes = []string{
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "schema_invalid", "cross_origin",
 	"query_error", "result_too_large", "request_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
-	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_result", "external_locked", "external_done", "external_failed",
+	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_result", "external_locked", "external_done", "external_failed", "phone_busy",
 }
 
 // classify — Go xatosini (HTTP status, barqaror kod) juftiga aylantiradi;
@@ -284,6 +284,8 @@ func classify(err error) (int, string) {
 	case errors.As(err, new(*onec.Error)):
 		// 1C/OData xatosi (2026-12-06): ulanish, huquq, OData tarkibi - matnda maslahat bor.
 		return http.StatusBadGateway, "onec_error"
+	case errors.Is(err, errPhoneBusy):
+		return http.StatusConflict, "phone_busy"
 	case errors.Is(err, errAIDisabled):
 		return http.StatusConflict, "ai_disabled"
 	case errors.Is(err, errAIProvider):

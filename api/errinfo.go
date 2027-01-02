@@ -48,6 +48,7 @@ type errorInfo struct {
 	Column         int            `json:"column,omitempty"`
 	Cell           *cellInfo      `json:"cell,omitempty"`       // cell_too_long: matni Excel katagiga siğmagan katak
 	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
+	Phone          string         `json:"phone,omitempty"`      // telefon liniyasi sozlamasidagi notöğri maydon (phone_api.go, badPhone)
 	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Commit         string         `json:"commit,omitempty"`     // ötkazilgan hujjat tahriri: rolled_back - yozilmadi, takrorlaş xavfsiz; unknown - nomaʼlum
 	Edit           string         `json:"edit,omitempty"`       // ötkazilgan hujjat tahriri yozilmadi: retry_or_unpost | unpost_first - nima qiliş kerak

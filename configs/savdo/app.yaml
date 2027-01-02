@@ -29,6 +29,36 @@ backup:
 # Kanal manzili (url) yetkazuvchi serveri tayyor bo'lganda qo'shiladi; hozircha "Обновление программы" sahifasida fayl bilan.
 update:
   product: savdo
+# Telefon roboti (IRMOQ phone_lines, O148): mijoz qönğirog'iga ovozli SI javob beradi, tovar va narxni bazadan aytadi, mijoz
+# rozi bölsa xaridor buyurtmasi QORALAMASINI yozadi. Operator va SI kalitlari - "Настройки -> Телефонный робот"; liniya
+# yoqilmaguncha heç narsa işlamaydi. Robot nimani öqiy olişi - roles/phone_robot.yaml.
+phone_lines:
+  - name: sales
+    synonyms: {ru: "Продажи по телефону", uz-Cyrl: "Телефон орқали сотув", uz-Latn: "Telefon orqali sotuv", en: "Phone sales"}
+    handler: Processor.PhoneCall
+    role: PhoneRobot
+    languages: [uz-Cyrl, ru]
+    speech_language: uz-UZ
+    prices: {audio_in: "3", text_in: "0.75", audio_out: "12", text_out: "4.5"}   # 1 mln token, $
+    tools:
+      - processor: PhoneFind
+        description: "Searches the shop's products by name: any word order, a part of a word is enough (use the singular base form, in the spelling of the PRODUCTS list). Returns item numbers, names, units, prices and whether each is in stock. Use it when the customer names a product that is not in PRODUCTS or asks a price."
+      - processor: PhoneQuote
+        description: "Counts the whole order: price, line sums, total and free stock. Pass every product of the order every time, quantity in the product's own unit. Returns ready=true when everything can be ordered, otherwise a problem per row."
+        rows:
+          - name: item
+            synonyms: {ru: "Товар", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Product"}
+            type: ref
+            ref: Catalog.Items
+          - name: quantity
+            synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+            type: decimal
+            precision: 15
+            scale: 3
+        offer: true
+      - processor: PhoneOrder
+        description: "Saves the order the customer agreed to, as a draft for the seller. name is what the customer calls themselves; phone is only a call-back number the customer told; due is the wanted delivery time."
+        needs_offer: true
 # Xaridorlar uçun Telegram bot (Savdo 1.4, IRMOQ 0.34): mahsulot va narxlar, buyurtma beriş, "Buyurtmalarim".
 # Mijoz özi bog'lanadi - telefon raqamini yuboradi (register: contact). Token: "Система -> Telegram"
 # (@BotFather -> /newbot). Token qöyilmaguncha bot işlamaydi.

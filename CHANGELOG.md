@@ -7,6 +7,17 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi reliz
 
+**Yangi**
+
+- **Telefon roboti (O148).** Mijoz qönğiroq qiladi, ovozli SI özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, mijoz summani eşitib rozi
+  bölsa buyurtma **qoralamasini** yozadi. Konfiguratsiyada `phone_lines:` bilan eʼlon qilinadi, robotning gapi va qoidalari Tengo'da (`call`), yöriqnoma
+  `docs/phone.md` da. Alohida dastur, port oçiş yoki kutubxona kerak emas; eʼlon qilinmasa heç narsa özgarmaydi.
+- **«Настройки -> Телефонный робот»**: operator va SI maʼlumoti, kunlik çeklovlar (daqiqa, bitta raqam, yaşirin raqamlar, summa), operator raqamisiz
+  **mikrofon bilan sinaş**. **«Журнал звонков»** da suhbat matni, yozilgan buyurtma, vaqti va sarfi; körişga alohida `phone_calls` huquqi.
+- SIP paroli va SI kaliti bazada şifrlangan, şifr kaliti bazadan taşqarida: baza nusxasi ular bilan birga ketmaydi.
+- **Savdo:** tayyor robot - tovar qidiradi, butun buyurtma narxini hisoblaydi, mijoz buyurtmasi qoralamasini yozadi (`docs/savdo_telefon_roboti.md`).
+- Haqiqiy telefon operatorida hali sinalmagan: birinçi kunlari operatorda sotuvçiga yönaltirişni yoqib qöying.
+
 **Tuzatildi**
 
 - **Ötkaziş bilan birga yoziladigan belgi va tarix yöqolmaydi (O150).** Orqa sanali hujjat ketma-ketlikni buzgani va kim nima qilgani (obyekt tarixi)

@@ -21,7 +21,7 @@ import (
 // Interfeys faqat mavjud JSON API'ni chaqiradi (yangi biznes qoida yo'q),
 // formalarni GET /api/v1/metadata'dan avtomatik quradi.
 
-//go:embed ui/index.html ui/app.js ui/style.css ui/configurator.html ui/configurator*.js ui/configurator.css
+//go:embed ui/index.html ui/app.js ui/style.css ui/configurator.html ui/configurator*.js ui/configurator.css ui/phone_mic.js
 var uiFiles embed.FS
 
 // Konfigurator kod muharriri (2026-12-26): Monaco dastur içida - internet kerak emas, versiya qotirilgan
@@ -74,6 +74,7 @@ func (s *Server) handlePrintFont(w http.ResponseWriter, r *http.Request) {
 // uchun text/plain) olishi mumkin.
 var uiAssetTypes = map[string]string{
 	"app.js":          "text/javascript; charset=utf-8",
+	"phone_mic.js":    "text/javascript; charset=utf-8", // AudioWorklet alohida fayl bölişi şart
 	"style.css":       "text/css; charset=utf-8",
 	"configurator.js": "text/javascript; charset=utf-8",
 	// Yordamçi qismlar: configurator.html ularni configurator.js dan OLDIN ulaydi.

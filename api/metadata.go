@@ -493,6 +493,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	// SI yordamchi (B33): chat tugmasi - yoqilgan va foydalanuvchida `ai` ruxsati bo'lsa.
 	me["ai"] = p.canSystem(metadata.SystemAI) && s.aiEnabled(r.Context())
+	me["phone_calls"] = p.canSystem(metadata.SystemPhoneCalls) // O148: qönğiroqlar jurnali
 
 	constFields := make([]metadata.FieldDef, 0, len(s.reg().Constants))
 	for _, c := range s.reg().Constants {
@@ -541,6 +542,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"mailboxes":        mailboxesMeta(s.reg().Mailboxes()),                    // 2026-12-18: kiruvchi pochta qutilari (nomlari)
 		"http_endpoints":   httpEndpointsMeta(s.reg().HTTPEndpoints()),            // 2026-12-08: nomli tashqi HTTP manzillar
 		"telegram_bots":    telegramBotsMeta(s.reg().TelegramBots()),              // 2026-12-08: Telegram botlari (nom va vazifa)
+		"phone_lines":      phoneLinesMeta(s.reg().PhoneLines()),                  // O148: telefon liniyalari (nomlari)
 		"exchange_plans":   exchangePlansMeta(s.reg()),                            // 2026-12-07: almashuv rejalari (nomlari)
 		"me":               me,
 		"help":             s.helpKeys(p), // B80: yordam matni bor obyektlar ("documents/Sale")

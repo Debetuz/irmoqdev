@@ -36,6 +36,9 @@ type Engine struct {
 	docLinksMu sync.Mutex
 	docLinksOK bool
 	// outboxMu/outboxOK — irmoq_outbox jadvali (outbox.go, 2026-12-07).
+	// callsMu/callsOK - telefon roboti jadvallari (calls.go, O148).
+	callsMu  sync.Mutex
+	callsOK  bool
 	outboxMu sync.Mutex
 	outboxOK bool
 	// unpostLogMu/unpostLogOK — sys_unpost_log jadvali (unpostlog.go).

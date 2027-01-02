@@ -571,19 +571,31 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   - Işlov yozuvida kataloglar hujjatlardan oldin yoziladi, şuning uçun katalog şu işlovda tuzilgan hujjatga havola qila olmaydi
     ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.
   - Keyin, alohida qaror bilan: bot içida jonli suhbat (Mini App mikrofoni tekşirilmagan) va telefon raqamiga qönğiroq (ATS).
-- [ ] O148. Katta. `[Opus 5.6, xhigh]` Telefon roboti platforma içida (loyiha qarori, 2027-01-02: rejaga yozildi, boşlaş alohida ruxsat bilan): mijoz
+- [ ] O148. Katta. `[Opus 5.6, xhigh]` Telefon roboti platforma içida (loyiha qarori, 2027-01-02: 5 bosqiçning hammasi ketma-ket bajarilsin): mijoz
   qönğiroq qiladi, robot özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, qoralama buyurtma tuzadi. Namuna alohida dastur bölib
   işlaydi (`RobotSotuvchi`, Go): mikrofon bilan haqiqiy Gemini da, SIP operator qismi faqat soxta operatorda sinalgan. OneBase'da ovozli robot
   yöq: faqat qönğiroq kartoçkasi, jurnal va bir bosişda qönğiroq (75-reja).
   - Boşlaş şartlari: (a) namuna haqiqiy SIP raqamda 1-2 hafta qönğiroq qabul qilgan; (b) O124 dagi ovozli buyurtma `configs/savdo` ga köçgan.
   - Çegara: Go'da faqat SIP, ovoz va SI bilan jonli aloqa. Robot nima sotişi, nimani söraşi va buyurtmani qanday yozişi YAML va Tengo'da,
     Telegram boti kabi. Eʼlon qilinmasa port oçilmaydi, jadval va xarajat yöq. Yangi `kind:` kerakmi yoki mavjudiga bölim yetadimi - 1-bosqiçda.
-  - 1-bosqiç `[Opus 5.6, xhigh]`: loyiha va tahdidlar röyxati (begona qönğiroq, soxta raqam, SI xatosi, robot yiqilsa dastur işlayveradi). Kod yöq.
-  - 2-bosqiç `[Opus 5.6, high]`: SIP, ovoz va SI aloqasini namunadan `internal/` ga testlari bilan köçiriş; CGO va yangi majburiy kutubxona yöq.
-  - 3-bosqiç `[Opus 5.6, xhigh]`: YAML eʼloni, Tengo vositalari, huquqlar; buyurtma faqat qoralama va mijoz summani eşitib rozi bölgaç.
-  - 4-bosqiç `[Opus 5.6, high]`: sozlama oynasi, bazadagi qönğiroqlar jurnali, şifrlangan kalit va parol, sarf hisobi, 4 til.
-  - 5-bosqiç `[Sonnet 5.6, high]`: `configs/savdo` da tayyor robot, yöriqnoma va dars.
+  - [x] 1-bosqiç `[Opus 5.6, xhigh]`: loyiha va tahdidlar röyxati (begona qönğiroq, soxta raqam, SI xatosi, robot yiqilsa dastur işlayveradi). Kod yöq.
+  - [x] 2-bosqiç `[Opus 5.6, high]`: SIP, ovoz va SI aloqasini namunadan `internal/` ga testlari bilan köçiriş; CGO va yangi majburiy kutubxona yöq.
+  - [x] 3-bosqiç `[Opus 5.6, xhigh]`: YAML eʼloni, Tengo vositalari, huquqlar; buyurtma faqat qoralama va mijoz summani eşitib rozi bölgaç.
+  - [x] 4-bosqiç `[Opus 5.6, high]`: sozlama oynasi, bazadagi qönğiroqlar jurnali, şifrlangan kalit va parol, sarf hisobi, 4 til.
+  - [x] 5-bosqiç `[Sonnet 5.6, high]`: `configs/savdo` da tayyor robot, yöriqnoma va dars.
   - Tayyor belgisi: foydalanuvçi faqat SIP login va SI kalitini kiritadi, haqiqiy qönğiroqda qoralama buyurtma yoziladi, alohida .exe kerak emas.
+  - Holat (2027-01-02): 5 bosqiç ham `telefon-roboti` şoxçasida bajarildi, boşlaş şartlari (a) va (b) kutilmadi. Yöriqnoma `docs/phone.md` va
+    `docs/savdo_telefon_roboti.md`, qaror va sabablar `docs/qarorlar_tarixi.md`, qoida AGENTS 89. Testlar: `TestPhone*`, `TestSavdoPhone_*`,
+    `internal/sip`, `internal/vault`, `TestUI_Phone*`.
+  - Qolgani (band şular uçun oçiq): (a) haqiqiy SIP operatorda bir neça kun sinov - hamma test soxta operatorda; (b) yangi kod bilan haqiqiy
+    Gemini da özbekça va rusça suhbat (mikrofon oynasi); (c) `zaxira-wal` şoxçasi qöşilgaç, `irmoq_calls` `transfer/runtime.go` da köçiriladigan,
+    `irmoq_phone_lease` esa `notCopied` röyxatiga yozilsin (AGENTS 88), aks holda jurnal PostgreSQL'ga köçişda yöqoladi; (d) telefon roboti
+    çiqadigan relizda (0.70.0 usiz çiqdi) `configs/savdo/app.yaml` da `min_platform` kötariladi.
+- [ ] O154. Örtaça. `[Opus 5.6, high]` Telegram tokeni, poçta paroli, almaşuv va SI kalitlari bazada oçiq matnda turadi: baza nusxasini olgan odam
+  ularni öqiydi. Telefon roboti sirlari kabi `internal/vault` orqali şifrlansin. Eski oçiq qiymat birinçi saqlaşda yoki işga tuşişda şifrlanadi,
+  kalit yöqolsa oyna "qayta kiriting" deydi. Zaxiradan boşqa kompyuterga tiklaş va xizmat hisobi ostida işlaş alohida sinalsin.
+- [ ] O155. Past. `[Sonnet 5.6, medium]` `internal/llm/gemini.go` sarfga faqat `candidatesTokenCount` ni qöşadi, Gemini öylaş tokenlarini
+  (`thoughtsTokenCount`) alohida beradi va ular ham pullik: körsatilgan sarf haqiqiysidan kam. `internal/llm/live.go` da töğri hisoblangan.
 
 Hisobot konstruktori (2027-01-01):
 - [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,

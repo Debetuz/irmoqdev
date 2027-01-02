@@ -612,6 +612,7 @@ async function apiError(data, status) {
   const err = new Error(x.text);
   err.tech = x.tech;
   err.field = (d.info && d.info.field) || null;
+  err.phone = (d.info && d.info.phone) || "";
   err.fields = (d.info && d.info.fields) || null; // töldirilmagan maydonlar (incomplete_document)
   err.incident = d.incident;
   err.code = d.code;
@@ -659,6 +660,7 @@ async function explainError(d, status) {
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.entry) text = t("errmsg.entry_" + info.entry.reason, { account: info.entry.account, other: info.entry.other });
+  else if (info.phone) text = t("errmsg.phone_" + info.phone, PHONE_WORDS);
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
   else if (info.cell) text = t(info.cell.column ? "errmsg.cell_column" : "errmsg.cell_ref", { ...info.cell, max: fmtDec(info.cell.max) });
   else if (info.line) text = t("errmsg.query_at", { line: info.line, column: info.column });
@@ -11201,6 +11203,250 @@ async function telegramView() {
     (st.bots || []).some((b) => b.link === "users") ? myTelegramCard() : null);
 }
 
+// "Telefon roboti" (O148, admin): operator va SI ulanişi, çeklovlar, mikrofon bilan sinov. Parol va kalit serverdan
+// qaytmaydi, böş qoldirilsa saqlangani qoladi.
+const PHONE_WORDS = { sip: "SIP", gem: "Gemini", site: "aistudio.google.com", https: "HTTPS", br: "Edge, Chrome", svc: "<Dastur>.exe service install", ex: "sip.operator.uz" };
+const PHONE_LIMITS = [["call_minutes", 60], ["day_minutes", 1440], ["number_minutes", 1440], ["number_calls", 1000], ["hidden_minutes", 1440], ["keep_days", 3650]];
+const PHONE_PRICES = ["audio_in", "audio_out", "text_in", "text_out"];
+const phoneTime = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+const pt = (key, params) => t("phone." + key, { ...PHONE_WORDS, ...params });
+
+// phoneState - liniya belgisi va u işlamasa sababi.
+function phoneState(l) {
+  const code = l.enabled ? l.state : "off";
+  const kind = code === "ok" ? "on" : code === "connecting" || code === "off" ? code : "fault";
+  const badges = [h("span", { class: "badge " + ({ on: "ok", connecting: "warn", fault: "danger" }[kind] || ""), "data-phone-state": code }, pt(kind)),
+    l.talking ? h("span", { class: "badge warn" }, pt("talking")) : null].filter(Boolean);
+  const notes = [
+    kind === "fault" ? h("div", { class: "alert err" }, pt("st_" + code, { status: l.status })) : null,
+    l.secrets_lost && code !== "other_key" ? h("div", { class: "alert warn" }, pt("lost")) : null,
+    l.refused ? h("div", { class: "alert warn" }, pt("refused_call", { to: l.refused })) : null].filter(Boolean);
+  const u = l.usage;
+  const usage = pt("usage", { n: u.calls, time: phoneTime(u.seconds) }) + (u.cost && u.calls ? ", $" + fmtDec(u.cost) : "");
+  return { badges, notes, usage };
+}
+
+async function phoneView() {
+  const [st, roles, users] = await Promise.all([api("GET", "/api/v1/phone/lines"), api("GET", "/api/v1/roles"),
+    (state.meta.me || {}).auth_enabled ? api("GET", "/api/v1/users") : []]);
+  const live = new Map(); // liniya -> holatni yangilaş
+  const cards = st.lines.map((l) => {
+    const text = (v, props) => h("input", { type: "text", value: v || "", autocomplete: "off", ...props });
+    const f = {
+      enabled: h("input", { type: "checkbox", checked: !!l.enabled, name: "phone-enabled" }),
+      host: text(l.host, { placeholder: PHONE_WORDS.ex, name: "phone-host" }),
+      user: text(l.user, { placeholder: "712000000", name: "phone-user" }),
+      password: h("input", { type: "password", autocomplete: "new-password", name: "phone-password", placeholder: l.password_set ? t("ai.key_saved") : "" }),
+      own: text((l.own || []).join(", "), { placeholder: "+998712000000", name: "phone-own" }),
+      key: h("input", { type: "password", autocomplete: "new-password", name: "phone-key", placeholder: l.key_set ? t("ai.key_saved") : "AIza..." }),
+      model: text(l.model, { placeholder: st.default_model, name: "phone-model" }),
+      voice: text(l.voice, { placeholder: st.default_voice, name: "phone-voice" }),
+      notify: h("select", { name: "phone-notify" }, h("option", { value: "" }, pt("notify_admin")),
+        ...roles.filter((r) => !r.builtin).map((r) => h("option", { value: "role:" + r.name }, lbl(r))),
+        ...users.map((u) => h("option", { value: u.name }, u.name))),
+    };
+    if (l.notify_to && ![...f.notify.options].some((o) => o.value === l.notify_to)) f.notify.append(h("option", { value: l.notify_to }, l.notify_to));
+    f.notify.value = l.notify_to || "";
+    const limits = Object.fromEntries(PHONE_LIMITS.map(([k, top]) => [k, h("input", { type: "number", min: "1", max: String(top), step: "1", value: l.limits[k], name: "phone-" + k })]));
+    const cost = text(l.limits.day_cost, { name: "phone-day_cost", inputmode: "decimal" });
+    const prices = Object.fromEntries(PHONE_PRICES.map((k) => [k, text(l.prices[k], { placeholder: l.schema_prices[k] || "", name: "phone-price-" + k, inputmode: "decimal" })]));
+    const hint = (...x) => h("p", { class: "muted small" }, ...x);
+    const badge = h("div", { class: "inline" });
+    const notes = h("div");
+    const usage = h("p", { class: "muted small" });
+    const show = (x) => { const s = phoneState(x); badge.replaceChildren(...s.badges); notes.replaceChildren(...s.notes); usage.textContent = [x.languages.join(", "), s.usage].filter(Boolean).join(" · "); };
+    show(l);
+    live.set(l.name, show);
+    const slot = h("div");
+    const out = h("div");
+    const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+    const check = h("button", { type: "button", class: "btn" }, pt("check"));
+    const store = async () => {
+      const body = { enabled: f.enabled.checked, host: f.host.value, user: f.user.value, own: f.own.value.split(/[,;]/), model: f.model.value, voice: f.voice.value, notify_to: f.notify.value,
+        limits: { ...Object.fromEntries(PHONE_LIMITS.map(([k]) => [k, Math.trunc(Number(limits[k].value)) || 0])), day_cost: cost.value.trim().replace(",", ".") },
+        prices: Object.fromEntries(PHONE_PRICES.map((k) => [k, prices[k].value.trim().replace(",", ".")])) };
+      for (const k of ["password", "key"]) if (f[k].value.trim()) body[k] = f[k].value.trim();
+      const path = `/api/v1/phone/lines/${enc(l.name)}`;
+      let r;
+      try {
+        r = await api("PUT", path, body);
+      } catch (err) {
+        if (err.phone !== "place" || !confirm(pt("place_q"))) throw err;
+        r = await api("PUT", path, { ...body, confirm_place: true });
+      }
+      for (const k of ["password", "key"]) { f[k].value = ""; if (r[k + "_set"]) f[k].placeholder = t("ai.key_saved"); }
+      show(r);
+    };
+    save.addEventListener("click", () => act(slot, [save, check], async () => { await store(); toast(t("common.saved")); }));
+    check.addEventListener("click", () => act(slot, [save, check], async () => {
+      out.replaceChildren(h("p", { class: "muted" }, t("common.loading")));
+      try {
+        await store();
+        const r = await api("POST", `/api/v1/phone/lines/${enc(l.name)}/test`);
+        if (r.ok) { out.replaceChildren(h("div", { class: "alert ok" }, pt("check_ok"))); return; }
+        const err = new Error(pt("ai_" + r.kind));
+        err.tech = [r.error];
+        throw err;
+      } catch (err) { out.replaceChildren(); throw err; }
+    }));
+    return h("section", { class: "card", "data-phone-line": l.name },
+      h("div", { class: "card-head" }, h("h2", null, lbl(l)), badge),
+      usage, notes, slot,
+      formGrid([
+        [pt("enabled"), h("div", null, f.enabled)], [pt("host"), f.host], [pt("user"), f.user], [pt("password"), f.password],
+        [pt("key"), h("div", null, f.key, hint(pt("secret_hint")))]]),
+      h("details", { class: "phone-more", open: !!(l.limits.day_cost || l.notify_to) || undefined }, h("summary", null, pt("more")),
+        formGrid([
+          [pt("own"), h("div", null, f.own, hint(pt("own_hint")))],
+          [pt("notify_to"), f.notify], [pt("model"), f.model], [pt("voice"), f.voice],
+          ...PHONE_LIMITS.slice(0, 5).map(([k]) => [pt("l_" + k), limits[k]]),
+          [pt("l_day_cost"), h("div", null, cost, hint(pt("limits_hint")))],
+          [pt("l_keep_days"), limits.keep_days]]),
+        h("h3", null, pt("prices")),
+        formGrid(PHONE_PRICES.map((k) => [pt("p_" + k), prices[k]])), hint(pt("prices_hint"))),
+      h("div", { class: "form-actions" }, save, check), out,
+      phoneTalkBox(l));
+  });
+  const root = h("div", null,
+    pageHead(t("nav.phone"), t("const.kicker"), sysLink("phone-calls", "nav.phone_calls")),
+    h("div", { class: "alert info" }, pt("intro")),
+    h("details", { class: "card tg-howto", open: st.lines.some((l) => !l.key_set) || undefined },
+      h("summary", null, h("b", null, pt("howto_title"))), h("ol", null, ...pt("howto").split(" | ").map((x) => h("li", null, x)))),
+    ...cards);
+  // Holat özi yangilanadi: operatorga ulaniş bir neça soniya oladi.
+  const timer = setInterval(async () => {
+    if (!root.isConnected) { clearInterval(timer); return; }
+    try { for (const l of (await api("GET", "/api/v1/phone/lines", undefined, {})).lines) live.get(l.name)?.(l); } catch { /* keyingi safar */ }
+  }, 4000);
+  return root;
+}
+
+// phoneTalkBox - robot bilan mikrofon orqali gaplaşiş (WebSocket, api/phone_mic.go): ikkilik kadr - ovoz, matn - holat.
+function phoneTalkBox(line) {
+  const phone = h("input", { type: "text", placeholder: "+998901234567", name: "phone-talk-number", autocomplete: "off" });
+  const btn = h("button", { type: "button", class: "btn", name: "phone-talk" }, pt("talk_start"));
+  const say = h("p", { class: "muted", role: "status" });
+  let stop = null;
+  const start = async () => {
+    let mic, audio, ws;
+    const end = (text) => {
+      if (stop !== end) return;
+      stop = null;
+      window.removeEventListener("hashchange", leave);
+      clearInterval(gone);
+      if (mic) mic.getTracks().forEach((x) => x.stop());
+      if (audio) audio.close();
+      if (ws) ws.close();
+      btn.textContent = pt("talk_start");
+      say.textContent = text;
+    };
+    const leave = () => end("");
+    // Sahifa manzil özgarmasdan ham qayta çiziladi (til, körinişni saqlaş): tugmasi yöq mikrofon yoqiq qolmasin.
+    const gone = setInterval(() => { if (!btn.isConnected) end(""); }, 500);
+    stop = end;
+    window.addEventListener("hashchange", leave);
+    btn.textContent = pt("talk_stop");
+    say.textContent = pt("talk_wait");
+    if (!navigator.mediaDevices || !window.AudioWorkletNode) { end(pt("mic_insecure")); return; }
+    try {
+      audio = new AudioContext({ sampleRate: 8000 });
+      const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      mic = got;
+      if (stop === end) await audio.audioWorklet.addModule("/ui/phone_mic.js");
+      if (stop !== end) { got.getTracks().forEach((x) => x.stop()); return; }
+      const node = new AudioWorkletNode(audio, "irmoq-phone", { outputChannelCount: [1], channelCount: 1, channelCountMode: "explicit" });
+      audio.createMediaStreamSource(mic).connect(node);
+      node.connect(audio.destination);
+      ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/v1/phone/lines/${enc(line.name)}/talk?phone=${enc(phone.value)}`);
+      ws.binaryType = "arraybuffer";
+      node.port.onmessage = (e) => { if (ws.readyState === 1) ws.send(e.data); };
+      ws.onmessage = (e) => {
+        if (typeof e.data !== "string") node.port.postMessage(e.data, [e.data]);
+        else if (e.data === "ok") say.textContent = pt("talk_on");
+        else end(pt("talk_end", { why: pt("end_" + e.data.slice(4)) }));
+      };
+      ws.onclose = () => end(pt("talk_lost"));
+    } catch (err) {
+      end(pt(err.name === "NotAllowedError" ? "mic_denied" : err.name === "NotFoundError" ? "mic_none" : "mic_failed"));
+    }
+  };
+  btn.addEventListener("click", () => { if (stop) stop(pt("talk_done")); else start(); });
+  return h("details", { class: "phone-more" }, h("summary", null, pt("talk")),
+    h("p", { class: "muted small" }, pt("talk_hint")),
+    h("div", { class: "inline" }, h("label", null, pt("talk_phone"), " ", phone), btn), say);
+}
+
+// "Qönğiroqlar jurnali" (O148, system: [phone_calls]): qator bosilsa suhbat matni oçiladi.
+async function phoneCallsView() {
+  const lines = state.meta.phone_lines || [];
+  const lineName = (n) => { const l = lines.find((x) => x.name.toLowerCase() === n.toLowerCase()); return l ? lbl(l) : n; };
+  const line = h("select", { name: "calls-line" }, h("option", { value: "" }, pt("all_lines")), ...lines.map((l) => h("option", { value: l.name }, lbl(l))));
+  const phone = h("input", { type: "text", placeholder: pt("find"), name: "calls-phone" });
+  const from = h("input", { type: "date" }), to = h("input", { type: "date" });
+  const slot = h("div"), box = h("div"), more = h("button", { type: "button", class: "btn" }, pt("more_calls"));
+  const cols = ["time", "phone", lines.length > 1 ? "line" : "", "seconds", "result", "orders", "cost"].filter(Boolean);
+  let body = null, count = 0, turn = 0;
+  const row = (c) => {
+    const missed = !c.seconds;
+    const cells = {
+      time: h("td", null, localTime(c.started_at)),
+      phone: h("td", null, c.phone ? "+" + c.phone : h("span", { class: "muted" }, pt("hidden")), c.test ? [" ", h("span", { class: "badge" }, pt("test"))] : null),
+      line: h("td", null, lineName(c.line)),
+      seconds: h("td", { class: "num" }, missed ? "" : phoneTime(c.seconds)),
+      result: h("td", null, h("span", { class: missed ? "badge danger" : "" }, pt("end_" + c.end_reason))),
+      orders: h("td", { class: "num" }, c.orders ? String(c.orders) : ""),
+      cost: h("td", { class: "num" }, c.cost ? "$" + fmtDec(c.cost) : ""),
+    };
+    const tr = h("tr", { class: "clickable", tabindex: "0", "data-call": c.id }, ...cols.map((k) => cells[k]));
+    const toggle = () => act(slot, [], async () => {
+      if (tr.nextSibling && tr.nextSibling.classList.contains("phone-detail")) { tr.nextSibling.remove(); return; }
+      const d = await api("GET", `/api/v1/phone/calls/${enc(c.id)}`);
+      if (tr.isConnected && !(tr.nextSibling && tr.nextSibling.classList.contains("phone-detail"))) tr.after(h("tr", { class: "phone-detail" }, h("td", { colspan: String(cols.length) }, phoneCallDetail(d.detail))));
+    });
+    tr.addEventListener("click", toggle);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === tr) { e.preventDefault(); toggle(); } });
+    return tr;
+  };
+  const load = async (next) => {
+    const mine = ++turn;
+    const day = (el, plus) => { const d = new Date(el.value + "T00:00:00"); d.setDate(d.getDate() + plus); return enc(d.toISOString()); };
+    const q = [line.value && "line=" + enc(line.value), phone.value.trim() && "phone=" + enc(phone.value), from.value && "from=" + day(from, 0), to.value && "to=" + day(to, 1), "offset=" + (next ? count : 0)].filter(Boolean).join("&");
+    const r = await api("GET", "/api/v1/phone/calls?" + q);
+    if (mine !== turn) return; // filtr yana özgargan
+    if (!next) {
+      count = 0;
+      body = h("tbody");
+      box.replaceChildren(r.calls.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, h("tr", null, ...cols.map((k) => h("th", null, pt("col_" + k))))), body)) : h("p", { class: "muted" }, pt("calls_empty")));
+    }
+    body.append(...r.calls.map(row));
+    count += r.calls.length;
+    more.hidden = !r.more;
+  };
+  for (const el of [line, phone, from, to]) el.addEventListener("change", () => act(slot, [], () => load(false)));
+  more.addEventListener("click", () => act(slot, [more], () => load(true)));
+  await load(false);
+  return h("div", null,
+    pageHead(t("nav.phone_calls"), t("const.kicker"), (state.meta.me || {}).admin ? sysLink("phone", "nav.phone") : null),
+    h("div", { class: "alert info" }, pt("calls_intro")),
+    h("section", { class: "card" },
+      h("div", { class: "inline phone-filter" }, lines.length > 1 ? line : null, phone, h("span", { class: "period" }, from, " - ", to)),
+      slot, box, h("div", { class: "form-actions" }, more)));
+}
+
+// phoneCallDetail - bitta qönğiroq: suhbat, yozilgan hujjatlar; asbob javoblari va xatolar «Texnik tafsilot» ostida.
+function phoneCallDetail(d) {
+  if (!d) return h("p", { class: "muted" }, pt("no_text"));
+  const texts = d.texts || [];
+  const talk = texts.filter((x) => x.who === "customer" || x.who === "robot");
+  const tech = [d.model, d.error, ...texts.filter((x) => x.who === "tool" || x.who === "system").map((x) => phoneTime(x.at) + "  " + x.text),
+    ...(d.offers || []).map((o) => `${phoneTime(o.at)}  ${JSON.stringify(o.reply)}${o.answer ? " <- " + o.answer : ""}${o.saved ? " (+)" : ""}`)].filter(Boolean);
+  const docName = (n) => { const m = (state.meta.documents || []).find((x) => x.name === n); return m ? lbl(m) : n; };
+  return h("div", null,
+    (d.orders || []).length ? h("p", null, ...d.orders.map((o) => [h("a", { href: `#/document/${enc(o.document)}/${enc(o.id)}` }, docName(o.document) + " " + shortId(o.id)), " "])) : null,
+    talk.length ? h("div", { class: "phone-text" }, ...talk.map((x) => h("p", null, h("span", { class: "muted small" }, phoneTime(x.at)), " ", h("b", null, pt("who_" + x.who) + ":"), " ", x.text))) : h("p", { class: "muted" }, pt("no_text")),
+    tech.length ? h("details", { class: "err-tech" }, h("summary", null, pt("tech")), h("div", { class: "small" }, tech.join("\n"))) : null);
+}
+
 // datasetsView — "Наборы данных" (0.30 BI-1): manba, nusxa holati, yangilaş, Excel/CSV yuklaş.
 async function datasetsView() {
   const list = await api("GET", "/api/v1/bi/datasets");
@@ -12319,7 +12565,7 @@ const SETTINGS_SUB = "__settings";
 const isAuthorSettings = (s) => String(s.name || "").toLowerCase() === "settings";
 // Shu bo'limga tegishli tizim sahifalari (chap menyuda "Настройки" belgilanadi).
 const SETTINGS_ROUTES = new Set(["settings", "allcatalogs", "features", "query", "constants", "stages", "approvals", "users", "lockdate", "ai", "onec",
-  "outbox", "telegram", "datasets", "bi", "http-endpoints", "mailboxes", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
+  "outbox", "telegram", "phone", "phone-calls", "datasets", "bi", "http-endpoints", "mailboxes", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
 
 const sysLink = (path, key) => h("a", { href: "#/" + path, "data-key": `${path}/undefined` }, t(key));
 
@@ -12365,6 +12611,8 @@ function settingsColumns() {
     me.admin && (m.onec_sources || []).length ? sysLink("onec", "nav.onec") : null,
     me.admin && (m.exchange_plans || []).length ? sysLink("exchange", "nav.exchange") : null,
     me.admin && (m.telegram_bots || []).length ? sysLink("telegram", "nav.telegram") : null,
+    me.admin && (m.phone_lines || []).length ? sysLink("phone", "nav.phone") : null,
+    me.phone_calls && (m.phone_lines || []).length ? sysLink("phone-calls", "nav.phone_calls") : null,
     me.admin && (m.outbox_endpoints || []).length ? sysLink("outbox", "nav.outbox") : null,
     me.admin && (m.http_endpoints || []).length ? sysLink("http-endpoints", "nav.http_endpoints") : null,
     me.admin && (m.mailboxes || []).length ? sysLink("mailboxes", "nav.mailboxes") : null,
@@ -13797,6 +14045,8 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
       case "http-endpoints": view = await httpEndpointsView(); break;
       case "mailboxes": view = await mailboxesView(); break;
       case "telegram": view = await telegramView(); break;
+      case "phone": view = await phoneView(); break;
+      case "phone-calls": view = await phoneCallsView(); break;
       case "datasets": view = await datasetsView(); break;
       case "formpreview": view = await formPreviewView(name, id); break;
       case "bi": view = name === "chart" ? await biChartEditor(id) : name === "dash" ? await biDashView(id) : name === "dash-edit" ? await biDashEditor(id) : await biCatalogView(); break;

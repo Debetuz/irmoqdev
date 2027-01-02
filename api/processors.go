@@ -52,6 +52,10 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("işlov %q - Telegram boti %q ishlovçisi: u botga xabar kelganda özi işga tuşadi, qöl bilan işga tuşirilmaydi (botni sozlaş: Система -> Telegram)", p.Name, b.Name))
 		return
 	}
+	if l := s.reg().PhoneLineOf(p.Name); l != nil {
+		writeError(w, fmt.Errorf("işlov %q telefon liniyasi %q niki: u faqat suhbat paytida bajariladi, qöl bilan işga tuşirilmaydi", p.Name, l.Name))
+		return
+	}
 	// Fayl parametri base64 bilan keladi (8 MB fayl ~ 10.7 MB matn).
 	r.Body = http.MaxBytesReader(w, r.Body, processorFileMax*4/3+1<<20)
 	body, err := decodeJSONFields(r)
@@ -305,6 +309,10 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	} else if ctx.Value(jobCtxKey{}) != nil {
 		pc.Ctx = ctx // oddiy işlov ham reglament işida töxtatiladi (dastur yopilişi, shutdown.go); vaqt çegarasi odatdagi
 	}
+	phone := phoneRunFrom(ctx)
+	if phone != nil {
+		s.phoneContext(ctx, phone, &pc)
+	}
 	res, err := businesslogic.RunProcessor(s.reg(), pc)
 	if err != nil {
 		return nil, err
@@ -319,6 +327,17 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	docs, err := s.coerceScriptDocuments(res.Documents)
 	if err != nil {
 		return nil, fmt.Errorf("processor %q: %w", name, err)
+	}
+	if phone != nil {
+		if phone.tool != nil && phone.tool.NeedsOffer && phone.call.Offer != nil {
+			return map[string]any{"items": items}, nil // narx özgardi: yangi taklif aytiladi, heç narsa yozilmaydi
+		}
+		if err := s.phoneWrites(ctx, phone, res, docs); err != nil {
+			return nil, fmt.Errorf("processor %q: %w", name, err)
+		}
+		if err := ctx.Err(); err != nil { // mijoz gapni böldi yoki vaqt tugadi
+			return nil, err
+		}
 	}
 	// Hujjat ötkazadigan işlov: qayta ötkaziş tugaşi yozişdan OLDIN kutiladi (foydalanuvçi işga tuşirgani esa heç narsa
 	// yozmasdan rad etiladi), aks holda hujjatlar yaratilib, ötkazilmay qolardi.
@@ -369,6 +388,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
+	if phone != nil { // baza qulfi uzoq kutilsa suhbat ham, liniya ham yopilmay qolardi
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, phone.limit)
+		defer cancel()
+	}
 	putDatasets := func(store any) (put []string, _ error) { // BI-1: dataset.put
 		for _, dp := range res.Datasets {
 			ds, ok := s.reg().Datasets[dp.Name]
@@ -439,6 +463,9 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 					return err
 				}
 				return once.commit(ctx, tx, docs)
+			}
+			if phone != nil {
+				phone.wrote = true // şundan oldingi xato aniq yozilmagan, COMMIT niki esa nomaʼlum
 			}
 			return nil
 		})
@@ -656,6 +683,9 @@ func (s *Server) processorsJSON() []map[string]any {
 		p := s.reg().Processors[n]
 		if s.reg().BotOfHandler(p.Name) != nil {
 			continue // Telegram boti ishlovçisi: menyuda emas, qöl bilan işga tuşirilmaydi (0.35.1)
+		}
+		if s.reg().PhoneLineOf(p.Name) != nil {
+			continue // telefon suhbati işlovi (O148)
 		}
 		pm := map[string]any{"name": p.Name, "synonyms": synJSON(p.Synonyms), "fields": fieldsJSON(p.Params), "background": p.Background}
 		if len(p.Result) > 0 {
