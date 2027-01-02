@@ -466,15 +466,16 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// canonicalID - marşrutdagi {id} UUID bölsa kiçik harfga keltiriladi: SQLite id'ni matn sifatida soliştiradi, katta harfli id
-// bilan qator çeklovi yozuvni topmay "yöq" deb ötkazib yuborardi, handler esa uni kiçik harfda işlatardi (O134).
+// canonicalID - marşrutdagi {id} va {aid} (fayl) UUID bölsa yagona yozuvga keltiriladi: SQLite id'ni matn sifatida soliştiradi,
+// katta harfli id bilan qator çeklovi yozuvni topmay "yöq" deb ötkazib yuborardi (O134). Hujjat qulfi va fayl egasi ikkala bazada
+// ham matn. 36 belgidan boşqa yozuv faqat obyekt marşrutida: boşqa joyda 32 belgi UUID emas, xeş (uçraşgan tahrirlar).
 func canonicalID(r *http.Request) {
-	id := r.PathValue("id")
-	if len(id) != 36 || id == strings.ToLower(id) {
-		return
-	}
-	if u, err := uuid.Parse(id); err == nil {
-		r.SetPathValue("id", u.String())
+	for _, k := range []string{"id", "aid"} {
+		if id := r.PathValue(k); len(id) == 36 || r.PathValue("name") != "" {
+			if c := metadata.CanonicalUUID(id); c != id {
+				r.SetPathValue(k, c)
+			}
+		}
 	}
 }
 

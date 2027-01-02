@@ -38,7 +38,7 @@ func parseDocBasedOnRef(v any) (*docBasedOnRef, error) {
 	if !ok {
 		return nil, fmt.Errorf("\"based_on\" — {source, source_id} yoki {onec, object} obyekt bo'lishi kerak")
 	}
-	return &docBasedOnRef{Source: asString(m["source"]), SourceID: asString(m["source_id"]),
+	return &docBasedOnRef{Source: asString(m["source"]), SourceID: metadata.CanonicalUUID(asString(m["source_id"])),
 		OneC: asString(m["onec"]), Object: asString(m["object"])}, nil
 }
 

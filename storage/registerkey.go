@@ -2,7 +2,6 @@ package storage
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -32,7 +31,7 @@ func (k RegisterKeys) Value(t metadata.DataType, v any) any {
 	switch t {
 	case metadata.TypeUUID, metadata.TypeRef:
 		if s, ok := v.(string); ok {
-			return canonicalUUID(s)
+			return metadata.CanonicalUUID(s)
 		}
 	case metadata.TypeTimestamp:
 		if at, ok := keyTime(v); ok {
@@ -114,20 +113,6 @@ func IsUUID(s string) bool {
 	}
 	_, err := uuid.Parse(s)
 	return err == nil
-}
-
-// canonicalUUID - PostgreSQL qabul qiladigan yozuvlar (katta harf, qavs, defissiz) standart körinişda; UUID bölmagan matn
-// özgarişsiz.
-func canonicalUUID(s string) string {
-	h := s
-	if strings.HasPrefix(h, "{") && strings.HasSuffix(h, "}") {
-		h = h[1 : len(h)-1]
-	}
-	h = strings.ToLower(strings.ReplaceAll(h, "-", ""))
-	if len(h) != 32 || strings.Trim(h, "0123456789abcdef") != "" {
-		return s
-	}
-	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
 }
 
 // BalancesByKey - BatchGetBalances natijasi: har SÖRALGAN kalitning öz Hash() i böyiça, kalit bazadagidan boşqaça yozilgan

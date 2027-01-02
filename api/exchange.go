@@ -1513,6 +1513,38 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 	return out
 }
 
+// canonicalIDs - id va havolalar yagona yozuvda (metadata.CanonicalUUID). Taşqi dastur katta harf yoki defissiz yuborsa,
+// SQLite ularni şundayligiça saqlardi: obyekt röyxatda bor, oçilganda esa topilmasdi (O236).
+func (o *exObject) canonicalIDs(reg *metadata.SchemaRegistry) {
+	o.ID = metadata.CanonicalUUID(o.ID)
+	for i := range o.BasedOn {
+		o.BasedOn[i].ID = metadata.CanonicalUUID(o.BasedOn[i].ID)
+	}
+	refs := func(defs []metadata.FieldDef, fields map[string]any) {
+		for _, f := range defs {
+			if f.Type != metadata.TypeRef && f.Type != metadata.TypeUUID {
+				continue
+			}
+			col := strings.ToLower(f.Name)
+			if v, ok := fields[col].(string); ok {
+				fields[col] = metadata.CanonicalUUID(v)
+			}
+		}
+	}
+	switch o.Kind {
+	case "catalog":
+		refs(reg.Catalogs[o.Object].Attributes, o.Fields)
+	case "document":
+		doc := reg.Documents[o.Object]
+		refs(doc.HeaderFields, o.Fields)
+		for sec, rows := range o.Sections {
+			for _, row := range rows {
+				refs(doc.TabularSections[sec], row)
+			}
+		}
+	}
+}
+
 // posted - hujjat manbada ötkazilgan (belgilangani ötkazilmaydi).
 func (o exObject) posted() bool { return o.Fields["posted"] == true && o.Fields["deleted"] != true }
 
@@ -1548,6 +1580,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 		}
 		linked = linked || len(o.BasedOn) > 0
+	}
+	for i := range msg.Objects {
+		msg.Objects[i].canonicalIDs(reg)
 	}
 	if ls, ok := s.Store.(storage.DocLinkStore); ok && linked { // jadval tranzaksiyadan oldin yaratiladi
 		if err := ls.EnsureDocLinks(ctx); err != nil {

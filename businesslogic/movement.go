@@ -303,6 +303,9 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 				return nil, fmt.Errorf("matn juda uzun (%d belgi, ruxsat: %d)", n, f.Length)
 			}
 		}
+		if f.Type != metadata.TypeString {
+			s = metadata.CanonicalUUID(s)
+		}
 		return s, nil
 
 	case metadata.TypeEnum:

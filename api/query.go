@@ -293,7 +293,9 @@ func parseQueryValue(f metadata.FieldDef, raw string) (any, error) {
 			}
 		}
 		return nil, fmt.Errorf("enum qiymati %q ruxsat etilganlar ro'yxatida yo'q (%v)", raw, f.Values)
-	case metadata.TypeString, metadata.TypeUUID, metadata.TypeRef:
+	case metadata.TypeUUID, metadata.TypeRef:
+		return metadata.CanonicalUUID(raw), nil
+	case metadata.TypeString:
 		return raw, nil
 	default:
 		return nil, fmt.Errorf("noma'lum DataType: %v", f.Type)

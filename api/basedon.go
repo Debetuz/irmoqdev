@@ -58,6 +58,8 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.SourceID = metadata.CanonicalUUID(req.SourceID)
+
 	// Ruxsat: nishon hujjat sxemada AYNAN shu manbadan kiritilishi e'lon qilinganmi.
 	var script string
 	var srcDef *metadata.DocumentDef

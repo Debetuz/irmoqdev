@@ -186,6 +186,9 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 				return nil, &tooLongError{n: len([]rune(s)), max: f.Length}
 			}
 		}
+		if f.Type != metadata.TypeString {
+			s = metadata.CanonicalUUID(s)
+		}
 		return s, nil
 
 	case metadata.TypeEnum:

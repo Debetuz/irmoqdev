@@ -316,6 +316,7 @@ func checkMets(plan *metadata.ExchangePlanDef, list []exMet) ([]exMet, error) {
 		if !exchangeIDRe.MatchString(m.ID) || !exchangeIDRe.MatchString(m.ObjectID) || !exchangeCodeRe.MatchString(m.Kept) || !exchangeCodeRe.MatchString(m.Lost) {
 			return nil, fmt.Errorf("xabarda notöğri uçraşgan tahrir yozuvi (%s.%s %q)", m.Kind, m.Object, m.ObjectID)
 		}
+		m.ObjectID = metadata.CanonicalUUID(m.ObjectID)
 		if !plan.Has(m.Kind, m.Object) { // orada rejadan çiqarilgan: butun almaşuvni töxtatib qöymasin
 			continue
 		}

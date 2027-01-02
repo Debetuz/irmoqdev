@@ -16,6 +16,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   va HTTP servis körinardi, çaqirsa rad javobi kelardi. Endi ular tavsifda ham, menyuda ham yöq. Yaşirin maydon nomi forma tuzilişi, röyxat ustunlari va
   tartibida, öqib bölmaydigan maʼlumotnoma nomi esa havola izohida qolmaydi. Öqiş va yoziş huquqi boşqa-boşqa rollardan kelsa, yoziş sxemasi alohida
   (`Catalog_X_input`). Test: `TestSQLite_Discovery`.
+- **Identifikator qanday yozilmasin, bitta yozuvni bildiradi (O236).** Taşqi dastur id ni katta harf bilan, defissiz yoki qavsda yuborsa, SQLite bazasida obyekt
+  topilmasdi yoki havola rad etilardi. Almaşuv xabarida kelgan şunday obyekt röyxatda körinib, oçilmasdi. PostgreSQL'da esa yozuv topilar, lekin unga qöşilgan
+  fayl hujjatning röyxatida körinmasdi. Endi id va havola dasturga kirgan joyda yagona yozuvga keltiriladi. Testlar: `TestUUIDForms`, `TestUUIDForms_Exchange`.
 
 ## 0.72.1 (2027-01-02)
 
