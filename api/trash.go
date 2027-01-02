@@ -564,6 +564,13 @@ func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error
 		}
 		tables[n.it.key()] = table
 		in[n.it.key()] = n
+		if n.it.Kind == "document" { // yopilgan davrdan hujjat ham, fayli ham yöqolmaydi (attachmentGuard dagi qoida)
+			if d := docDateOf(n.rec.Fields); !d.IsZero() {
+				if err := storage.CheckPeriodLock(ctx, tx, d); err != nil {
+					return err
+				}
+			}
+		}
 		for _, sec := range sections {
 			if _, err := tx.DeleteWhere(ctx, sec, []storage.Condition{{Column: "doc_id", Op: storage.OpEq, Value: n.it.ID}}); err != nil {
 				return fmt.Errorf("%s: %w", sec, err)

@@ -180,6 +180,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   ham işlaydi. Yiğilgan dasturda (`.exe`) bu xato bölmagan.
 - **Eski konfiguratsiya versiyasi foydalanuvçilar fayliga tegmaydi (O203).** 0.69 gaça saqlangan versiyada bunday fayl bölsa, u solişturişda körinmaydi va
   versiyaga qaytilganda joriy foydalanuvçilar almaşib qolmaydi.
+- **Yopilgan davrdagi hujjat butunlay öçmaydi (O204).** Öçirişga belgilangan qoralama davr yopilgaç ham savatdan fayllari bilan öçib ketardi. Endi u
+  sababi bilan qoladi, davr oçilgaç öçadi. Oçiq davrdagi hujjatlar avvalgidek öçadi.
 
 ## 0.70.0 (2027-01-02)
 
