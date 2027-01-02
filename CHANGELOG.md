@@ -178,6 +178,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Server (`irmoqapi`) jamlanma keyin yoqilgan registr bilan ham oçiladi (O202).** 0.70.0 dagi Savdo konfiguratsiyasini eski bazada işga tuşirganda
   `totals_batches` jadvali yöqligi sababli server töxtardi. Endi jadval özi yaratiladi va harakatlardan töldiriladi; `-totals check` va `-totals rebuild`
   ham işlaydi. Yiğilgan dasturda (`.exe`) bu xato bölmagan.
+- **Eski konfiguratsiya versiyasi foydalanuvçilar fayliga tegmaydi (O203).** 0.69 gaça saqlangan versiyada bunday fayl bölsa, u solişturişda körinmaydi va
+  versiyaga qaytilganda joriy foydalanuvçilar almaşib qolmaydi.
 
 ## 0.70.0 (2027-01-02)
 

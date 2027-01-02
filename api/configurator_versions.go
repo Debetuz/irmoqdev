@@ -164,6 +164,7 @@ func sameFiles(a, b map[string][]byte) bool {
 
 var versionIDRe = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9]{3}$`)
 
+// versionFiles - suratdagi fayllar. Filtr öqişda ham bor: 0.69 gaça olingan suratlarda foydalanuvçilar fayli bölişi mumkin (O203).
 func (s *Server) versionFiles(id string) (map[string][]byte, error) {
 	if !versionIDRe.MatchString(id) {
 		return nil, fmt.Errorf("%w: versiya %q", storage.ErrNotFound, id)
@@ -181,6 +182,9 @@ func (s *Server) versionFiles(id string) (map[string][]byte, error) {
 	}
 	out := map[string][]byte{}
 	for _, f := range zr.File {
+		if !versionedFile(f.Name) {
+			continue
+		}
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err

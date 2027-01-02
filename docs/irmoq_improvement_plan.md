@@ -558,6 +558,7 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O201 (2027-01-02). Muhim. `[Opus 5.6, high]` 0.70.0 dasturga yangilaş fayli oynadan yuklanmaydi (413), O137 çegarasi: `bodyLimitFor` (`api/bodylimit.go`).
 - [x] O202 (2027-01-02). Muhim. `[Opus 5.6, high]` Jamlanma keyin yoqilgan registr bilan server eski bazada oçilmaydi: `EnsureTotals` (`storage/*/totals.go`),
   sinov `internal/apicmd/totals_missing_test.go` (ikkala baza).
+- [x] O203 (2027-01-02). Muhim. `[Opus 5.6, medium]` Eski versiya suratidagi foydalanuvçilar fayli (O133 dan keyin): filtr öqişda ham bor, `versionFiles`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
