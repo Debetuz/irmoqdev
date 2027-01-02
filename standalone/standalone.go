@@ -250,7 +250,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		_ = ln.Close()
 		return err
 	} else if created {
-		logf("administrator yaratildi: admin")
+		logf("administrator qöşildi: admin")
 	}
 	// Konfigurator bazadagi qatlamga yozadi (B64); "▶" dan keyin bazadagi sxema versiyasi yangilanadi.
 	apiSrv.SetIndexProblems(indexProblems)

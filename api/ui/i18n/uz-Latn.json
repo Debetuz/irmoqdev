@@ -1895,7 +1895,7 @@
   "exchange.invite_get": "Kod oliş",
   "exchange.invite_done": "Öşa kompyuterda şu dasturni oçing, şu sahifada «Boş bazaga ulaş» ni tanlab, kodni qöying. Kod bir marta işlaydi, {at} gaça. U faqat hozir körinadi",
   "exchange.invite_open": "«{title}» kutilmoqda, kod {at} gaça işlaydi",
-  "exchange.invite_no_users": "Bu bazada hali foydalanuvçi yöq, boşqa kompyuterlar unga ulana olmaydi. Avval administrator yarating",
+  "exchange.invite_no_users": "Bu bazada hali foydalanuvçi yöq, boşqa kompyuterlar unga ulana olmaydi. Avval administrator qöşing",
   "exchange.link_http": "Bu manzil tarmoğingizdan taşqarida va şifrlanmagan. Himoyalangan (https://) manzil işlating",
   "exchange.join": "Boş bazaga ulaş",
   "exchange.join_code": "Boş bazadan olingan kod",

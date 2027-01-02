@@ -342,7 +342,7 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	if created, err := srv.SetupAdminFile(ctx, os.Getenv(api.AdminPasswordEnv)); err != nil {
 		return err
 	} else if created {
-		log.Printf("administrator yaratildi: admin")
+		log.Printf("administrator qöşildi: admin")
 	}
 	// Port band bölsa - fon işlari boşlanmasdan oldin xato.
 	ln, err := net.Listen("tcp", addr)

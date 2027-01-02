@@ -285,7 +285,7 @@ func (s *Server) firstAdmin(ctx context.Context, username, password string) erro
 	return saveAuthConfig(s.authFile(), &AuthConfig{Users: map[string]UserEntry{username: {ID: uuid.NewString(), Hash: string(hash), Roles: []string{metadata.AdminRole}}}})
 }
 
-// AdminPasswordEnv - ekransiz server (Docker, VPS) uçun: foydalanuvçisi yöq bazada "admin" şu fayldagi parol bilan yaratiladi.
+// AdminPasswordEnv - ekransiz server (Docker, VPS) uçun: foydalanuvçisi yöq bazada şu fayldagi parolli "admin" qöşiladi.
 const AdminPasswordEnv = "IRMOQ_ADMIN_PASSWORD_FILE"
 
 // SetupAdminFile - dastur işga tuşganda bir marta. Foydalanuvçi bor bölsa fayl öqilmaydi: u parolni almaştirmaydi.

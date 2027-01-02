@@ -38,7 +38,7 @@ tunnel (Cloudflare Tunnel, ngrok) yoki proksi (nginx) orqali kelgan so'rov rad e
 Iloji bo'lsa ikki bosqiçli kiriş (TOTP) ni yoqing.
 
 Ekransiz server yoki Docker uçun boşqa yöl bor: parolni faylga yozib, yölini `IRMOQ_ADMIN_PASSWORD_FILE` da bering (Docker secret ham böladi).
-Foydalanuvçisi yöq bazada dastur işga tuşganda `admin` şu parol bilan yaratiladi. Foydalanuvçi bor bölsa fayl öqilmaydi, yaʼni parolni almaştirmaydi.
+Foydalanuvçisi yöq bazada dastur işga tuşganda şu parolli `admin` qöşiladi. Foydalanuvçi bor bölsa fayl öqilmaydi, yaʼni parolni almaştirmaydi.
 
 ## Noutbukni serverga ulaş
 

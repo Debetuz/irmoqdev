@@ -8,7 +8,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Ekransiz serverda birinçi administrator fayldagi parol bilan yaratiladi; foydalanuvçi bor bölsa fayl heç narsani özgartirmaydi.
+// Ekransiz serverda birinçi administrator fayldagi parol bilan qöşiladi; foydalanuvçi bor bölsa fayl heç narsani özgartirmaydi.
 func TestSetupAdminFile(t *testing.T) {
 	dir := t.TempDir()
 	file := func(text string) string {
@@ -36,7 +36,7 @@ func TestSetupAdminFile(t *testing.T) {
 		return bcrypt.CompareHashAndPassword([]byte(cfg.Users["admin"].Hash), []byte(password)) == nil
 	}
 	if ok, err := srv.SetupAdminFile(t.Context(), file("uzun parol 1\r\n")); !ok || err != nil || !holds("uzun parol 1") {
-		t.Errorf("yaratilmadi: %v %v", ok, err)
+		t.Errorf("qöşilmadi: %v %v", ok, err)
 	}
 	if ok, err := srv.SetupAdminFile(t.Context(), file("boshqa parol 2")); ok || err != nil || !holds("uzun parol 1") {
 		t.Errorf("parol almaşib qoldi: %v %v", ok, err)
