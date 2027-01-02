@@ -72,6 +72,12 @@ Xato kodlari: `ai_disabled` (409), `ai_provider` (502: kalit, chegara, tarmoq). 
   mos modellarda rad etilgan so'rov server tomonda zaxira modelga yo'naltiriladi (`fallbacks: "default"`);
   hisob buni qabul qilmasa - parametrsiz qayta uriniladi.
 - `openai` - stdlib HTTP, `POST <base_url>/chat/completions`, function calling.
+- `gemini` - stdlib HTTP, `POST <base_url>/v1beta/models/<model>:generateContent`; rasm, PDF va ovoz ilovalari.
+
+**Qayta uriniş** (`retry.go`, 2027-01-02). Server band bölsa (408, 409, 429, 5xx) yoki aloqa uzilsa, `openai` va `gemini` sörovni yana köpi bilan ikki
+marta yuboradi: 1 va 2 soniyadan keyin yoki server aytgan vaqtda (`Retry-After`, Gemini'da javob tanasidagi `retryDelay`). Quyidagilarda urinilmaydi,
+xato darhol aytiladi: kalit yoki model xato; pul yoki kunlik limit tugagan; server 10 soniyadan uzoq kutişni sörasa; sörov boşlanganiga 30 soniyadan
+oşgan bölsa. Takrorlanadigani bitta HTTP sörov: bajarilgan asbob ikkinçi marta çaqirilmaydi. `anthropic` da buni SDK'ning özi qiladi.
 
 ## 2. MCP server
 

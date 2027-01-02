@@ -603,6 +603,9 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   kalit yöqolsa oyna "qayta kiriting" deydi. Zaxiradan boşqa kompyuterga tiklaş va xizmat hisobi ostida işlaş alohida sinalsin.
 - [ ] O155. Past. `[Sonnet 5.6, medium]` `internal/llm/gemini.go` sarfga faqat `candidatesTokenCount` ni qöşadi, Gemini öylaş tokenlarini
   (`thoughtsTokenCount`) alohida beradi va ular ham pullik: körsatilgan sarf haqiqiysidan kam. `internal/llm/live.go` da töğri hisoblangan.
+- [x] O214. (2027-01-02) Örtaça. `[Sonnet 5.6, high]` Gemini va OpenAI-mos xizmat bir lahza band bölsa, foydalanuvçi darhol xato körardi, agent
+  tsiklining bajarilgan qadamlari ham yöqolardi; Claude'da SDK özi takrorlaydi. Bajarildi: `internal/llm/retry.go` (`postJSON`), ikkala protokol
+  şundan foydalanadi. Testlar: `TestRetry_*`, `TestRetryDelay`.
 
 Hisobot konstruktori (2027-01-01):
 - [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,

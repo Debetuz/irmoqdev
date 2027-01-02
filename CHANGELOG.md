@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Yangi**
+
+- **SI xizmati bir lahza band bölsa, dastur özi qayta urinadi (O214).** Gemini yoki OpenAI-mos xizmat «bandman» desa yoki aloqa uzilsa, chat, Telegram boti
+  va skriptdagi SI darhol «keyinroq urinib köring» derdi. Endi sörov 1-2 soniyadan keyin özi takrorlanadi (köpi bilan ikki marta). Kalit xato, pul
+  yoki kunlik limit tugagan bölsa kutilmaydi, sababi darhol aytiladi. Claude'da bu avval ham bor edi.
+
 ## 0.71.0 (2027-01-02)
 
 **Yangi**

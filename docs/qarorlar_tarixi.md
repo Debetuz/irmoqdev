@@ -8017,3 +8017,15 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
 - **Reliz CI siz çiqmaydi.** `release.yml` dagi `ci-yashil` işi teg commitida yaşil CI topmasa, yiğiş ham, kanalga post ham boşlanmaydi.
   Qölda qayta yiğişda (`workflow_dispatch`) tekşirilmaydi: eski teglarda CI boşqa holatda bölgan.
 - Rad etilgan: har sessiya PR oçsin. GitHub'ga bu kompyuterdan faqat git orqali kiriladi, PR uçun har gal loyiha egasi kerak bölardi.
+
+## SI sörovini qayta uriniş (O214, 2027-01-02)
+
+- **Nima bölgan edi.** Gemini va OpenAI-mos mijoz birinçi 503 yoki uzilgan aloqada töxtar, foydalanuvçi «keyinroq urinib köring» ni körardi. Agent
+  tsikli bir necha sörovdan iborat: oxirgisi yiqilsa, oldingi qadamlar (pullik tokenlar bilan) ham yöqolardi. Claude'da SDK özi takrorlaydi.
+- **Qaror.** Bitta HTTP sörov darajasida takrorlanadi (`postJSON`), `Client.Run` darajasida emas: aks holda bajarilgan asbob ikkinçi marta çaqirilardi.
+- **Server sözi ustun, lekin kör-köröna emas.** Gemini kunlik limit tugaganda ham `retryDelay: 31s` qaytaradi, şuning uçun `quotaId` dagi `PerDay` ham
+  qaraladi. OpenAI'da pul tugaşi ham 429, uni `insufficient_quota` va `*_limit_exceeded` kodlari ajratadi. 10 soniyadan uzoq kutiş söralsa kutilmaydi: odam
+  oyna oldida sababsiz ötirmasin.
+- **30 soniyalik oyna.** Bitta sörovning muddati 3 daqiqa. U tugagandan keyin takrorlansa, kutiş 9 daqiqaga çözilardi.
+- **Umumiy muddat yetmasa kutilmaydi:** foydalanuvçi «muddat tugadi» ni emas, asl sababni köradi.
+- Rad etilgan: taşqi qayta uriniş kutubxonasi - bitta fayl yetadi, yangi bog'liqlik kerak emas.
