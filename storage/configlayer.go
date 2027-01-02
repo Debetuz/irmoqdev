@@ -38,6 +38,10 @@ type ConfigLayerStore interface {
 	// ChangeConfigLayerFiles - bir neça faylni BITTA tranzaksiyada yozadi va öçiradi (yöq faylni öçiriş xato emas).
 	// ErrCommitUnknown - yozilgani nomaʼlum; boşqa har qanday xatoda heç narsa yozilmagan.
 	ChangeConfigLayerFiles(ctx context.Context, puts []ConfigLayerFile, removes []string) error
+	// UndoConfigLayerFiles - ChangeConfigLayerFiles yozganini bitta tranzaksiyada qaytaradi: puts - avvalgi holat, removes - qöşilgan
+	// fayllar. written - biz qoldirgan holat: faylning UpdatedAt'i, yöq yozuv yoki nol vaqt - biz öçirganmiz. Birortasini boşqa server
+	// özgartirgan bölsa heç narsa yozilmaydi: ErrStaleState.
+	UndoConfigLayerFiles(ctx context.Context, puts []ConfigLayerFile, removes []string, written map[string]time.Time) error
 	// ReplaceConfigLayerFiles — butun qatlamni BITTA tranzaksiyada almashtiradi (versiyaga qaytarish, import).
 	ReplaceConfigLayerFiles(ctx context.Context, files []ConfigLayerFile) error
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -53,6 +54,32 @@ func RunConfigLayerContract(t *testing.T, s storage.ConfigLayerStore) {
 	}
 	if fs, _ := s.ConfigLayerFiles(ctx); len(fs) != 2 || string(fs[0].Content) != "v3" || fs[0].BaseHash != "" || fs[1].Path != "d.yaml" {
 		t.Fatalf("birga özgariş: %+v", fs)
+	}
+
+	// Qaytariş (O223): faqat biz yozgan holat turgan bölsa, aks holda heç narsa özgarmaydi.
+	at := time.Now().UTC()
+	if err := s.ChangeConfigLayerFiles(ctx, []storage.ConfigLayerFile{{Path: "catalogs/a.yaml", Content: []byte("v4"), UpdatedAt: at}, {Path: "e.yaml", Content: []byte("e"), UpdatedAt: at}}, []string{"d.yaml"}); err != nil {
+		t.Fatal(err)
+	}
+	back := []storage.ConfigLayerFile{{Path: "catalogs/a.yaml", Content: []byte("v3"), BaseHash: "h3"}, {Path: "d.yaml", Content: []byte("c")}}
+	for name, written := range map[string]map[string]time.Time{
+		"özgargan":    {"catalogs/a.yaml": at.Add(time.Nanosecond), "e.yaml": at},
+		"öçirilmagan": {"catalogs/a.yaml": {}, "e.yaml": at},
+		"öçirilgan":   {"catalogs/a.yaml": at, "e.yaml": at, "d.yaml": at},
+		"yangi fayl":  {"catalogs/a.yaml": at, "e.yaml": at.Add(time.Nanosecond)},
+	} {
+		if err := s.UndoConfigLayerFiles(ctx, back, []string{"e.yaml"}, written); !errors.Is(err, storage.ErrStaleState) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if fs, _ := s.ConfigLayerFiles(ctx); len(fs) != 2 || string(fs[0].Content) != "v4" || fs[1].Path != "e.yaml" {
+			t.Fatalf("%s: %+v", name, fs)
+		}
+	}
+	if err := s.UndoConfigLayerFiles(ctx, back, []string{"e.yaml"}, map[string]time.Time{"catalogs/a.yaml": at, "e.yaml": at}); err != nil {
+		t.Fatal(err)
+	}
+	if fs, _ := s.ConfigLayerFiles(ctx); len(fs) != 2 || string(fs[0].Content) != "v3" || fs[0].BaseHash != "h3" || fs[1].Path != "d.yaml" {
+		t.Fatalf("qaytarilgan qatlam: %+v", fs)
 	}
 
 	// B64e: to'liq almashtirish va versiyalar.

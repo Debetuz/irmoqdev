@@ -53,6 +53,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kerak bölgan qator qolgan bölişi mumkin. Endi bunday fayl joyida qoladi va bu ekranda aytiladi.
 - **Launcher ikki nusxada oçiq bölsa ham birinçi parol bitta (O223).** Har nusxaning navbati öziniki edi, ikkala sörovga ham "qöyildi" deyilişi
   mumkin edi. Endi bor parol fayli ustidan yozilmaydi.
+- **Konfigurator: qaytariş faqat öz yozuvini qaytaradi (O223).** Baza javob bermay qolgan payt boşqa server aynan şu mazmunni saqlagan bölsa yoki
+  qaytariş boşlangandan keyin yozib ulgursa, uning fayli eski holatga tuşib qolardi.
 - **Oçilmay qolgan şifrlaş kaliti özi yangilanadi (O208).** Administrator Windows parolini almaştirsa, kalit fayli oçilmasdi va parolni qayta kiritiş ham yordam
   bermasdi: `secret.key` faylini qölda öçiriş kerak edi. Endi qayta kiritişning özi yetarli.
 - Oynada sabab töğri yoziladi: sirlar boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan, yoki kalitning özi oçilmagan.

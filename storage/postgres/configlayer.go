@@ -104,6 +104,50 @@ func (e *Engine) ChangeConfigLayerFiles(ctx context.Context, puts []storage.Conf
 	return nil
 }
 
+// UndoConfigLayerFiles - storage.ConfigLayerStore. Şart yozuvning özida: tekşirgandan keyin boşqa server ulgurib qolmaydi.
+func (e *Engine) UndoConfigLayerFiles(ctx context.Context, puts []storage.ConfigLayerFile, removes []string, written map[string]time.Time) error {
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return translateError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	one := func(path, q string, args ...any) error {
+		res, err := tx.ExecContext(ctx, q, args...)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, translateError(err))
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return errors.Join(fmt.Errorf("%w: %s", storage.ErrStaleState, path), err)
+		}
+		return nil
+	}
+	text := func(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
+	for _, p := range removes {
+		if err := one(p, "DELETE FROM "+storage.ConfigLayerTable+" WHERE path = $1 AND updated_at = $2", p, text(written[p])); err != nil {
+			return err
+		}
+	}
+	for _, f := range puts {
+		if f.UpdatedAt.IsZero() {
+			f.UpdatedAt = time.Now()
+		}
+		if f.Content == nil {
+			f.Content = []byte{}
+		}
+		if at := written[f.Path]; at.IsZero() {
+			err = one(f.Path, "INSERT INTO "+storage.ConfigLayerTable+" (path, content, base_hash, updated_at) VALUES ($1, $2, $3, $4) ON CONFLICT (path) DO NOTHING",
+				f.Path, f.Content, f.BaseHash, text(f.UpdatedAt))
+		} else {
+			err = one(f.Path, "UPDATE "+storage.ConfigLayerTable+" SET content = $1, base_hash = $2, updated_at = $3 WHERE path = $4 AND updated_at = $5",
+				f.Content, f.BaseHash, text(f.UpdatedAt), f.Path, text(at))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return translateError(tx.Commit())
+}
+
 // ReplaceConfigLayerFiles — storage.ConfigLayerStore: eski qatlam o'chiriladi va yangisi yoziladi, bitta tranzaksiyada.
 func (e *Engine) ReplaceConfigLayerFiles(ctx context.Context, files []storage.ConfigLayerFile) error {
 	if err := e.ensureConfigLayer(ctx); err != nil {

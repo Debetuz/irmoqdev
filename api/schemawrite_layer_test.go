@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -85,6 +86,9 @@ type memLayer struct {
 	breakAfter bool
 	full       bool
 	freeUp     bool // bitta xatodan keyin yana yozsa böladi
+	lost       bool // COMMIT javobi yöqoldi (bir marta); passed - yozuv ötgan
+	passed     bool
+	onUndo     func() // qaytariş tranzaksiyasidan oldin boşqa server işlaydi
 }
 
 func (m *memLayer) ConfigLayerFiles(context.Context) ([]storage.ConfigLayerFile, error) {
@@ -100,6 +104,9 @@ func (m *memLayer) ChangeConfigLayerFiles(_ context.Context, puts []storage.Conf
 		m.full = !m.freeUp
 		return errors.New("disk töla")
 	}
+	if m.lost && !m.passed {
+		return storage.ErrCommitUnknown
+	}
 	for _, f := range puts {
 		m.files[f.Path] = f
 	}
@@ -110,7 +117,28 @@ func (m *memLayer) ChangeConfigLayerFiles(_ context.Context, puts []storage.Conf
 		m.full = true
 		m.files["catalogs/zz.yaml"] = storage.ConfigLayerFile{Path: "catalogs/zz.yaml", Content: []byte("buzuq")}
 	}
+	if m.lost {
+		return storage.ErrCommitUnknown
+	}
 	return nil
+}
+
+func (m *memLayer) UndoConfigLayerFiles(ctx context.Context, puts []storage.ConfigLayerFile, removes []string, written map[string]time.Time) error {
+	if do := m.onUndo; do != nil {
+		m.onUndo = nil
+		do()
+	}
+	paths := slices.Clone(removes)
+	for _, f := range puts {
+		paths = append(paths, f.Path)
+	}
+	for _, p := range paths {
+		if f, have := m.files[p]; have == written[p].IsZero() || !f.UpdatedAt.Equal(written[p]) {
+			return storage.ErrStaleState
+		}
+	}
+	m.lost = false
+	return m.ChangeConfigLayerFiles(ctx, puts, removes)
 }
 
 func (m *memLayer) PutConfigLayerFile(ctx context.Context, f storage.ConfigLayerFile) error {
@@ -175,5 +203,54 @@ func TestLayer_FailedWriteKeepsSameContent(t *testing.T) {
 	}
 	if string(m.files["help/a.ru.md"].Content) != "A" || string(m.files["help/b.ru.md"].Content) != "A" {
 		t.Errorf("boşqa serverning fayllari: %v", m.files)
+	}
+}
+
+// COMMIT javobi yöqoldi. Ötgan bölsa qaytariladi; ötmagan bölsa va boşqa server aynan şu mazmunni saqlagan bölsa, u uniki.
+func TestLayer_LostCommit(t *testing.T) {
+	for _, passed := range []bool{true, false} {
+		m := &memLayer{files: map[string]storage.ConfigLayerFile{"help/a.ru.md": {Path: "help/a.ru.md", Content: []byte("eski")}}, lost: true, passed: passed}
+		l := layerFiles{base: os.DirFS(t.TempDir()), store: m, mu: new(sync.Mutex)}
+		apply, undo, err := l.prepare(map[string][]byte{"help/a.ru.md": []byte("A"), "help/b.ru.md": []byte("A")}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := apply(); !errors.Is(err, storage.ErrCommitUnknown) {
+			t.Fatalf("yoziş: %v", err)
+		}
+		if passed {
+			if err := undo(); err != nil || len(m.files) != 1 || string(m.files["help/a.ru.md"].Content) != "eski" {
+				t.Errorf("qaytariş: %v %v", err, m.files)
+			}
+			continue
+		}
+		for _, p := range []string{"help/a.ru.md", "help/b.ru.md"} {
+			m.files[p] = storage.ConfigLayerFile{Path: p, Content: []byte("A"), UpdatedAt: time.Now().Add(time.Second)}
+		}
+		if err := undo(); !errors.Is(err, storage.ErrStaleState) {
+			t.Errorf("qaytariş: %v", err)
+		}
+		if string(m.files["help/a.ru.md"].Content) != "A" || string(m.files["help/b.ru.md"].Content) != "A" {
+			t.Errorf("boşqa serverning fayllari: %v", m.files)
+		}
+	}
+}
+
+// Boşqa server tekşiruv bilan qaytariş orasida yozdi: uning fayli bosilmaydi, qolgani qaytariladi.
+func TestLayer_UndoRace(t *testing.T) {
+	m := &memLayer{files: map[string]storage.ConfigLayerFile{"help/a.ru.md": {Path: "help/a.ru.md", Content: []byte("eski")}}}
+	l := layerFiles{base: os.DirFS(t.TempDir()), store: m, mu: new(sync.Mutex)}
+	apply, undo, err := l.prepare(map[string][]byte{"help/a.ru.md": []byte("A"), "help/b.ru.md": []byte("A")}, nil)
+	if err = errors.Join(err, apply()); err != nil {
+		t.Fatal(err)
+	}
+	m.onUndo = func() {
+		m.files["help/a.ru.md"] = storage.ConfigLayerFile{Path: "help/a.ru.md", Content: []byte("B"), UpdatedAt: time.Now().Add(time.Second)}
+	}
+	if err := undo(); !errors.Is(err, storage.ErrStaleState) || !strings.Contains(err.Error(), "help/a.ru.md") || strings.Contains(err.Error(), "help/b.ru.md") {
+		t.Errorf("qaytariş: %v", err)
+	}
+	if len(m.files) != 1 || string(m.files["help/a.ru.md"].Content) != "B" {
+		t.Errorf("fayllar: %v", m.files)
 	}
 }

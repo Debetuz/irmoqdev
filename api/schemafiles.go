@@ -260,7 +260,7 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 	}
 	var back []storage.ConfigLayerFile
 	var added []string
-	wrote := map[string][]byte{} // yozilgan mazmun; öçirilgani bu yerda yöq
+	wrote := map[string]time.Time{} // yozuv belgisi (UpdatedAt): boşqa server aynan şu mazmunni yozsa ham belgisi boşqa; öçirilgani bu yerda yöq
 	apply = func() error {
 		l.mu.Lock()
 		defer l.mu.Unlock()
@@ -272,8 +272,9 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 		if err != nil || len(puts)+len(drop) == 0 {
 			return err
 		}
-		for _, f := range puts {
-			wrote[f.Path] = f.Content
+		now := time.Now().UTC()
+		for i, f := range puts {
+			puts[i].UpdatedAt, wrote[f.Path] = now, now
 			if old, ok := m[f.Path]; ok {
 				back = append(back, old)
 			} else {
@@ -295,40 +296,14 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 		}
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		m, err := l.files()
+		var others []string
+		for range 5 { // tekşiruvdan keyin boşqa server yozib ulgursa, yangi holat böyiça qaytadan
+			if others, err = l.revert(back, added, wrote); !errors.Is(err, storage.ErrStaleState) {
+				break
+			}
+		}
 		if err != nil {
 			return err
-		}
-		// Şu orada boşqa server özgartirgan fayl uniki: eski nusxa bilan bosilmaydi.
-		var others []string
-		ours := func(rel string) bool {
-			now, have := m[rel]
-			data, put := wrote[rel]
-			if have == put && bytes.Equal(now.Content, data) {
-				return true
-			}
-			others = append(others, rel)
-			return false
-		}
-		var puts []storage.ConfigLayerFile
-		for _, f := range back {
-			if now, have := m[f.Path]; have && now.BaseHash == f.BaseHash && bytes.Equal(now.Content, f.Content) {
-				continue // yozuv ötmagan: avvalgi holat joyida
-			}
-			if ours(f.Path) {
-				puts = append(puts, f)
-			}
-		}
-		var drop []string
-		for _, rel := range added {
-			if _, have := m[rel]; have && ours(rel) {
-				drop = append(drop, rel)
-			}
-		}
-		if len(puts)+len(drop) > 0 {
-			if err := l.store.ChangeConfigLayerFiles(context.Background(), puts, drop); err != nil {
-				return err
-			}
 		}
 		if len(others) == 0 {
 			return nil
@@ -336,6 +311,42 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 		return fmt.Errorf("%w: boşqa serverda özgartirilgan: %s", storage.ErrStaleState, strings.Join(others, ", "))
 	}
 	return apply, undo, nil
+}
+
+// revert - back (avvalgi qatorlar) va added (qöşilgan fayllar) ni qaytaradi. Şu orada boşqa server özgartirgani uniki: tegilmaydi, others.
+func (l layerFiles) revert(back []storage.ConfigLayerFile, added []string, wrote map[string]time.Time) (others []string, err error) {
+	m, err := l.files()
+	if err != nil {
+		return nil, err
+	}
+	ours := func(rel string) bool {
+		now, have := m[rel]
+		at, put := wrote[rel]
+		if have == put && now.UpdatedAt.Equal(at) {
+			return true
+		}
+		others = append(others, rel)
+		return false
+	}
+	var puts []storage.ConfigLayerFile
+	for _, f := range back {
+		if now, have := m[f.Path]; have && now.BaseHash == f.BaseHash && bytes.Equal(now.Content, f.Content) {
+			continue // yozuv ötmagan: avvalgi holat joyida
+		}
+		if ours(f.Path) {
+			puts = append(puts, f)
+		}
+	}
+	var drop []string
+	for _, rel := range added {
+		if _, have := m[rel]; have && ours(rel) {
+			drop = append(drop, rel)
+		}
+	}
+	if len(puts)+len(drop) == 0 {
+		return others, nil
+	}
+	return others, l.store.UndoConfigLayerFiles(context.Background(), puts, drop, wrote)
 }
 
 func (l layerFiles) Write(rel string, data []byte) error {
