@@ -11,6 +11,18 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.74.2 (2027-01-02)
+
+Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
+
+- Ançadan beri işlab turgan, yangilangan bazaga yangi kompyuter kod bilan ulanadi. Oldin keyingi versiyada qöşilgan böş matn maydoni tufayli almaşuv rad etilardi
+- Hujjatda faqat formatlangan matn yoki rasm özgartirilib, saqlamay çiqilsa, dastur endi ogohlantiradi. Oldin ular savolsiz yöqolardi
+- Hujjatdagi «Fayllar» bölimiga öz nomi berilsa, fayllar röyxati yöqolmaydi
+- Sayt yoki bot HTTP servisga boşqa parametr bilan sörov yuborsa, eski sörovning javobi qaytmaydi
+- Gemini sarfi töliq körsatiladi: modelning öylaş tokenlari ham hisobga kiradi
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.74.1 (2027-01-02)
 
 Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi

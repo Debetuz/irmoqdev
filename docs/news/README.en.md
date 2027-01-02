@@ -11,6 +11,18 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.74.2 (2027-01-02)
+
+This version has no new features, only fixes
+
+- A new computer can now connect with a code to a base that has been in use and updated. The exchange used to be refused because of an empty text field added in a later version
+- If you changed only formatted text or a picture in a document and leave without saving, the program now warns you. These changes used to be lost silently
+- Giving the document's Files section its own name no longer hides the file list
+- When a site or bot calls an HTTP service with different parameters, it no longer gets the reply of an older request
+- Gemini usage is shown in full: the model's thinking tokens are counted too
+
+Back up your database before updating.
+
 ## 0.74.1 (2027-01-02)
 
 This version has no new features, only fixes
