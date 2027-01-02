@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Sörov natijasidagi notoğri ustun nomi ogohlantiriş beradi (O65, birinçi qism).** `for r in query.run("SELECT ... AS t ...") { r.tt }`
+  dagi `tt` sxemada yöq: oldin jim `undefined` berardi, endi `irmoq check` va Konfigurator ogohlantiradi. Ustun nomlari `Prepare` orqali
+  sörov matnidan olinadi. Fayl: `businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`.
+
 ## 0.72.1 (2027-01-02)
 
 **Tuzatildi**

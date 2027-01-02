@@ -250,3 +250,33 @@ func TestCheck_FieldUncertainty(t *testing.T) {
 		t.Errorf("yöq jadval qismi: %+v", ps)
 	}
 }
+
+// query.run natijasidagi ustun nomlari tekşiriladi: notoğri nom ogohlantiriş beradi.
+func TestCheck_QueryRunColumns(t *testing.T) {
+	for _, c := range []struct{ name, src, want string }{
+		{"notoğri ustun", `rows := query.run("SELECT i.title AS t FROM Catalog.Items AS i")` + "\n" + `for r in rows { x := r.tt }`, "r.tt"},
+		{"birinçi qator", `rows := query.run("SELECT i.title AS t FROM Catalog.Items AS i")` + "\n" + `x := rows[0].tt`, "tt"},
+		{"privileged", `rows := query.privileged.run("SELECT i.title AS t FROM Catalog.Items AS i")` + "\n" + `for r in rows { x := r.tt }`, "r.tt"},
+		{"qöşma matn", `q := "SELECT i.title AS t FROM Catalog.Items AS i"` + "\n" + `for r in query.run(q) { x := r.tt }`, "r.tt"},
+		{"ikki ustun", `rows := query.run("SELECT i.title AS t, i.id AS id FROM Catalog.Items AS i")` + "\n" + `for r in rows { x := r.idd }`, "r.idd"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ps := fieldsCheck(t, block("script_inline", c.src))
+			if len(ps) != 1 || ps[0].Severity != "warning" || !strings.Contains(ps[0].Message, c.want) {
+				t.Fatalf("%q kutilgan: %+v", c.want, ps)
+			}
+		})
+	}
+	for _, c := range []struct{ name, src string }{
+		{"toğri ustun", `rows := query.run("SELECT i.title AS t FROM Catalog.Items AS i")` + "\n" + `for r in rows { x := r.t }`},
+		{"dinamik sörov", `rows := query.run(header.note)` + "\n" + `for r in rows { x := r.boshqa }`},
+		{"öz funksiyasi", "q := func() { return query }\nrows := q().run(\"SELECT 1 AS a\")\nfor r in rows { x := r.b }"},
+		{"copy natijasi", `rows := copy(query.run("SELECT i.title AS t FROM Catalog.Items AS i"))` + "\n" + `for r in rows { x := r.t }`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if ps := fieldsCheck(t, block("script_inline", c.src)); len(ps) != 0 {
+				t.Errorf("yolğon ogohlantiriş: %+v", ps)
+			}
+		})
+	}
+}

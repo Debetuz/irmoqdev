@@ -54,6 +54,8 @@ type FieldPlace struct {
 	Writers  bool                 // modul funksiyasi parametriga dinamik kalit yozadi (AssignedKeys)
 	// Query - sörov matnini sxema böyiça tekşiradi; xato matndagi joyi bilan (qator va ustun 1 dan). nil - tekşirilmaydi.
 	Query func(text string) *QueryTextError
+	// QueryColumns - sörov matnidan natija ustun nomlarini qaytaradi; nil yoki böş - aniqlab bölmadi.
+	QueryColumns func(text string) []string
 	// Set - before_write dagi `set`, Fill - asosida kiritişdagi `fill` yozadigan obyekt ("Document.Sale"); böş - bu joyda yöq.
 	Set, Fill string
 	// LeaksTo - yaşirin field qiymati skript natijasida kimga oçiladi: uni yaşirgan rollar. target - qiymat yozilgan maydon, böş - xabar yoki
@@ -367,6 +369,54 @@ func memberOf(e parser.Expr) (base parser.Expr, key *parser.StringLit, ok bool) 
 	return nil, nil, false
 }
 
+// queryShape - `query.run("SELECT ...")` natijasi: ustun nomlari maʼlum bölsa {fields, list: true}.
+func (c *fieldChecker) queryShape(x *parser.CallExpr) *shape {
+	if c.place.QueryColumns == nil || len(x.Args) == 0 {
+		return nil
+	}
+	sel, ok := x.Func.(*parser.SelectorExpr)
+	if !ok {
+		return nil
+	}
+	fn, ok := sel.Sel.(*parser.StringLit)
+	if !ok || fn.Value != "run" {
+		return nil
+	}
+	owner := sel.Expr
+	if p, ok := owner.(*parser.SelectorExpr); ok && lastName(owner) == "privileged" {
+		owner = p.Expr
+	}
+	if lastName(owner) != "query" || c.reassigned["query"] {
+		return nil
+	}
+	root := owner
+	for {
+		p, ok := root.(*parser.SelectorExpr)
+		if !ok {
+			break
+		}
+		root = p.Expr
+	}
+	if id, ok := root.(*parser.Ident); ok {
+		if s := c.env[id.Name]; s != nil && s.own {
+			return nil
+		}
+	}
+	parts := c.textParts(x.Args[0])
+	if parts == nil {
+		return nil
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p.Value)
+	}
+	cols := c.place.QueryColumns(b.String())
+	if len(cols) == 0 {
+		return nil
+	}
+	return &shape{fields: &FieldSet{Object: "query.run", Names: cols}, list: true}
+}
+
 func (c *fieldChecker) shapeOf(e parser.Expr) *shape {
 	switch x := e.(type) {
 	case *parser.Ident:
@@ -400,6 +450,9 @@ func (c *fieldChecker) shapeOf(e parser.Expr) *shape {
 			return s
 		}
 	case *parser.CallExpr:
+		if s := c.queryShape(x); s != nil {
+			return s
+		}
 		fn, ok := x.Func.(*parser.Ident)
 		if !ok || len(x.Args) != 1 {
 			return nil

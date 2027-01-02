@@ -51,7 +51,7 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 	var common, leaks []businesslogic.ScriptProblem
 	for i, w := range at {
 		pl := fc.place(w)
-		pl.Known, pl.Writers, pl.Query = fc.known, fc.writers, fc.query
+		pl.Known, pl.Writers, pl.Query, pl.QueryColumns = fc.known, fc.writers, fc.query, fc.queryColumns
 		ps := businesslogic.CheckFields(src, pl)
 		leaks = append(leaks, businesslogic.CheckHidden(src, pl)...) // bitta joyda çiqsa ham yetarli
 		if i == 0 {
@@ -63,6 +63,18 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 		})
 	}
 	return slices.Concat(out, common, leaks)
+}
+
+func (fc *fieldChecks) queryColumns(text string) []string {
+	pq, err := query.Prepare(text, fc.reg)
+	if err != nil || len(pq.Columns) == 0 {
+		return nil
+	}
+	cols := make([]string, len(pq.Columns))
+	for i, c := range pq.Columns {
+		cols[i] = c.Name
+	}
+	return cols
 }
 
 func (fc *fieldChecks) query(text string) *businesslogic.QueryTextError {
