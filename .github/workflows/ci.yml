@@ -6,13 +6,13 @@ on:
   pull_request:
 
 jobs:
-  # Tört qism parallel, har biri öz PostgreSQL'i bilan (tools/citest.sh): api ikkiga bölingan, qolgan paketlar, brauzer.
+  # Beş qism parallel, har biri öz PostgreSQL'i bilan (tools/citest.sh): api uçga bölingan, qolgan paketlar, brauzer.
   # Yig'iş va statik tekşiruvlar - eng qisqa qismda (ui).
   test:
     strategy:
       fail-fast: false
       matrix:
-        part: [api1, api2, rest, ui]
+        part: [api1, api2, api3, rest, ui]
     runs-on: ubuntu-latest
     services:
       postgres:

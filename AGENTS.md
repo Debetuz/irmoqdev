@@ -100,8 +100,8 @@ suite without `-race` there and say so in your report.
 
 `-timeout 25m` is not optional with `-race`: Go kills a package after 10
 minutes by default and `api` alone needs more than that. CI
-(`tools/citest.sh`) runs four parallel jobs, each with its own PostgreSQL: `api`
-in two halves (odd and even lines of the sorted test list, so a new test lands in
+(`tools/citest.sh`) runs five parallel jobs, each with its own PostgreSQL: `api`
+in three parts (every third line of the sorted test list, so a new test lands in
 one of them by itself), the other packages, and the browser tests with the build
 and vet steps. Failed tests are printed as annotations on the run page.
 
