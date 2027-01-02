@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -30,7 +32,8 @@ func retailHint(w io.Writer, reg *metadata.SchemaRegistry) {
 	}
 	hasPos, hasExternal := false, false
 	looks := ""
-	for name, d := range reg.Documents {
+	for _, name := range slices.Sorted(maps.Keys(reg.Documents)) {
+		d := reg.Documents[name]
 		if d.Pos != nil {
 			hasPos = true
 		}

@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- `irmoq check` ning çakana savdo maslahati har safar bir xil hujjat nomini körsatadi. Bir nechta hujjat kassaga öxşasa,
+  nom har işga tuşirişda boşqa çiqardi.
+
 ## 0.74.1 (2027-01-02)
 
 **Tuzatildi**

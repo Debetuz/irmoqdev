@@ -44,3 +44,18 @@ func TestRetailHint(t *testing.T) {
 		}
 	}
 }
+
+// Bir nechta hujjat kassaga öxşasa, maslahatda har safar bir xil nom çiqadi: map tartibi tasodifiy.
+func TestRetailHint_SameNameEveryRun(t *testing.T) {
+	reg := &metadata.SchemaRegistry{Documents: map[string]*metadata.DocumentDef{}}
+	for _, n := range []string{"kassa_out", "kassa_in", "pos_sale", "receipt", "retail_return"} {
+		reg.Documents[n] = &metadata.DocumentDef{}
+	}
+	for i := 0; i < 50; i++ {
+		var b strings.Builder
+		retailHint(&b, reg)
+		if !strings.Contains(b.String(), "(hujjat kassa_in)") {
+			t.Fatalf("%d-urinişda boşqa nom: %s", i, strings.SplitN(b.String(), "\n", 2)[0])
+		}
+	}
+}
