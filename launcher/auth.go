@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/auth"
+	"github.com/Debetuz/irmoqdev/internal/webguard"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -149,6 +150,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cfg == nil {
+		if !openHere(w, r) {
+			return
+		}
 		token, _ := sessionManager.CreateSession("admin", "")
 		writeJSON(w, http.StatusOK, map[string]string{"token": token, "note": "Parol o'rnatilmagan"})
 		return
@@ -179,7 +183,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
-	if !setupOpen(w) {
+	if !setupOpen(w, r) {
 		return
 	}
 
@@ -200,7 +204,7 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 	// sekin yuborilayotgan sörov boşqalarni uşlab turmaydi.
 	s.setup.Lock()
 	defer s.setup.Unlock()
-	if !setupOpen(w) {
+	if !setupOpen(w, r) {
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -224,7 +228,7 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 }
 
 // setupOpen - parol hali qöyilmagan. Aks holda javob yozilgan.
-func setupOpen(w http.ResponseWriter) bool {
+func setupOpen(w http.ResponseWriter, r *http.Request) bool {
 	cfg, err := loadAuthConfig()
 	if err != nil { // buzilgan fayl ustiga yangi parol qöydirilmaydi: aks holda himoya faylni buziş bilan yeçilardi
 		writeErr(w, http.StatusInternalServerError, err)
@@ -234,7 +238,22 @@ func setupOpen(w http.ResponseWriter) bool {
 		writeErr(w, http.StatusConflict, errAuthSet)
 		return false
 	}
-	return true
+	return openHere(w, r)
+}
+
+// codeLANAuth - javobdagi belgi: sahifa matnni şu böyiça foydalanuvçi tilida çiqaradi (err.lan_auth_required).
+const codeLANAuth = "lan_auth_required"
+
+// openHere - parol hali qöyilmagan Launcher faqat şu kompyuterdan boşqariladi (O218): u jarayon işga tuşiradi, platformani
+// almaştiradi va birinçi parolni qabul qiladi, tarmoqqa oçilsa (-addr 0.0.0.0:9000) bularni istalgan kişi qila olardi. Aks holda
+// javob yozilgan. Xuddi şu qoida bazaning özida - api.lanGuard.
+func openHere(w http.ResponseWriter, r *http.Request) bool {
+	if webguard.SameComputer(r) {
+		return true
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"code": codeLANAuth,
+		"error": "Launcher'ga parol qöyilmagan, şuning uçun u faqat öz kompyuterida oçiladi. U yerda http://127.0.0.1 va portni oçib parol qöying, keyin boşqa kompyuterdan kiring"})
+	return false
 }
 
 func extractToken(r *http.Request) string {
@@ -257,7 +276,9 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if cfg == nil {
-			next(w, r)
+			if openHere(w, r) {
+				next(w, r)
+			}
 			return
 		}
 

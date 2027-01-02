@@ -3,6 +3,7 @@ package launcher
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -46,6 +47,13 @@ func launcherLogin(s *Server, body string) *httptest.ResponseRecorder {
 	return rec
 }
 
+// ownRequest - şu kompyuterdan kelgan sörov (httptest standart manzili 192.0.2.1 - tarmoq): parol qöyilmagan Launcher faqat şuni qabul qiladi.
+func ownRequest(method, path string, body io.Reader) *http.Request {
+	req := httptest.NewRequest(method, "http://127.0.0.1:9000"+path, body)
+	req.RemoteAddr = "127.0.0.1:50000"
+	return req
+}
+
 func TestLauncherLogin_RateLimitAndLimits(t *testing.T) {
 	s := loginTestServer(t)
 	if rec := launcherLogin(s, `{"password":"`+strings.Repeat("a", loginPassMaxLen+1)+`"}`); rec.Code != http.StatusBadRequest {
@@ -83,9 +91,15 @@ func TestLauncherOpenSessionEndsAfterSetup(t *testing.T) {
 		}
 		return m.Token
 	}
-	open := login(`{"password":""}`)
+	var free struct{ Token string }
+	first := httptest.NewRecorder()
+	s.handleLogin(first, ownRequest("POST", "/api/auth/login", strings.NewReader(`{"password":""}`)))
+	if err := json.Unmarshal(first.Body.Bytes(), &free); err != nil || free.Token == "" {
+		t.Fatalf("parolsiz kiriş: %d %s", first.Code, first.Body)
+	}
+	open := free.Token
 	rec := httptest.NewRecorder()
-	s.handleSetupAuth(rec, httptest.NewRequest("POST", "/api/auth/setup", strings.NewReader(`{"password":"secret-pass"}`)))
+	s.handleSetupAuth(rec, ownRequest("POST", "/api/auth/setup", strings.NewReader(`{"password":"secret-pass"}`)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("setup: %d %s", rec.Code, rec.Body)
 	}

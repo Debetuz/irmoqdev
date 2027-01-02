@@ -5,6 +5,25 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Tarmoqqa oçilgan Launcher'ni parolsiz boşqa kompyuterdan boşqarib bölmaydi (O218).** `-addr 0.0.0.0:9000` bilan oçilib, parol hali qöyilmagan bölsa,
+  tarmoqdagi istalgan kişi bazalarni körar, işga tuşirar, platformani almaştirar va birinçi parolni özi qöyib, egasini kirgizmay qöya olardi. Endi parol
+  qöyilmagunça Launcher faqat öz kompyuteridan (`127.0.0.1`) boşqariladi, boşqalarga nima qiliş kerakligi aytiladi. Proksi yoki tunnel orqali kelgan sörov
+  ham begona hisoblanadi. Parol qöyilgaç tarmoqdan kiriş avvalgidek işlaydi.
+- **Telefon roboti omborda bor tovarni «yöq» demaydi (O148).** Savdo'da rangi yoki ölçami bor tovar omborda tursa ham, robotga «qolmagan» deb berilardi.
+  Endi öçirilmagan hamma rang va ölçamning böş qoldiği jamlanadi. Bunday tovarni avvalgidek sotuvçi tanlab beradi. Test: `TestSavdoPhone_VariantStock`.
+- **Telefon roboti mijoz eşitmagan summa böyiça buyurtma yozmaydi (O148).** Hisob keçikib, robot «sotuvçi qayta qönğiroq qiladi» degandan keyin tugasa, u kuçga
+  kirib qolar, mijozning şu gapga aytgan «ha» si esa roziligi deb olinardi. Yoziş paytida özgargan narx ham şunday edi. Endi keçikkan natija taklif
+  hisoblanmaydi: robot qayta hisoblab, yangi summani aytadi. Test: `TestPhone_LateOffer`.
+- **Tasdiq kartoçkasida tölov summasi körinadi (O241).** `changes_data` belgili manzilda maʼlumot sörov qatorida boradi (`/pay?sum=100`), kartoçkada esa faqat
+  `GET bank_pay /pay` turardi: foydalanuvçi summani körmay tasdiqlardi, tasdiqdan keyin summa özgarsa ham sörov ketardi. Endi sörov töliq körinadi, özgargan bölsa
+  heç narsa yuborilmaydi. Kalitni yölga emas, manzil sozlamasiga yozing. Test: `TestSQLite_AIToolNoExternalBeforeConfirm`.
+- **Dastur yonidagi WebView2 papkasi buzuq bölsa ham dastur oçiladi (O235).** Papka çala köçirilgan bölsa, dastur oynasiz abadiy kutib qolardi. Endi 33 soniyadan keyin
+  Edge, Chrome yoki oddiy brauzerda oçiladi. Test: `TestOpen_BrokenFolder`.
+
 ## 0.73.0 (2027-01-02)
 
 **Özgardi (yangilaşdan oldin qarang)**
@@ -19,8 +38,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - **Taşqi manzilga «maʼlumotni özgartiradi» belgisi (O241).** Baʼzi tizimlarda oddiy `GET` ham tölov yuboradi yoki holatni özgartiradi, SI yordamçisi esa `GET` ni
   xavfsiz öqiş deb bilib, tasdiq söramasdan yuborardi. Endi `app.yaml` dagi `http_endpoints` ga `changes_data: true` yoziladi: bunday manzilga har qanday sörov faqat
-  siz tasdiqlagandan keyin ketadi, `mode: read` asbobida esa rad etiladi. Tasdiq kartoçkasida sörov töliq körinadi (`GET bank_pay /pay?sum=100`), tasdiqdan
-  keyin summa özgargan bölsa heç narsa yuborilmaydi. Belgi «Taşqi xizmatlar» sahifasida körinadi, `irmoq check` xato çaqiruvni oldindan aytadi.
+  siz tasdiqlagandan keyin ketadi, `mode: read` asbobida esa rad etiladi. Belgi «Taşqi xizmatlar» sahifasida körinadi, `irmoq check` xato çaqiruvni oldindan aytadi.
   Xodim işlovni özi işga tuşirsa, hammasi avvalgidek. Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`, `TestCheck_AIToolReadExternal`.
 - **Telegram: ommaviy xabarni har tilda yoziş (O228).** «Рассылки» sahifasida botning har oçiq tili uçun alohida matn maydoni bor, har mijozga öz tilidagisi
   boradi. Til maydoni böş qolsa, şu tildagi mijozlar asosiy tildagi matnni oladi. Bitta tilli botda hammasi avvalgidek. API: `POST /api/v1/telegram/broadcasts` da
@@ -29,17 +47,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
-- **Telefon roboti omborda bor tovarni «yöq» demaydi (O148).** Savdo'da rangi yoki ölçami bor tovar omborda tursa ham, robotga «qolmagan» deb berilardi.
-  Endi öçirilmagan hamma rang va ölçamning böş qoldiği jamlanadi. Bunday tovarni avvalgidek sotuvçi tanlab beradi. Test: `TestSavdoPhone_VariantStock`.
-- **Telefon roboti mijoz eşitmagan summa böyiça buyurtma yozmaydi (O148).** Hisob keçikib, robot «sotuvçi qayta qönğiroq qiladi» degandan keyin tugasa, u kuçga
-  kirib qolar, mijozning şu gapga aytgan «ha» si esa roziligi deb olinardi. Yoziş paytida özgargan narx ham şunday edi. Endi keçikkan natija taklif
-  hisoblanmaydi: robot qayta hisoblab, yangi summani aytadi. Test: `TestPhone_LateOffer`.
 - **Oynali dastur oçilişda yiqilmaydi (O235).** Foydalanuvçi oynani u yuklanib bölguniça yopsa yoki WebView2 işga tuşmasa, dastur xabarsiz yiqilardi
   (0xc0000005). Endi erta yopilgan oyna oddiy yopilgan hisoblanadi. WebView2 işga tuşmasa, dastur yana ikki marta urinadi, keyin Edge yoki Chrome ilova
   oynasida, u ham bölmasa oddiy brauzerda oçiladi. WebView2 umuman javob bermasa (masalan maʼlumot papkasi band), böş oyna bilan abadiy kutilmaydi: 30
-  soniyadan keyin ham brauzerga ötiladi. Dastur yonidagi WebView2 papkasi çala köçirilgan bölsa ham şunday. Maʼlumotlar bazasiga bu xato taʼsir qilmagan. Oyna kutubxonasi topa olmaydigan yoki juda eski
+  soniyadan keyin ham brauzerga ötiladi. Maʼlumotlar bazasiga bu xato taʼsir qilmagan. Oyna kutubxonasi topa olmaydigan yoki juda eski
   WebView2 endi örnatilmagan hisoblanadi: ilgari dastur oynasiz osilib qolardi. Testlar: `TestOpen_ClosedEarly`, `TestOpen_NotStarted`, `TestOpen_Stuck`,
-  `TestOpen_BrokenFolder`, `TestUsableEngine`.
+  `TestUsableEngine`.
 - **Hisobot otborida maydonlar tör joyga siqilib qolmaydi (O242).** Yonida şart tanlovi (teng, oraliqda, röyxatda...) bor maydonlar keng ekranda ham keragidan
   tor ustunga tuşar, telefonda esa qiymat uçun 18-49 piksel joy qolar edi: yozilgan qiymat körinmasdi. Endi ustunlar soni har maydonning öz kengligidan
   hisoblanadi, tor ekranda şart va qiymat ikki qatorga tuşadi. Testlar: `TestUI_ConditionColumns`, `TestUI_NarrowColumns`.
