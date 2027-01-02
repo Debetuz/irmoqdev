@@ -41,6 +41,14 @@ func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration,
 	end := time.Now().Add(limit)
 	s.jobs().refuse()
 	s.jobs().cancelKind(bgKindExport, errJobShutdown)
+	s.jobs().cancelKind("phone", errJobShutdown) // mijoz kutib qolmasin: göşak darhol qöyiladi
+	phones := s.stopPhone()
+	defer func() { // liniya ijarasi bazaga qaytariladi, operator röyxatidan öçiladi
+		select {
+		case <-phones:
+		case <-time.After(6 * time.Second):
+		}
+	}()
 	stopJobs := time.AfterFunc(jobGrace, func() { s.jobs().cancelAll(errJobShutdown) })
 	defer stopJobs.Stop()
 	wait := func(grace time.Duration) error {

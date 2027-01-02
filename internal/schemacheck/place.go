@@ -128,11 +128,13 @@ type placeIndex struct {
 	results  map[string]bool     // `result:` bölimi bor işlovlar
 	bots     map[string]bool     // Telegram bot işlovçilari
 	anyBot   bool                // app.yaml da bot bor
-	files    map[string][]Where  // x.tengo -> uni ulagan joylar
+	phones   map[string]bool     // telefon liniyasi işlovlari (handler va asboblar)
+	anyPhone bool
+	files    map[string][]Where // x.tengo -> uni ulagan joylar
 }
 
 func newPlaceIndex(fsys fs.FS, tree func(string) *yaml.Node) *placeIndex {
-	ix := &placeIndex{sections: map[string][]string{}, results: map[string]bool{}, bots: map[string]bool{}, files: map[string][]Where{}}
+	ix := &placeIndex{sections: map[string][]string{}, results: map[string]bool{}, bots: map[string]bool{}, phones: map[string]bool{}, files: map[string][]Where{}}
 	for _, f := range scriptFiles(fsys) {
 		root := tree(f)
 		if root == nil || strings.EqualFold(path.Ext(f), ".tengo") {
@@ -161,6 +163,18 @@ func newPlaceIndex(fsys fs.FS, tree func(string) *yaml.Node) *placeIndex {
 				for _, b := range bots.Content {
 					if p, ok := strings.CutPrefix(strings.TrimSpace(scalar(b, "handler")), "Processor."); ok {
 						ix.bots[strings.ToLower(p)] = true
+					}
+				}
+			}
+			if lines := mapValue(root, "phone_lines"); lines != nil {
+				ix.anyPhone = ix.anyPhone || len(lines.Content) > 0
+				add := func(p string) { ix.phones[strings.ToLower(strings.TrimPrefix(p, "Processor."))] = true }
+				for _, l := range lines.Content {
+					add(scalar(l, "handler"))
+					if tools := mapValue(l, "tools"); tools != nil {
+						for _, t := range tools.Content {
+							add(scalar(t, "processor"))
+						}
 					}
 				}
 			}
@@ -262,6 +276,11 @@ func (ix *placeIndex) place(w Where) (businesslogic.ScriptPlace, bool) {
 			pl.When = append(pl.When, businesslogic.WhenBot)
 		} else if !ix.anyBot { // asos yoki paket alohida tekşirilmoqda: botni qatlam ulaşi mumkin
 			pl.Maybe = append(pl.Maybe, businesslogic.WhenBot)
+		}
+		if ix.phones[name] {
+			pl.When = append(pl.When, businesslogic.WhenPhone)
+		} else if !ix.anyPhone {
+			pl.Maybe = append(pl.Maybe, businesslogic.WhenPhone)
 		}
 		if ix.results[name] {
 			pl.When = append(pl.When, businesslogic.WhenResult)

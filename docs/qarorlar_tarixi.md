@@ -7708,6 +7708,53 @@ O132-O140.
   aylana qiymat hali ham dasturni yopadi.
 - Test: `TestScript_SelfReference*`, `TestRun_SelfReference`, `TestDebug_CyclicError`.
 
+## Telefon roboti platforma içida (O148, 2027-01-02)
+
+Loyiha qarori: bosqiçlar kutilmasdan ketma-ket bajariladi. Rejadagi ikki şart (namuna haqiqiy raqamda 1-2 hafta işlaşi va O124) bajarilmagan
+edi: haqiqiy operator bilan sinov hali oldinda.
+
+- **Yangi `kind:` emas, `app.yaml` bölimi** (`phone_lines:`), `telegram_bots` kabi: liniya - obyekt emas, sozlama. Robotning gapi, qoidasi va
+  yozadigan hujjati Tengo'da, Go tovar va buyurtma nimaligini bilmaydi.
+- **Rozilik körsatmada emas, kodda.** Namunada "avval narxni ayt, keyin söra" degan gap faqat SI körsatmasida edi, model esa uni ötkazib yuborişi
+  mumkin. Endi yozadigan asbob uç holat ketma-ketligisiz bajarilmaydi: taklif hisoblandi, ovozi mijozga töliq yetib bordi, mijoz keyin gapirdi.
+  Ovoz yetgani jönatilgan paketlar böyiça hisoblanadi, mijoz gapni bölsa taklif eşitilmagan deb qoladi.
+- **Rozilikning özini platforma "ha" sözi böyiça tekşirmaydi.** Til köp, javob erkin. Örniga mijozning gapi `call.answer` da skriptga beriladi,
+  qoralama izohiga tuşadi va xodim köradi. Şuning uçun hujjat faqat qoralama, `post: true` rad etiladi.
+- **Skript yopiq rejimda.** Odatda Tengo işonçli kod va rol çeklovini `query.privileged` bilan çetlab öta oladi (AGENTS 31). Bu yerda asbobni
+  notaniş odamning gapi boşqaradi, şuning uçun imtiyozli sörov ham rol bilan işlaydi, rol öqiy olmaydigan jadval esa jim böş emas, xato beradi.
+- **SI bazadagi id ni körmaydi** (`call.ref`, 101 dan): uzun id ovozli modelda buziladi, boşqa suhbatdagi id ni esa taxmin qilib bölmasin.
+  Nega 101 dan: "2 ta" va "2-tovar" adaşmasin.
+- **Raqam kimligini isbotlamaydi.** Uni qönğiroq qilgan tomon soxtalaştira oladi. Skript `call.phone_trust` ni oladi, lekin "ishonçli" degan qiymat yöq:
+  faqat `network` (operator berdi) va `none`.
+- **Çeklovlar bazadagi jurnaldan hisoblanadi**, xotiradan emas: dastur qayta oçilsa nolga tuşmaydi.
+- **Sirlar şifrlandi, kalit bazadan taşqarida** (`internal/vault`). Baza nusxasi köp joyga boradi: zaxira, flesh, yordam uçun yuborilgan fayl.
+  SIP paroli oğirlansa, birov mijoz hisobidan qönğiroq qiladi. Kalit yöqolsa sir tiklanmaydi, qayta kiritiladi. Telegram, pochta va SI kalitlari hali
+  oçiq matnda turadi: ularni köçiriş alohida band.
+- **Baza nusxasi mijozga javob bermaydi** (`BasePlace`): oçilgan nusxa operatorga ulansa, mijoz eski narxni eşitadi va buyurtma keraksiz bazaga
+  tuşadi. Joyi özgargan bazada liniya administrator qayta yoqmagunça jim turadi.
+- **Liniya ijarasi bazada** (`irmoq_phone_lease`): bitta PostgreSQL bazaga ikki server ulansa, telefonni bittasi yuritadi, u yiqilsa ikkinçisi oladi.
+  Muddat baza soati bilan ölçanadi: serverlarning soati farq qilsa, ikkalasi ham özini ega deb hisoblardi. Ijarasini yangilay olmagan server
+  muddat (bir daqiqa) tugaşi bilan liniyani yopadi, ketayotgan suhbat ham tugaydi: baza javob bermasa robot baribir hisob qila olmaydi.
+- **COMMIT javobi yöqolsa, robot taxmin qilmaydi.** Hujjat yozilgan ham, yozilmagan ham bölişi mumkin. «Saqlandi» desa buyurtma yöqoladi, «saqlanmadi»
+  desa mijoz ikkinçi marta buyuradi. Şuning uçun robot «sotuvçi tekşirib, qayta qönğiroq qiladi» deydi, şu suhbatda boşqa yozmaydi, xodimga xabar
+  ketadi. COMMIT dan oldingi xato esa aniq: hujjat yöq, qayta urinsa böladi.
+- **Robot «qayta qönğiroq qilamiz» degan bölsa, xodim biladi.** Asbob javob bermay, buyurtma yozilmay tugagan suhbatda ham xabar ketadi: vaʼda
+  faqat mijozning qulog'ida qolmasin.
+- **Gaplaşa olmasa göşak kötarilmaydi.** Avval SI ulanadi va skript ruxsat beradi, keyin javob beriladi. SI ulanmasa yoki çeklov tugasa
+  operatorga "hozir imkoni yöq" (480) ketadi: yönaltiriş yoqilgan bölsa mijoz sotuvçiga tuşadi. Jim suhbatdan köra şu yaxşi.
+- **Taşqi kutubxona olinmadi.** SIP, RTP va WebSocket ning kerakli qismi ~1800 qator; tayyor kutubxonalar server, TLS va kodeklar bilan birga keladi.
+  TLS va SRTP yöq: operator talab qilsa yangi qaror kerak.
+- **Mikrofon bilan sinov öşa yoldan ötadi** (`phoneTalk`), faqat ovoz SIP'dan emas, brauzerdan keladi: sinovda işlagan robot telefonda boşqaça
+  gapirmaydi. Şuning uçun sinov buyurtmasi ham haqiqiy qoralama, belgisi bilan.
+- **Mijoz raqami: avval operator tasdiqlagani** (`P-Asserted-Identity`, `Remote-Party-ID`), keyin `From`: uni qönğiroq qilgan odam özi yozadi.
+  Savdo raqamni davlat kodi bilan soliştiradi, oxirgi 9 xona bilan emas.
+- **Yozişning muddati bor (15 s).** Odatda yoziş boşlangaç sörov uzilsa ham oxirigaça boradi, telefonda esa baza qulfini çeksiz kutiş liniyani
+  yopib qöyardi. SI 7 soniyadan keyin kutmaydi, natija unga alohida matn bilan boradi: bilmasa, saqlangan buyurtmaga yana rozilik olardi.
+- **PostgreSQL klasterining tirik nusxasi aniqlanmaydi.** Server manzilini `BasePlace` ga qöşiş mumkin edi, lekin bitta bazaga ikki server
+  har xil manzildan ulanadi va zaxira server asosiysining örniga ötganda robot jim qolardi. Istisno `docs/phone.md` da yozilgan.
+- **Ikki serverda bir vaqtda saqlangan sozlama: oxirgisi qoladi.** Bir necha millisekundlik tuynuk uçun sozlamaga versiya ustuni qöşilmadi.
+- **Sinalmagan:** haqiqiy operator. SIP qismi soxta operatorda (`internal/sip/trunk_test.go`), ovozli SI soxta serverda tekşirilgan.
+
 ## Zaxiradan tiklangan baza va almaşuv (O128, 2027-01-01)
 
 Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiqlangan deb biladi) va öz jurnalining keyingi raqamlarini.

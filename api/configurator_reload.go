@@ -269,6 +269,7 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		s.updateDue.Store(true)
 	}
 	s.regv.Store(newReg)
+	s.phoneReload()
 	s.setLayerError("")
 	s.SetChartProblems(nil)
 	if len(failed) > 0 {

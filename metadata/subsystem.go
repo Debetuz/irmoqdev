@@ -108,6 +108,8 @@ type AppDef struct {
 	Mailboxes []MailboxDef
 	// TelegramBots - Telegram botlari (2026-12-08, metadata/telegram.go): nom va vazifa, token - bazada.
 	TelegramBots []TelegramBotDef
+	// PhoneLines - telefon roboti liniyalari (O148, metadata/phone.go): nima sotilişi; SIP login va SI kaliti - bazada.
+	PhoneLines []PhoneLineDef
 	// Update - dasturni o'zidan yangilash (2026-12-07, B74; appupdate.go); nil - sozlanmagan.
 	Update *AppUpdateDef
 }
@@ -175,6 +177,7 @@ type rawApp struct {
 	HTTPEndpoints      []rawOutboxEndpoint `yaml:"http_endpoints"`
 	Mailboxes          []rawOutboxEndpoint `yaml:"mailboxes"`
 	TelegramBots       []rawTelegramBot    `yaml:"telegram_bots"`
+	PhoneLines         []rawPhoneLine      `yaml:"phone_lines"`
 	Update             *rawAppUpdate       `yaml:"update"`
 	Packages           []string            `yaml:"packages"` // ulangan konfiguratsiya paketlari (packages.go)
 }

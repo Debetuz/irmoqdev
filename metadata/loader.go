@@ -760,6 +760,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			reg.App.HTTPEndpoints = parseHTTPEndpoints(fel, ra.HTTPEndpoints)
 			reg.App.Mailboxes = parseMailboxes(fel, ra.Mailboxes)
 			reg.App.TelegramBots = parseTelegramBots(fel, ra.TelegramBots)
+			reg.App.PhoneLines = parsePhoneLines(fel, ra.PhoneLines)
 			reg.App.Update = parseAppUpdate(fel, ra.Update)
 
 		case "app_edition":
@@ -1062,6 +1063,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	linkOneCSync(el, reg, fileOf)
 	linkScheduledJobs(el, reg, fileOf)
 	linkTelegramBots(el, reg, fileOf)
+	linkPhoneLines(el, reg, fileOf)
 	linkUpdateHandlers(el, reg, fileOf)
 	applyAppEdition(el, reg, fileOf)
 	checkMinPlatform(el, reg, fileOf)

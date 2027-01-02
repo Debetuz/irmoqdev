@@ -7,6 +7,17 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi reliz
 
+**Yangi**
+
+- **Telefon roboti (O148).** Mijoz qönğiroq qiladi, ovozli SI özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, mijoz summani eşitib rozi
+  bölsa buyurtma **qoralamasini** yozadi. Konfiguratsiyada `phone_lines:` bilan eʼlon qilinadi, robotning gapi va qoidalari Tengo'da (`call`), yöriqnoma
+  `docs/phone.md` da. Alohida dastur, port oçiş yoki kutubxona kerak emas; eʼlon qilinmasa heç narsa özgarmaydi.
+- **«Настройки -> Телефонный робот»**: operator va SI maʼlumoti, kunlik çeklovlar (daqiqa, bitta raqam, yaşirin raqamlar, summa), operator raqamisiz
+  **mikrofon bilan sinaş**. **«Журнал звонков»** da suhbat matni, yozilgan buyurtma, vaqti va sarfi; körişga alohida `phone_calls` huquqi.
+- SIP paroli va SI kaliti bazada şifrlangan, şifr kaliti bazadan taşqarida: baza nusxasi ular bilan birga ketmaydi.
+- **Savdo:** tayyor robot - tovar qidiradi, butun buyurtma narxini hisoblaydi, mijoz buyurtmasi qoralamasini yozadi (`docs/savdo_telefon_roboti.md`).
+- Haqiqiy telefon operatorida hali sinalmagan: birinçi kunlari operatorda sotuvçiga yönaltirişni yoqib qöying.
+
 **Tuzatildi**
 
 - **Savdo hisobotlari katta bazada ham oçiladi (O145).** «Tovar qoldiqlari», «Oylar böyiça sotuv», «Xaridorlar böyiça rentabellik» va registrga
@@ -26,7 +37,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Ötkazişi bekor qilingan hujjatning yuborilayotgan xabari ham endi qayta uriniş navbatidan çiqadi.
 - **SQLite'dan PostgreSQL'ga köçiriş hamma narsani olib ötadi (O131).** Yuborilmagan xabarlar (taşqi tizim, poçta, Telegram) va baza almaşinuvi jurnali
   köçmasdi: xabarlar yöqolar, filiallarga esa köçirişdan keyingi birinçi özgarişlar yetmasdi, dastur «köçiriş tugadi» derdi. Endi ular ham, takroriy sörov
-  kalitlari ham köçadi, qatorlari soni tekşiriladi. Dastur bilmaydigan xizmat jadvali qolsa, «DIQQAT» deb aytiladi. Yuborilmagan xabar matnida
+  kalitlari va telefon qönğiroqlari jurnali ham köçadi, qatorlari soni tekşiriladi. Dastur bilmaydigan xizmat jadvali qolsa, «DIQQAT» deb aytiladi. Yuborilmagan xabar matnida
   PostgreSQL saqlay olmaydigan belgi bölsa köçiriş töxtaydi va qaysi xabar ekanini aytadi.
 - Uzilgan köçiriş nişonda heç narsa qoldirmaydi va uni qayta boşlaş mumkin; ilgari sozlamalar va ilova fayllar qolib, qayta uriniş yiqilardi. Nişonda boşqa
   bazaning xizmat jadvallari bölsa, köçiriş boşlanmaydi.

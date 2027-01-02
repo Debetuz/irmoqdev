@@ -72,6 +72,18 @@ constants:
         en: "Currency cash accounts, sales and purchases in currency, rates and monthly revaluation (9540/9620). When off, currency fields and documents are hidden; data is kept."
       hides: [Catalog.Currencies, InformationRegister.ExchangeRates, Document.CurrencyRevaluation, Register.CurrencyCash, Register.CurrencySettlements, Register.FxDifferences, Report.FxDifferences,
         Catalog.CashAccounts.currency, Document.CashIn.rate, Document.CashOut.rate, Document.Sale.currency, Document.Sale.rate, Document.Purchase.currency, Document.Purchase.rate]
+  # Telefon roboti (O148): raqamni soxtalaştirsa böladi, şuning uçun robot tanilgan xaridorning ismini standart holatda aytmaydi.
+  - name: phone_say_name
+    synonyms: {ru: "Телефонный робот называет имя покупателя", uz-Cyrl: "Телефон роботи харидор исмини айтади", uz-Latn: "Telefon roboti xaridor ismini aytadi", en: "Phone robot says the customer's name"}
+    type: bool
+    default: false
+    feature:
+      group: {ru: "Продажи", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sales"}
+      help:
+        ru: "Если номер звонящего есть у одного покупателя, робот здоровается по имени из справочника. Номер можно подделать, и тогда имя услышит чужой человек. По умолчанию выключено."
+        uz-Cyrl: "Қўнғироқ рақами битта харидорда бўлса, робот маълумотномадаги исм билан саломлашади. Рақамни сохталаштириш мумкин, у ҳолда исмни бегона одам эшитади. Одатда ўчирилган."
+        uz-Latn: "Qönğiroq raqami bitta xaridorda bölsa, robot maʼlumotnomadagi ism bilan salomlaşadi. Raqamni soxtalaştiriş mumkin, u holda ismni begona odam eşitadi. Odatda öçirilgan."
+        en: "If the caller number belongs to one customer, the robot greets them by the name in the catalog. A number can be faked, and then a stranger hears the name. Off by default."
   # Bir neçta narx turi (Savdo 2.0): standart öçiq - har tovarda bitta sotuv narxi.
   - name: use_price_types
     synonyms: {ru: "Несколько видов цен", uz-Cyrl: "Бир нечта нарх тури", uz-Latn: "Bir neçta narx turi", en: "Multiple price types"}

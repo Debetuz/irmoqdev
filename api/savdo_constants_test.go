@@ -54,7 +54,7 @@ func runSavdoConstants(t *testing.T, ts *httptest.Server) {
 
 	// /metadata: konstantalar va default_constant.
 	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
-	if consts, _ := meta["constants"].([]any); len(consts) != 14 { // Savdo 2.1: tax_regime yöq (sana bilan, TaxRegimes); 0.60.2: main_price_type va pos_price_type yuborilmaydi - ular havola qilgan PriceTypes use_price_types öçiq bölgani uçun yaşirin (avval «Общие настройки» sahifasi şu sabab oçilmas edi); // 0.39: retail_customer (kassa); Savdo 1.6: use_currency; 2.0: main_organization, use_organizations, main_price_type, pos_price_type, use_price_types, use_packs, use_variants
+	if consts, _ := meta["constants"].([]any); len(consts) != 15 { // telefon roboti (O148): phone_say_name; Savdo 2.1: tax_regime yöq (sana bilan, TaxRegimes); 0.60.2: main_price_type va pos_price_type yuborilmaydi - ular havola qilgan PriceTypes use_price_types öçiq bölgani uçun yaşirin (avval «Общие настройки» sahifasi şu sabab oçilmas edi); // 0.39: retail_customer (kassa); Savdo 1.6: use_currency; 2.0: main_organization, use_organizations, main_price_type, pos_price_type, use_price_types, use_packs, use_variants
 		t.Errorf("metadata constants = %v", meta["constants"])
 	}
 
