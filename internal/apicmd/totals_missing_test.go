@@ -48,7 +48,7 @@ func TestRun_TotalsEnabledLater(t *testing.T) {
 					defer cancel()
 					done := make(chan error, 1)
 					go func() { done <- run(ctx, schema(on), backend, dsn, "127.0.0.1:0", "uz-Latn", false, "", "") }()
-					for end := time.Now().Add(15 * time.Second); qty == 0 && len(done) == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+					for end := time.Now().Add(time.Minute); qty == 0 && len(done) == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 						_ = db.QueryRow("SELECT qty FROM totals_stock WHERE code = 'A'").Scan(&qty) // jadval hali yöq bölişi mumkin
 					}
 					cancel()

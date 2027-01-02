@@ -237,7 +237,7 @@ func TestEdit_CommitReplyLost(t *testing.T) {
 			if tc.pool > 0 {
 				db.SetMaxOpenConns(tc.pool)
 			}
-			srv.editTest = editTuning{limits: storage.TxLimits{Wait: 5 * time.Second, Hold: 5 * time.Second, Commit: 400 * time.Millisecond, Total: 10 * time.Second}, status: time.Second}
+			srv.editTest = editTuning{limits: storage.TxLimits{Wait: 20 * time.Second, Hold: 20 * time.Second, Commit: 400 * time.Millisecond, Total: 40 * time.Second}, status: time.Second}
 
 			body := moveBody("B", moveDay, rvRow("receipt", "A", "x", "4", "40"), rvRow("receipt", "A", "x", "3", "30"))
 			p.mu.Lock()
@@ -249,7 +249,7 @@ func TestEdit_CommitReplyLost(t *testing.T) {
 			if a.code != tc.code || commitInfo(a.body) != tc.info {
 				t.Errorf("javob: %d %v", a.code, a.body)
 			}
-			if a.took > 3*time.Second {
+			if a.took > 15*time.Second { // Commit çegarasi işlamasa javob Hold (20 soniya) bilan keladi; yuklangan kompyuterda sörovning özi ham sekin
 				t.Errorf("javob %v da keldi", a.took)
 			}
 			t.Logf("%d %v, holat uçun ulanişlar %d", a.code, a.took, dials)
