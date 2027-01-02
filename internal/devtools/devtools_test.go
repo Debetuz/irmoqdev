@@ -289,6 +289,9 @@ func testRepo(t *testing.T) repo {
 		}
 		r.write(dir+"/a_test.go", b.String())
 	}
+	for _, dir := range []string{"cmd/irmoq", "launcher", "standalone"} { // töliq tekşiruv ularni -tags webview bilan ham qaraydi
+		r.write(dir+"/a.go", "package "+filepath.Base(dir)+"\n")
+	}
 	r.must("add", "-A")
 	r.must("commit", "-q", "-m", "testlar")
 	r.must("update-ref", "refs/remotes/origin/main", "HEAD")
