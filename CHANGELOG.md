@@ -74,6 +74,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Yangi bazada boş sahifa birinçi qadamlarni körsatadi (O175).** Savdo'da: soliq rejimi, ombor, tovarlar, boşlanğiç qoldiq va parolli foydalanuvçi.
   Bajarilgan qadam belgilanadi, hammasi bajarilgaç röyxat yöqoladi; u faqat administratorga körinadi va yaşirsa böladi. Oldin soliq rejimisiz kirim va
   sotuv ötkazilmasligi faqat xato çiqqanda bilinardi. Öz konfiguratsiyangizda - dashbordda `view: setup`.
+- **Hujjatlar röyxatida summa kiçik ekranda ham körinadi (O176).** Sahifadagi hamma qatorda böş ixtiyoriy ustunlar (Savdo'da şartnoma, buyurtma) endi
+  joy olmaydi, hujjat summasi esa ular oldida turadi. Ilgari 1366 pikselli ekranda summani köriş uçun jadvalni yonga suriş kerak edi. Ustunlarni
+  özingiz sozlagan bölsangiz, hammasi siz tanlagandek qoladi; "Röyxat sozlamasi" oynasida böş ustun yonida şunday deb yoziladi.
 
 ## 0.70.0 (2027-01-02)
 

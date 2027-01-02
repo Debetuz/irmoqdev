@@ -3346,11 +3346,16 @@ function arrangeCols(cols, st) {
     parent.postMessage({ type: "irmoq-list-cols", cols: all.map((c) => ({ key: c.key, label: c.label instanceof Node ? c.label.textContent : String(c.label) })) }, location.origin);
   }
   const fixed = (end) => cols.filter((c) => !c.key && (c.pos === "end") === end);
+  const custom = !!(st && ((st.order || []).length || (st.hidden || []).length));
+  // blank (O176): sahifadagi hamma qatorda böş ixtiyoriy ustun, sozlama bölmasa jadvalga çiqmaydi. `visible` da qoladi: bu
+  // foydalanuvçi tanlovi emas, oynada belgilangan turadi.
+  const isBlank = (c) => !custom && c.blank;
   return {
-    shown: [...fixed(false), ...vis, ...fixed(true)],
+    shown: [...fixed(false), ...vis.filter((c) => !isBlank(c)), ...fixed(true)],
     all,
     visible: vis.map((c) => c.key),
-    custom: !!(st && ((st.order || []).length || (st.hidden || []).length)),
+    blank: new Set(vis.filter(isBlank).map((c) => c.key)),
+    custom,
   };
 }
 
@@ -3384,7 +3389,7 @@ function listColsDialog(pkey, arr) {
         [items[i], items[j]] = [items[j], items[i]];
         draw();
       };
-      return h("label", { class: "setup-row" }, cb, h("span", null, label.get(k)),
+      return h("label", { class: "setup-row" }, cb, h("span", null, label.get(k), arr.blank.has(k) ? h("span", { class: "muted small" }, " - ", t("list.cols_empty")) : null),
         h("button", { type: "button", class: "cols-move", disabled: i === 0, title: "\u2191", onclick: move(-1) }, "\u2191"),
         h("button", { type: "button", class: "cols-move", disabled: i === items.length - 1, title: "\u2193", onclick: move(1) }, "\u2193"));
     }));
@@ -4849,11 +4854,16 @@ async function documentList(name) {
   if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
   // 1C GUID (based_on: onec kaliti) ustuni standart holda yaşirin, sozlamadan yoqiladi.
   const guids = new Set((doc.onec_based_on || []).map((o) => o.key).filter(Boolean));
-  cols.push(...doc.header.map((f) => (guids.has(f.name) ? { ...fieldCol(f, refs), hiddenByDefault: true } : fieldCol(f, refs))), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
+  const head = doc.header.map((f) => ({ ...fieldCol(f, refs), hiddenByDefault: guids.has(f.name),
+    blank: f.optional && rows.length > 0 && rows.every((r) => r[f.name] == null || r[f.name] === "") })); // O176
+  cols.push(...head, { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
   // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
+  // Ixtiyoriy havolalardan (şartnoma, buyurtma) oldin turadi: tor ekranda ham körinadi (O176).
+  const optRef = doc.header.findIndex((f, i) => i > 0 && f.optional && f.ref_name);
+  let sumAt = optRef < 0 ? cols.length : cols.indexOf(head[optRef]);
   for (const lt of doc.list_totals || []) {
     const sc = lt.field.scale || 0;
-    cols.push({
+    cols.splice(sumAt++, 0, {
       key: lt.key, label: lbl(lt.field), num: true,
       value: (r) => (r._totals && r._totals[lt.key] != null ? fmtDec(r._totals[lt.key]) : ""),
       total: (rs) => fmtDec(decSum(rs.filter((r) => !r.deleted).map((r) => r._totals && r._totals[lt.key]), sc)),

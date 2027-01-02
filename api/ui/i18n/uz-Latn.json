@@ -12,6 +12,7 @@
   "list.xlsx_title": "Röyxatni joriy filtr bilan Excel faylga yuklaş",
   "list.cols_title": "Röyxat ustunlarini sozlaş",
   "list.cols_hint": "Körsatiladigan ustunlarni belgilang, tartibni ↑ ↓ tugmalari bilan özgartiring.",
+  "list.cols_empty": "hozir böş, şuning uçun körsatilmagan",
   "list.cols_reset": "Asliga qaytariş",
   "app.language": "Til",
   "app.menu": "Menyu",

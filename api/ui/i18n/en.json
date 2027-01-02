@@ -12,6 +12,7 @@
   "list.xlsx_title": "Download the list with the current filter to Excel",
   "list.cols_title": "Configure list columns",
   "list.cols_hint": "Check the columns to show and change their order with the ↑ ↓ buttons.",
+  "list.cols_empty": "empty here, so not shown now",
   "list.cols_reset": "Reset",
   "app.language": "Language",
   "app.menu": "Menu",
