@@ -77,6 +77,8 @@ func (r *bodyRecorder) Call(_, _, _, body string, headers map[string]string) (in
 
 func (r *bodyRecorder) Check(string) error { return nil }
 
+func (r *bodyRecorder) ChangesData(string) bool { return false }
+
 func (r *bodyRecorder) take() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

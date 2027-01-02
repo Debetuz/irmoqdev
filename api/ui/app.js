@@ -6313,7 +6313,9 @@ function endpointCard(ep, putPath, usage, withAttempts) {
   ];
   if (withAttempts) fields.push([t("outbox.attempts"), attempts]);
   return h("section", { class: "card" },
-    h("div", { class: "card-head" }, h("h2", null, lbl(ep)), h("span", { class: "muted small" }, h("code", null, usage))),
+    h("div", { class: "card-head" }, h("h2", null, lbl(ep)),
+      ep.changes_data ? h("span", { class: "badge warn", title: t("httpep.changes_hint") }, t("httpep.changes")) : null,
+      h("span", { class: "muted small" }, h("code", null, usage))),
     slot, formGrid(fields), h("div", { class: "form-actions" }, save));
 }
 

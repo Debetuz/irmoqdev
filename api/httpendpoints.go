@@ -69,6 +69,11 @@ func (c endpointCaller) Check(name string) error {
 	return err
 }
 
+func (c endpointCaller) ChangesData(name string) bool {
+	ep := c.s.reg().HTTPEndpoint(name)
+	return ep != nil && ep.ChangesData
+}
+
 func (c endpointCaller) Call(name, method, path, body string, headers map[string]string) (int, []byte, error) {
 	ep, cfg, err := c.find(name)
 	if err != nil {
@@ -131,7 +136,7 @@ func redactURL(err error, base string) string {
 
 // ---- Boshqaruv API (faqat administrator) ----
 
-// GET /api/v1/http-endpoints — sarlavha QIYMATLARI qaytarilmaydi.
+// GET /api/v1/http-endpoints — sarlavha QIYMATLARI qaytarilmaydi; changes_data - har sörov taşqi tizimni özgartiradi (sxemadan).
 func (s *Server) handleHTTPEndpoints(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, ep := range s.reg().HTTPEndpoints() {
@@ -140,7 +145,9 @@ func (s *Server) handleHTTPEndpoints(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
-		out = append(out, outboxEndpointJSON(ep.Name, synJSON(ep.Synonyms), cfg))
+		m := outboxEndpointJSON(ep.Name, synJSON(ep.Synonyms), cfg)
+		m["changes_data"] = ep.ChangesData
+		out = append(out, m)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"endpoints": out})
 }

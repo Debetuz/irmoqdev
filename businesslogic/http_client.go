@@ -46,7 +46,7 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller, gate *
 		if !isDomainAllowed(host, allowedDomains) {
 			return nil, fmt.Errorf("http: domen %q app.yaml http_allowed_domains ro'yxatida ruxsat etilmagan", host)
 		}
-		if err := gate.check(method, host, ""); err != nil {
+		if err := gate.check(method, host, "", false); err != nil {
 			return nil, err
 		}
 		var bodyReader io.Reader
@@ -186,6 +186,8 @@ func decimalsToText(v any) (any, error) {
 type HTTPEndpointCaller interface {
 	// Check - manzil eʼlon qilingan va sozlanganmi (tarmoqsiz).
 	Check(name string) error
+	// ChangesData - manzilga har qanday sörov (GET ham) taşqi tizimni özgartiradi (app.yaml http_endpoints, changes_data).
+	ChangesData(name string) bool
 	Call(name, method, path, body string, headers map[string]string) (status int, respBody []byte, err error)
 }
 
@@ -258,7 +260,7 @@ func newHTTPCallFunction(endpoints HTTPEndpointCaller, gate *externalGate) *teng
 				return nil, fmt.Errorf("http.call(%q): %w", name, err)
 			}
 		}
-		if err := gate.check(method, name, path); err != nil {
+		if err := gate.check(method, name, path, endpoints.ChangesData(name)); err != nil {
 			return nil, err
 		}
 		status, raw, err := endpoints.Call(name, method, path, body, hdrs)

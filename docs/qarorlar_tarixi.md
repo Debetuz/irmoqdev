@@ -8090,3 +8090,13 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
 - **Jim yöqolmasin.** Hisobot menyudan sababsiz yöqolsa, sozlovçi xatoni topolmaydi: `irmoq check` va Konfigurator ogohlantiradi
   (`Role.R: A hisoboti körinmaydi, manbasiga ... Register.Stock`), rad etilgan sörovning sababi xatolar jurnalida. Foydalanuvçining öziga manba nomi aytilmaydi.
 - Rad etilgan: hisobotda «işonçli» belgisi (`query.privileged` ga öxşaş): loyiha egasi istisno kerak emas dedi.
+
+## Özgartiradigan `GET`: `changes_data` (O241, loyiha qarori 2027-01-02)
+
+- **Nega belgi, umumiy qoida emas.** Hamma `GET` tasdiq kutsa, narx yoki kurs söragan asbob ham töxtab qolardi. Qaysi manzil xavfli ekanini faqat
+  konfiguratsiya muallifi biladi.
+- **Belgi manzilning nomida, yölda emas.** Bir xizmatda öqiş ham, özgartiriş ham bölsa, ikki nom eʼlon qilinadi (`bank` va `bank_pay`), manzil bir xil
+  bölişi mumkin. Yöl böyiça naqş (`/pay*`) xizmat yölini özgartirsa jim işlamay qolardi.
+- **Faqat SI asbobi çeklanadi.** Odam işga tuşirgan işlov, reglament işi va Telegram işlovçisi avvalgidek yuboradi: ular amalni özi tanlagan.
+- **Dataset rad etiladi** (sxema xatosi): u jadval böyiça özi qayta öqiydi, har yangilaniş taşqi tizimni özgartirardi.
+- Çegarasi: `http.get` / `http.post` töğridan-töğri manzil bilan çaqiriladi, unga belgi qöyib bölmaydi. Bunday xizmat uçun nomli manzil işlatiladi.

@@ -113,7 +113,7 @@ measures:
 | Manba | Qayerdan | `from` |
 |---|---|---|
 | `onec` | mavjud OData ulanişi (`onec_sources`), barça sahifalar | 1C xossasi (`Сумма`, `Контрагент_Key`) |
-| `http` | nomli manzil (`http_endpoints`, kalit sozlamada), `GET path`, `rows: data.items` | JSON yöli (`sum.value`) |
+| `http` | nomli manzil (`http_endpoints`, kalit sozlamada; `changes_data` belgilisi mumkin emas), `GET path`, `rows: data.items` | JSON yöli (`sum.value`) |
 | `excel` | "Наборы данных" sahifasida yoki `POST .../refresh {file: {name, data}}` - .xlsx yoki .csv | sarlavha (yoki maydon nomi/sinonimi) |
 | `script` | işlovda `dataset.put("Nom", [{ustun: qiymat}, ...])` | maydon nomi |
 

@@ -45,7 +45,7 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 	}
 	for _, w := range at {
 		if w.Kind == "processor" && w.Parent == "" {
-			out = append(out, businesslogic.CheckAITool(fc.reg.Processors[w.Name], src)...)
+			out = append(out, businesslogic.CheckAITool(fc.reg, fc.reg.Processors[w.Name], src)...)
 		}
 	}
 	var common, leaks []businesslogic.ScriptProblem

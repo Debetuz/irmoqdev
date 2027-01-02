@@ -15,6 +15,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   **Nima qiliş kerak:** `irmoq check` yoki Konfiguratordagi tekşiruv qaysi rolga qaysi manba yetişmayotganini aytadi, ruxsatni rolga qöşing.
   Testlar: `TestQueryReport_SourceRight`, `TestCheck_ReportWithoutSourceRight`.
 
+**Yangi**
+
+- **Taşqi manzilga «maʼlumotni özgartiradi» belgisi (O241).** Baʼzi tizimlarda oddiy `GET` ham tölov yuboradi yoki holatni özgartiradi, SI yordamçisi esa `GET` ni
+  xavfsiz öqiş deb bilib, tasdiq söramasdan yuborardi. Endi `app.yaml` dagi `http_endpoints` ga `changes_data: true` yoziladi: bunday manzilga har qanday sörov faqat
+  siz tasdiqlagandan keyin ketadi, `mode: read` asbobida esa rad etiladi. Belgi «Taşqi xizmatlar» sahifasida körinadi, `irmoq check` xato çaqiruvni oldindan aytadi.
+  Xodim işlovni özi işga tuşirsa, hammasi avvalgidek. Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`, `TestCheck_AIToolReadExternal`.
+
 ## 0.72.2 (2027-01-02)
 
 **Tuzatildi**

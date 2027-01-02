@@ -1951,6 +1951,8 @@
   "mbox.check_ok": "Connected. Messages in the mailbox: {n}",
   "nav.http_endpoints": "External services",
   "httpep.intro": "Addresses of external services (Gemini, server provider, monitoring) that processors call. The configuration only gives the name; the address and keys are stored here.",
+  "httpep.changes": "Changes data",
+  "httpep.changes_hint": "Any request to this address changes data in the external system, even a read request. The AI assistant sends it only after you confirm.",
   "ai.step_tool": "Function: {name}",
   "ai.step_tool_err": "Function: {name} - error",
   "ai.act_processor": "Run: {name}",

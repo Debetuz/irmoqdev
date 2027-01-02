@@ -494,7 +494,8 @@ qiluvchi skript) kerakli joyda Task yozuvini yaratadi.
 
 **Eslatma (Tashqi integratsiyalar):** taşqi tizimga sörov skriptdan `http.*` bilan
 yuboriladi: faqat `app.yaml` `http_allowed_domains` dagi domenlarga yoki nomli
-`http_endpoints` manzillariga (`businesslogic/http_client.go`).
+`http_endpoints` manzillariga (`businesslogic/http_client.go`). `changes_data: true`
+belgili manzilga `GET` ham özgartiriş hisoblanadi (SI asbobi tasdiqsiz yubormaydi).
 
 ## Обработка (ProcessorDef) — §8.2
 

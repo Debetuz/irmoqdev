@@ -387,6 +387,9 @@ rawFormItem.title_position 0.31.0
 rawFormItem.view 0.55.0
 rawFormItem.width 0.31.0
 rawFormSection.columns 0.6.2
+rawHTTPEndpoint.changes_data 0.73.0
+rawHTTPEndpoint.name 0.29.0
+rawHTTPEndpoint.synonyms 0.29.0
 rawHTTPHandler.method 0.6.2
 rawHTTPHandler.path 0.6.2
 rawHTTPHandler.script 0.6.2

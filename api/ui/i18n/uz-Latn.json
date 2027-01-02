@@ -1948,6 +1948,8 @@
   "mbox.check_ok": "Ulaniş örnatildi. Qutidagi xatlar: {n}",
   "nav.http_endpoints": "Taşqi xizmatlar",
   "httpep.intro": "Işlovlar murojaat qiladigan taşqi xizmatlar manzillari (Gemini, server provayderi, monitoring). Konfigurasiyada faqat nom körsatilgan; manzil va kalitlar şu yerda saqlanadi.",
+  "httpep.changes": "Maʼlumotni özgartiradi",
+  "httpep.changes_hint": "Bu manzilga har qanday sörov, öqiş sörovi ham, taşqi tizimdagi maʼlumotni özgartiradi. SI yordamçisi uni faqat siz tasdiqlagandan keyin yuboradi.",
   "ai.step_tool": "Funksiya: {name}",
   "ai.step_tool_err": "Funksiya: {name} - xato",
   "ai.act_processor": "Bajariş: {name}",

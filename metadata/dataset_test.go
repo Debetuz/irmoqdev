@@ -9,7 +9,7 @@ import (
 // BI-1 (0.30): nusxa dataset e'loni va dataset qator qoidalari.
 func dsFS(ds string, extra map[string]string) fstest.MapFS {
 	fs := fstest.MapFS{
-		"app.yaml":              &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: shop}\nonec_sources:\n  - {name: buh}\n")},
+		"app.yaml":              &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: shop}\n  - {name: pay, changes_data: true}\nonec_sources:\n  - {name: buh}\n")},
 		"catalogs/clients.yaml": &fstest.MapFile{Data: []byte("kind: catalog\nname: Clients\nattributes:\n  - {name: title, type: string, length: 50}\n")},
 		"datasets/d.yaml":       &fstest.MapFile{Data: []byte(ds)},
 	}
@@ -58,6 +58,7 @@ func TestDatasetSnapshot_Validation(t *testing.T) {
 		{"lookup kalitsiz", "source: excel\nfields:\n  - {name: a, type: ref, ref: Catalog.Clients, lookup: onec}\n", "onec: kaliti"},
 		{"1C ulanişi", "source: onec\nonec: {source: nope, object: X}\n" + f1, "app.yaml onec_sources"},
 		{"endpoint", "source: http\nhttp: {endpoint: nope, path: /x}\n" + f1, "app.yaml http_endpoints"},
+		{"özgartiradigan manzil", "source: http\nhttp: {endpoint: pay, path: /x}\n" + f1, "changes_data"},
 		{"havola nişoni", "source: excel\nfields:\n  - {name: a, type: ref, ref: Catalog.Nope}\n", "Catalog.Nope topilmadi"},
 		{"date_field", "source: excel\ndate_field: a\n" + f1, "date_field"},
 	}

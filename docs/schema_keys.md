@@ -98,7 +98,9 @@ yöli yoki `format: image` maydoni örinbosari (`"{const.logo}"`); `text` bilan 
 `handlers`: `method` (`GET`, `POST`, `PUT`, `DELETE`), `path`, `script` yoki `script_inline`.
 `scheduled_job`: `schedule` (cron, 5 maydon), `processor` yoki `action: repost`, `params`, `enabled`.
 `processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`. Taşqi tizimga yozadigan sörov (`http.post`, `http.call` POST) faqat `write` da
-mumkin va foydalanuvçi tasdiqlagandan keyin yuboriladi.
+mumkin va foydalanuvçi tasdiqlagandan keyin yuboriladi. Baʼzi tizimlarda `GET` ham özgartiradi (`/pay?sum=100`): bunday
+manzilga `app.yaml` da `http_endpoints: [{name: bank_pay, changes_data: true}]` (0.73) yoziladi, unda har qanday sörov şu qoidaga tuşadi.
+Öqiş uçun öşa manzilning özini boşqa nom bilan, belgisiz eʼlon qiling.
 
 ## Hisoblar rejasi
 

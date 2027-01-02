@@ -44,13 +44,15 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	}
 	const pay = "rate := http.call(\"bank\", \"GET\", \"/rate\")\nhttp.call(\"bank\", \"POST\", \"/pay?key=1\", {to: params.title, rate: rate.json.rate})\ncatalogs.Clients.add({title: params.title})\nlog(\"paid\")"
 	reg, err := metadata.LoadFS(fstest.MapFS{
-		"app.yaml":                 &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: bank}\n  - {name: soliq}\nmailboxes:\n  - {name: ORDERS}\nhttp_allowed_domains: [\"127.0.0.1\"]\n")},
+		"app.yaml":                 &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: bank}\n  - {name: soliq}\n  - {name: legacy, changes_data: true}\nmailboxes:\n  - {name: ORDERS}\nhttp_allowed_domains: [\"127.0.0.1\"]\n")},
 		"catalogs/clients.yaml":    aiToolsFS["catalogs/clients.yaml"],
 		"processors/pay.yaml":      proc("Pay", "write", "", pay),
 		"processors/post.yaml":     proc("Post", "write", "", "http.post(\""+ext.URL+"/direct\", \"to=\" + params.title)"),
 		"processors/readpay.yaml":  proc("ReadPay", "read", "", pay),
 		"processors/rate.yaml":     proc("Rate", "read", "", "log(http.call(\"bank\", \"get\", \"/rate\").json.rate)"),
 		"processors/order.yaml":    proc("Order", "write", "", "http.call(\"bank\", \"PUT\", \"/order/\" + http.call(\"bank\", \"GET\", \"/rate\").json.rate)\nhttp.call(\"bank\", \"POST\", \"/done\")"),
+		"processors/legacyr.yaml":  proc("LegacyR", "read", "", "log(http.call(\"LEGACY\", \"GET\", \"/pay?sum=1\").status)"),
+		"processors/legacyw.yaml":  proc("LegacyW", "write", "", "http.call(\"legacy\", \"GET\", \"/pay?sum=1\")"),
 		"processors/nowhere.yaml":  proc("Nowhere", "write", "", "http.call(\"soliq\", \"POST\", \"/x\")"),
 		"processors/letters.yaml":  proc("Letters", "read", "", "mail.receive(\"ORDERS\", {mark_seen: true})"),
 		"processors/inbox.yaml":    proc("Inbox", "read", "", "mail.receive(\"ORDERS\")"),
@@ -65,9 +67,10 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 		func(s *Server) { s.AIClient = func(llm.Config) (llm.Client, error) { return fake, nil } })
 	base := ts.URL + "/api/v1"
 	for path, body := range map[string]map[string]any{
-		"/ai/settings":         {"enabled": true, "protocol": "anthropic", "model": "claude-opus-5-5", "api_key": "k"},
-		"/http-endpoints/bank": {"url": ext.URL},
-		"/mailboxes/ORDERS":    {"protocol": "imap", "host": "127.0.0.1", "port": 1, "security": "none", "user": "u", "password": "p", "timeout_sec": 2},
+		"/ai/settings":           {"enabled": true, "protocol": "anthropic", "model": "claude-opus-5-5", "api_key": "k"},
+		"/http-endpoints/bank":   {"url": ext.URL},
+		"/http-endpoints/legacy": {"url": ext.URL},
+		"/mailboxes/ORDERS":      {"protocol": "imap", "host": "127.0.0.1", "port": 1, "security": "none", "user": "u", "password": "p", "timeout_sec": 2},
 	} {
 		if resp, b := doJSON(t, http.MethodPut, base+path, body); resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: %d %v", path, resp.StatusCode, b)
@@ -149,6 +152,20 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	}
 	if s := sent(); s != "GET /rate " {
 		t.Errorf("tasdiqlanmagan sörov ketdi: %q", s)
+	}
+	// changes_data manzilida GET ham özgartiradi (O241): read - rad, write - tasdiqdan keyin. Odam özi işga tuşirsa çeklov yöq.
+	if text, acts = tool("LegacyR"); len(acts) != 0 || sent() != "" || !strings.Contains(text, "mode: read") || strings.Contains(text, "/pay") {
+		t.Errorf("özgartiradigan manzil, read: %s %v", text, acts)
+	}
+	if text, acts = tool("LegacyW"); len(acts) != 1 || sent() != "" || acts[0].(map[string]any)["summary"] != "GET legacy /pay" || strings.Contains(text, "sum=") {
+		t.Fatalf("özgartiradigan manzil, write: %s %v", text, acts)
+	}
+	confirm(acts[0])
+	if s := sent(); s != "GET /pay " {
+		t.Errorf("özgartiradigan manzil, tasdiqdan keyin: %q", s)
+	}
+	if resp, b := doJSON(t, http.MethodPost, base+"/processors/LegacyR/run", map[string]any{"params": map[string]any{"title": "x"}}); resp.StatusCode != http.StatusOK || sent() != "GET /pay " {
+		t.Errorf("qölda işga tuşiriş: %d %v", resp.StatusCode, b)
 	}
 	// Sozlanmagan manzil tasdiqqa taklif qilinmaydi.
 	if text, acts = tool("Nowhere"); len(acts) != 0 || !strings.Contains(text, "sozlanmagan") {

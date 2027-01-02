@@ -174,7 +174,7 @@ type rawApp struct {
 	UI                 *rawAppUI           `yaml:"ui"`
 	OneCSources        []rawOneCSource     `yaml:"onec_sources"`
 	OutboxEndpoints    []rawOutboxEndpoint `yaml:"outbox_endpoints"`
-	HTTPEndpoints      []rawOutboxEndpoint `yaml:"http_endpoints"`
+	HTTPEndpoints      []rawHTTPEndpoint   `yaml:"http_endpoints"`
 	Mailboxes          []rawOutboxEndpoint `yaml:"mailboxes"`
 	TelegramBots       []rawTelegramBot    `yaml:"telegram_bots"`
 	PhoneLines         []rawPhoneLine      `yaml:"phone_lines"`

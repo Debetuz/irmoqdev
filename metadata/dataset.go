@@ -400,8 +400,12 @@ func resolveSnapshotDataset(fel errorList, reg *SchemaRegistry, d *DatasetDef) {
 	if d.OneC != nil && reg.OneCSource(d.OneC.Source) == nil {
 		fel.addf("onec.source", "Dataset.%s: 1C ulanişi %q app.yaml onec_sources da yo'q", d.Name, d.OneC.Source)
 	}
-	if d.HTTP != nil && reg.HTTPEndpoint(d.HTTP.Endpoint) == nil {
-		fel.addf("http.endpoint", "Dataset.%s: %q app.yaml http_endpoints da yo'q", d.Name, d.HTTP.Endpoint)
+	if d.HTTP != nil {
+		if ep := reg.HTTPEndpoint(d.HTTP.Endpoint); ep == nil {
+			fel.addf("http.endpoint", "Dataset.%s: %q app.yaml http_endpoints da yo'q", d.Name, d.HTTP.Endpoint)
+		} else if ep.ChangesData {
+			fel.addf("http.endpoint", "Dataset.%s: %q manziliga har sörov maʼlumotni özgartiradi (http_endpoints, changes_data) - dataset undan öqimaydi, öqiş uçun alohida nom eʼlon qiling", d.Name, d.HTTP.Endpoint)
+		}
 	}
 	for _, m := range d.Measures {
 		if _, clash := d.Field(m.Name); clash {

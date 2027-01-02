@@ -10,6 +10,8 @@ import (
 //	http_endpoints:
 //	  - name: gemini
 //	    synonyms: {ru: "Google Gemini"}
+//	  - name: bank_pay
+//	    changes_data: true # bu manzilga GET ham maʼlumotni özgartiradi (0.73)
 //
 // Ishlov skripti `http.call("gemini", "POST", "/v1beta/models/...", body)` bilan so'rov yuboradi. Sxema faqat NOMNI
 // e'lon qiladi; manzil, kalit va sarlavhalar o'rnatishga xos - administrator sozlamasida (bazada, `${env:NOM}` ham).
@@ -19,9 +21,18 @@ import (
 type HTTPEndpointDef struct {
 	Name     string
 	Synonyms LocalizedString
+	// ChangesData - har qanday sörov, GET ham, taşqi tizimni özgartiradi (O241): SI asbobi uni `mode: read` da yubormaydi,
+	// `mode: write` da esa foydalanuvçi tasdiqlagandan keyin yuboradi.
+	ChangesData bool
 }
 
-func parseHTTPEndpoints(el errorList, raw []rawOutboxEndpoint) []HTTPEndpointDef {
+type rawHTTPEndpoint struct {
+	Name        string            `yaml:"name"`
+	Synonyms    map[string]string `yaml:"synonyms"`
+	ChangesData bool              `yaml:"changes_data"`
+}
+
+func parseHTTPEndpoints(el errorList, raw []rawHTTPEndpoint) []HTTPEndpointDef {
 	var out []HTTPEndpointDef
 	seen := map[string]bool{}
 	for i, r := range raw {
@@ -36,7 +47,7 @@ func parseHTTPEndpoints(el errorList, raw []rawOutboxEndpoint) []HTTPEndpointDef
 			continue
 		}
 		seen[strings.ToLower(name)] = true
-		out = append(out, HTTPEndpointDef{Name: name, Synonyms: parseSynonyms(el, path+".synonyms", "App", r.Synonyms)})
+		out = append(out, HTTPEndpointDef{Name: name, Synonyms: parseSynonyms(el, path+".synonyms", "App", r.Synonyms), ChangesData: r.ChangesData})
 	}
 	return out
 }

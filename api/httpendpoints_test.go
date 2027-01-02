@@ -28,7 +28,7 @@ script_inline: |
 func httpEndpointSchema(t *testing.T) *metadata.SchemaRegistry {
 	t.Helper()
 	reg, err := metadata.LoadFS(fstest.MapFS{
-		"app.yaml":             &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: gemini, synonyms: {ru: \"Google Gemini\"}}\n")},
+		"app.yaml":             &fstest.MapFile{Data: []byte("kind: app\nhttp_endpoints:\n  - {name: gemini, synonyms: {ru: \"Google Gemini\"}}\n  - {name: pay, changes_data: true}\n")},
 		"processors/call.yaml": &fstest.MapFile{Data: []byte(httpEndpointProcYAML)},
 	}, ".")
 	if err != nil {
@@ -85,7 +85,7 @@ func runHTTPEndpoints(t *testing.T, ts *httptest.Server) {
 	}
 	if j, _ := json.Marshal(raw); true {
 		s := string(j)
-		if strings.Contains(s, "MAXFIY") || !strings.Contains(s, "x-goog-api-key") || !strings.Contains(s, "Google Gemini") {
+		if strings.Count(s, `"changes_data":true`) != 1 || strings.Contains(s, "MAXFIY") || !strings.Contains(s, "x-goog-api-key") || !strings.Contains(s, "Google Gemini") {
 			t.Fatalf("ro'yxat: %s", s)
 		}
 	}
