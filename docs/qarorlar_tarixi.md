@@ -8113,7 +8113,7 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
 - **Sahifaning özi tarmoqdan ham oçiladi**: unda sir yöq, nima qiliş kerakligini aynan u aytadi.
 - Öz kompyuteridan LAN manzili yoki kompyuter nomi bilan kirilsa ham rad etiladi: sörov tunneldan kelganidan farq qilmaydi. Parol qöyilgunça `127.0.0.1` kerak.
 
-## Bazalarni kod bilan ulaş va avtomatik sinxronlaş (2027-01-02)
+## Bazalarni kod bilan ulaş va avtomatik sinxronlaş (O244, 2027-01-02)
 
 - **Nima bölgan edi.** Ikkinçi kompyuterni serverga ulaş uçun ikkala bazada tugun kodi, manzil, login va parol qölda yozilardi, sinxronlaş esa faqat tugma bilan edi.
   Dasturçi bölmagan odam buni qila olmasdi, parol ham bazada oçiq yotardi.
@@ -8122,8 +8122,11 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
 - **Kalit foydalanuvçi emas.** U faqat öz tugunining `export` va `import` marşrutiga kiradi (`withNodeKey`), boşqa hamma joyda 401. Eski tugunlar (login va parol bilan) avvalgidek işlaydi.
 - **Kod bergan baza markaz böladi,** unga bir neçta kompyuter ulanadi. Markazga ulangan bazaning özi kod bermaydi: zanjir bölib ketardi.
 - **Versiya oldin tekşiriladi,** kod sarflanmaydi: dastur yangilangaç şu kodning özi işlaydi.
-- **«Yangi kompyuter» nimani öçiradi.** Faqat dastur özi bilan olib kelgan, tarixida birorta odam amali yöq va rejadan taşqaridan havola qilinmagan maʼlumotnoma yozuvlarini
+- **«Yangi kompyuter» nimani öçiradi.** Faqat dastur özi bilan olib kelgan, keyin özgarmagan va rejadan taşqaridan havola qilinmagan maʼlumotnoma yozuvlarini
   (`starterRecords`), savatdagi öçiriş tartibi bilan. Bitta hujjat yoki odam yozgan bitta yozuv bölsa, heç narsa öçmaydi (`exchange_not_new`). Kod şundan keyin yuboriladi.
+- **Belgi migratsiyaning özida qöyiladi** (`starter/<Maʼlumotnoma>/<id>`, `migrate.ensure_catalog`), tarixdan taxmin qilinmaydi. Avval «hodisasi yöq» yozuv boşlanğiç deb
+  olinardi, lekin Excel, işlov, HTTP xizmat va taşqi tizim kiritgan maʼlumotnomada ham hodisa yöq: yuklangan tovarlar röyxati söramasdan öçib ketardi. Id turi (UUIDv7) ham
+  farqlamaydi: migratsiya ham, Excel ham bir xilini beradi. Belgisi yöq yozuvda xavfsiz tomon tanlanadi: heç narsa öçmaydi.
 - **Jadval tugunda turadi** (`exNode.Auto`), rejalaştirilgan işda emas: uni foydalanuvçi özi özgartiradi, sxema tegilmaydi. Bitta bazada ikki server işlasa, sinxronlaşni
   `SyncTry` belgisi bittasiga beradi. Boşqa markaziy rele server kerak emas: server ofis yoki uy tarmoğida bölsa yetadi.
 - Rad etilgan: login va parolni kodga soliş (parol almaşsa aloqa uzilardi, kod esa butun bazaga ruxsat bölardi); tugunni topiş uçun tarmoqni skanerlaş (boşqa tarmoqdagi

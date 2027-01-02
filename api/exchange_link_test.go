@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,9 @@ import (
 func onLinkBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
 	onExchangeBasesWith(t, func(fs fstest.MapFS) {
 		fs["catalogs/places.yaml"] = rvFile(placesYAML)
+		fs["processors/add_place.yaml"] = rvFile("kind: processor\nname: AddPlace\nscript_inline: |\n  catalogs.Places.add({title: \"Işlovdan\", is_group: true})\n")
+		fs["processors/edit_place.yaml"] = rvFile("kind: processor\nname: EditPlace\nparams:\n  - {name: place, type: ref, ref: Catalog.Places}\nscript_inline: |\n" +
+			"  catalogs.Places.set(params.place, {title: \"Menikilar\"})\n")
 		fs["exchange/branches.yaml"] = rvFile("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Places, Document.CashIn]\n")
 	}, func(t *testing.T, hq, br *repostEnv) {
 		for _, e := range []*repostEnv{hq, br} {
@@ -86,11 +90,14 @@ func (e *repostEnv) placesIn() map[string]string {
 	return out
 }
 
-// starter - migratsiya qöşgan kabi yozuv: odam yaratmagan, hodisasi yöq.
+// starter - migratsiya qöşgan kabi yozuv: belgisi bor, hodisasi yöq.
 func (e *repostEnv) starter(title string, parent any) string {
 	e.t.Helper()
 	id := uuid.NewString()
 	err := e.srv.Store.Insert(e.t.Context(), storage.Record{Table: postgres.CatalogTable("Places"), ID: id, Fields: map[string]any{"title": title, "parent": parent, "is_group": parent == nil}})
+	if err == nil {
+		err = e.srv.Store.(storage.SettingsStore).SetSetting(e.t.Context(), storage.StarterKey("Places", id), "1")
+	}
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -294,4 +301,30 @@ func TestExchangeLink_Fresh(t *testing.T) {
 			t.Error("guruh öçib ketdi")
 		}
 	})
+}
+
+// Odam yozgan, lekin obyekt tarixida hodisasi yöq yozuvlar (Excel, işlov) ham "dastur bilan kelgan" emas: öçib ketmasin.
+func TestExchangeLink_FreshKeepsImported(t *testing.T) {
+	for name, write := range map[string]func(t *testing.T, br *repostEnv, starter string){
+		"Excel": func(t *testing.T, br *repostEnv, _ string) {
+			br.ok("POST", "catalogs/Places/import", map[string]any{"rows": []map[string]string{{"title": "Exceldan"}}})
+		},
+		"işlov qöşgan": func(t *testing.T, br *repostEnv, _ string) {
+			br.ok("POST", "processors/AddPlace/run", map[string]any{})
+		},
+		"işlov özgartirgan": func(t *testing.T, br *repostEnv, starter string) {
+			br.ok("POST", "processors/EditPlace/run", map[string]any{"params": map[string]any{"place": starter}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onLinkBases(t, func(t *testing.T, hq, br *repostEnv) {
+				write(t, br, br.starter("Uy", nil))
+				was := br.placesIn()
+				br.refuse(name, "exchange_not_new", "POST", "exchange/join", map[string]any{"code": hq.invite(hq.ts.URL), "fresh": true})
+				if now := br.placesIn(); !maps.Equal(was, now) {
+					t.Errorf("bazada %v edi, endi %v", was, now)
+				}
+			})
+		})
+	}
 }

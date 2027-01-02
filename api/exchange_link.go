@@ -24,7 +24,7 @@ import (
 )
 
 // Bazalarni bitta kod bilan ulaş. Serverda administrator kod oladi, ikkinçi kompyuterda u bitta maydonga qöyiladi: tugunlar ikkala
-// bazada özi yaratiladi, manzil va parol yozilmaydi.
+// bazada özi qöşiladi, manzil va parol yozilmaydi.
 //
 //	POST   /api/v1/exchange/{plan}/invites       {"title", "url"} -> {"code", "expires"}; kod faqat şu javobda
 //	DELETE /api/v1/exchange/{plan}/invites/{id}
@@ -515,6 +515,11 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 		if err != nil {
 			return err
 		}
+		for _, x := range starter {
+			if err := ts.SetSetting(ctx, storage.StarterKey(x.it.Name, x.it.ID), ""); err != nil {
+				return err
+			}
+		}
 		if err := writeSetting(ctx, ts, selfKey(plan.Name), exSelf{Code: got.Code, Title: got.Title}); err != nil {
 			return err
 		}
@@ -524,10 +529,20 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 }
 
 // starterRecords - yangi dastur özi bilan olib kelgan yozuvlar (migratsiyadagi gruppalar kabi). Serverda ham xuddi şular bor, lekin boşqa
-// id bilan: qoldirilsa har biri ikki marta körinadi. Odam yozgan bitta narsa ham bölsa - errExchangeNotNew, heç narsa öçmaydi.
+// id bilan: qoldirilsa har biri ikki marta körinadi. Faqat migratsiya belgilagan (storage.StarterKey) va keyin özgarmagan yozuv shunday
+// hisoblanadi: tarixda hodisa yöqligi yetarli emas, Excel yoki işlov kiritgan yozuvda ham u yöq. Boşqa bitta narsa ham bölsa -
+// errExchangeNotNew, heç narsa öçmaydi.
 func (s *Server) starterRecords(ctx context.Context, plan *metadata.ExchangePlanDef) ([]*trashNode, error) {
 	reg := s.reg()
-	events, _ := s.Store.(storage.EventLog)
+	sl, ok := s.Store.(storage.SettingsLister)
+	events, hasEvents := s.Store.(storage.EventLog)
+	if !ok || !hasEvents {
+		return nil, errExchangeNotNew
+	}
+	marks, err := sl.AllSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var out []*trashNode
 	for _, it := range plan.Content {
 		table := postgres.CatalogTable(it.Object)
@@ -542,14 +557,15 @@ func (s *Server) starterRecords(ctx context.Context, plan *metadata.ExchangePlan
 			return nil, errExchangeNotNew
 		}
 		for _, rec := range recs {
-			if events != nil {
-				ev, err := events.ListEvents(ctx, "catalog", it.Object, rec.ID, 1)
-				if err != nil {
-					return nil, err
-				}
-				if len(ev) > 0 {
-					return nil, errExchangeNotNew
-				}
+			if marks[storage.StarterKey(it.Object, rec.ID)] == "" || recordVersion(rec) != 1 {
+				return nil, errExchangeNotNew
+			}
+			ev, err := events.ListEvents(ctx, "catalog", it.Object, rec.ID, 1)
+			if err != nil {
+				return nil, err
+			}
+			if len(ev) > 0 { // fayl ilova qilingan: yozuvning özi özgarmagan
+				return nil, errExchangeNotNew
 			}
 			node := &trashNode{it: trashItem{Kind: "catalog", Name: reg.Catalogs[it.Object].Name, ID: rec.ID}, rec: rec}
 			s.trashFill(&node.it, rec)

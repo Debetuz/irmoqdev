@@ -16,6 +16,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 	"github.com/Debetuz/irmoqdev/version"
@@ -329,6 +330,9 @@ func runPending(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, pen
 			q := fmt.Sprintf(`INSERT INTO "%s" (%s) VALUES (%s)`, tbl, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
 			if _, err := tx.exec(ctx, q, args...); err != nil {
 				return "", fmt.Errorf("migratsiya ensure_catalog insert(%s): %w", catalog, err)
+			}
+			if _, err := tx.exec(ctx, `INSERT INTO irmoq_settings (key, value) VALUES (?, '1')`, storage.StarterKey(cat.Name, id)); err != nil {
+				return "", fmt.Errorf("migratsiya ensure_catalog(%s): %w", catalog, err)
 			}
 			return id, nil
 		},

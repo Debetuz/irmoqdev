@@ -148,6 +148,17 @@ if migrate.ensure_catalog("Items", "parent_item", "` + strings.ToUpper(valueRef)
 			if got := read(t, e, storage.Condition{Column: "title", Op: storage.OpEq, Value: "B"}); got != want {
 				t.Errorf("olindi  %s\nkutilgan %s", got, want)
 			}
+			// Faqat migratsiya qöşgan yozuv belgilanadi: almaşuvga ulanayotgan yangi kompyuterda şunday yozuvlar serverniki bilan almaşadi.
+			recs, err := e.Find(ctx, storage.Query{Table: postgres.CatalogTable("Items")})
+			if err != nil || len(recs) < 2 {
+				t.Fatalf("yozuvlar: %d %v", len(recs), err)
+			}
+			for _, r := range recs {
+				mark, _, err := e.(storage.SettingsStore).Setting(ctx, storage.StarterKey("Items", r.ID))
+				if err != nil || (mark != "") != (r.Fields["title"] == "B") || mark != "" && r.Fields["version"] != int64(1) {
+					t.Errorf("%v: belgi %q, versiya %v, %v", r.Fields["title"], mark, r.Fields["version"], err)
+				}
+			}
 		})
 	})
 	t.Run("notöğri qiymat", func(t *testing.T) {
