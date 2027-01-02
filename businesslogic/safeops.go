@@ -85,7 +85,14 @@ func (s *script) explain(err error) error {
 	if s.reg != nil {
 		modules = s.reg.Modules
 	}
-	return ExplainScriptError(err, s.src, modules)
+	err = ExplainScriptError(err, s.src, modules)
+	if err != nil {
+		msg := fixSafeColumns(err.Error(), s.src, modules)
+		if msg != err.Error() {
+			return errors.New(msg)
+		}
+	}
+	return err
 }
 
 var safeModuleAttrs = map[string]tengo.Object{
@@ -266,7 +273,8 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 			i++
 		}
 		fl := f[flags:i]
-		over := "" // çegaradan oşgan kenglik yoki aniqlik
+		over := ""   // çegaradan oşgan kenglik yoki aniqlik
+		negPrec := 0 // manfiy aniqlik (argument orqali)
 		num := func() (int, bool) {
 			if i < len(f) && f[i] == '*' { // kenglik/aniqlik argumentdan
 				i++
@@ -301,6 +309,8 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 			i++
 			if p, ok := num(); ok && p >= 0 {
 				prec = p
+			} else if ok && p < 0 {
+				negPrec = p
 			} else {
 				prec = 0
 			}
@@ -327,6 +337,9 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 		}
 		if over != "" && strings.IndexByte("fFd", verb) >= 0 {
 			return "", nil, fmt.Errorf("format: decimal uçun kenglik va aniqlik %d dan oşmaydi: %s", formatMax, over)
+		}
+		if negPrec != 0 && strings.IndexByte("fFd", verb) >= 0 {
+			return "", nil, fmt.Errorf("format: aniqlik manfiy bölmaydi: %d", negPrec)
 		}
 		var s string
 		switch verb {
@@ -384,17 +397,32 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 	return b.String(), kept, nil
 }
 
+// safeIns - rewriteSafe qöşgan bitta matn bölaği: asl matndagi joy (offset) va uzunligi.
+type safeIns struct {
+	offset int
+	length int
+}
+
+type safeResult struct {
+	text string
+	ins  []safeIns
+}
+
 var safeCache = struct {
 	sync.Mutex
-	m map[string]string
-}{m: map[string]string{}}
+	m map[string]safeResult
+}{m: map[string]safeResult{}}
 
 var safeNeededRe = regexp.MustCompile(`[/%+]|[=!]=|int|format|string|copy`)
 
 // safeSource - bajariladigan matn. Tahlil bölmaydigan matn özgarmaydi: xatosini kompilyator aytadi.
 func safeSource(src string) string {
+	return safeSourceResult(src).text
+}
+
+func safeSourceResult(src string) safeResult {
 	if !safeNeededRe.MatchString(src) {
-		return src
+		return safeResult{text: src}
 	}
 	safeCache.Lock()
 	out, ok := safeCache.m[src]
@@ -418,11 +446,11 @@ func parseTengo(src string) (*parser.File, *parser.SourceFile, error) {
 	return f, file, err
 }
 
-func rewriteSafe(src string) string {
+func rewriteSafe(src string) safeResult {
 	src = strings.ReplaceAll(src, "\r\n", "\n") // Tengo kökuv nişonli satrdan CR ni olib taşlab, uning oxirini oldinroqda körsatadi
 	f, file, err := parseTengo(src)
 	if err != nil {
-		return src
+		return safeResult{text: src}
 	}
 	// Skriptning özi `int` yoki `string` kabi nomni egallagan bölsa, u nomga tegilmaydi.
 	own := map[string]bool{}
@@ -485,7 +513,7 @@ func rewriteSafe(src string) string {
 		}
 	})
 	if len(ins) == 0 {
-		return src
+		return safeResult{text: src}
 	}
 	sort.SliceStable(ins, func(i, j int) bool {
 		if ins[i].at != ins[j].at {
@@ -493,6 +521,10 @@ func rewriteSafe(src string) string {
 		}
 		return ins[i].rank < ins[j].rank
 	})
+	var shifts []safeIns
+	for _, x := range ins {
+		shifts = append(shifts, safeIns{offset: x.at, length: len(x.text)})
+	}
 	var b strings.Builder
 	last := 0
 	for _, x := range ins {
@@ -502,9 +534,9 @@ func rewriteSafe(src string) string {
 	}
 	b.WriteString(src[last:])
 	if _, _, err := parseTengo(b.String()); err != nil {
-		return src
+		return safeResult{text: src}
 	}
-	return b.String()
+	return safeResult{text: b.String(), ins: shifts}
 }
 
 // needsZeroCheck - böluvçi nol bölişi mumkinmi. Son literali va decimal(...) tekşirilmaydi (Decimal nolni özi aytadi);
@@ -693,6 +725,79 @@ var (
 	firstPlaceRe    = regexp.MustCompile(`\n\tat (\S+)`)
 	stackOverflowRe = regexp.MustCompile(`index out of range \[\d+\] with length ` + strconv.Itoa(tengo.StackSize) + `$`)
 )
+
+// unsafeCol - rewriteSafe qöşgan matnni hisobga olib, ëzilgan matndagi (line, col) ni asl matndagi ustun raqamiga qaytaradi.
+// Qöşimçalar qator almaştirmaydi: faqat ustun suriladi.
+func unsafeCol(src string, ins []safeIns, line, col int) int {
+	if len(ins) == 0 || col <= 0 {
+		return col
+	}
+	lineStart := 0
+	for i := 1; i < line; i++ {
+		j := strings.IndexByte(src[lineStart:], '\n')
+		if j < 0 {
+			break
+		}
+		lineStart += j + 1
+	}
+	lineEnd := len(src)
+	if j := strings.IndexByte(src[lineStart:], '\n'); j >= 0 {
+		lineEnd = lineStart + j
+	}
+	shift := 0
+	for _, x := range ins {
+		if x.offset < lineStart {
+			continue
+		}
+		if x.offset >= lineEnd {
+			break
+		}
+		posInLine := x.offset - lineStart + 1 + shift
+		if posInLine >= col {
+			break
+		}
+		shift += x.length
+	}
+	result := col - shift
+	if result < 1 {
+		return 1
+	}
+	return result
+}
+
+var safeColRe = regexp.MustCompile(`((?:\(main\)|[\w.]+):(\d+)):(\d+)`)
+
+// fixSafeColumns - xato matnidagi ustun raqamlarini asl matnga qaytaradi.
+func fixSafeColumns(msg string, src string, modules map[string]string) string {
+	return safeColRe.ReplaceAllStringFunc(msg, func(m string) string {
+		parts := safeColRe.FindStringSubmatch(m)
+		if parts == nil {
+			return m
+		}
+		line, _ := strconv.Atoi(parts[2])
+		col, _ := strconv.Atoi(parts[3])
+		var origSrc string
+		var ins []safeIns
+		if strings.HasPrefix(m, "(main):") {
+			origSrc = strings.ReplaceAll(src, "\r\n", "\n")
+			ins = safeSourceResult(src).ins
+		} else {
+			name := strings.SplitN(parts[1], ":", 2)[0]
+			if code, ok := modules[name]; ok {
+				origSrc = strings.ReplaceAll(code, "\r\n", "\n")
+				ins = safeSourceResult(code).ins
+			}
+		}
+		if len(ins) == 0 {
+			return m
+		}
+		fixed := unsafeCol(origSrc, ins, line, col)
+		if fixed == col {
+			return m
+		}
+		return parts[1] + ":" + strconv.Itoa(fixed)
+	})
+}
 
 // ExplainScriptError - töxtovsiz rekursiya xabari: Tengo yo ming qatorli "stack overflow", yo qatorsiz Go panic
 // ("index out of range [2048]") beradi. src - skript, modules - sxema modullari: ikkinçi holda VM joyni bermaydi, şuning

@@ -5,21 +5,6 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
-
-**Tuzatildi**
-
-- **Narigi baza özgarişlarni qabul qilmasa, sinxronlaş buni aytadi.** Masalan, narigi baza şu payt özi ham sinxronlab, har safar bizning xabarimizdan
-  oldin ulgursa: avval sinxronlaş muvaffaqiyatli körinardi, özgarişlar esa navbatda qolardi. Endi sababi va nima qiliş kerakligi çiqadi (API'da
-  `busy.code` = `exchange_undelivered`), narigi bazaning özgarişlari baribir olinadi.
-- Yuborilgan xabar qabul qilinmagan, keyin oliş ham yiqilgan bölsa, ikkalasi ham aytiladi (API'da `busy` va `receive_error`).
-- Almaşuv jadvalida yuboriş va oliş xatosi alohida, tanlangan tilda körinadi, texnik matn esa «Batafsil» ostida (API'da `send_error` va
-  `receive_error`). Aloqa yöqligi va konfiguratsiya versiyasi farqi öz matniga ega (`exchange_unreachable`, `exchange_version`).
-  Yuboriş xatosi özgarişlar yetib borgunça turadi: narigi bazaning boşqa xabari uni öçirmaydi.
-- **Baza fayli `-restore` siz, qölda eski nusxasi bilan almaştirilgan bölsa ham özgarişlar sinxronlaşda yöqolmaydi.** Uning yangi raqamlari narigi
-  baza allaqaçon olgan raqamlar bilan aynan tenglaşib qolsa (masalan, yöqolgan hujjat qaytadan kiritilsa), qabul qilinmagan özgarişlar tasdiqlangan
-  deb jurnaldan öçib ketardi. Endi sinxronlaş tiklanganini şundan ham biladi va ikkala bazaning özgarişlarini yetkazadi.
-
 ## 0.71.0 (2027-01-02)
 
 **Yangi**
@@ -183,6 +168,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Tiklanayotgan nusxaning öz yonida `-wal` bölsa (masalan `.before-restore-...` dan qaytiş), undagi oxirgi yozuvlar ham tiklanadi.
 - `-restore` nusxani avval yonidagi vaqtinça papkada tayyorlaydi: disk tölsa joriy bazaga tegilmaydi.
 - Ikkala bazada ham yangi platforma bölişi kerak: eskisi bilan tiklangan baza almaşmaydi va buni aytadi.
+- **`format("%.*f", -1, decimal(...))` manfiy aniqlikda xato beradi (O62).** Ilgari natija jim nötöğri çiqardi (masalan `2` örniga xatosiz).
+- **Skript xatosidagi ustun raqami asl matnga qaytariladi (O158).** `rewriteSafe` himoya qöşganda (`string`, `format`, `copy`,
+  `int`, `/`, `%`, `==`, `"matn" + x`) xato xabaridagi ustun surilardi: `v := [string(1), decimal("x")]` da 18 örniga 36 çiqardi.
+  Endi qöşilgan joylar röyxati böyiça ustun asl matnga qaytariladi. Modul içidagi xatolar ham tuzatiladi.
 - **Özini öz içiga olgan qiymat dasturni yopmaydi (O149).** Skriptda `a.x = a` kabi qiymatni matnga ögirsangiz, nusxalasangiz, JSON'ga yozsangiz yoki
   platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
   havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
@@ -201,6 +190,16 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bölsa, böş bazaga almaşuv «notöğri havola» xatosi bilan töxtardi. Endi ular yoziladi, guruhlar aylanasi esa 0.70.0 dagidek oçiladi.
 - **Telegram boti yopilgan tilda yozmaydi (O206).** Xabarda mijozning tili ham, asosiy til ham bölmasa, yopilgan tildagi matn ketişi mumkin edi. Endi u
   faqat boşqa tildagi matn umuman bölmaganda yuboriladi.
+- **Narigi baza özgarişlarni qabul qilmasa, sinxronlaş buni aytadi.** Masalan, narigi baza şu payt özi ham sinxronlab, har safar bizning xabarimizdan
+  oldin ulgursa: avval sinxronlaş muvaffaqiyatli körinardi, özgarişlar esa navbatda qolardi. Endi sababi va nima qiliş kerakligi çiqadi (API'da
+  `busy.code` = `exchange_undelivered`), narigi bazaning özgarişlari baribir olinadi.
+- Yuborilgan xabar qabul qilinmagan, keyin oliş ham yiqilgan bölsa, ikkalasi ham aytiladi (API'da `busy` va `receive_error`).
+- Almaşuv jadvalida yuboriş va oliş xatosi alohida, tanlangan tilda körinadi, texnik matn esa «Batafsil» ostida (API'da `send_error` va
+  `receive_error`). Aloqa yöqligi va konfiguratsiya versiyasi farqi öz matniga ega (`exchange_unreachable`, `exchange_version`).
+  Yuboriş xatosi özgarişlar yetib borgunça turadi: narigi bazaning boşqa xabari uni öçirmaydi.
+- **Baza fayli `-restore` siz, qölda eski nusxasi bilan almaştirilgan bölsa ham özgarişlar sinxronlaşda yöqolmaydi.** Uning yangi raqamlari narigi
+  baza allaqaçon olgan raqamlar bilan aynan tenglaşib qolsa (masalan, yöqolgan hujjat qaytadan kiritilsa), qabul qilinmagan özgarişlar tasdiqlangan
+  deb jurnaldan öçib ketardi. Endi sinxronlaş tiklanganini şundan ham biladi va ikkala bazaning özgarişlarini yetkazadi.
 
 ## 0.70.0 (2027-01-02)
 

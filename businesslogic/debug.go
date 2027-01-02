@@ -421,12 +421,12 @@ func prepareDebug(reg *metadata.SchemaRegistry, file, src string, globals []stri
 	}
 	_, meter := d.(Meter)
 	main := instrumentDebug(file, src, globals, false, meter)
-	s, mm := prepareModules(reg, main.text, rewriteSafe)
+	s, mm := prepareModules(reg, main.text, safeSource)
 	st := &debugStack{d: d, calls: []debugCall{{script: main}}}
 	mm.AddBuiltinModule(debugModule+file, st.attrs(main))
 	for _, name := range debugModules(reg, src) {
 		m := instrumentDebug(DebugModulePrefix+name, reg.Modules[name], nil, true, meter)
-		mm.AddSourceModule(name, []byte(rewriteSafe(m.text)))
+		mm.AddSourceModule(name, []byte(safeSource(m.text)))
 		mm.AddBuiltinModule(debugModule+m.file, st.attrs(m))
 	}
 	return &script{Script: s, src: src, reg: reg}, DebugTimeout
