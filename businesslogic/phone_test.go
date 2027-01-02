@@ -40,6 +40,9 @@ func TestPhoneCall(t *testing.T) {
 call.offer({rows: call.rows, total: "5"})`); err != nil || c.Reply["n"] != int64(101) || c.Offer["total"] != "5" {
 		t.Fatalf("%v %v %v", err, c.Reply, c.Offer)
 	}
+	if err := runPhone(c, `call.callback(); reject("x")`); err == nil || !c.Callback {
+		t.Fatalf("reject dan oldingi vaʼda yöqoldi: %v", err)
+	}
 }
 
 func TestPhoneCall_Errors(t *testing.T) {
@@ -48,6 +51,8 @@ func TestPhoneCall_Errors(t *testing.T) {
 		{"tool", `call.refuse("x")`, "call.event"},
 		{"start", `call.reply({a: 1})`, "call.event"},
 		{"end", `call.offer({a: 1})`, "call.event"},
+		{"start", `call.callback()`, "call.event"},
+		{"tool", `call.callback("x")`, "argument olmaydi"},
 		{"start", `call.start("x")`, "call.start"},
 		{"start", `call.start()`, "bitta {...}"},
 		{"start", `call.start({instructions: "  "})`, "instructions böş"},

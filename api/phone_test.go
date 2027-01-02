@@ -91,6 +91,7 @@ script_inline: |
   ok := true
   for r in call.rows {
     p := price(r.item)
+    if r.quantity != undefined && string(r.quantity) == "777" { for i := 0; i < 400000; i++ { } }
     if r.quantity == undefined { ok = false } else {
       total += p.price * decimal(r.quantity)
       rows = append(rows, {item: r.item, quantity: r.quantity})
@@ -137,6 +138,10 @@ script_inline: |
   if m == "telegram" { telegram.send("x", "1", "y") }
   if m == "http" { http.get("http://127.0.0.1:1/") }
   if m == "offer" { call.offer({a: 1}) }
+  if m == "callback" {
+    call.callback()
+    reject("the shop is closed")
+  }
   if m == "start" { call.start({instructions: "x"}) }
   if m == "big" {
     t := "x"
@@ -176,7 +181,7 @@ type phoneBench struct {
 
 func newPhoneBench(t *testing.T, pg bool, change func(fstest.MapFS)) *phoneBench {
 	t.Helper()
-	b := &phoneBench{t: t, ai: livetest.New(t), line: &phoneLine{def: "sales", told: map[string]time.Time{}}}
+	b := &phoneBench{t: t, ai: livetest.New(t), line: benchLine()}
 	mod := func(s *Server) {
 		b.srv = s
 		s.SecretFile = filepath.Join(t.TempDir(), "secret.key")
@@ -193,6 +198,11 @@ func newPhoneBench(t *testing.T, pg bool, change func(fstest.MapFS)) *phoneBench
 		t.Fatal(err)
 	}
 	return b
+}
+
+// benchLine - ijarasi bor liniya: uni phoneServe emas, testning özi yuritadi.
+func benchLine() *phoneLine {
+	return &phoneLine{def: "sales", told: map[string]time.Time{}, till: time.Now().Add(time.Hour)}
 }
 
 // setup - soxta SI va testga mos vaqtlar: yuklangan kompyuterda sekin bajarilgan asbob "dastur javob bermadi" ga aylanmaydi.
@@ -533,6 +543,28 @@ func TestPhone_WhileSaving(t *testing.T) {
 	}
 }
 
+// TestPhone_TwoQuotes - ikki hisob bir vaqtda ketdi: keyin tugagan ESKISI mijozga aytilayotgan taklifni almaştirmaydi.
+func TestPhone_TwoQuotes(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	c := b.call("+998901234567")
+	n := c.ai.Tool(t, "PhoneFind", map[string]any{"text": "brick"})["items"].([]any)[0].(map[string]any)["item"]
+	ask := func(qty string) string {
+		return c.ai.Ask("PhoneQuote", map[string]any{"rows": []any{map[string]any{"item": n, "quantity": qty}}})
+	}
+	old, last := ask("777"), ask("2")
+	r := c.replies(2)
+	refused(t, "eskirgan hisob", r[old])
+	if r[last]["total"] != "3001" {
+		t.Fatalf("%v", r)
+	}
+	c.say("jami 3001", 1.2, true)
+	c.ai.Hear("ha")
+	if r := c.ai.Tool(t, "PhoneOrder", map[string]any{}); r["total"] != "3001" {
+		t.Fatalf("mijoz rozi bölmagan taklif yozildi: %v", r)
+	}
+	c.end(sip.EndCaller)
+}
+
 // TestPhone_BigReply - juda katta javob yozişdan oldin rad etiladi: mijozga "saqlanmadi" deyilib, hujjat qolmasin.
 func TestPhone_BigReply(t *testing.T) {
 	b := newPhoneBench(t, false, nil)
@@ -548,14 +580,16 @@ func TestPhone_BigReply(t *testing.T) {
 // lostCommit - baza yozdi, lekin javobi yetib kelmadi.
 type lostCommit struct {
 	*sqlite.Engine
-	lose  atomic.Bool
-	crash atomic.Bool
-	busy  atomic.Bool
+	lose   atomic.Bool
+	crash  atomic.Bool
+	crash2 atomic.Bool // COMMIT paytida
+	busy   atomic.Bool
+	slow   atomic.Int64
 }
 
 type lostAckTx struct {
 	storage.Tx
-	lose bool
+	l *lostCommit
 }
 
 func (l *lostCommit) BeginTx(ctx context.Context) (storage.Tx, error) {
@@ -566,11 +600,15 @@ func (l *lostCommit) BeginTx(ctx context.Context) (storage.Tx, error) {
 		return nil, storage.ErrDriver
 	}
 	tx, err := l.Engine.BeginTx(ctx)
-	return &lostAckTx{tx, l.lose.Load()}, err
+	return &lostAckTx{tx, l}, err
 }
 
 func (x *lostAckTx) Commit(ctx context.Context) error {
-	if err := x.Tx.Commit(ctx); err != nil || !x.lose {
+	if x.l.crash2.Load() {
+		panic("sinov")
+	}
+	time.Sleep(time.Duration(x.l.slow.Load()))
+	if err := x.Tx.Commit(ctx); err != nil || !x.l.lose.Load() {
 		return err
 	}
 	return storage.ErrDriver
@@ -622,6 +660,101 @@ func TestPhone_Unsure(t *testing.T) {
 	}
 	if got := notices(); len(got) != 1 || !strings.Contains(got[0], "+998901234567") {
 		t.Fatalf("xabar: %v", got)
+	}
+	// Öşa mijoz darhol yana qönğiroq qildi: ikkinçi nomaʼlum buyurtma haqidagi xabar takror hisoblanmaydi.
+	c = b.call("+998901234567")
+	c.agreed("3")
+	st.lose.Store(true)
+	refused(t, "ikkinçi qönğiroq", c.ai.Tool(t, "PhoneOrder", map[string]any{}))
+	st.lose.Store(false)
+	c.end(sip.EndCaller)
+	if got := notices(); len(got) != 1 {
+		t.Fatalf("ikkinçi xabar: %v", got)
+	}
+}
+
+// TestPhone_SlowSave - yoziş çözildi: SI kutmaydi, natija esa keyin yetib boradi. Aks holda robot saqlangan buyurtmani
+// bilmay, mijozdan yana rozilik olib ikkinçisini yozardi.
+func TestPhone_SlowSave(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	st := &lostCommit{Engine: b.srv.Store.(*sqlite.Engine)}
+	b.srv.Store = st
+	b.srv.phone().times.toolWait = 2 * time.Second
+	c := b.call("+998901234567")
+	c.agreed("2")
+	st.slow.Store(int64(4 * time.Second))
+	if r := c.ai.Tool(t, "PhoneOrder", map[string]any{}); r["error"] != phoneSaving {
+		t.Fatalf("%v", r)
+	}
+	if m := fmt.Sprint(c.ai.Next(t)); !strings.Contains(m, "Result of PhoneOrder") || !strings.Contains(m, "saved as a draft") {
+		t.Fatalf("natija yetib bormadi: %s", m)
+	}
+	c.end(sip.EndCaller)
+	if n := len(b.orders()); n != 1 {
+		t.Fatalf("%d ta hujjat", n)
+	}
+}
+
+// TestPhone_WriteLocked - baza qulfi boşqa işda: yoziş çeklangan muddatda töxtaydi, aks holda suhbat tugamay, liniya
+// keyingi qönğiroqni ola olmasdi.
+func TestPhone_WriteLocked(t *testing.T) {
+	forBothBases(t, func(t *testing.T, pg bool) {
+		b := newPhoneBench(t, pg, func(fs fstest.MapFS) {
+			fs["documents/order.yaml"].Data = append(fs["documents/order.yaml"].Data, "numbering: {prefix: \"B-\", length: 5}\n"...)
+		})
+		b.srv.phone().times.write = time.Second
+		notices := b.notices()
+		c := b.call("+998901234567")
+		c.agreed("2")
+		tx, err := b.srv.Store.BeginTx(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(context.Background())
+		doc, _ := b.srv.reg().Document("Order")
+		if _, err := tx.NextNumber(context.Background(), "Order", doc.Numbering.PeriodKey(time.Now())); err != nil {
+			t.Fatal(err)
+		}
+		if r := c.ai.Tool(t, "PhoneOrder", map[string]any{}); r["error"] != phoneLater {
+			t.Fatalf("%v", r)
+		}
+		_ = tx.Rollback(context.Background())
+		c.end(sip.EndCaller)
+		if n := len(b.orders()); n != 0 {
+			t.Fatalf("%d ta hujjat", n)
+		}
+		if got := notices(); len(got) != 1 || !strings.Contains(got[0], "+998901234567") {
+			t.Fatalf("xabar: %v", got)
+		}
+	})
+}
+
+// TestPhone_Callback - skript "sotuvçi qayta qönğiroq qiladi" degan vaʼdani aytdi: xodim uni biladi.
+func TestPhone_Callback(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	notices := b.notices()
+	c := b.call("+998901234567")
+	if r := c.ai.Tool(t, "PhoneBad", map[string]any{"mode": "callback"}); r["error"] != "the shop is closed" {
+		t.Fatalf("%v", r)
+	}
+	c.end(sip.EndCaller)
+	if got := notices(); len(got) != 1 || !strings.Contains(got[0], "+998901234567") {
+		t.Fatalf("xabar: %v", got)
+	}
+}
+
+// TestPhone_LeaseOver - SI ulangunça ijara muddati ötdi: göşak kötarilmaydi, liniyani boşqa server olgan bölişi mumkin.
+func TestPhone_LeaseOver(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	b.line.till = time.Now().Add(-time.Second)
+	m := newMedia("+998901234567")
+	select {
+	case <-b.ring(context.Background(), m, false):
+	case <-m.answered:
+		t.Fatal("göşak kötarildi")
+	}
+	if !m.rejected || m.why != sip.EndShutdown {
+		t.Fatalf("%v %q", m.rejected, m.why)
 	}
 }
 
@@ -675,7 +808,9 @@ func TestPhone_ToolPanic(t *testing.T) {
 	c := b.call("+998901234567")
 	c.agreed("2")
 	st.crash.Store(true)
-	refused(t, "kod xatosi", c.ai.Tool(t, "PhoneOrder", map[string]any{}))
+	if r := c.ai.Tool(t, "PhoneOrder", map[string]any{}); r["error"] != phoneLater { // yoziş boşlanmagan: natija maʼlum
+		t.Fatalf("kod xatosi: %v", r)
+	}
 	st.crash.Store(false)
 	c.end(sip.EndCaller)
 	if len(b.panic) != 1 || panics() != 2 {
@@ -686,6 +821,14 @@ func TestPhone_ToolPanic(t *testing.T) {
 	if panics() != 0 {
 		t.Fatalf("sog'lom suhbatdan keyin sanagiç %d", panics())
 	}
+	c = b.call("+998901234567")
+	c.agreed("2")
+	st.crash2.Store(true)
+	if r := c.ai.Tool(t, "PhoneOrder", map[string]any{}); r["error"] != phoneUnsure {
+		t.Fatalf("COMMIT paytidagi xato: %v", r)
+	}
+	st.crash2.Store(false)
+	c.end(sip.EndCaller)
 }
 
 // TestPhone_Turn - keyingi qönğiroq çeklovi oldingisining sarfi jurnalga tuşgaç hisoblanadi; öçirilgan liniya javob bermaydi.

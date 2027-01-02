@@ -7712,4 +7712,11 @@ edi: haqiqiy operator bilan sinov hali oldinda.
   TLS va SRTP yöq: operator talab qilsa yangi qaror kerak.
 - **Mikrofon bilan sinov öşa yoldan ötadi** (`phoneTalk`), faqat ovoz SIP'dan emas, brauzerdan keladi: sinovda işlagan robot telefonda boşqaça
   gapirmaydi. Şuning uçun sinov buyurtmasi ham haqiqiy qoralama, belgisi bilan.
+- **Mijoz raqami: avval operator tasdiqlagani** (`P-Asserted-Identity`, `Remote-Party-ID`), keyin `From`: uni qönğiroq qilgan odam özi yozadi.
+  Savdo raqamni davlat kodi bilan soliştiradi, oxirgi 9 xona bilan emas.
+- **Yozişning muddati bor (15 s).** Odatda yoziş boşlangaç sörov uzilsa ham oxirigaça boradi, telefonda esa baza qulfini çeksiz kutiş liniyani
+  yopib qöyardi. SI 7 soniyadan keyin kutmaydi, natija unga alohida matn bilan boradi: bilmasa, saqlangan buyurtmaga yana rozilik olardi.
+- **PostgreSQL klasterining tirik nusxasi aniqlanmaydi.** Server manzilini `BasePlace` ga qöşiş mumkin edi, lekin bitta bazaga ikki server
+  har xil manzildan ulanadi va zaxira server asosiysining örniga ötganda robot jim qolardi. Istisno `docs/phone.md` da yozilgan.
+- **Ikki serverda bir vaqtda saqlangan sozlama: oxirgisi qoladi.** Bir necha millisekundlik tuynuk uçun sozlamaga versiya ustuni qöşilmadi.
 - **Sinalmagan:** haqiqiy operator. SIP qismi soxta operatorda (`internal/sip/trunk_test.go`), ovozli SI soxta serverda tekşirilgan.

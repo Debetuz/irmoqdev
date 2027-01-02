@@ -64,6 +64,8 @@ PLATFORM RULES (they override everything above)
 	phoneNudge     = "[The customer is silent. Ask briefly whether they are still on the line.]"
 	phoneWrapUp    = "[Less than one minute is left. Finish the conversation politely and say goodbye.]"
 	phoneLater     = "the shop program does not answer now; say that the seller will call back"
+	phoneSaving    = "the order is still being saved: say neither that it is saved nor that it is not. The result will come in a message; if the customer does not want to wait, say that the seller will check the order and call back"
+	phoneOldQuote  = "outdated: a newer calculation was requested after this one. Use only the newer result"
 	phoneNotSaved  = "nothing was saved; say that the seller will call back"
 	phoneUnsure    = "it is not known whether the order was saved. Do not save anything else in this call; say that the seller will check the order and call back"
 	phoneSavedNote = "[The order was already saved as a draft before the interruption. Do not save it again.]"
@@ -130,10 +132,11 @@ type phoneTalk struct {
 	offer      phoneOffer
 	tasks      map[*phoneTask]bool
 	waiting    *phoneTask
+	quote      *phoneTask // oxirgi söralgan hisob: undan oldingisi keçikib tugasa taklifga aylanmaydi
 	lastOrder  map[string]any
 	saving     bool // yozadigan asbob işlayapti: yangi hisob ham, ikkinçi yoziş ham kutadi
 	unsure     bool // yoziş natijasi nomaʼlum (baza javob bermadi): şu suhbatda boşqa yozilmaydi
-	promised   bool // asbob javob bermadi, mijozga "sotuvçi qayta qönğiroq qiladi" deyilgan
+	promised   bool // mijozga "sotuvçi qayta qönğiroq qiladi" deyilgan: asbob javob bermadi yoki skript şunday dedi (call.callback)
 	orders     int
 	idle       time.Time
 	lastAudio  time.Time
@@ -166,6 +169,7 @@ type phoneTask struct {
 	at       time.Time
 	cancel   context.CancelFunc
 	answered bool // SI ga javob ketgan yoki SI uni bekor qilgan
+	late     bool // SI ga "keyin" deyilgan: natija tugagaç matn bilan boradi
 	canceled bool
 	wrote    bool // COMMIT boşlangan edi
 
@@ -288,7 +292,7 @@ func (t *phoneTalk) prepare(reg *metadata.SchemaRegistry, test bool) string {
 		t.procs[strings.ToLower(x)] = p
 	}
 	call := t.newCall("start", nil)
-	if _, _, err := t.exec(ctx, t.procs[strings.ToLower(t.line.Handler)], nil, call, nil); err != nil {
+	if _, err := t.exec(ctx, t.procs[strings.ToLower(t.line.Handler)], nil, &phoneRun{call: call}); err != nil {
 		return t.fail(phoneEndScript, err)
 	}
 	switch {
@@ -313,6 +317,10 @@ func (t *phoneTalk) prepare(reg *metadata.SchemaRegistry, test bool) string {
 	if err := t.sess.SendText(ctx, begin); err != nil {
 		t.sess.Close()
 		return t.fail(phoneEndAI, err)
+	}
+	if !test && !t.l.holds() { // SI ulangunça ijara muddati ötdi: liniyani boşqa server olgan bölişi mumkin
+		t.sess.Close()
+		return t.fail(sip.EndShutdown, nil)
 	}
 	if !t.m.Answer() {
 		t.sess.Close()
@@ -518,8 +526,12 @@ func (t *phoneTalk) onTick(ctx context.Context) string {
 	}
 	for r := range t.tasks {
 		if !r.answered && now.Sub(r.at) > t.times.toolWait { // baza band: mijoz jimlikda qolmasin, natija keyin jurnalga tuşadi
-			t.promised = true
-			t.answer(ctx, r, map[string]any{"error": phoneLater})
+			t.promised, r.late = true, true
+			text := phoneLater
+			if r.def.NeedsOffer {
+				text = phoneSaving
+			}
+			t.answer(ctx, r, map[string]any{"error": text})
 		}
 	}
 	talking := t.q.Len() > 0
@@ -619,7 +631,7 @@ func (t *phoneTalk) startTool(ctx context.Context, c llm.ToolCall) {
 	}
 	if r.def.Offer { // eski hisob ham, oldingi buyurtma natijasi ham endi yaroqsiz
 		t.offer.clear()
-		t.lastOrder = nil
+		t.lastOrder, t.quote = nil, r
 	}
 	t.run(r, nil, "")
 }
@@ -683,20 +695,20 @@ func (t *phoneTalk) newCall(event string, r *phoneTask) *businesslogic.PhoneCall
 	return c
 }
 
-// exec - işlovni liniya roli nomidan bajaradi; wrote - COMMIT boşlangan edi.
-func (t *phoneTalk) exec(ctx context.Context, p *metadata.ProcessorDef, params map[string]any, call *businesslogic.PhoneCall, tool *metadata.PhoneToolDef) (items []map[string]any, wrote bool, err error) {
+// exec - işlovni liniya roli nomidan bajaradi.
+func (t *phoneTalk) exec(ctx context.Context, p *metadata.ProcessorDef, params map[string]any, run *phoneRun) (items []map[string]any, err error) {
 	if params == nil {
 		params = map[string]any{}
 	}
-	run := &phoneRun{call: call, tool: tool}
+	run.limit = t.times.write
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, phoneRunKey{}, run), t.times.tool)
 	defer cancel()
 	out, err := t.s.runProcessor(ctx, p, params, nil)
 	if err != nil {
-		return nil, run.wrote, err
+		return nil, err
 	}
 	items, _ = out["items"].([]map[string]any)
-	return items, run.wrote, nil
+	return items, nil
 }
 
 func (t *phoneTalk) run(r *phoneTask, offered map[string]any, answer string) {
@@ -710,8 +722,10 @@ func (t *phoneTalk) run(r *phoneTask, offered map[string]any, answer string) {
 	t.wg.Go(func() {
 		defer func() { t.results <- r }()
 		defer cancel()
-		defer t.guard(r.proc.Name, func() { r.err, r.wrote = errInternal, r.def.NeedsOffer })
-		r.items, r.wrote, r.err = t.exec(ctx, r.proc, r.params, r.call, r.def)
+		run := &phoneRun{call: r.call, tool: r.def}
+		defer t.guard(r.proc.Name, func() { r.err, r.wrote = errInternal, run.wrote })
+		r.items, r.err = t.exec(ctx, r.proc, r.params, run)
+		r.wrote = run.wrote
 		if r.err == nil && r.call.Offer != nil && !r.def.Offer && !r.def.NeedsOffer {
 			r.err = fmt.Errorf("%s: call.offer uçun asbobda offer: true kerak", r.proc.Name)
 		}
@@ -741,9 +755,12 @@ func (t *phoneTalk) onResult(ctx context.Context, r *phoneTask) {
 		}
 		t.note("system", r.proc.Name+": "+cutRunes(t.s.causeText(t.job, r.err), 500))
 	}
+	t.promised = t.promised || r.call.Callback
 	switch {
 	case r.def.NeedsOffer:
 		t.onOrder(r, out)
+	case r.def.Offer && r != t.quote:
+		out = map[string]any{"error": phoneOldQuote}
 	case r.def.Offer && r.err == nil && r.call.Offer != nil && !r.canceled:
 		t.newOffer(r)
 	}
@@ -753,9 +770,14 @@ func (t *phoneTalk) onResult(ctx context.Context, r *phoneTask) {
 	if b, err := json.Marshal(r.call.Reply); err == nil && r.call.Reply != nil {
 		t.note("tool", r.proc.Name+": "+string(b))
 	}
-	if ctx != nil {
-		t.answer(ctx, r, out)
+	if ctx == nil {
+		return
 	}
+	if r.late && !r.canceled && r.def.NeedsOffer { // SI bilmasa, saqlangan buyurtmaga yana rozilik olardi
+		t.tell(ctx, r.proc.Name, out)
+		return
+	}
+	t.answer(ctx, r, out)
 }
 
 func (t *phoneTalk) newOffer(r *phoneTask) {
@@ -788,13 +810,13 @@ func (t *phoneTalk) onOrder(r *phoneTask, out map[string]any) {
 		t.lastOrder = out
 		o.clear()
 		t.save()
-	case r.wrote && noReply(r.err): // baza yoziş paytida javob bermadi: hujjat bölişi ham mumkin, takror yozilmaydi
+	case r.wrote && phoneNoReply(r.err): // baza yoziş paytida javob bermadi: hujjat bölişi ham mumkin, takror yozilmaydi
 		t.unsure = true
 		out["error"] = phoneUnsure
 		o.clear()
 	case r.canceled: // mijoz gapni böldi: rozilik qaytadan söraladi
 		o.state, o.mark, o.voiced, o.cut = offerReady, -1, 0, true
-	case noReply(r.err):
+	case phoneNoReply(r.err):
 		t.lastOrder = map[string]any{"error": phoneNotSaved}
 		o.clear()
 	}
@@ -825,13 +847,18 @@ func (t *phoneTalk) answerAs(ctx context.Context, r *phoneTask, name string, out
 	}
 	r.answered = true
 	if r.sess != t.sessN { // aloqa qayta ulangan: yangi suhbat bu çaqiriqni bilmaydi
-		b, _ := json.Marshal(out)
-		t.sendText(ctx, "[Result of "+name+": "+string(b)+"]")
+		t.tell(ctx, name, out)
 		return
 	}
 	c, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	_ = t.sess.SendToolResult(c, r.id, name, out)
+}
+
+// tell - natija matn bilan: çaqiriqning özi SI uçun allaqaçon yopilgan.
+func (t *phoneTalk) tell(ctx context.Context, name string, out map[string]any) {
+	b, _ := json.Marshal(out)
+	t.sendText(ctx, "[Result of "+name+": "+string(b)+"]")
 }
 
 // ---- uziliş ----
@@ -964,7 +991,11 @@ func (t *phoneTalk) finish(why string, written func()) {
 		return // sinov: xodimlarga xabar va "end" işlovi yöq
 	}
 	if kind, text := t.notice(why); text != "" {
-		t.s.phoneTell(t.l, t.cfg, kind+t.rec.Phone, text, t.phone, "why", t.s.tgTL(t.s.tgLang(), "phone.end_"+why))
+		key := kind + t.rec.Phone
+		if t.unsure { // har bunday buyurtma alohida tekşiriladi: bir mijozning ikkinçisi takror emas
+			key = kind + t.id
+		}
+		t.s.phoneTell(t.l, t.cfg, key, text, t.phone, "why", t.s.tgTL(t.s.tgLang(), "phone.end_"+why))
 	}
 	p := t.procs[strings.ToLower(t.line.Handler)]
 	if p == nil {
@@ -983,7 +1014,7 @@ func (t *phoneTalk) finish(why string, written func()) {
 	c := t.newCall("end", nil)
 	c.Ref = nil
 	c.Fields["reason"], c.Fields["duration"], c.Fields["transcript"], c.Fields["orders"] = why, t.rec.Seconds, texts, orders
-	if _, _, err := t.exec(context.WithoutCancel(t.job), p, nil, c, nil); err != nil {
+	if _, err := t.exec(context.WithoutCancel(t.job), p, nil, &phoneRun{call: c}); err != nil {
 		slog.Warn("telefon: yakun işlovi", "line", t.line.Name, "processor", p.Name, "err", err)
 	}
 }

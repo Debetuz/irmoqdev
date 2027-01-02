@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -30,7 +31,13 @@ import (
 type phoneRun struct {
 	call  *businesslogic.PhoneCall
 	tool  *metadata.PhoneToolDef // nil - qönğiroq boşi yoki oxiri (handler)
+	limit time.Duration          // yoziş çegarasi (phoneTimes.write)
 	wrote bool                   // COMMIT boşlangan: xato bölsa yozilgan-yozilmagani nomaʼlum
+}
+
+// phoneNoReply - baza javob bermadi yoki muddat tugadi: sababi skriptda emas.
+func phoneNoReply(err error) bool {
+	return noReply(err) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 }
 
 // phoneReplyErr - javob SI aytib ulguradigan hajmdami. Yozadigan asbobda yozişdan OLDIN tekşiriladi: aks holda hujjat saqlanib,

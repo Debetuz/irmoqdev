@@ -389,6 +389,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
+	if phone != nil { // baza qulfi uzoq kutilsa suhbat ham, liniya ham yopilmay qolardi
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, phone.limit)
+		defer cancel()
+	}
 	putDatasets := func(store any) (put []string, _ error) { // BI-1: dataset.put
 		for _, dp := range res.Datasets {
 			ds, ok := s.reg().Datasets[dp.Name]

@@ -34,6 +34,7 @@ type phoneOperator struct {
 	uri   string
 	tag   string // oxirgi javobdagi robot belgisi (To tag)
 	heard int    // robotdan kelgan baland ovoz namunalari
+	deaf  bool   // röyxatdan öçiriş sörovi javobsiz qoladi
 	resp  chan *sip.Message
 	byes  chan *sip.Message
 	n     int
@@ -79,7 +80,11 @@ func newPhoneOperator(t *testing.T) *phoneOperator {
 				o.mu.Lock()
 				o.robot, o.uri = from, sip.URIOf(m.Get("contact"))
 				o.regs = append(o.regs, m.Get("expires"))
+				deaf := o.deaf && m.Get("expires") == "0"
 				o.mu.Unlock()
+				if deaf {
+					continue
+				}
 			case "BYE":
 				o.byes <- m
 			}
@@ -431,6 +436,38 @@ func TestPhoneLine_Reload(t *testing.T) {
 	<-before.done
 	reload(nil)
 	waitLine(t, b.srv, lineOnline)
+}
+
+// TestPhoneLine_BackAgain - liniya sxemadan olinib darhol qaytarildi: yangisi eskisining yopilişini kutadi, aks holda bir
+// login ikki marta ulanardi va eskisi yangi ijarani öçirardi.
+func TestPhoneLine_BackAgain(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	o := newPhoneOperator(t)
+	b.startLine(o, nil)
+	waitLine(t, b.srv, lineOnline)
+	old := b.srv.phoneLine("sales")
+	o.mu.Lock()
+	o.deaf = true // eskisi 1,5 s yopiladi
+	o.mu.Unlock()
+	for _, change := range []func(fstest.MapFS){func(fs fstest.MapFS) {
+		fs["app.yaml"].Data = []byte("kind: app\n")
+		for _, x := range []string{"call", "find", "quote", "order", "bad"} {
+			delete(fs, "processors/"+x+".yaml")
+		}
+	}, nil} {
+		if _, err := b.srv.reloadSchema(httptest.NewRequest("POST", "/", nil), phoneReg(t, change), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitLine(t, b.srv, lineOnline)
+	select {
+	case <-old.done:
+	default:
+		t.Fatal("yangi liniya eskisi yopilmasdan ulandi")
+	}
+	if ok, err := b.srv.Store.(storage.CallStore).LeaseLine(context.Background(), "sales", "boşqa", time.Minute); ok || err != nil {
+		t.Fatalf("yangi liniyaning ijarasi yöqoldi: %v %v", ok, err)
+	}
 }
 
 // TestPhoneLine_Purge - suhbat matni liniya öçiq bölsa ham muddatida öçadi.

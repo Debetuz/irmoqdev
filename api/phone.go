@@ -34,6 +34,7 @@ import (
 const (
 	settingPhonePrefix = "phone_line."
 	phoneLeaseTTL      = 60 * time.Second
+	phoneBaseWait      = phoneLeaseTTL / 6 // liniya sikli bazaning bitta javobini şunça kutadi
 	phoneMaxPanics     = 3
 )
 
@@ -84,13 +85,14 @@ type phoneTimes struct {
 	silence, silenceEnd     time.Duration // mijoz jim: eslatma, keyin tugaş
 	tool, toolWait          time.Duration // asbob çegarasi; SI ga "keyin" deyiladigan payt
 	answer                  time.Duration // needs_offer mijoz matnini kutadi
+	write                   time.Duration // buyurtmani yoziş çegarasi: baza qulfi bundan uzoq kutilmaydi
 	lastCall                time.Duration // tugaşdan oldin ogohlantiriş
 	bye                     time.Duration // xayrlaşuv gapi kelmasa
 	save, renew, retry, min time.Duration
 	idle                    time.Duration // yoqilmagan liniya sozlamasi şunçada bir öqiladi (boşqa serverda yoqilgan bölişi mumkin)
 }
 
-var phoneDefaultTimes = phoneTimes{silence: 20 * time.Second, silenceEnd: 15 * time.Second, tool: 5 * time.Second, toolWait: 7 * time.Second, answer: 2 * time.Second,
+var phoneDefaultTimes = phoneTimes{silence: 20 * time.Second, silenceEnd: 15 * time.Second, tool: 5 * time.Second, toolWait: 7 * time.Second, answer: 2 * time.Second, write: 15 * time.Second,
 	lastCall: time.Minute, bye: 4 * time.Second, save: time.Minute, renew: 20 * time.Second, retry: 20 * time.Second, min: 30 * time.Second, idle: time.Minute}
 
 type phoneState struct {
@@ -102,6 +104,7 @@ type phoneState struct {
 	mu    sync.Mutex
 	root  context.Context
 	lines map[string]*phoneLine
+	gone  map[string]*phoneLine // sxemadan olib taşlangan, hali yopilib bölmagan bölişi mumkin
 
 	putMu sync.Mutex // sozlama saqlaş
 	mics  sync.Map   // mikrofon sinovi ketayotgan liniyalar
@@ -112,7 +115,7 @@ type phoneState struct {
 
 func (s *Server) phone() *phoneState {
 	s.phoneInit.Do(func() {
-		s.phoneSt = &phoneState{holder: uuid.NewString(), times: phoneDefaultTimes, liveURL: s.PhoneAI, lines: map[string]*phoneLine{}}
+		s.phoneSt = &phoneState{holder: uuid.NewString(), times: phoneDefaultTimes, liveURL: s.PhoneAI, lines: map[string]*phoneLine{}, gone: map[string]*phoneLine{}}
 	})
 	return s.phoneSt
 }
@@ -164,10 +167,13 @@ func (l *phoneLine) state() (code string, status int, refused string) {
 }
 
 // holds - ijara hali bizda: baza javob bermay qolsa, muddati ötgaç yangi qönğiroq olinmaydi (uni boşqa server olgan bölişi mumkin).
-func (l *phoneLine) holds() bool {
+func (l *phoneLine) holds() bool { return l.left() > 0 }
+
+// left - ijaradan qolgan vaqt.
+func (l *phoneLine) left() time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return time.Now().Before(l.till)
+	return time.Until(l.till)
 }
 
 // connected - liniya operator bilan işlayapti (ulanmoqda yoki ulangan).
@@ -362,6 +368,7 @@ func (s *Server) phoneReload() {
 		if s.reg().PhoneLine(l.def) == nil {
 			l.cancel()
 			delete(st.lines, key)
+			st.gone[key] = l
 		}
 	}
 	st.mu.Unlock()
@@ -378,7 +385,11 @@ func (s *Server) phoneRestart(line string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	old := st.lines[key]
+	if old == nil {
+		old = st.gone[key] // qaytgan liniya: eskisi yopilmaguniça kutiladi
+	}
 	delete(st.lines, key)
+	delete(st.gone, key)
 	if old != nil {
 		old.cancel()
 	}
@@ -419,10 +430,12 @@ func (s *Server) stopPhone() <-chan struct{} {
 	st, done := s.phone(), make(chan struct{})
 	st.mu.Lock()
 	st.root = nil
-	lines := make([]*phoneLine, 0, len(st.lines))
-	for _, l := range st.lines {
-		l.cancel()
-		lines = append(lines, l)
+	lines := make([]*phoneLine, 0, len(st.lines)+len(st.gone))
+	for _, m := range []map[string]*phoneLine{st.lines, st.gone} {
+		for _, l := range m {
+			l.cancel()
+			lines = append(lines, l)
+		}
 	}
 	st.mu.Unlock()
 	go func() {
@@ -503,9 +516,9 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Durati
 	if err := cs.EnsureCalls(ctx); err != nil {
 		return failed(err)
 	}
-	lease := func() (bool, error) {
+	lease := func(limit time.Duration) (bool, error) {
 		at := time.Now() // muddat sörov ketgan paytdan: bazaniki undan erta tugamaydi
-		lctx, cancel := context.WithTimeout(ctx, phoneLeaseTTL/6)
+		lctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		ok, err := cs.LeaseLine(lctx, def.Name, st.holder, phoneLeaseTTL)
 		if ok && err == nil {
@@ -515,7 +528,7 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Durati
 		}
 		return ok, err
 	}
-	if ok, err = lease(); err != nil {
+	if ok, err = lease(phoneBaseWait); err != nil {
 		return failed(err)
 	} else if !ok {
 		l.set(phoneLeased, nil)
@@ -533,13 +546,10 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Durati
 			once.Do(func() { close(broken) })
 		}
 	}
-	var talks sync.WaitGroup
 	t, err := sip.Start(sip.Config{Host: cfg.Host, User: cfg.User, Password: password, Own: cfg.Own, Listen: st.listen, MaxCalls: 1,
 		Log:     func(f string, a ...any) { slog.Info("telefon: "+fmt.Sprintf(f, a...), "line", def.Name) },
 		OnPanic: onPanic},
 		func(c *sip.Call) {
-			talks.Add(1)
-			defer talks.Done()
 			now := s.reg().PhoneLine(l.def) // sxema qayta yuklangan bölişi mumkin
 			if now == nil || !l.holds() {
 				c.Reject(sip.EndShutdown)
@@ -555,7 +565,7 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Durati
 	defer func() {
 		l.set(stopped, nil)
 		t.Close()
-		talks.Wait() // oxirgi suhbat jurnalga tuşsin: yangi ulaniş çeklovni şundan hisoblaydi
+		t.Wait() // oxirgi suhbat jurnalga tuşsin: yangi ulaniş çeklovni şundan hisoblaydi
 	}()
 	tick := time.NewTicker(st.times.renew)
 	defer tick.Stop()
@@ -569,7 +579,8 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Durati
 			return 0
 		case <-tick.C:
 		}
-		switch ok, err := lease(); {
+		// Ijara muddatida yangilanmasa liniya şu zahoti yopiladi: baza sekin bölsa ham ikki server birga javob bermasin.
+		switch ok, err := lease(min(phoneBaseWait, l.left())); {
 		case err != nil:
 			if !l.holds() { // liniyani boşqa nusxa olgan bölişi mumkin
 				stopped = phoneBaseError
@@ -581,7 +592,9 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Durati
 			return st.times.retry
 		}
 		// Sozlamani boşqa server özgartirgan bölişi mumkin: öçirilgani darhol, qolgani suhbat tugagaç kuçga kiradi.
-		now, err := s.phoneConfig(ctx, def.Name)
+		cctx, cancel := context.WithTimeout(ctx, phoneBaseWait)
+		now, err := s.phoneConfig(cctx, def.Name)
+		cancel()
 		if err != nil {
 			continue
 		}

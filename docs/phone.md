@@ -85,9 +85,12 @@ call.reply({items: out})
 - **`call.offer`** - taklifning özi (qatorlar, narx, summa). Uni platforma saqlaydi, SI özgartira olmaydi: yozadigan asbob
   `call.offered` da aynan şuni oladi. Yozişdan oldin narxni qayta hisoblang; özgargan bölsa yana `call.offer` çaqiring - hujjat
   yozilmaydi, robot yangi summani aytib qaytadan söraydi.
+- **`call.callback()`** - robot mijozga "sotuvçi qayta qönğiroq qiladi" deydigan joyda (narxi yöq tovar, sozlama töliq emas). Suhbatda
+  buyurtma yozilmay qolsa, masʼul xodimga xabar boradi. `reject` dan oldin çaqiriladi.
 - **`call.answer`** - mijozning taklifdan keyingi gapi. Uni hujjat izohiga yozib qöying.
 - **`call.phone`** - operator bergan raqam, `call.phone_trust` `"network"`. Yaşirin raqamda `""` va `"none"`. Mijoz **oğzaki aytgan**
-  raqam faqat `params` da keladi: unga qarab mijozni tanib olmang, hujjatga faqat "qayta qönğiroq uçun" deb yozing.
+  raqam faqat `params` da keladi: unga qarab mijozni tanib olmang, hujjatga faqat "qayta qönğiroq uçun" deb yozing. Raqamni davlat
+  kodi bilan birga soliştiring: oxirgi 9 xonasi bir xil raqam boşqa davlatda ham bor.
 - Qoralamani `documents.X.add({header: ..., sections: ...})` bilan qöşing. `post: true`, mavjud yozuvni özgartiriş, Telegram va
   taşqi HTTP sörovi telefon işlovida rad etiladi.
 - `call.test` - administrator sozlama oynasidan mikrofon bilan sinayapti. Qoralama baribir haqiqiy: izohiga belgi qöying.
@@ -102,7 +105,8 @@ SI ham, mijoz ham özgartira olmaydigan qoidalar:
    bölsa, robot summani qaytadan aytadi.
 2. Bitta qönğiroqda köpi bilan 2 ta buyurtma; bir buyurtma ikki marta yozilmaydi. Buyurtma yozilayotganda yangi hisob ham,
    ikkinçi yoziş ham kutadi. Baza yoziş paytida javob bermasa (hujjat bor-yöqligi nomaʼlum), robot "saqlandi" ham, "saqlanmadi"
-   ham demaydi, şu suhbatda boşqa yozmaydi, xodimga esa "buyurtmani tekşiring" degan xabar boradi.
+   ham demaydi, şu suhbatda boşqa yozmaydi, xodimga esa "buyurtmani tekşiring" degan xabar boradi. Yoziş 15 soniyadan uzoq
+   kutilmaydi; 7 soniyada tugamasa robot "hali yozilyapti" deydi va natijani keyin biladi.
 3. Sörov ham, yoziş ham liniya roli bilan. Skript rol öqiy olmaydigan obyektni sörasa - xato (`query.privileged` ham).
 4. Raqam, narx va qoldiq faqat asbob natijasidan. SI hisoblagan son bazaga tuşmaydi.
 5. Robotdagi xato dasturni yiqitmaydi; uç marta ketma-ket xato bölsa liniya töxtaydi va masʼul xodimga xabar boradi.
@@ -114,6 +118,10 @@ SI ham, mijoz ham özgartira olmaydigan qoidalar:
 - Mijozning **"ha"si**: uni SI tuşunadi. Platforma gapni `call.answer` da skriptga beradi, qoralama izohiga yozing.
 - Narx va qoldiqning **eskirgani**: yozadigan asbobda `call.offered` ni qayta hisoblang, farq bölsa yangi `call.offer` bering.
 - `reject` matni SI ga boradi, mijoz eşitişi mumkin: unga maxfiy narsa yozmang.
+
+**Xodimga xabar** liniya sozlamasidagi oluvçiga boradi: qönğiroq olinmadi yoki uzildi, buyurtma natijasi nomaʼlum, vaʼda berildi-yu
+buyurtma yozilmadi. Xabarni dasturi oçiq turgan xodim va `notify: true` Telegram botiga boğlangan xodim oladi; keyin kirgan odamga u
+körsatilmaydi, şuning uçun qönğiroqlar jurnalini har kuni köring.
 
 ## 4. Çeklovlar
 
@@ -131,7 +139,7 @@ Oxirgi 24 soat böyiça hisoblanadi, dastur qayta oçilsa nolga tuşmaydi. Odatd
 Çeklov tugasa göşak kötarilmaydi: operator kabinetida "javob bermasa boşqa raqamga yönaltiriş" yoqilgan bölsa, mijoz sotuvçiga
 tuşadi. Şuni albatta yoqing - dastur yopiq turganida ham yagona yöl şu.
 
-Bir vaqtda bitta suhbat; ikkinçi mijoz "band" eşitadi.
+Bir vaqtda bitta suhbat; ikkinçi mijoz "band" eşitadi, bu haqda jurnalda yozuv ham, xabar ham bölmaydi.
 
 Çeklov qönğiroq boşida hisoblanadi: suhbat qolgan vaqtdan oşmaydi. Summa suhbat örtasida tugasa, robot xayrlaşişga ulguradi
 (30 soniyagaça), şuning uçun sarf çeklovdan biroz oşişi mumkin. Mikrofon bilan sinov ham kunlik daqiqa va summaga kiradi, lekin telefon
@@ -143,8 +151,9 @@ SIP paroli va SI kaliti bazada **şifrlangan** holda turadi. Kalit bazadan taşq
 Linux'da `~/.config/IRMOQ/secret.key`, yoki `IRMOQ_SECRET_KEY` muhit özgaruvçisi (kamida 32 belgi). Oqibatlari:
 
 - bazani boşqa kompyuterga köçirsangiz, parol va kalitni qayta kiritasiz;
-- baza nusxasini oçsangiz (şu kompyuterda ham), liniya özi yoqilmaydi: mijozlarga eski nusxa javob bermaydi. PostgreSQL'da baza manzili
-  yoki porti özgarganda ham liniyani qayta tasdiqlab yoqasiz;
+- baza nusxasini oçsangiz (şu kompyuterda ham), liniya özi yoqilmaydi: mijozlarga eski nusxa javob bermaydi. PostgreSQL porti
+  özgarganda ham liniyani qayta tasdiqlab yoqasiz. Istisno: PostgreSQL papkasi boşqa kompyuterga butunlay köçirilib, öşa portda va
+  öşa `IRMOQ_SECRET_KEY` bilan işga tuşirilsa, dastur uni nusxa deb bilmaydi - sinov uçun boşqa kalit bering;
 - bitta bazaga ikki server ulansa, ikkalasiga bir xil `IRMOQ_SECRET_KEY` bering; telefonni ulardan bittasi yuritadi.
 
 ## 6. Operator
@@ -165,8 +174,8 @@ Kompyuterda port oçiş kerak emas: dastur özi operatorga ulanadi.
 3. Operator maʼlumotini kiriting, «Qönğiroqlarga javob bersin» ni belgilab saqlang. Holat belgisi özi yangilanadi; ulanmasa
    sababi yoziladi (login notöğri, server topilmadi va hokazo).
 
-Çeklov, narx, model va ovoz keyingi qönğiroqdan kuçga kiradi. Bitta bazada boşqa server yurituvçi liniyaga özgariş 20 soniyaçada yetib
-boradi. Server, login va parolni suhbat ketayotganda özgartirib bölmaydi;
+Çeklov, narx, model va ovoz keyingi qönğiroqdan kuçga kiradi. Bitta bazada boşqa server yurituvçi liniyaga özgariş odatda 20-30 soniyada yetib
+boradi; ikki serverda bir vaqtda saqlansa, oxirgisi qoladi. Server, login va parolni suhbat ketayotganda özgartirib bölmaydi;
 liniyani öçirsa böladi - suhbat ham uziladi.
 
 **Robot faqat dastur işlab turganda javob beradi.** Brauzer oynasi yopilgandan keyin oddiy rejimda dastur ham özi yopiladi.
@@ -179,5 +188,7 @@ API: `GET /api/v1/phone/lines`, `PUT /api/v1/phone/lines/{name}`, `POST .../test
 
 - Sozlama - faqat administrator.
 - Qönğiroqlar jurnali - administrator yoki `permissions: {system: [phone_calls]}` bor rol: unda mijozlar raqami va suhbat matni bor.
+- Eski suhbat matnini liniyaning özi tozalaydi. Liniyani `app.yaml` dan olib taşlasangiz tozalaş ham töxtaydi: qolgan matn kerak bölmasa,
+  oldin "Suhbat matni saqlanadi" ni 1 kun qilib, matnlar öçişini kuting.
 - Suhbat ovozi yozib olinmaydi; matn taşqi SI xizmati orqali ötadi. Mijozga bu haqda aytiş kerakmi - mamlakat qonuniga bog'liq,
   matnini `call.start` körsatmasiga yozasiz.

@@ -1419,9 +1419,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
     the promise lives in Go, not in the prompt (`docs/phone.md`):
     - A tool that writes runs only after an offer was made by a script, spoken
       to the end and answered by the caller (`phoneOffer` in
-      `api/phone_tools.go`), one at a time. When the answer to COMMIT is lost,
-      the robot says neither "saved" nor "not saved" and the staff are told. The script gets that offer back from
-      `call.offered`; what the model remembers about prices is never used.
+      `api/phone_tools.go`), one at a time; the result of an older calculation
+      never replaces a newer offer. A write has a time limit, and a result that
+      comes late still reaches the model. When the answer to COMMIT is lost,
+      the robot says neither "saved" nor "not saved" and the staff are told.
+      The script gets that offer back from `call.offered`; what the model
+      remembers about prices is never used.
     - Scripts of a line read and write with its role (`phoneScopes`,
       `phoneWrites`): an object the role cannot read is an error,
       `query.privileged` included. Records are only added, documents only as
@@ -1433,13 +1436,15 @@ and vet steps. Failed tests are printed as annotations on the run page.
       failure of the robot never stops the program: a panic ends one call,
       three in a row stop the line.
     - One server answers a line (`irmoq_phone_lease`, the clock of the
-      database). A server that cannot renew its lease takes no new call.
+      database). A server that cannot renew its lease in time hangs up and closes
+      the line.
     - Passwords and keys are stored through `internal/vault`, never as plain
       text, and no API answer, log or error returns them.
     - A program without `phone_lines:` has no port, no table and no goroutine.
       SIP, audio and WebSocket code stays pure Go in `internal/` and knows
       nothing about goods, orders or a country.
     `TestPhone_Order`, `TestPhone_PriceChanged`, `TestPhone_WhileSaving`,
+    `TestPhone_TwoQuotes`, `TestPhone_SlowSave`, `TestPhone_WriteLocked`,
     `TestPhone_Unsure`, `TestPhone_NotSaved`, `TestPhone_Rights`,
     `TestPhone_RowAccess`, `TestPhone_Limits`, `TestPhone_Panic`,
     `TestPhone_ToolPanic`, `TestPhoneLine_Lease`, `TestPhoneLine_LeaseLost`

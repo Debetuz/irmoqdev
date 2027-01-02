@@ -10,7 +10,8 @@ import (
 // Telefon roboti (O148, app.yaml phone_lines): liniya işlovlarida `call` nomi bor.
 //
 //	handler, call.event == "start":  call.start({instructions: "...", begin: "..."}) yoki call.refuse("sabab")
-//	asbob, call.event == "tool":     params, call.rows -> call.reply({...}); taklif bölsa call.offer({...})
+//	asbob, call.event == "tool":     params, call.rows -> call.reply({...}); taklif bölsa call.offer({...});
+//	                                 call.callback() - mijozga "sotuvçi qayta qönğiroq qiladi" deyiladi, xodim xabar olsin
 //	handler, call.event == "end":    call.reason, call.duration, call.transcript, call.orders - xabar, eslatma
 //
 // Skript SI ga faqat call.reply dagi narsani beradi. Bazadagi id örniga call.ref("Catalog.Items", id) bergan qisqa raqam
@@ -29,6 +30,8 @@ type PhoneCall struct {
 	Refused string
 	Reply   map[string]interface{}
 	Offer   map[string]interface{}
+	// Callback - sotuvçi qayta qönğiroq qilişi kerak; skript keyin reject qilsa ham saqlanadi.
+	Callback bool
 }
 
 // PhoneStart - suhbat körsatmasi.
@@ -139,6 +142,16 @@ func newCallGlobal(c *PhoneCall) (tengo.Object, error) {
 			c.Offer = v
 		}
 		return nil, err
+	})
+	fn("callback", func(args []tengo.Object) (tengo.Object, error) {
+		if err := only("tool"); err != nil {
+			return nil, err
+		}
+		if len(args) > 0 {
+			return nil, fmt.Errorf("argument olmaydi")
+		}
+		c.Callback = true
+		return nil, nil
 	})
 	fn("ref", func(args []tengo.Object) (tengo.Object, error) {
 		if c.Ref == nil {
