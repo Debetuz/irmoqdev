@@ -53,3 +53,41 @@ func TestUI_QuickCreateKeyboard(t *testing.T) {
 	p.key("Escape", 27)
 	p.until("ikkinçi marta ha", `__asked.length === 2 && !`+dlg)
 }
+
+// Yaratilgan element nomi fokus qaytgan maydonda darrov körinadi; boşqa sahifaga ötiş (brauzerdagi «orqaga» ham) yozilganini
+// sörovsiz yöqotmaydi, yöq deyilsa oyna joyida qoladi.
+func TestUI_QuickCreateResult(t *testing.T) {
+	a := reqApp(t)
+	old := a.create("/catalogs/ReqCat", map[string]any{"title": "Eski", "unit": "kg", "vip": false})
+	p := newPage(t, a.url)
+	dlg := `document.querySelector(".quick-create")`
+	title := dlg + `?.querySelector("input[type=text]")`
+	cat := `document.querySelector("main .ref-text")`
+	p.open("/#/document/ReqDoc/new")
+	p.pickRef("avvalgi element", cat, "Eski")
+	p.quickCreate()
+	p.fill("nomi", title, "Yangi")
+	p.fill("birlik", dlg+`.querySelectorAll("input[type=text]")[1]`, "dona")
+	p.click("saqlaş", dlg+`.querySelector("[type=submit]")`)
+	p.until("yangi nom maydonda", `!`+dlg+` && `+cat+`.value === "Yangi"`)
+	if id := p.str(`document.querySelector("main .ref-text").closest("form, main").querySelector("input[type=hidden]").value`); id == "" || id == old {
+		t.Errorf("tanlangan element: %q", id)
+	}
+
+	p.discard()
+	p.open("/#/document/ReqDoc/new")
+	p.quickCreate()
+	p.fill("nomi", title, "Uçinçi")
+	p.confirms(false)
+	p.do(`location.hash = "#/catalog/ReqCat"`)
+	p.until("yöq deyildi: oyna qoldi", `asked.length === 1 && location.hash === "#/document/ReqDoc/new" && `+title+`.value === "Uçinçi"`)
+	p.confirmed("form.unsaved")
+	p.confirms(true)
+	p.do(`location.hash = "#/catalog/ReqCat"`)
+	p.until("ha deyildi: oyna yopildi", `asked.length === 1 && !`+dlg+` && document.querySelector("main .grid")`)
+	p.open("/#/document/ReqDoc/new")
+	p.quickCreate()
+	p.confirms(false)
+	p.do(`location.hash = "#/catalog/ReqCat"`)
+	p.until("heç narsa yozilmagan: söralmaydi", `asked.length === 0 && !`+dlg+` && document.querySelector("main .grid")`)
+}

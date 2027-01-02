@@ -1339,7 +1339,7 @@ function refCombo(f, value, opts, disabled, required) {
   const showLabel = async () => {
     const id = holder.value;
     const l = await refLabelOf(f.ref_name, id);
-    if (holder.value === id) { curLabel = l; if (document.activeElement !== txt) txt.value = l; }
+    if (holder.value === id) { curLabel = l; if (!edited || document.activeElement !== txt) txt.value = l; } // yozilayotgan matnga tegilmaydi
   };
   const setVal = (id, fire, l) => {
     holder.value = id || "";
@@ -1602,15 +1602,14 @@ function quickCreate(catalog, init = {}) {
       if (!overlay.isConnected) return;
       overlay.remove();
       document.removeEventListener("keydown", onKey);
-      window.removeEventListener("hashchange", gone);
       if (back && back.isConnected) back.focus({ preventScroll: true });
       resolve(id);
     };
-    const gone = () => close(null);
-    const leave = () => { if ((snap() === was && !inputs.some(([, i]) => halfIn(i.el))) || window.confirm(t("form.unsaved_action"))) close(null); };
+    overlay.dirty = () => snap() !== was || inputs.some(([, i]) => halfIn(i.el)); // isDirty ham söraydi
+    overlay.gone = () => close(null); // boşqa sahifaga ötildi (onHashChange)
+    const leave = () => { if (!overlay.dirty() || window.confirm(t("form.unsaved_action"))) close(null); };
     const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented && isTopOverlay(overlay)) leave(); };
     document.addEventListener("keydown", onKey);
-    window.addEventListener("hashchange", gone);
     cancel.addEventListener("click", leave);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -13293,6 +13292,7 @@ function watchDirty(root) {
   }, 900);
 }
 function isDirty() {
+  if ([...document.querySelectorAll(".overlay")].some((o) => o.dirty && o.dirty())) return true; // tez yaratiş oynasi
   const g = dirtyGuard;
   if (!g || !document.body.contains(g.root)) return false;
   if (g.snap === null) return g.typed.size > 0; // surat hali olinmagan
@@ -13389,6 +13389,7 @@ function onHashChange() {
     location.hash = lastHash;
     return;
   }
+  for (const o of document.querySelectorAll(".overlay")) if (o.gone) o.gone();
   dirtyGuard = null;
   copySeq++;
   clearTimeout(live.refreshTimer); // oldingi sahifaning yangilanişi
