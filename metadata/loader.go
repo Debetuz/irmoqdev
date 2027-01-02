@@ -1356,7 +1356,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	c.CommandPanel = parseCommandPanel(el, "Catalog."+rc.Name, rc.CommandPanel, nil, c.PrintForms, c.Related)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.ListFormat = parseListFormat(el, "Catalog."+rc.Name, rc.ListFormat, c.Attributes, nil, false)
-	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
+	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes, nil)
 	c.SearchFields, c.SearchSet = parseSearchFields(el, "search_fields", rc.SearchFields, c.Attributes, nil, nil)
 	c.BeforeWrite = checkHookScript(el, "before_write", rc.BeforeWrite)
 	c.BeforeDelete = checkHookScript(el, "before_delete", rc.BeforeDelete)
@@ -1726,7 +1726,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 		orderExtra["state"] = TypeEnum
 	}
 	d.OrderBy = parseOrderBy(el, "order_by", rd.OrderBy, d.HeaderFields, orderExtra)
-	d.Indexes = parseIndexes(el, "indexes", rd.Indexes, d.HeaderFields)
+	d.Indexes = parseIndexes(el, "indexes", rd.Indexes, append(slices.Clip(d.HeaderFields), FieldDef{Name: DocumentDateColumn, Type: TypeTimestamp}), d.TabularSections)
 	var searchExtra []string
 	if d.Numbering != nil {
 		searchExtra = []string{"number"}

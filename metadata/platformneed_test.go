@@ -354,3 +354,22 @@ func TestSchemaKeys_RoleActions(t *testing.T) {
 		}
 	}
 }
+
+// O171: hujjat indeksidagi sana va jadval qismi maydoni 0.71 ni talab qiladi, maʼlumotnomaning öz `date` rekviziti - yöq.
+func TestLoad_NeededPlatform_DocumentIndexes(t *testing.T) {
+	cat := "kind: catalog\nname: Items\nattributes:\n  - {name: date, type: timestamp}\nindexes:\n  - {fields: [date]}\n"
+	for yml, want := range map[string]bool{
+		cat: false,
+		indexDoc + "indexes:\n  - {fields: [buyer]}\n":       false,
+		indexDoc + "indexes:\n  - {fields: [buyer, date]}\n": true,
+		indexDoc + "indexes:\n  - {fields: [rows.item]}\n":   true,
+	} {
+		reg, err := LoadFS(fstest.MapFS{"x.yaml": &fstest.MapFile{Data: []byte(yml)}}, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := reg.NeededPlatform; (n.Version == "0.71.0") != want {
+			t.Errorf("%s: %+v", yml, n)
+		}
+	}
+}

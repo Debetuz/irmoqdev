@@ -70,6 +70,8 @@ on_change:
     if is_undefined(d) || d == "" { d = "9999-12-31T00:00:00Z" }
     ci := import("currency").account(query, decimal, header.cash_account, "", d)
     if !is_undefined(ci.err) || !ci.foreign { set_header({rate: ""}) } else { set_header({rate: ci.rate}) }
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [counterparty, date]}
 post_registers: [Cash, CashFlow, Settlements, CurrencyCash, CurrencySettlements]
 based_on:
   - source: Sale

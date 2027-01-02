@@ -62,6 +62,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Telegram bot bir xabarni ikki marta işlamaydi (O170).** Baza bir lahza javob bermasa yoki dastur öşa payt yopilsa, mijozning oxirgi xabari
   (masalan buyurtmasi) qayta işlaniş mumkin edi. Endi bot saqlanguniça kutadi va sababini jurnalga yozadi. Bir martalik boğlaş kodi öçmasa, chat
   boğlanmaydi va mijozga qayta uriniş aytiladi
+- **Xaridor yoki tovar böyiça ajratilgan röyxat katta bazada tez (O171).** Hujjatning `indexes:` bölimi endi sanani (`[customer, date]`) va   jadval
+  qismi maydonini (`[rows.item]`) ham qabul qiladi. Savdo'da sotuv, buyurtma, qaytariş, kirim va tölovlar kontragent böyiça indekslangan:   57 000
+  sotuvda xaridor böyiça röyxat 18,5 ms örniga 2,1 ms, sanagiçlari 45 ms örniga 1,1 ms.
 
 ## 0.70.0 (2027-01-02)
 

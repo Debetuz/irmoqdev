@@ -3,6 +3,7 @@ package testutil
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -78,5 +79,26 @@ func RunIndexSyncContract(t *testing.T, e IndexBackend, table string, plain, wit
 	}
 	if _, err := add("A1"); err != nil {
 		t.Fatalf("indeks o'chirilgach yozish: %v", err)
+	}
+}
+
+// RunSectionIndexContract - hujjat indeksi sana va jadval qismida (O171): yaratiladi, qayta işga tuşganda özgarmaydi, sxemadan
+// olib taşlansa öçadi. list - bazadagi eʼlon qilingan indekslar ("nom ON jadval (ustunlar)", tartiblangan).
+func RunSectionIndexContract(t *testing.T, e IndexBackend, plain, indexed *metadata.SchemaRegistry, list func() []string) {
+	t.Helper()
+	want := "dix_document_sale_buyer_date document_sale(buyer, date); dix_document_sale_rows_item document_sale_rows(item)"
+	for i := range 2 {
+		if problems, err := e.SyncIndexes(context.Background(), indexed, false); err != nil || len(problems) != 0 {
+			t.Fatalf("%d: %v %v", i, problems, err)
+		}
+		if got := strings.Join(list(), "; "); got != want {
+			t.Fatalf("%d: indekslar: %s", i, got)
+		}
+	}
+	if _, err := e.SyncIndexes(context.Background(), plain, true); err != nil || len(list()) != 2 {
+		t.Fatalf("keepExtra: %v %v", list(), err)
+	}
+	if _, err := e.SyncIndexes(context.Background(), plain, false); err != nil || len(list()) != 0 {
+		t.Fatalf("olib taşlangaç: %v %v", list(), err)
 	}
 }

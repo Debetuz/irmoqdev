@@ -99,6 +99,8 @@ numbering:
   prefix: "ZK-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [customer, date]}
 post_registers: [OrdersToShip, Reserves]
 on_change:
   # Xaridor özgarsa narx turi va (u boşqa bölsa) qatorlardagi narxlar almaşadi.

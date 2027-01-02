@@ -79,6 +79,8 @@ numbering:
   prefix: "BZ-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [supplier, date]}
 post_registers: [OrdersToReceive]
 on_change:
   rows.item: |

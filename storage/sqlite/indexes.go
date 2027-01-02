@@ -13,7 +13,7 @@ import (
 // E'lon qilingan indekslar (B66, `indexes:`): DDL va ishga tushishdagi sinxronlash (storage.IndexSyncer).
 
 func indexNaming() storage.IndexNaming {
-	return storage.IndexNaming{CatalogTable: CatalogTable, DocumentTable: DocumentTable, Column: sqliteColumnName, Ident: safeIdent}
+	return storage.IndexNaming{CatalogTable: CatalogTable, DocumentTable: DocumentTable, SectionTable: DocumentSectionTable, Column: sqliteColumnName, Ident: safeIdent}
 }
 
 // SyncIndexes — storage.IndexSyncer.
@@ -29,13 +29,7 @@ func (e *Engine) SyncIndexes(ctx context.Context, reg *metadata.SchemaRegistry, 
 	}
 	if !keepExtra {
 		// Faqat sxemada bor jadvallar bo'yicha: noma'lum jadval indeksiga tegilmaydi.
-		tables := map[string]bool{}
-		for name := range reg.Catalogs {
-			tables[CatalogTable(name)] = true
-		}
-		for name := range reg.Documents {
-			tables[DocumentTable(name)] = true
-		}
+		tables := storage.IndexedTables(reg, indexNaming())
 		for name, table := range have {
 			if !wanted[name] && tables[table] {
 				if _, err := e.db.ExecContext(ctx, "DROP INDEX IF EXISTS "+name); err != nil {

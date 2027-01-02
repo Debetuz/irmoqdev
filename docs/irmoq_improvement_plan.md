@@ -489,6 +489,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   (api/assets.go).
 - [x] O170 (2027-01-02). Telegram: yangilaniş raqami saqlanmaguniça keyingi xabar işlanmaydi, öqilmasa 0 bilan söralmaydi; bir martalik kod öçmasa chat
   boğlanmaydi (api/telegram.go tgRetry).
+- [x] O171 (2027-01-02). Hujjat indekslari: `indexes:` da sana (`[customer, date]`) va jadval qismi maydoni (`[rows.item]`); Savdo'da sotuv, buyurtma, qaytariş,
+  kirim va tölovlarda kontragent + sana, kirim qatorida tovar. 57 000 sotuvda xaridor böyiça röyxat 18,5 -> 2,1 ms, sanagiçlari 45 -> 1,1 ms (T8).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

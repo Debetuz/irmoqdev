@@ -190,6 +190,9 @@ numbering:
   prefix: "KIR-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [supplier, date]}
+  - {fields: [rows.item]}   # oxirgi kirim narxi (modules/pricing.tengo)
 post_registers: [Stock, Batches, Settlements, OrdersToReceive, VatTurnover, CurrencySettlements]
 script_inline: |
   org := import("org").of(header.org, constants, reject)

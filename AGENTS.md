@@ -371,7 +371,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    Uniqueness is a database constraint (partial index: empty strings are
    not unique-checked), never a script check. `order_by:` applies only when
    the user has not chosen a column (`?sort=`); the UI sends `order=desc`
-   ("newest first") only for lists without `order_by`.
+   ("newest first") only for lists without `order_by`. Reference columns get
+   no automatic index: a document that grows declares `[customer, date]` or
+   `[rows.item]` itself (2027-01-02), because each index slows down writing.
 23. **`before_write` runs on every user write, `post_question` only in the
    UI (2026-12-01, B67).** `before_write` (catalog, document) runs in the
    API for create, update and catalog Excel import - forms and REST alike -

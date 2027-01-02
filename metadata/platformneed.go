@@ -221,8 +221,22 @@ func (n *PlatformNeed) walk(file, path string, node *yaml.Node, t reflect.Type) 
 				ft = s
 			}
 			n.need(file, full, key)
+			if full == "rawDocument.indexes" {
+				n.needIndexFields(file, v)
+			}
 			n.walk(file, full, v, ft)
 		})
+	}
+}
+
+// needIndexFields - hujjat indeksidagi sana va jadval qismi maydoni ("rows.item") kalitdan yangiroq (O171). Maʼlumotnomada `date`
+// oddiy rekvizit nomi bölişi mumkin, şuning uçun faqat hujjatda tekşiriladi.
+func (n *PlatformNeed) needIndexFields(file string, node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && (node.Value == DocumentDateColumn || strings.Contains(node.Value, ".")) {
+		n.need(file, "rawDocument.indexes=date", "indexes: "+node.Value)
+	}
+	for _, c := range node.Content {
+		n.needIndexFields(file, c)
 	}
 }
 

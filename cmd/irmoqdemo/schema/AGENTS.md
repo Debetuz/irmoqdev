@@ -269,6 +269,15 @@ yozing (5-qoidaga qarang).
      - {fields: [title]}                   # oddiy indeks: qidiruv tezlashadi (har indeks yozishni sekinlashtiradi)
    ```
 
+   Hujjatda yana ikkitasi bor (0.71): tizim maydoni `date` va jadval qismi maydoni. Kattalaşadigan hujjatda röyxat köp ajratiladigan
+   maydonni sana bilan birga yozing - ajratilgan röyxat ham yangisidan boşlab darhol çiqadi:
+
+   ```yaml
+   indexes:
+     - {fields: [customer, date]}          # xaridor böyiça röyxat, yangisi tepada
+     - {fields: [rows.item]}               # skript "şu tovar qaysi hujjatlarda" deb sörasa (bitta indeksda bitta jadval, unique yöq)
+   ```
+
    Havola (`ref`) maydoni bo'yicha tartib yo'q. Noyoblikni skriptda tekshirish himoya
    emas (ikki foydalanuvchi bir vaqtda yozishi mumkin) - faqat `unique: true`. Bazada
    allaqachon takror bo'lsa dastur ochiladi, lekin noyoblik yoqilmaydi va

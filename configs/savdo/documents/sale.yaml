@@ -165,6 +165,8 @@ numbering:
   prefix: "SOT-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [customer, date]}
 post_registers: [Stock, Batches, GrossProfit, Settlements, OrdersToShip, Reserves, Returnable, VatTurnover, CurrencySettlements]
 # Tovar tanlanganda narx "Tovar narxlari"dan (joriy sana bo'yicha oxirgi), bo'lmasa —
 # oxirgi kirim narxi + standart ustama (konstanta). 1C: ПриИзменении.

@@ -76,6 +76,8 @@ numbering:
   prefix: "QT-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [customer, date]}
 post_registers: [Stock, Batches, GrossProfit, Settlements, Returnable, VatTurnover]
 # Qaytariş faqat sotuv asosida ("Ввести на основании"), aniq sotuvga bog'lanadi. Qölda (asossiz) yaratiş -
 # administrator yoki rolida `create` ruxsati bor foydalanuvçi (IRMOQ 0.45, interactive_create).

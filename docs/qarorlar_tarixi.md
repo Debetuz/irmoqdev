@@ -7813,3 +7813,15 @@ keyingilari 304 - fayl matnisiz (`api/assets.go`). Tarjima katalogi ham şunday;
   uçraştirardi.
 - **API javoblari siqilmaydi.** Ular kiçik, sahifalangan, huquqqa qarab har kimda boşqa. Jonli xabarlar oqimi (`/api/v1/events`) heç qaçon
   siqilmaydi: xabar siqiş buferida kutib qolardi.
+
+## Hujjat indekslari: sana va jadval qismi maydoni (2027-01-02)
+
+Xaridor yoki tovar böyiça ajratilgan röyxat bazadagi hamma hujjatni öqirdi. 57 000 sotuvda ölçandi (SQLite): xaridor böyiça röyxat 18,5 ms,
+uning sanagiçlari 45 ms; `indexes: [{fields: [customer, date]}]` bilan 2,1 va 1,1 ms. Tovar böyiça qatorlar: 18 ms örniga 0,1 ms.
+
+- **Havola ustunlariga indeks özi qöyilmaydi.** Har indeks yozişni sekinlaştiradi va bazani kattalaştiradi (57 000 sotuvda 4,4 MB, 171 000
+  qatorda 7,7 MB), hujjatda esa 5-10 ta havola bor. Muallif qaysi maydon böyiça ajratilişini biladi, şuning uçun indeks sxemada yoziladi.
+- `indexes:` hujjatda tizim maydoni `date` ni ham qabul qiladi: `[customer, date]` bilan ajratilgan röyxat saralaşsiz çiqadi.
+- Jadval qismi maydoni `rows.item` körinişida yoziladi. Bitta indeksda bitta jadval; unique yöq (bitta hujjatda tovar ikki qatorda turişi mumkin).
+- Savdo: sotuv, buyurtma, qaytariş, kirim va tölovlarda kontragent + sana, kirimda `rows.item` (oxirgi kirim narxi). Sotuv qatorlarida tovar
+  indeksi yöq: Savdo skriptlari u yerdan tovar böyiça qidirmaydi.
