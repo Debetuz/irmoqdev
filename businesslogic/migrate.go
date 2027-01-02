@@ -169,14 +169,14 @@ func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source stri
 
 	compiled, err := compileScript(script.Script, source)
 	if err != nil {
-		err = originalColumns(err, source, nil)
+		err = originalColumns(err, safeEdits(source, nil))
 		return fmt.Errorf("businesslogic: migratsiya skripti kompilyatsiya xatosi: %w", err)
 	}
 	if err := compiled.RunContext(ctx); err != nil {
 		if rejectedErr != nil {
 			return rejectedErr
 		}
-		return fmt.Errorf("businesslogic: migratsiya skripti ijrosida xato: %w", ExplainScriptError(originalColumns(err, source, nil), source, nil))
+		return fmt.Errorf("businesslogic: migratsiya skripti ijrosida xato: %w", ExplainScriptError(originalColumns(err, safeEdits(source, nil)), source, nil))
 	}
 	return nil
 }

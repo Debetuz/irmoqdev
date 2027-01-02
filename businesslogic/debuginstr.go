@@ -46,6 +46,7 @@ type debugSource struct {
 	meter  bool // ölçov: özgaruvçilar uzatilmaydi
 	sites  []debugSite
 	funcs  []debugFunc
+	edits  []sourceEdit // text asl matndan qanday yasalgan
 }
 
 func (d *debugSource) lines() []int {
@@ -112,6 +113,11 @@ func instrumentDebug(file, src string, globals []string, module, meter bool) *de
 	}
 	if out := in.ins.apply(src); parsesTengo(out) {
 		d.text = out
+		ins := make([]safeIns, len(in.ins))
+		for i, x := range in.ins {
+			ins[i] = safeIns{x.at, len(x.text)}
+		}
+		d.edits = []sourceEdit{{src, ins}}
 	} else {
 		d.sites, d.funcs = nil, d.funcs[:1]
 	}

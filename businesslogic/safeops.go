@@ -41,8 +41,8 @@ type script struct {
 	*tengo.Script
 	src string
 	reg *metadata.SchemaRegistry
-	// marked - bajariladigan matnga otladka belgilari qöşilgan: ustun raqamlari asl matnga qaytarilmaydi.
-	marked bool
+	// edits - otladkada bajariladigan matn asl matndan qanday yasalgan: fayl uçun qadamlar, oxirgisi birinçi. nil - oddiy ijro (safeEdits).
+	edits func(file string) []sourceEdit
 }
 
 // RunContext - tengo.Script'niki, lekin kompilyator panic'i xato bölib qaytadi.
@@ -87,9 +87,11 @@ func (s *script) explain(err error) error {
 	if s.reg != nil {
 		modules = s.reg.Modules
 	}
-	if !s.marked {
-		err = originalColumns(err, s.src, modules)
+	edits := s.edits
+	if edits == nil {
+		edits = safeEdits(s.src, modules)
 	}
+	err = originalColumns(err, edits)
 	return ExplainScriptError(err, s.src, modules)
 }
 
@@ -404,6 +406,26 @@ type safeIns struct {
 type safeResult struct {
 	text string
 	ins  []safeIns
+}
+
+// sourceEdit - matnga qöşilgan bölaklar: src - qöşilişdan oldingi matn.
+type sourceEdit struct {
+	src string
+	ins []safeIns
+}
+
+// safeEdits - oddiy ijroda skript va modullarga faqat himoya qöşiladi (rewriteSafe).
+func safeEdits(src string, modules map[string]string) func(file string) []sourceEdit {
+	return func(file string) []sourceEdit {
+		code, ok := modules[file]
+		if file == mainScriptFile {
+			code, ok = src, true
+		}
+		if !ok {
+			return nil
+		}
+		return []sourceEdit{{strings.ReplaceAll(code, "\r\n", "\n"), safeSourceResult(code).ins}}
+	}
 }
 
 var safeCache = struct {
@@ -773,12 +795,18 @@ func (e *placedError) Unwrap() error { return e.err }
 
 // originalColumns - Tengo xatosidagi ustun raqamlarini asl matnga qaytaradi. ExplainScriptError dan OLDIN çaqiriladi: u qöşadigan joylar
 // asl matndan olinadi.
-func originalColumns(err error, src string, modules map[string]string) error {
+func originalColumns(err error, edits func(file string) []sourceEdit) error {
 	if err == nil {
 		return nil
 	}
-	text := err.Error()
-	if fixed := fixSafeColumns(text, src, modules); fixed != text {
+	text, from := err.Error(), 0
+	var re *RejectError
+	if errors.As(err, &re) { // muallif matnida joy qatoriga öxşaş satr bölsa ham, u özgarmaydi
+		if i := strings.Index(text, re.Error()); i >= 0 {
+			from = i + len(re.Error())
+		}
+	}
+	if fixed := text[:from] + fixSafeColumns(text[from:], edits); fixed != text {
 		return &placedError{fixed, err}
 	}
 	return err
@@ -787,28 +815,15 @@ func originalColumns(err error, src string, modules map[string]string) error {
 // safeColRe - Tengo yozadigan joy qatori; skriptning öz xabaridagi "fayl:1:2" bunga kirmaydi.
 var safeColRe = regexp.MustCompile(`(\n\tat (\(main\)|[^\s:]+):(\d+)):(\d+)`)
 
-func fixSafeColumns(msg string, src string, modules map[string]string) string {
+func fixSafeColumns(msg string, edits func(file string) []sourceEdit) string {
 	return safeColRe.ReplaceAllStringFunc(msg, func(m string) string {
 		parts := safeColRe.FindStringSubmatch(m)
 		line, _ := strconv.Atoi(parts[3])
 		col, _ := strconv.Atoi(parts[4])
-		var origSrc string
-		var ins []safeIns
-		if parts[2] == mainScriptFile {
-			origSrc = strings.ReplaceAll(src, "\r\n", "\n")
-			ins = safeSourceResult(src).ins
-		} else if code, ok := modules[parts[2]]; ok {
-			origSrc = strings.ReplaceAll(code, "\r\n", "\n")
-			ins = safeSourceResult(code).ins
+		for _, e := range edits(parts[2]) {
+			col = unsafeCol(e.src, e.ins, line, col)
 		}
-		if len(ins) == 0 {
-			return m
-		}
-		fixed := unsafeCol(origSrc, ins, line, col)
-		if fixed == col {
-			return m
-		}
-		return parts[1] + ":" + strconv.Itoa(fixed)
+		return parts[1] + ":" + strconv.Itoa(col)
 	})
 }
 

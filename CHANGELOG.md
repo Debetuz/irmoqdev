@@ -17,6 +17,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   belgisi olinmay qolardi. Ikki serverda esa birinçisining muvaffaqiyatli yakuni ikkinçisining «yuborilmadi» ogohlantirişini öçirib yuborardi.
 - **Konfigurator: ötmagan yozuvni qaytariş boşqa serverning yozuvini bekor qilmaydi (O216).** Bitta bazada ikki server bölib, ikkalasi bir faylga aynan
   bir xil mazmun yozsa va birinçisi yiqilsa, qaytariş ikkinçisining faylini eski holatga tuşirardi.
+- **Otladkada skript xatosi asl ustunni körsatadi (O217).** Ilgari 18-ustundagi xato 128 deb çiqar edi: otladka belgilari hisobga olinmasdi. `reject` matnida
+  «fayl:qator:ustun» ga öxşaş satr bölsa, u ham endi özgarmaydi.
 - **Hisobotda keyingi davrning birinçi lahzasi qöşilib ketmaydi (O209).** Virtual jadvalli hisobot, KPI va diagrammada (`Turnover(&From, &To)`,
   `Balance(&To)`) keyingi kun 00:00 da yozilgan harakat ikki davrda ham körinardi. Endi davr oxiri u yerda ham kirmaydi, xuddi `< &To` şartidagidek.
   Sörov konsoli, skriptdagi `query.run` va `Balance(&Now)` avvalgidek işlaydi.

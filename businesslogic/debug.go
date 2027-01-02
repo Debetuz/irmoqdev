@@ -421,14 +421,18 @@ func prepareDebug(reg *metadata.SchemaRegistry, file, src string, globals []stri
 	}
 	_, meter := d.(Meter)
 	main := instrumentDebug(file, src, globals, false, meter)
+	edits := map[string][]sourceEdit{}
 	ready := func(text string) string { return rewriteSafe(text).text } // keşsiz: asboblangan matn har safar boşqa
 	s, mm := prepareModules(reg, main.text, ready)
+	edits[mainScriptFile] = append([]sourceEdit{{main.text, rewriteSafe(main.text).ins}}, main.edits...)
 	st := &debugStack{d: d, calls: []debugCall{{script: main}}}
 	mm.AddBuiltinModule(debugModule+file, st.attrs(main))
 	for _, name := range debugModules(reg, src) {
 		m := instrumentDebug(DebugModulePrefix+name, reg.Modules[name], nil, true, meter)
-		mm.AddSourceModule(name, []byte(ready(m.text)))
+		safe := rewriteSafe(m.text)
+		edits[name] = append([]sourceEdit{{m.text, safe.ins}}, m.edits...)
+		mm.AddSourceModule(name, []byte(safe.text))
 		mm.AddBuiltinModule(debugModule+m.file, st.attrs(m))
 	}
-	return &script{Script: s, src: src, reg: reg, marked: true}, DebugTimeout
+	return &script{Script: s, src: src, reg: reg, edits: func(file string) []sourceEdit { return edits[file] }}, DebugTimeout
 }

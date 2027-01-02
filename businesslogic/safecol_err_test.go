@@ -50,3 +50,37 @@ func TestUnsafeCol(t *testing.T) {
 		}
 	}
 }
+
+// Muallif matni Tengo joy qatoriga aynan öxşasa ham özgarmaydi.
+func TestScript_SafeColumnRejectText(t *testing.T) {
+	const text = "sabab\n\tat (main):1:60"
+	_, err := RunProcessor(&metadata.SchemaRegistry{}, ProcessorContext{Processor: &metadata.ProcessorDef{Name: "T",
+		TengoScript: `x := string(1); y := string(2); reject("sabab\n\tat (main):1:60")`}})
+	var re *RejectError
+	if !errors.As(err, &re) || re.Message != text || !strings.Contains(err.Error(), text) {
+		t.Errorf("matn özgardi: %q", err)
+	}
+}
+
+// Otladkada xato joyi oddiy ijrodagidek: otladka belgilari ham, himoya ham ustunni surmaydi.
+func TestScript_DebugColumn(t *testing.T) {
+	reg := testRegistry(t)
+	reg.Modules = map[string]string{"m": "export {\n  f: func(x) { y := x; return string(1) + decimal(y) }\n}"}
+	for _, src := range []string{
+		`v := [string(1), decimal("x")]`,
+		"x := 1\nif x == 1 { y := string(x); v := [y, decimal(\"x\")] }",
+		"x := 0\r\nfor i in [1, 2] { s := string(i) + string(2); x = i / x }",
+		`m := import("m"); a := string(1); m.f("z")`,
+	} {
+		places := func(d Debugger) string {
+			_, err := Run(reg, src, ScriptContext{Debug: d})
+			if err == nil {
+				t.Fatalf("%s: xato kutilgan", src)
+			}
+			return strings.Join(safeColRe.FindAllString(err.Error(), -1), "")
+		}
+		if plain, debug := places(nil), places(&recDebugger{}); plain == "" || debug != plain {
+			t.Errorf("%s:\n  oddiy: %q\n  otladka: %q", src, plain, debug)
+		}
+	}
+}
