@@ -345,3 +345,55 @@ func nodeReopened(t *testing.T, center, hqFirst bool) {
 		}
 	})
 }
+
+// hookPurge - sinxronlaşning oxirgi işidan (jurnalni tozalaş) keyin bir marta boşqa iş bajariladi.
+type hookPurge struct {
+	storage.Engine
+	storage.ChangeLog
+	storage.SettingsStore
+	storage.SettingsLister
+	armed atomic.Bool
+	hook  func()
+}
+
+func (l *hookPurge) PurgeChanges(ctx context.Context, upto int64) error {
+	err := l.ChangeLog.PurgeChanges(ctx, upto)
+	if l.armed.CompareAndSwap(true, false) {
+		l.hook()
+	}
+	return err
+}
+
+// Hamma özgariş yetkazildi, yakun yozilişidan sal oldin ikkinçi server ulana olmadi. Yuborilmagan narsa yöq: ogohlantiriş qolmaydi.
+func TestExchange_LateSendErrorNothingLeft(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		two, s, down, failed := hq.peer(), hq.srv.Store, false, ""
+		h := &hookPurge{Engine: s, ChangeLog: s.(storage.ChangeLog), SettingsStore: s.(storage.SettingsStore), SettingsLister: s.(storage.SettingsLister)}
+		h.hook = func() {
+			down = true
+			if code, b := two.try("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); code < 300 {
+				t.Errorf("ikkinçi server: %d %v", code, b)
+			}
+			down = false
+			failed, _ = nodeErrors(two)
+		}
+		hq.srv.Store = h
+		exports := 0
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(r *http.Request) bool {
+			if !down && strings.HasSuffix(r.URL.Path, "/export") {
+				if exports++; exports == 1 {
+					h.armed.Store(true)
+				}
+			}
+			return !down
+		})})
+		hq.doc("CashIn", "3", twoJan2, true)
+		if r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); r["busy"] != nil || r["receive_error"] != nil {
+			t.Errorf("birinçi server: %v %v", r["busy"], r["receive_error"])
+		}
+		if s, _ := nodeErrors(hq); s != "" || failed == "" {
+			t.Errorf("ogohlantiriş: %q, oldin %q", s, failed)
+		}
+	})
+}

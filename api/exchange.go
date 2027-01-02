@@ -1964,7 +1964,7 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	}
 	saved, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second) // mijoz uzilsa ham yoziladi, baza jim qolsa kutilmaydi
 	defer cancel()
-	_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
+	n, saveErr := s.updateNode(saved, plan.Name, code, func(n *exNode) {
 		now := time.Now().UTC()
 		n.LastSync = &now
 		if n.Sending != nil && n.Sending.Sync == sync {
@@ -1986,6 +1986,9 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 			n.SendErrorSync = ""
 		}
 	})
+	if saveErr == nil && sendCause == nil { // boşqa serverniki qolgan bölsa: yuborilmagan narsa bormi
+		s.dropDelivered(saved, plan.Name, n)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

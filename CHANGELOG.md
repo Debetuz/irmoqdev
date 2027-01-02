@@ -22,6 +22,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Tugun qayta oçilib, baza darhol nusxadan tiklansa, narigi sog'lom baza tiklangan hisoblanmaydi (O223).** U hamma narsani qaytadan olardi.
 - **Almaşuvda jurnal javob bermay qolsa, keyingi sinxronlaş besh daqiqa kutmaydi (O215).** Yuboriş yiqilgandan keyin jurnal jim qolsa, «xabar yölda»
   belgisi olinmay qolardi. Ikki serverda esa birinçisining muvaffaqiyatli yakuni ikkinçisining «yuborilmadi» ogohlantirişini öçirib yuborardi.
+  Hamma özgariş yetib borgan bölsa, keçikkan ogohlantiriş keyingi almaşuvgaça turib qolmaydi (O223).
 - **Almaşuv tugunini ikki server bir vaqtda qöşsa, yuborilganlar tarixi öçmaydi (O220).** Ikkinçi server birinçisining hozirgina oçgan tugunini
   ustidan yozar, narigi bazaning haqiqiy tasdig'i begona körinib, sog'lom baza «nusxadan tiklangan» deb belgilanardi. Endi ikkinçisi faqat sozlamani
   özgartiradi.
