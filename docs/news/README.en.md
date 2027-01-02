@@ -11,7 +11,7 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
-## 0.71.1 (2027-01-02)
+## 0.72.0 (2027-01-02)
 
 This version fixes errors in reports, the Windows service and the Launcher
 

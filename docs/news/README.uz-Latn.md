@@ -11,7 +11,7 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
-## 0.71.1 (2027-01-02)
+## 0.72.0 (2027-01-02)
 
 Bu versiya hisobot, xizmat va Launcher'dagi xatolarni tuzatadi
 
