@@ -595,8 +595,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   - köp tilli `reject` matni aynan `(main)` bölsa, tarjima xato joyidagi `(main)` ni ham almaştiradi.
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
-  eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq. Guruhlanmagan registr
-  hisobotida bunday ustun katagi böş çiqadi (`api/reports.go`, Codex 0.72.0): şu qaror bilan birga yopiladi.
+  eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq. Registr
+  hisobotidagi böş ustun alohida tuzatildi (2027-01-02): `schemaNames` (`api/reports.go`), sinov `ReportMixedCase`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

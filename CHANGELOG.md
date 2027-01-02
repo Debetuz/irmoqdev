@@ -39,6 +39,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Nomida katta harf bor resurs provodka tarjimasida yöqolmaydi (O211).** Masalan `taxAmount`: boşqa hisoblar rejasiga tarjimada summa `<nil>` çiqar,
   jamlaş va yoziş esa xato berib töxtardi. Hisob-kitob registrini qayta hisoblaş, importda nom böyiça qidiriş, çiqim işorasi va korzinkadagi
   doiraviy havola ham endi nomni harfidan qatʼi nazar topadi.
+- **Nomida katta harf bor resurs hisobotda böş çiqmaydi (O212).** Manbasi registr bölgan guruhlanmagan hisobotda `grossWeight` kabi ustun böş, jamisi
+  esa 0 çiqardi. Son böyiça filtr qöyilsa guruhlangan hisobot ham böş qolardi.
 - **Dastur nomi faqat bitta tilda yozilgan bölsa ham oyna oçiladi (O207).** `app.yaml` da nom foydalanuvçi tilida ham, inglizça ham bölmasa, sahifa
   «Yuklanmoqda» da xatosiz qotib qolardi. Endi bor tildagi nom körinadi.
 - **Windows xizmatiga ötganda telefon roboti paroli qayta kiritilmaydi (O208).** `service install` sirlar kalitini xizmatga ham beradi, `service uninstall`

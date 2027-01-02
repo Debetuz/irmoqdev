@@ -209,9 +209,26 @@ func (s *Server) runReport(w http.ResponseWriter, r *http.Request, rep *metadata
 		return
 	}
 
+	schemaNames(rep, recs)
 	s.signReport(rep, recs)
 	recs = flt.apply(recs)
 	s.writeReportResult(w, r, rep, recs, len(recs), nil)
+}
+
+// schemaNames - bazadan kiçik harfda kelgan ustunlar sxemadagi nomiga ötadi (`taxamount` -> `taxAmount`): filtr, jami va kataklar qiymatni şu
+// nom böyiça oladi.
+func schemaNames(rep *metadata.ReportDef, recs []storage.Record) {
+	for _, n := range rep.EffectiveSourceFields() {
+		if n == strings.ToLower(n) {
+			continue
+		}
+		for _, rec := range recs {
+			if k := rec.Key(n); k != n {
+				rec.Fields[n] = rec.Fields[k]
+				delete(rec.Fields, k)
+			}
+		}
+	}
 }
 
 // signReport - registr hisobotida çiqim resurslari manfiy.
