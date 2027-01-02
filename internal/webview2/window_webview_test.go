@@ -25,6 +25,7 @@ const (
 	openURLVar   = "IRMOQ_TEST_OPEN_URL"
 	openCloseVar = "IRMOQ_TEST_CLOSE_EARLY"
 	dllDirVar    = "IRMOQ_TEST_DLL_DIR"
+	limitVar     = "IRMOQ_TEST_START_LIMIT"
 )
 
 // TestMain - oynani bola jarayon oçadi: kutubxona yiqilsa butun jarayon tugaydi, test esa buni körişi kerak.
@@ -39,8 +40,12 @@ func TestMain(m *testing.M) {
 		if os.Getenv(openCloseVar) != "" {
 			go closeWindow(os.Getpid())
 		}
+		if d, err := time.ParseDuration(os.Getenv(limitVar)); err == nil {
+			startLimit = d
+		}
+		began := time.Now()
 		if err := Open(u, "IRMOQ test"); err != nil {
-			fmt.Println("XATO:", err, errors.Is(err, ErrNotOpened))
+			fmt.Println("XATO:", err, errors.Is(err, ErrNotOpened), time.Since(began).Round(100*time.Millisecond))
 			os.Exit(3)
 		}
 		fmt.Println("YOPILDI")
@@ -69,7 +74,14 @@ func closeWindow(pid int) {
 	}
 }
 
-func openInChild(t *testing.T, url string, loaded <-chan struct{}, env ...string) (string, int) {
+// child - Open ni bajaradigan jarayon.
+type child struct {
+	cmd *exec.Cmd
+	ctx context.Context
+	out bytes.Buffer
+}
+
+func startChild(t *testing.T, url string, env ...string) *child {
 	t.Helper()
 	if !Installed() {
 		t.Skip("WebView2 örnatilmagan")
@@ -78,33 +90,28 @@ func openInChild(t *testing.T, url string, loaded <-chan struct{}, env ...string
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, exe)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
 	dir := tempDir(t)
 	if err := os.WriteFile(filepath.Join(dir, "WebView2Loader.dll"), loaderDLL, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd.Env = append(append(os.Environ(), openURLVar+"="+url, dllDirVar+"="+dir, "WEBVIEW2_USER_DATA_FOLDER="+filepath.Join(dir, "data")), env...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
+	c := &child{cmd: exec.CommandContext(ctx, exe), ctx: ctx}
+	c.cmd.Env = append(append(os.Environ(), openURLVar+"="+url, dllDirVar+"="+dir, "WEBVIEW2_USER_DATA_FOLDER="+filepath.Join(dir, "data")), env...)
+	c.cmd.Stdout, c.cmd.Stderr = &c.out, &c.out
+	if err := c.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	if loaded != nil {
-		go func() {
-			select {
-			case <-loaded:
-				closeWindow(cmd.Process.Pid)
-			case <-ctx.Done():
-			}
-		}()
+	return c
+}
+
+func (c *child) wait(t *testing.T) (string, int) {
+	t.Helper()
+	_ = c.cmd.Wait()
+	if c.ctx.Err() != nil {
+		t.Fatalf("oyna jarayoni tugamadi:\n%s", c.out.String())
 	}
-	_ = cmd.Wait()
-	if ctx.Err() != nil {
-		t.Fatalf("oyna jarayoni tugamadi:\n%s", out.String())
-	}
-	return out.String(), cmd.ProcessState.ExitCode()
+	return c.out.String(), c.cmd.ProcessState.ExitCode()
 }
 
 // tempDir - yopilgan brauzer jarayoni papkani biroz uşlab turadi va öçirilganini qayta oçişi mumkin, şuning uçun t.TempDir emas.
@@ -138,7 +145,15 @@ func TestOpen(t *testing.T) {
 		fmt.Fprint(w, `<script>irmoqSetWindowTitle("Savdo").then(() => fetch("/ready"))</script>`)
 	}))
 	defer srv.Close()
-	out, code := openInChild(t, srv.URL, loaded)
+	c := startChild(t, srv.URL)
+	go func() {
+		select {
+		case <-loaded:
+			closeWindow(c.cmd.Process.Pid)
+		case <-c.ctx.Done():
+		}
+	}()
+	out, code := c.wait(t)
 	if code != 0 || !strings.Contains(out, "YOPILDI") {
 		t.Fatalf("çiqiş kodi %d:\n%s", code, out)
 	}
@@ -146,9 +161,31 @@ func TestOpen(t *testing.T) {
 
 // Foydalanuvçi oynani u tayyor bölmasdan yopdi: dastur yiqilmaydi, oddiy yopilgandek qaytadi.
 func TestOpen_ClosedEarly(t *testing.T) {
-	out, code := openInChild(t, "about:blank", nil, openCloseVar+"=1")
+	out, code := startChild(t, "about:blank", openCloseVar+"=1").wait(t)
 	if code != 0 || !strings.Contains(out, "YOPILDI") {
 		t.Fatalf("çiqiş kodi %d:\n%.2000s", code, out)
+	}
+}
+
+// WebView2 javob bermaydi: maʼlumot papkasini boşqa sozlamali oyna band qilgan, kutubxona esa bunda abadiy kutadi.
+func TestOpen_Stuck(t *testing.T) {
+	data := "WEBVIEW2_USER_DATA_FOLDER=" + tempDir(t)
+	loaded := make(chan struct{}, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { loaded <- struct{}{} }))
+	defer srv.Close()
+	busy := startChild(t, srv.URL, data, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-dark-mode")
+	select {
+	case <-loaded:
+	case <-busy.ctx.Done():
+		t.Fatal("birinçi oyna oçilmadi")
+	}
+	out, code := startChild(t, "about:blank", data, limitVar+"=3s").wait(t)
+	closeWindow(busy.cmd.Process.Pid)
+	if code != 3 || !strings.Contains(out, "true 3s") {
+		t.Errorf("çiqiş kodi %d, kutilgan 3, muddatda:\n%.2000s", code, out)
+	}
+	if out, code := busy.wait(t); code != 0 || !strings.Contains(out, "YOPILDI") {
+		t.Errorf("birinçi oyna: çiqiş kodi %d:\n%.2000s", code, out)
 	}
 }
 
@@ -172,7 +209,7 @@ func TestOpen_NotStarted(t *testing.T) {
 	if err := errors.Join(os.MkdirAll(filepath.Dir(dst), 0o755), os.WriteFile(dst, dll, 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	out, code := openInChild(t, "about:blank", nil, "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER="+strings.TrimSuffix(dst, `\`+client))
+	out, code := startChild(t, "about:blank", limitVar+"=10s", "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER="+strings.TrimSuffix(dst, `\`+client)).wait(t)
 	if code != 3 || !strings.Contains(out, "true") {
 		t.Fatalf("çiqiş kodi %d, kutilgan 3:\n%.2000s", code, out)
 	}

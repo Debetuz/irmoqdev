@@ -30,8 +30,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - **Oynali dastur oçilişda yiqilmaydi (O235).** Foydalanuvçi oynani u yuklanib bölguniça yopsa yoki WebView2 işga tuşmasa, dastur xabarsiz yiqilardi
   (0xc0000005). Endi erta yopilgan oyna oddiy yopilgan hisoblanadi. WebView2 işga tuşmasa, dastur yana ikki marta urinadi, keyin Edge yoki Chrome ilova
-  oynasida, u ham bölmasa oddiy brauzerda oçiladi. Maʼlumotlar bazasiga bu xato taʼsir qilmagan. Oyna kutubxonasi topa olmaydigan yoki juda eski
-  WebView2 endi örnatilmagan hisoblanadi: ilgari dastur oynasiz osilib qolardi. Testlar: `TestOpen_ClosedEarly`, `TestOpen_NotStarted`, `TestUsableEngine`.
+  oynasida, u ham bölmasa oddiy brauzerda oçiladi. WebView2 umuman javob bermasa (masalan maʼlumot papkasi band), böş oyna bilan abadiy kutilmaydi: 30
+  soniyadan keyin ham brauzerga ötiladi. Maʼlumotlar bazasiga bu xato taʼsir qilmagan. Oyna kutubxonasi topa olmaydigan yoki juda eski
+  WebView2 endi örnatilmagan hisoblanadi: ilgari dastur oynasiz osilib qolardi. Testlar: `TestOpen_ClosedEarly`, `TestOpen_NotStarted`, `TestOpen_Stuck`,
+  `TestUsableEngine`.
 - **Hisobot otborida maydonlar tör joyga siqilib qolmaydi (O242).** Yonida şart tanlovi (teng, oraliqda, röyxatda...) bor maydonlar keng ekranda ham keragidan
   tor ustunga tuşar, telefonda esa qiymat uçun 18-49 piksel joy qolar edi: yozilgan qiymat körinmasdi. Endi ustunlar soni har maydonning öz kengligidan
   hisoblanadi, tor ekranda şart va qiymat ikki qatorga tuşadi. Testlar: `TestUI_ConditionColumns`, `TestUI_NarrowColumns`.
