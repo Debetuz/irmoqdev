@@ -8005,3 +8005,15 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
 - **Çegarasi:** aynan tenglaşgan raqamni fayl orqali almaşuv va narigi baza özi boşlagan sinxronlaş bildirmaydi: u yerda javob kutilmaydi.
   Bunday bazada tiklaş `-restore` bilan qilinsin, u belgini özi qöyadi.
 - Test: `api/exchange_sync_warn_test.go`.
+
+## Bitta navbatçi, CI main'dan oldin (2027-01-02)
+
+- **Nima bölgan edi.** 8 sessiya bir vaqtda main'ga yuborardi. CI esa faqat main'ga tuşgandan keyin yurardi: bir kunda ketma-ket 5 ta CI
+  yiqildi, oxirgi yaşil CI dan keyin 115 commit yiğildi va 0.71.0 raqami qöyilib, relizi çiqmay qoldi.
+- **Loyiha qarori.** main'ga va relizga bitta sessiya (navbatçi) tegadi. Boşqalar öz şoxçasiga commit qilib, xeşini beradi. Taxminan har 5
+  commitga bitta reliz, katta imkoniyat alohida relizda.
+- **CI main'dan oldin.** `yigma-**` şoxçasi yuborilsa ham CI yuradi. Yaşil bölgan commitning özi main'ga `--ff-only` bilan ötadi, yaʼni main'da
+  tekşirilmagan kod turmaydi.
+- **Reliz CI siz çiqmaydi.** `release.yml` dagi `ci-yashil` işi teg commitida yaşil CI topmasa, yiğiş ham, kanalga post ham boşlanmaydi.
+  Qölda qayta yiğişda (`workflow_dispatch`) tekşirilmaydi: eski teglarda CI boşqa holatda bölgan.
+- Rad etilgan: har sessiya PR oçsin. GitHub'ga bu kompyuterdan faqat git orqali kiriladi, PR uçun har gal loyiha egasi kerak bölardi.
