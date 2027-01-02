@@ -5,28 +5,31 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya
+## 0.72.2 (2027-01-02)
 
 **Tuzatildi**
 
 - **Boşqa bölimga ötgan hujjatning maʼlumoti eski bölim xodimiga çiqib qolmaydi (O233).** Ruxsat tekşirilib, javob tayyorlanayotgan lahzada hujjat boşqa
   doiraga ötsa, kelişuv izohlari va taşqi tizim natijasi baribir berilardi. «Hozir falonçi tahrirlamoqda» xabari esa formani oldinroq oçgan odamga
-  hujjat ötgandan keyin ham kelaverardi. Baza ruxsatni öqişda xato bersa, sörov endi bajarilmaydi. Testlar: `TestRowMoved_*`.
+  hujjat ötgandan keyin ham kelaverardi. Endi brauzer olib kelgan taşqi natija ham bunday hujjatga yozilmaydi. Baza ruxsatni öqişda xato bersa, sörov endi bajarilmaydi. Testlar: `TestRowMoved_*`.
 - **API tavsifi va bosh sahifa faqat haqiqatan oçiladigan narsani körsatadi (O234).** Ruxsati yöq xodimga OpenAPI'da sörov yuboriş amali, sörov tilidagi hisobot
   va HTTP servis körinardi, çaqirsa rad javobi kelardi. Endi ular tavsifda ham, menyuda ham yöq. Yaşirin maydon nomi forma tuzilişi, röyxat ustunlari va
   tartibida, öqib bölmaydigan maʼlumotnoma nomi esa havola izohida qolmaydi. Öqiş va yoziş huquqi boşqa-boşqa rollardan kelsa, yoziş sxemasi alohida
-  (`Catalog_X_input`). Test: `TestSQLite_Discovery`.
+  (`Catalog_X.input`). `visible_when` va şunga öxşaş şartda yaşirin maydon nomi va çegarasi örniga tayyor natija beriladi.
+  Test: `TestSQLite_Discovery`.
 - **Identifikator qanday yozilmasin, bitta yozuvni bildiradi (O236).** Taşqi dastur id ni katta harf bilan, defissiz yoki qavsda yuborsa, SQLite bazasida obyekt
   topilmasdi yoki havola rad etilardi. Almaşuv xabarida kelgan şunday obyekt röyxatda körinib, oçilmasdi. PostgreSQL'da esa yozuv topilar, lekin unga qöşilgan
-  fayl hujjatning röyxatida körinmasdi. Endi id va havola dasturga kirgan joyda yagona yozuvga keltiriladi. Testlar: `TestUUIDForms`, `TestUUIDForms_Exchange`.
+  fayl hujjatning röyxatida körinmasdi. Endi id va havola dasturga kirgan joyda yagona yozuvga keltiriladi: marşrut, sörov tanasi, filtr, rasm, skript,
+  foydalanuvçi belgisi va almaşuv xabari. Notöğri yozilgan id esa boşqa yozuvga aylanmaydi, xato bölib qoladi. Testlar: `TestUUIDForms*`, `TestCanonicalUUID`.
 - **Provodkaga faqat öz kontragenti böyiça ruxsati bor xodim uni har doim köradi (O237).** Foydalanuvçi belgisida identifikator katta harf bilan yozilgan bölsa, xodim
   birorta provodkani körmasdi. Hisoblar tarjimasida yöq registr va ruxsat etilmagan registr endi bir xil javob beradi: ilgari javobga qarab registr nomini
   bilib olsa bölardi. Testlar: `Test*_MappingLedgerRights`, `TestSubcontoUUIDForm`.
 - **Dastur fayliga va konfiguratsiya versiyasiga havola (symlink) orqali begona fayl tuşib qolmaydi (O238).** Sxema papkasidagi oddiy nomli havola parollar fayliga
   yoki papkadan taşqariga olib borsa, mazmuni `.exe` içiga kirib ketardi. Endi `irmoq pack` bunday havolani aniq xato bilan rad etadi, Konfigurator tarixi esa uni
-  olmaydi. Papkaning öz fayliga olib boradigan havola avvalgidek işlaydi. Testlar: `TestPack_Links`, `TestHistoryFiles_Links` (Linux'da).
+  olmaydi. Papkaning öz fayliga olib boradigan havola avvalgidek işlaydi. Testlar: `TestPack_Links`, `TestHistoryFiles_Links` (Linux'da),
+  `TestPack_LinkedFolderUnderOverlay`.
 - **Ikki baza bir xil guruhlar aylanasini bir paytda tuzatsa, uçraşgan tahrirlar röyxatida bitta yozuv qoladi (O239).** Ikkala baza xabarini oldindan tuzib
-  qöygan va guruh bittasida ikki marta tahrirlangan bölsa, bitta voqea ikki marta körinardi. Test: `TestExchangeCycle_BothRepair`.
+  qöygan va guruh bittasida ikki marta tahrirlangan yoki xabar sahifalarga bölingan bölsa, bitta voqea ikki marta körinardi. Test: `TestExchangeCycle_BothRepair`.
 
 ## 0.72.1 (2027-01-02)
 

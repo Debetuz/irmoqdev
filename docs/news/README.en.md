@@ -11,6 +11,19 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.72.2 (2027-01-02)
+
+This version has no new features, only fixes
+
+- When a document moves to another department, people in the old one no longer see its approval comments or who is editing it
+- The menu and the API description show a user only the reports, catalogs and actions they are allowed to open
+- If an external program sends a record id in capital letters or without dashes, the record is found and the file is attached to the right document
+- A user who sees ledger entries only for their own counterparty no longer gets an empty list
+- A file with passwords cannot get into the finished program through a link in the configuration folder
+- If two bases fix the same loop of groups at the same time, the list of conflicting edits keeps a single record
+
+Back up your database before updating.
+
 ## 0.72.1 (2027-01-02)
 
 This version has no new features, only fixes

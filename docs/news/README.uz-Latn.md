@@ -11,6 +11,19 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.72.2 (2027-01-02)
+
+Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
+
+- Hujjat boşqa bölimga ötsa, eski bölim xodimi uning kelişuv izohlarini va «hozir kim tahrirlayapti» belgisini körmaydi
+- Xodim menyuda va API tavsifida faqat unga ruxsat etilgan hisobot, maʼlumotnoma va amallarni köradi
+- Taşqi dastur yozuv identifikatorini katta harf bilan yoki defissiz yuborsa ham, yozuv topiladi va fayl töğri hujjatga qöşiladi
+- Provodkani faqat öz kontragenti böyiça köradigan xodimga röyxat böş çiqib qolmaydi
+- Konfiguratsiya papkasidagi havola orqali parolli fayl tayyor dastur içiga tuşib qolmaydi
+- Ikki baza bir xil guruhlar aylanasini bir paytda tuzatsa, uçraşgan tahrirlar röyxatida bitta yozuv qoladi
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.72.1 (2027-01-02)
 
 Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
