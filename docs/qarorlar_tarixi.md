@@ -8029,3 +8029,10 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
 - **30 soniyalik oyna.** Bitta sörovning muddati 3 daqiqa. U tugagandan keyin takrorlansa, kutiş 9 daqiqaga çözilardi.
 - **Umumiy muddat yetmasa kutilmaydi:** foydalanuvçi «muddat tugadi» ni emas, asl sababni köradi.
 - Rad etilgan: taşqi qayta uriniş kutubxonasi - bitta fayl yetadi, yangi bog'liqlik kerak emas.
+
+## Anthropic SDK qoladi (loyiha qarori, 2027-01-02)
+
+- Ölçandi: `irmoq-gui.exe` 62,2 MB, SDK'siz 39,1 MB (zip 20,4 va 15,8 MB). Telefon roboti (O148) esa atigi 0,62 MB qöşgan.
+- **Qaror: SDK almaştirilmaydi.** Ilgari «hajm muhim bölsa stdlib HTTP'ga ötkaziş mumkin» deb yozilgan edi (B33), endi bu hajm sababli qayta taklif
+  qilinmaydi. Foydasi: işlab turgan kodga tegilmaydi, qayta uriniş va API özgarişlari SDK yangilanişi bilan keladi.
+- Solişturiş uçun: OneBase'da SDK yöq, Claude oddiy HTTP bilan (`internal/llm/anthropic.go`).
