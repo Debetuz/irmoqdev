@@ -98,7 +98,10 @@ func (e *Engine) ChangeConfigLayerFiles(ctx context.Context, puts []storage.Conf
 			return fmt.Errorf("%s: %w", f.Path, err)
 		}
 	}
-	return translateError(tx.Commit())
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("%w: %w", storage.ErrCommitUnknown, translateError(err))
+	}
+	return nil
 }
 
 // ReplaceConfigLayerFiles — storage.ConfigLayerStore: eski qatlam o'chiriladi va yangisi yoziladi, bitta tranzaksiyada.

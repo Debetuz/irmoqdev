@@ -155,3 +155,25 @@ func TestLayer_UndoKeepsOthersChange(t *testing.T) {
 		t.Errorf("fayllar: %v", m.files)
 	}
 }
+
+// Yozuv ötmadi, şu orada boşqa server faylga aynan şu mazmunni saqladi: u uniki, eski nusxa bilan almaştirilmaydi.
+func TestLayer_FailedWriteKeepsSameContent(t *testing.T) {
+	m := &memLayer{files: map[string]storage.ConfigLayerFile{"help/a.ru.md": {Path: "help/a.ru.md", Content: []byte("eski")}}, full: true, freeUp: true}
+	l := layerFiles{base: os.DirFS(t.TempDir()), store: m, mu: new(sync.Mutex)}
+	apply, undo, err := l.prepare(map[string][]byte{"help/a.ru.md": []byte("A"), "help/b.ru.md": []byte("A")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(); err == nil {
+		t.Fatal("yozuv ötdi, xato kutilgan")
+	}
+	for _, p := range []string{"help/a.ru.md", "help/b.ru.md"} {
+		m.files[p] = storage.ConfigLayerFile{Path: p, Content: []byte("A")}
+	}
+	if err := undo(); err != nil {
+		t.Errorf("qaytariş: %v", err)
+	}
+	if string(m.files["help/a.ru.md"].Content) != "A" || string(m.files["help/b.ru.md"].Content) != "A" {
+		t.Errorf("boşqa serverning fayllari: %v", m.files)
+	}
+}

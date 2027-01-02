@@ -283,7 +283,11 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 		for _, rel := range drop {
 			back = append(back, m[rel])
 		}
-		return l.store.ChangeConfigLayerFiles(context.Background(), puts, drop)
+		err = l.store.ChangeConfigLayerFiles(context.Background(), puts, drop)
+		if err != nil && !errors.Is(err, storage.ErrCommitUnknown) { // heç narsa yozilmadi: şu mazmunni endi boşqa server saqlagan bölişi mumkin
+			back, added = nil, nil
+		}
+		return err
 	}
 	undo = func() error {
 		if len(back)+len(added) == 0 {

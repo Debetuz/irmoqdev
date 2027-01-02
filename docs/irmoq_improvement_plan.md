@@ -572,6 +572,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   yopib, özgariş yöqolardi (Codex 0.71.0, 1-3). Tasdiqda endi xabar vaqti ham bor: `exNode.foreign`, sinov `TestExchange_Reused*`.
 - [x] O215 (2027-01-02). Örtaça. `[Opus 5.6, high]` Almaşuv yakuni: jurnal jim qolsa ham `Sending` olinadi, keyingi serverning ogohlantirişi turadi
   (`SendErrorSync`), sinovlar `SlowJournalFreesSending`, `LaterSendErrorStays` (Codex 0.71.0, 4-5).
+- [x] O216 (2027-01-02). Past. `[Opus 5.6, medium]` Konfiguratsiya qatlami: yozuv aniq ötmagan bölsa qaytariladigan narsa yöq (`storage.ErrCommitUnknown`
+  faqat COMMIT javobsiz qolsa), sinov `TestLayer_FailedWriteKeepsSameContent` (Codex 0.71.0, 6).
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
   eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq.
