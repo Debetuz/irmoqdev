@@ -51,6 +51,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   nomini ham almaştirib yuborardi.
 - **`service uninstall` oçilmaydigan kalitni öçirib yubormaydi (O223).** Papka boşqa kompyuterdan köçirilgan bölsa, xizmat kaliti faylida u yerda
   kerak bölgan qator qolgan bölişi mumkin. Endi bunday fayl joyida qoladi va bu ekranda aytiladi.
+- **Launcher ikki nusxada oçiq bölsa ham birinçi parol bitta (O223).** Har nusxaning navbati öziniki edi, ikkala sörovga ham "qöyildi" deyilişi
+  mumkin edi. Endi bor parol fayli ustidan yozilmaydi.
 - **Oçilmay qolgan şifrlaş kaliti özi yangilanadi (O208).** Administrator Windows parolini almaştirsa, kalit fayli oçilmasdi va parolni qayta kiritiş ham yordam
   bermasdi: `secret.key` faylini qölda öçiriş kerak edi. Endi qayta kiritişning özi yetarli.
 - Oynada sabab töğri yoziladi: sirlar boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan, yoki kalitning özi oçilmagan.

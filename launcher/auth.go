@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -25,6 +26,8 @@ type AuthConfig struct {
 // errAuthFile - parol fayli bor, lekin undan foydalanib bölmaydi. Matnda papka yöli yöq (javob tarmoqqa ham ketişi mumkin),
 // töliq sababi jurnalda.
 var errAuthFile = errors.New("launcher_auth.json öqilmadi yoki buzilgan, parolni tekşirib bölmaydi. Faylni zaxiradan tiklang yoki şu kompyuterda öçirib, parolni qaytadan qöying")
+
+var errAuthSet = errors.New("autentifikatsiya allaqachon o'rnatilgan")
 
 func authConfigPath() (string, error) {
 	p, err := DefaultConfigPath()
@@ -67,7 +70,8 @@ func readAuthConfig() (*AuthConfig, error) {
 	return &cfg, nil
 }
 
-// saveAuthConfig - bir harakatda almaştiradi (vaqtinçalik fayl + rename): yoziş yarmida uzilsa eskisi butun qoladi.
+// saveAuthConfig - birinçi parolni yozadi; fayl bor bölsa tegilmaydi, fs.ErrExist (Launcher ikki nusxada oçiq bölişi mumkin). Fayl bir
+// harakatda paydo böladi: yoziş yarmida uzilsa buzuq parol fayli qolmaydi.
 func saveAuthConfig(cfg *AuthConfig) error {
 	path, err := authConfigPath()
 	if err != nil {
@@ -80,15 +84,28 @@ func saveAuthConfig(cfg *AuthConfig) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // parol birinçi bazadan oldin qöyilişi mumkin
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".launcher_auth-*") // ruxsati 0600
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
 		return err
 	}
-	return nil
+	if err = os.Link(tmp.Name(), path); err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// Qattiq havola yöq disk (FAT, bazi tarmoq papkalari): bor fayl ustidan baribir yozilmaydi.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(path)
+	}
+	return err
 }
 
 // decodePassword — tana hajmi va parol uzunligi chegaralari bilan.
@@ -192,7 +209,12 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := saveAuthConfig(&AuthConfig{PasswordHash: string(hash)}); err != nil {
+	err = saveAuthConfig(&AuthConfig{PasswordHash: string(hash)})
+	if errors.Is(err, fs.ErrExist) { // Launcher'ning boşqa nusxasi ulgurdi
+		writeErr(w, http.StatusConflict, errAuthSet)
+		return
+	}
+	if err != nil {
 		slog.Error("launcher: parolni saqlaş", "error", err)
 		writeErr(w, http.StatusInternalServerError, errors.New("parol saqlanmadi: launcher papkasiga yozib bölmadi"))
 		return
@@ -209,7 +231,7 @@ func setupOpen(w http.ResponseWriter) bool {
 		return false
 	}
 	if cfg != nil {
-		writeErr(w, http.StatusConflict, fmt.Errorf("autentifikatsiya allaqachon o'rnatilgan"))
+		writeErr(w, http.StatusConflict, errAuthSet)
 		return false
 	}
 	return true

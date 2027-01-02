@@ -21,7 +21,7 @@ func TestLauncherSetup_Race(t *testing.T) {
 	if err := os.Remove(authFile(t)); err != nil {
 		t.Fatal(err)
 	}
-	h := s.Routes()
+	h := []http.Handler{s.Routes(), (&Server{}).Routes()} // Launcher ikki nusxada oçiq: qulf har birida öziniki, fayl bitta
 	const n = 6
 	codes := make([]int, n)
 	var wg sync.WaitGroup
@@ -33,7 +33,7 @@ func TestLauncherSetup_Race(t *testing.T) {
 			<-start
 			req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/api/auth/setup", strings.NewReader(`{"password":"`+setupPass(i)+`"}`))
 			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
+			h[i%2].ServeHTTP(rec, req)
 			codes[i] = rec.Code
 		}()
 	}

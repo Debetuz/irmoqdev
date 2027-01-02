@@ -1,7 +1,9 @@
 package launcher
 
 import (
+	"errors"
 	"net/http"
+	"os"
 	"sync"
 	"testing"
 
@@ -15,7 +17,7 @@ func TestLauncherLogin_ParallelGuesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveAuthConfig(&AuthConfig{PasswordHash: string(hash)}); err != nil {
+	if err := errors.Join(os.Remove(authFile(t)), saveAuthConfig(&AuthConfig{PasswordHash: string(hash)})); err != nil {
 		t.Fatal(err)
 	}
 	codes := parallelLogins(s, 60, `{"password":"wrong-pass"}`)

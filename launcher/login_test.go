@@ -2,6 +2,8 @@ package launcher
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -152,31 +154,23 @@ func TestLauncherBrokenAuthFileStaysClosed(t *testing.T) {
 	}
 }
 
-// Parol fayli bir harakatda almaşadi: yoziş yarmida uzilsa eskisi butun qoladi, vaqtinçalik fayl qolmaydi.
+// Parol fayli bir harakatda paydo böladi: yoziş yarmida uzilsa buzuq fayl qolmaydi. Bor parol ustidan yozilmaydi, vaqtinçalik fayl qolmaydi.
 func TestLauncherAuthFileWrittenAtomically(t *testing.T) {
 	loginTestServer(t)
 	dir := filepath.Dir(authFile(t))
 	if err := os.RemoveAll(dir); err != nil { // hali birorta baza yöq - papka ham yöq
 		t.Fatal(err)
 	}
-	if err := saveAuthConfig(&AuthConfig{PasswordHash: "$2a$04$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}); err != nil {
+	first, _ := bcrypt.GenerateFromPassword([]byte("first-pass"), bcrypt.MinCost)
+	if err := saveAuthConfig(&AuthConfig{PasswordHash: string(first)}); err != nil {
 		t.Fatal(err)
 	}
-	hash, _ := bcrypt.GenerateFromPassword([]byte("another-pass"), bcrypt.MinCost)
-	old, err := os.Open(authFile(t)) // eskisini öqib turgan jarayon yarim yozilgan mazmunni körmaydi
-	if err != nil {
-		t.Fatal(err)
+	second, _ := bcrypt.GenerateFromPassword([]byte("another-pass"), bcrypt.MinCost)
+	if err := saveAuthConfig(&AuthConfig{PasswordHash: string(second)}); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("ikkinçi parol: %v", err)
 	}
-	oldInfo, _ := old.Stat()
-	old.Close()
-	if err := saveAuthConfig(&AuthConfig{PasswordHash: string(hash)}); err != nil {
-		t.Fatal(err)
-	}
-	if now, err := os.Stat(authFile(t)); err != nil || os.SameFile(oldInfo, now) {
-		t.Errorf("fayl joyida qayta yozildi, almaştirilmadi: %v", err)
-	}
-	if cfg, err := loadAuthConfig(); err != nil || cfg == nil || cfg.PasswordHash != string(hash) {
-		t.Errorf("yangi parol: %v %v", cfg, err)
+	if cfg, err := loadAuthConfig(); err != nil || cfg == nil || cfg.PasswordHash != string(first) {
+		t.Errorf("birinçi parol: %v %v", cfg, err)
 	}
 	list, _ := os.ReadDir(dir)
 	if len(list) != 1 {
