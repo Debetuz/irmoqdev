@@ -19,7 +19,7 @@ import (
 // onLinkBases - almaşuvi hali sozlanmagan ikki baza: HQ kod beradi, br ulanadi.
 func onLinkBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
 	onExchangeBasesWith(t, func(fs fstest.MapFS) {
-		fs["catalogs/places.yaml"] = rvFile(placesYAML)
+		fs["catalogs/places.yaml"] = rvFile(placesYAML + "history: true\n")
 		fs["processors/add_place.yaml"] = rvFile("kind: processor\nname: AddPlace\nscript_inline: |\n  catalogs.Places.add({title: \"Işlovdan\", is_group: true})\n")
 		fs["processors/edit_place.yaml"] = rvFile("kind: processor\nname: EditPlace\nparams:\n  - {name: place, type: ref, ref: Catalog.Places}\nscript_inline: |\n" +
 			"  catalogs.Places.set(params.place, {title: \"Menikilar\"})\n")
@@ -327,4 +327,27 @@ func TestExchangeLink_FreshKeepsImported(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Kod bilan ulangan bazadan kelgan yozuv kimniki ekani tarixda körinadi: serverda tugun, ikkinçi kompyuterda avtomatik sinxronlaş.
+func TestExchangeLink_Writer(t *testing.T) {
+	onLinkBases(t, func(t *testing.T, hq, br *repostEnv) {
+		br.ok("POST", "exchange/join", map[string]any{"code": hq.invite(hq.ts.URL)})
+		mine, theirs := br.place("Noutbukdan", "", true), hq.place("Serverdan", "", true)
+		br.srv.Now = func() time.Time { return time.Now().Add(time.Hour) }
+		br.srv.tickExchange(t.Context()).Wait()
+		writer := func(e *repostEnv, id string) string {
+			list, err := e.srv.Store.(storage.VersionReader).ListVersions(t.Context(), "catalog", "Places", id)
+			if err != nil || len(list) != 1 {
+				t.Fatalf("versiyalar: %v %v", list, err)
+			}
+			return list[0].User
+		}
+		if got, want := writer(hq, mine), "exchange:"+br.node(); got != want {
+			t.Errorf("serverda yozgan: %q, kutilgan %q", got, want)
+		}
+		if got := writer(br, theirs); got != "job:exchange" {
+			t.Errorf("ikkinçi kompyuterda yozgan: %q", got)
+		}
+	})
 }

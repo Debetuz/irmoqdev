@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1284,6 +1285,7 @@ type noApprovalGateKey struct{}
 
 // exchangeApply — xabarni qo'llaydi (exchangeMu ostida).
 func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string, msg *exMessage) (*exResult, error) {
+	user = cmp.Or(user, storage.AuditUser(ctx)) // foydalanuvçisiz: tugunning öz kaliti yoki avtomatik sinxronlaş
 	self, err := s.exchangeSelf(ctx, plan.Name)
 	if err != nil {
 		return nil, err
