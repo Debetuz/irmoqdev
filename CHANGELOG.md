@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Katta navbat bitta sinxronlaşda töliq keladi (O86 c).** Narigi bazada 20 000 dan köp özgariş yiğilgan bölsa, «Sinxronlaş» faqat birinçi qismini olardi va
+  uni 50 marta qayta sörardi, qolgani keyingi sinxronlaşlarga qolardi. Endi har qism olingaç tasdiqlanadi va keyingisi söraladi. Test:
+  `TestExchange_SyncReceivesAllPages`.
+
 ## 0.74.2 (2027-01-02)
 
 **Tuzatildi**

@@ -754,7 +754,8 @@ Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
   Belgisiz ikki bazada eski qoida ataylab qoldirildi.
 - [ ] O86. Örta. Almaşuv böyiça Codex topilmalari (2026-12-31, kod öqib topilgan, sinovda tekşirilmagan, oldindan bor): (a) tuzatildi -
   töliq faylni ikkinçi marta import qiliş keyingi mahalliy tahrirni bosardi; (b) 20 000 dan uzun navbatda sahifa keyingi sahifadagi yangi otaga
-  havola qilsa import ötmaydi; (c) HTTP orqali oliş birinçi sahifani qayta-qayta sörab, ikkinçisiga ötmaydi; (d) PostgreSQL'da
+  havola qilsa import ötmaydi; (c) tuzatildi (2027-01-02) - HTTP orqali
+  oliş birinçi sahifani qayta-qayta sörab, ikkinçisiga ötmasdi; (d) PostgreSQL'da
   tugun qöşilayotgan paytda commit bölmagan özgariş yangi tugunga yetmaydi; (e) vaqtinça bekor qilingan hujjatning qoldiğini
   boşqa hujjat sarflaşi mumkin; (f) ötkaziş rad etilsa hujjat qoralama bölib qoladi va qayta urinilmaydi; (g) kalitsiz
   `outbox.send` ikkala bazadan ketadi; (h) savatdan butunlay öçirilgan yozuvning öçirilgani narigi bazaga yetmaydi; (i) tuzatildi

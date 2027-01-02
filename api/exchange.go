@@ -2265,7 +2265,8 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		out["received"] = received
 		return out, send, err, nil
 	}
-	tries, round := 0, 0
+	tries, round, pages := 0, 0, 1
+	told := int64(0) // narigi bazaga "şu raqamgaça oldik" deb aytganimiz
 again:
 	send = nil
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
@@ -2286,7 +2287,7 @@ again:
 		if err := call(http.MethodPost, base+"/import", token, b, &res); err != nil {
 			return failed(fmt.Errorf("%s: yuborish: %w", n.Code, err))
 		}
-		sent = append(sent, res)
+		sent, told = append(sent, res), msg.Received
 		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
 		if n, err = s.exchangeAnswer(ctx, plan.Name, self, code, sync, msg, &res); err != nil {
 			return failed(err)
@@ -2316,34 +2317,33 @@ again:
 		}
 	}
 	out["sent"] = sent
-	// 2) Olish.
-	for i := 0; i < exchangeSendLimit; i++ {
-		var msg exMessage
-		err := call(http.MethodGet, base+"/export", token, nil, &msg)
-		if errors.Is(err, errExchangeBusy) {
-			receive = fmt.Errorf("%s: %w", n.Code, err)
-			break
-		}
-		if err != nil {
-			return fail(fmt.Errorf("%s: olish: %w", n.Code, err))
-		}
+	// 2) Oliş: bitta xabar. Davomi bölsa, avval şu olinganini tasdiqlaymiz (1-qadam): aks holda narigi baza öşa sahifani qaytaradi.
+	var msg exMessage
+	if err := call(http.MethodGet, base+"/export", token, nil, &msg); errors.Is(err, errExchangeBusy) {
+		receive = fmt.Errorf("%s: %w", n.Code, err)
+	} else if err != nil {
+		return fail(fmt.Errorf("%s: olish: %w", n.Code, err))
+	} else {
 		res, err := s.exchangeApply(ctx, user, plan, code, &msg)
 		if err != nil {
 			return fail(err)
 		}
 		received = append(received, res)
-		if !msg.More {
-			break
-		}
 	}
 	// Şu baza tiklangan ekan: yana bir aylanişda narigi baza buni biladi va töliq xabar beradi, keyingisida öz özgarişlarimiz ketadi.
 	wait := n.Restored
 	if n, err = s.exchangeNode(ctx, plan.Name, code); err != nil {
 		return fail(err)
 	}
-	if (n.Restored || wait) && !errors.Is(send, errExchangeBusy) && receive == nil && round < 2 {
-		round++
-		goto again
+	if !errors.Is(send, errExchangeBusy) && receive == nil {
+		switch {
+		case (n.Restored || wait) && round < 2:
+			round++
+			goto again
+		case msg.More && n.ReceivedUpto != told && pages < exchangeSendLimit:
+			pages++
+			goto again
+		}
 	}
 	out["received"] = received
 	s.purgeExchangeChanges(ctx)
