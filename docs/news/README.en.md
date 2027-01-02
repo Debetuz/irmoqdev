@@ -16,6 +16,7 @@ What changed in each version, in plain language. Download: [Releases](https://gi
 This version fixes errors in data exchange, reports and the Windows service
 
 - A database restored from a copy by hand no longer loses changes in exchange, even if the connection drops
+- If Gemini or a similar AI service is busy for a moment, the program repeats the request by itself
 - A report no longer includes a movement from the first moment of the next period: it used to appear in both periods
 - Moving the program to a Windows service no longer requires the phone robot password again
 - If secrets stop opening after a Windows password change, entering them again is enough

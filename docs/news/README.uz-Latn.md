@@ -16,6 +16,7 @@ Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://gith
 Bu versiya bazalar almaşuvi, hisobot va Windows xizmatidagi xatolarni tuzatadi
 
 - Nusxadan qölda tiklangan baza almaşuvda özgariş yöqotmaydi, aloqa uzilganda ham
+- Gemini yoki şunga öxşaş SI xizmati bir lahza band bölsa, dastur sörovni özi qayta yuboradi
 - Hisobotga keyingi davrning birinçi lahzasidagi harakat qöşilib ketmaydi: ilgari u ikki davrda ham çiqardi
 - Dasturni Windows xizmatiga ötkazganda telefon robotining parolini qayta kiritiş kerak emas
 - Windows paroli almaşib, sirlar oçilmay qolsa, ularni qayta kiritişning özi yetarli
