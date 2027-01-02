@@ -19,6 +19,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -35,8 +37,37 @@ const (
 )
 
 // Installed - WebView2 Runtime örnatilganmi (mașina yoki joriy foydalanuvçi uçun; Microsoft tavsiya qilgan
-// reestr tekşiruvi: EdgeUpdate\Clients\{GUID} "pv" qiymati).
-func Installed() bool {
+// reestr tekşiruvi: EdgeUpdate\Clients\{GUID} "pv" qiymati) va oyna kutubxonasi uni topa oladimi.
+func Installed() bool { return registered() && engineFound() }
+
+// engineFound - oyna kutubxonasi (webview.h, find_installed_client) komponentni topadigan joy va eng kam versiya. U topolmasa
+// oyna çiqmaydi va çaqiruv heç qaçon qaytmaydi, şuning uçun şu şart oldindan tekşiriladi (O235).
+func engineFound() bool {
+	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+		k, err := registry.OpenKey(root, `SOFTWARE\Microsoft\EdgeUpdate\ClientState\`+clientGUID, registry.QUERY_VALUE|registry.WOW64_32KEY)
+		if err != nil {
+			continue
+		}
+		dir, _, err := k.GetStringValue("EBWebView")
+		_ = k.Close()
+		if err == nil && usableEngine(dir) {
+			return true
+		}
+	}
+	return false
+}
+
+// usableEngine - "...\Application\159.0.4402.78" papkasidagi versiyaning uçinçi qismi kutubxona talab qilgan 1150 dan kam emas.
+func usableEngine(dir string) bool {
+	parts := strings.Split(filepath.Base(dir), ".")
+	if len(parts) < 3 {
+		return false
+	}
+	build, err := strconv.Atoi(parts[2])
+	return err == nil && build >= 1150
+}
+
+func registered() bool {
 	roots := []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER}
 	paths := []string{
 		`SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\` + clientGUID,

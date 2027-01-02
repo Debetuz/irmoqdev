@@ -33,3 +33,21 @@ func TestVerifyMicrosoftSignature(t *testing.T) {
 		t.Fatal("maxsus nomli imzosiz fayl qabul qilindi")
 	}
 }
+
+// Kutubxona topolmaydigan yoki eski komponent örnatilgan hisoblanmaydi: oyna jim osilib qolardi.
+func TestUsableEngine(t *testing.T) {
+	for dir, want := range map[string]bool{
+		`C:\Program Files (x86)\Microsoft\EdgeWebView\Application\159.0.4402.78`: true,
+		`C:\x\100.0.1150.30`: true,
+		`C:\x\99.0.1149.1`:   false,
+		`C:\x\Application`:   false,
+		``:                   false,
+	} {
+		if got := usableEngine(dir); got != want {
+			t.Errorf("%q: %v, kutilgan %v", dir, got, want)
+		}
+	}
+	if registered() && !engineFound() {
+		t.Error("komponent örnatilgan, lekin kutubxona uni topolmaydi")
+	}
+}

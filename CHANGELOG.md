@@ -22,6 +22,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   siz tasdiqlagandan keyin ketadi, `mode: read` asbobida esa rad etiladi. Belgi «Taşqi xizmatlar» sahifasida körinadi, `irmoq check` xato çaqiruvni oldindan aytadi.
   Xodim işlovni özi işga tuşirsa, hammasi avvalgidek. Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`, `TestCheck_AIToolReadExternal`.
 
+**Tuzatildi**
+
+- **Oynali dastur oçilişda yiqilmaydi (O235).** Foydalanuvçi oynani u yuklanib bölguniça yopsa yoki WebView2 işga tuşmasa, dastur xabarsiz yiqilardi
+  (0xc0000005). Endi erta yopilgan oyna oddiy yopilgan hisoblanadi. WebView2 işga tuşmasa, dastur yana ikki marta urinadi, keyin Edge yoki Chrome ilova
+  oynasida, u ham bölmasa oddiy brauzerda oçiladi. Maʼlumotlar bazasiga bu xato taʼsir qilmagan. Oyna kutubxonasi topa olmaydigan yoki juda eski
+  WebView2 endi örnatilmagan hisoblanadi: ilgari dastur oynasiz osilib qolardi. Testlar: `TestOpen_ClosedEarly`, `TestOpen_NotStarted`, `TestUsableEngine`.
+
 ## 0.72.2 (2027-01-02)
 
 **Tuzatildi**

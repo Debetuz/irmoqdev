@@ -118,8 +118,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
    is why `metadata`/`storage`/`businesslogic`/`posting`/`api` — the core —
    never import a CGo-requiring package.
    **Scoped exception (2026-09-27, OneBase's `onebase-gui.exe` pattern):**
-   `launcher/window_webview.go`, gated by `//go:build webview`, wraps
-   `github.com/webview/webview_go` (Windows WebView2) to give
+   `internal/webview2/window_webview.go`, gated by `//go:build webview`,
+   wraps `github.com/webview/webview_go` (Windows WebView2) to give
    `cmd/irmoq-launcher` an optional native window instead of a browser tab.
    This file is invisible to the default build tag set — plain `go build`,
    `go vet`, and the Windows cross-compile check never see it, so rule 2's

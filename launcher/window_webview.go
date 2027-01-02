@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"github.com/Debetuz/irmoqdev/internal/webview2"
-	"github.com/webview/webview_go"
 )
 
 // window_webview.go — OneBase'dagi onebase-gui.exe'ning tengdoshi
@@ -55,11 +54,5 @@ func OpenNativeWindow(url, title string) error {
 	if !webview2.EnsureInteractive(title) {
 		return errWebView2Missing
 	}
-	w := webview.New(false)
-	defer w.Destroy()
-	w.SetTitle(title)
-	w.SetSize(1280, 800, webview.HintNone)
-	w.Navigate(url)
-	w.Run()
-	return nil
+	return webview2.Open(url, title) // oçilmasa xato - brauzer (O235)
 }
