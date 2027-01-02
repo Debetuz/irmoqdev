@@ -8131,3 +8131,13 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
   `SyncTry` belgisi bittasiga beradi. Boşqa markaziy rele server kerak emas: server ofis yoki uy tarmoğida bölsa yetadi.
 - Rad etilgan: login va parolni kodga soliş (parol almaşsa aloqa uzilardi, kod esa butun bazaga ruxsat bölardi); tugunni topiş uçun tarmoqni skanerlaş (boşqa tarmoqdagi
   serverga yaramaydi).
+
+## Vaqt aniqligi: O24 (2027-01-02)
+
+- **Hujjat va maʼlumotnoma maydoni mikrosekundgaça yoziladi** (`coerceFields`, xususiyat qiymati - `coerceCharValues`). Kelişuv izi mikrosekundgaça
+  hisoblanadi: undan mayda özgariş SQLite'da eski kelişuv bilan ötardi. Yaxlitlaş decimal xonasi bilan bitta joyda, şuning uçun API, import, `UPDATE`
+  va `before_write` bir xil natija beradi.
+- **Registr yozuvi va kalit qidirişi yaxlitlanmaydi** (`coerceKeyFields`, `convertFieldValue`, `parseCalcTime`). Skriptga bitta vaqt ikki körinişda keladi:
+  sarlavhadan vaqt, `query.run` dan matn. SQLite'da `created_at` va avvalgi partiyalar nanosekundli. Bittasi yaxlitlansa, çiqim kirim partiyasini topmaydi,
+  ikkalasi yaxlitlansa - avval yozilgan partiya topilmaydi. PostgreSQL'da bunday farq yöq. Testlar: `TestScriptTimeSameKey`,
+  `TestRegisterKey_NanosecondKeysApart`, `TestSQLite_TimePrecision`.

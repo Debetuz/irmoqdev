@@ -131,7 +131,7 @@ func (s *Server) handleInfoRegisterWrite(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	fields, err := coerceFields(known, raw)
+	fields, err := coerceKeyFields(known, raw)
 	if err != nil {
 		writeError(w, document.AtObject(err, metadata.PermInfoRegisters, ir.Name))
 		return

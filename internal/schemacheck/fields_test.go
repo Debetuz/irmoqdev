@@ -378,4 +378,19 @@ entries:
 	if ps := fieldsCheck(t, "", "chart_of_accounts_mappings/nat.yaml", mappingOK, "charts/national.yaml", charts, "charts/ifrs.yaml", chartsT); len(ps) != 0 {
 		t.Fatalf("yolğon ogohlantiriş: %+v", ps)
 	}
+
+	// Resurslar - manba rejadagi registrlarniki; nişon rejadagi registrniki skriptga berilmaydi.
+	ledger := func(name, chart, res string) string {
+		return fmt.Sprintf("kind: accounting_register\nname: %s\nchart: %s\nresources:\n  - {name: %s, type: decimal, precision: 18, scale: 2}\n", name, chart, res)
+	}
+	with := func(script string) []Problem {
+		return fieldsCheck(t, "", "chart_of_accounts_mappings/nat.yaml", strings.Replace(mapping, "x := entry.debet", script, 1), "charts/national.yaml", charts,
+			"charts/ifrs.yaml", chartsT, "accounting_registers/a.yaml", ledger("Journal", "National", "amount"),
+			"accounting_registers/b.yaml", ledger("Second", "National", "amount_currency"), "accounting_registers/c.yaml", ledger("Other", "IFRS", "fair_value"))
+	}
+	if ps := with("emit({amount: entry.amount, amount_currency: entry.amount_currency})"); len(ps) != 0 {
+		t.Fatalf("resurs uçun yolğon ogohlantiriş: %+v", ps)
+	}
+	one(t, with("x := entry.amaunt"), "chart_of_accounts_mappings/nat.yaml", 9, 0, "warning", "balki amount")
+	one(t, with("x := entry.fair_value"), "chart_of_accounts_mappings/nat.yaml", 9, 0, "warning", "entry.fair_value")
 }

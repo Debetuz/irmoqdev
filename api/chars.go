@@ -37,7 +37,7 @@ func coerceCharValues(ch *metadata.ChartOfCharacteristicsDef, v any) (string, er
 			return "", fmt.Errorf("xususiyat %q: %w", name, err)
 		}
 		if t, isTime := cv.(time.Time); isTime {
-			cv = t.UTC().Format(time.RFC3339Nano)
+			cv = t.UTC().Round(time.Microsecond).Format(time.RFC3339Nano)
 		}
 		out[name] = cv
 	}

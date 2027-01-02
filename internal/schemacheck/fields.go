@@ -2,6 +2,7 @@ package schemacheck
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -159,7 +160,9 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 	case "http_service":
 		vars("request", &businesslogic.FieldSet{Object: "request", Names: []string{"method", "path", "params", "query", "body", "user"}})
 	case "chart_of_accounts_mapping":
-		vars("entry", &businesslogic.FieldSet{Object: "entry", Names: entryStaticFields})
+		if m := fc.reg.ChartsOfAccountsMappings[w.Name]; m != nil {
+			vars("entry", mappingEntry(fc.reg, m))
+		}
 	}
 	fc.hide(&pl, w, doc, target)
 	return pl
@@ -168,8 +171,22 @@ func (fc *fieldChecks) place(w Where) businesslogic.FieldPlace {
 // documentColumns - hujjat jadvalining tizim ustunlari.
 var documentColumns = []string{"id", "number", metadata.DocumentDateColumn, "posted", "deleted", "version", "created_at", "updated_at", "state"}
 
-// entryStaticFields - mapping skriptidagi `entry` ning doim bor maydonlari (resurslar dinamik, ularni sxemadan aniqlab bölmaydi).
-var entryStaticFields = []string{"period", "recorder_id", "recorder_type", "debit", "credit", "debit_target", "credit_target", "subconto_dt", "subconto_ct"}
+// mappingEntry - mapping skriptidagi `entry`: provodka maydonlari va manba rejadagi registrlarning resurslari (qaysi registr tarjima
+// qilinişi sörovda tanlanadi, şuning uçun hammasiniki).
+func mappingEntry(reg *metadata.SchemaRegistry, m *metadata.ChartOfAccountsMappingDef) *businesslogic.FieldSet {
+	s := &businesslogic.FieldSet{Object: "entry",
+		Names: []string{"period", "recorder_id", "recorder_type", "debit", "credit", "debit_target", "credit_target", "subconto_dt", "subconto_ct"}}
+	for _, name := range slices.Sorted(maps.Keys(reg.AccountingRegisters)) {
+		if ar := reg.AccountingRegisters[name]; ar.ChartName == m.SourceChartName {
+			for _, f := range ar.Resources {
+				if !slices.Contains(s.Names, f.Name) {
+					s.Names = append(s.Names, f.Name)
+				}
+			}
+		}
+	}
+	return s
+}
 
 // storedHeader - bazadan öqilgan sarlavha. withID - `id` ham beriladi (posting'da u alohida: document_id).
 func storedHeader(doc *metadata.DocumentDef, withID bool) *businesslogic.FieldSet {

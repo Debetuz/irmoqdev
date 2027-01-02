@@ -36,8 +36,21 @@ import (
 // paketidagi errUnknownField bilan bir xil falsafa).
 //
 // Bazaga yoziladigan qiymatlar: decimal maydon xonasigaça yaxlitlanadi (javob, before_write va bazada bitta son), majburiy
-// matnda faqat böş joy bölsa - "töldirilmagan". Bazaga yozilmaydigan işlov parametrlari uçun - coerceParams.
+// matnda faqat böş joy bölsa - "töldirilmagan", vaqt mikrosekundgaça (O24: PostgreSQL şunça saqlaydi, SQLite - berilganini). Registr
+// yozuvi uçun - coerceKeyFields, bazaga yozilmaydigan işlov parametrlari uçun - coerceParams.
 func coerceFields(known map[string]metadata.FieldDef, raw map[string]any) (map[string]any, error) {
+	out, err := coerceKeyFields(known, raw)
+	for name, v := range out {
+		if t, ok := v.(time.Time); ok {
+			out[name] = t.Round(time.Microsecond) // kelişuv izi (printValue) bilan bir xil
+		}
+	}
+	return out, err
+}
+
+// coerceKeyFields - coerceFields, lekin vaqt berilganiça qoladi: u registr kaliti bölişi mumkin, kalit esa keyin aynan şu qiymat bilan
+// qidiriladi.
+func coerceKeyFields(known map[string]metadata.FieldDef, raw map[string]any) (map[string]any, error) {
 	out, err := coerceParams(known, raw)
 	if err != nil {
 		return nil, err
@@ -148,11 +161,11 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
 			if t2, err2 := time.Parse(time.RFC3339Nano, s); err2 == nil {
-				return t2.UTC().Truncate(time.Microsecond), nil
+				return t2.UTC(), nil
 			}
 			return nil, fmt.Errorf("RFC3339 sana/vaqt sifatida tahlil qilinmadi (%q): %w", s, err)
 		}
-		return t.UTC().Truncate(time.Microsecond), nil
+		return t.UTC(), nil
 
 	case metadata.TypeString, metadata.TypeUUID, metadata.TypeRef:
 		s, ok := v.(string)

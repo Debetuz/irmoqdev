@@ -86,9 +86,9 @@ Platforma (IRMOQ):
   Band hujjat `/sync` ning qolgan qismini töxtatmaydi: javob 200, `busy` da sabab va hujjat, ötmagan hujjatlar (`post_errors`) ham
   körinadi. Navbat har hujjatda bazadan öqiladi (`queueReader`, `api/repost.go`): xabar tuzilayotganda navbatdan çiqqan hujjat
   ötkazilgan bölib ketmaydi. Testlar: `TestExchange_TwoServers*`, `TestUI_ExchangeSyncBusy`.
-- [x] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi (2027-01-02, `api/coerce.go`,
-  `businesslogic/movement.go`, `businesslogic/calc.go`). Vaqt kirişda mikrosekundgaça yaxlitlanadi: API, skript va
-  hisob-kitob registri endi nanosekund qismini tashlab yuboradi (8-topilma).
+- [x] O24. (2027-01-02) SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötardi (8-topilma). Hujjat va maʼlumotnoma
+  maydonidagi vaqt endi mikrosekundgaça yoziladi (`coerceFields`, `api/coerce.go`). Registr kaliti yaxlitlanmaydi: `docs/qarorlar_tarixi.md`,
+  "Vaqt aniqligi: O24". Testlar: `TestSQLite_TimePrecision`, `TestScriptTimeSameKey`.
 - [x] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` olardi,
   «Davom etiş» esa uni ötkazardi. Endi qölda ötkazişda ham navbat qoidasi işlaydi (`approvalGatePost`, `api/approval_print.go`):
   ötkazilgan mazmuni özgarmagan bölsa kelişuv soralmaydi; özgartirilgan, boşqa kunga ötkazilayotgan yoki navbatdan ataylab
@@ -291,7 +291,8 @@ Platforma (IRMOQ):
 - [x] O64. Skriptda xato yozilgan maydon (`header.notee`, `r.qtyy`) jim `undefined` berardi, sörov matnidagi yöq ustun esa faqat
   bajarilganda körinardi. Endi `irmoq check` va Konfigurator ogohlantiradi (`businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`).
 - [x] O65. Örtaça. O64 davomi: `query.run` natijasi ustunlari, `request` (HTTP servis), `response` (post_external.finish),
-  `entry` (chart_of_accounts_mapping) maydon nomlari tekşiriladi (2027-01-02, `fieldcheck.go`, `schemacheck/fields.go`).
+  `entry` (chart_of_accounts_mapping, manba registrning resurslari bilan) maydon nomlari tekşiriladi (2027-01-02, `fieldcheck.go`,
+  `schemacheck/fields.go`). Haqiqiy bajarilişga mosligini `TestFieldsMatchRunners*` saqlaydi.
   Hali tekşirilmaydi: modul funksiyasi parametrlari, `message` (bot), `input` (formula), `tests/*.tengo`.
 - [x] O66. Skript hodisalari kam edi: öçirişga belgilaş va ötkazişni bekor qilişni tekşirib rad etib bölmasdi, yangi forma faqat maydon
   özgarganda tölardi. Qöşildi: `before_delete`, `before_unpost`, `on_open` (`api/hooks.go`, `document.WithBefore`, `api/events_test.go`).

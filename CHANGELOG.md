@@ -9,15 +9,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
-- **Sörov natijasidagi notoğri ustun nomi ogohlantiriş beradi (O65, birinçi qism).** `for r in query.run("SELECT ... AS t ...") { r.tt }`
-  dagi `tt` sxemada yöq: oldin jim `undefined` berardi, endi `irmoq check` va Konfigurator ogohlantiradi. Ustun nomlari `Prepare` orqali
-  sörov matnidan olinadi. Fayl: `businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`.
-- **HTTP servis, taşqi çaqiruv va mapping maydonlari tekşiriladi (O65, ikkinçi qism).** `request.metod` (HTTP servis),
-  `response.statuz` (post_external.finish), `entry.debet` (chart_of_accounts_mapping) kabi notoğri maydon nomlari endi ogohlantirişga
-  olib keladi. Fayl: `internal/schemacheck/fields.go`.
-- **Vaqt kirişda mikrosekundgaça yaxlitlanadi (O24).** Nanosekund aniqligi SQLite'da saqlanar, PostgreSQL esa
-  mikrosekundgaça qisqartirar edi: kelişuv izi ikkala bazada turliça çiqardi. Endi API, skript va hisob-kitob registri
-  vaqtni mikrosekundgaça yaxlitlaydi. Fayllar: `api/coerce.go`, `businesslogic/movement.go`, `businesslogic/calc.go`.
+- **Skriptda sörov natijasining ustuni xato yozilsa, tekşiruv aytadi (O65).** `for r in query.run("SELECT i.title AS t ...")` içida `r.tt` yozilsa, qiymat jim
+  `undefined` bölib, natija notöğri çiqardi. Endi `irmoq check` va Konfigurator ogohlantiradi. HTTP servisdagi `request`, taşqi çaqiruv javobidagi
+  `response` va hisoblar rejasi tarjimasidagi `entry` maydonlari ham şunday tekşiriladi. Testlar: `TestCheck_QueryRunColumns`, `TestCheck_MappingEntry`,
+  `TestFieldsMatchRunners`.
+- **Kelişilgan hujjatning vaqti sezilmasdan özgarmaydi (O24).** SQLite vaqtni mikrosekunddan ham mayda saqlardi, kelişuv esa mikrosekundgaça soliştiradi:
+  juda mayda farq eski kelişuv bilan ötib ketardi. Endi hujjat va maʼlumotnomadagi vaqt ikkala bazada ham mikrosekundgaça yoziladi. Registrlar va ulardagi
+  partiyalar özgarmaydi. Test: `TestSQLite_TimePrecision`.
 
 ## 0.74.0 (2027-01-02)
 

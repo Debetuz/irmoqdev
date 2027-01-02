@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/internal/schemacheck"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -154,4 +155,41 @@ states: [draft, done]
 	same("maʼlumotnomani öçiriş", keys("Keep", d), schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "catalog", Name: "Keep", Key: "before_delete"}).Vars["object"].Names)
 	_, d = doJSON(t, http.MethodPost, base+"processors/P/run", map[string]any{"params": map[string]any{"a": "x"}})
 	same("işlov", keys("P", d), schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "processor", Name: "P", Key: "script_inline"}).Vars["params"].Names)
+
+	failed := func(err error) map[string]any { return map[string]any{"error": fmt.Sprint(err)} }
+	_, err = businesslogic.RunHTTPService(reg, businesslogic.HTTPServiceContext{Service: &metadata.HTTPServiceDef{Name: "S"}, Handler: &metadata.HTTPHandlerDef{TengoScript: dump("request")}})
+	same("HTTP servis", keys("request", failed(err)), schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "http_service", Name: "S", Key: "script_inline"}).Vars["request"].Names)
+	_, err = businesslogic.RunExternalFinish(reg, dump("response"), businesslogic.HookContext{Name: "ExtH"}, businesslogic.ExternalResponse{Status: 200}, []string{"sign"})
+	same("taşqi çaqiruv javobi", keys("response", failed(err)), schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "document", Name: "ExtH", Parent: "post_external", Key: "finish"}).Vars["response"].Names)
+}
+
+// Mapping skriptidagi `entry` da manba registrning resurslari ham bor: tekşiruv ularni yöq demasin.
+func TestFieldsMatchRunners_MappingEntry(t *testing.T) {
+	reg, err := metadata.LoadFS(fstest.MapFS{
+		"charts/main.yaml":               rvFile("kind: chart_of_accounts\nname: Main\naccounts:\n  - {name: a, code: \"5010\", title: A}\n  - {name: b, code: \"8500\", title: B}\n"),
+		"charts/target.yaml":             rvFile("kind: chart_of_accounts\nname: Target\naccounts:\n  - {name: x, code: \"100\", title: X}\n  - {name: y, code: \"200\", title: Y}\n"),
+		"accounting_registers/main.yaml": rvFile("kind: accounting_register\nname: Journal\nchart: Main\nresources:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n"),
+		"mappings/m.yaml": rvFile("kind: chart_of_accounts_mapping\nname: M\nsource_chart: Main\ntarget_chart: Target\nentries:\n  - source: [a]\n    target: x\n" +
+			"    script_inline: |\n      s := \"\"\n      for k, v in entry { s += k + \" \" }\n      reject(\"<\" + s + \">\")\n  - {source: [b], target: y}\n"),
+		"documents/entry.yaml": rvFile("kind: document\nname: Entry\nheader:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\npost_ledgers: [Journal]\nscript_inline: |\n  entries.Journal.add({debit: \"a\", credit: \"b\", amount: decimal(header.amount)})\n"),
+	}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := testServerSQLiteReg(t, reg, fixedNow, nil)
+	base := ts.URL + "/api/v1/"
+	_, d := doJSON(t, http.MethodPost, base+"documents/Entry", map[string]any{"header": map[string]any{"amount": "5.00"}})
+	if resp, b := doJSON(t, http.MethodPost, base+fmt.Sprintf("documents/Entry/%v/post", d["id"]), map[string]any{"period": "2026-07-05T09:00:00Z"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ötkaziş: %d %v", resp.StatusCode, b)
+	}
+	_, b := doJSON(t, http.MethodGet, base+"chart-mappings/M/translate?ledger=Journal", nil)
+	_, list, _ := strings.Cut(fmt.Sprint(b["untranslated"]), "<")
+	list, _, _ = strings.Cut(list, ">")
+	got := strings.Fields(list)
+	want := slices.Clone(schemacheck.FieldsAt(reg, schemacheck.Where{Kind: "chart_of_accounts_mapping", Name: "M", Parent: "entries", Key: "script_inline"}).Vars["entry"].Names)
+	slices.Sort(got)
+	slices.Sort(want)
+	if len(got) == 0 || !slices.Equal(got, want) {
+		t.Errorf("skript kördi %v, tekşiruv biladi %v (%v)", got, want, b)
+	}
 }
