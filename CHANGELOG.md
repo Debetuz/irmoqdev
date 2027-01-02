@@ -9,8 +9,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Kod bilan ulangan kompyuterda hujjat yozsa böladi (O248).** Serverda raqamlangan hujjatlar bölsa, yangi kompyuter birinçi sotuvnidayoq «bunday yozuv bor» xatosini berardi:
+  uning raqami ham 1 dan boşlanardi. Endi har ulangan kompyuter öz belgisini oladi va raqam `SOT-K1-2027-000001` körinişida çiqadi, server raqamlari özgarmaydi. Ikki töla baza
+  birlaştirilganda bir xil raqamli hujjatlardan servernikisi raqamini saqlaydi, ikkinçisi yangisini oladi (tarixida yoziladi), almaşuv töxtamaydi. 0.74.0 yoki 0.74.1 da ulangan
+  kompyuterni qayta ulang yoki «Maʼlumot almaşuvi» sahifasida unga raqam prefiksi bering. Testlar: `TestExchangeLink_Numbers*`, `TestExchange_NumbersNoCenter`.
 - **Eski bazaga yangi kompyuter ulanganda almaşuv töxtab qolmaydi.** Dasturning keyingi versiyasida qöşilgan ixtiyoriy matn maydoni eski bazada böş (NULL) turardi,
-  yangi yaratilgan baza esa uni «töldirilmagan» deb butun xabarni rad etardi. Endi almaşuvda u böş matn bölib boradi, eski platformadan kelgani ham qabul
+  yangi oçilgan baza esa uni «töldirilmagan» deb butun xabarni rad etardi. Endi almaşuvda u böş matn bölib boradi, eski platformadan kelgani ham qabul
   qilinadi. Test: `TestExchangeLink_AddedText`.
 - `irmoq check` ning çakana savdo maslahati har safar bir xil hujjat nomini körsatadi. Bir nechta hujjat kassaga öxşasa,
   nom har işga tuşirişda boşqa çiqardi.

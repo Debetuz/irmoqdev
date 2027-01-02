@@ -616,8 +616,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
    A temporary draft never leaves the base (2026-12-28): the export waits
    for a running edit and sends a document held by the stopped repost queue
    as posted (`exchangeOutgoing`), unless its approval no longer matches.
-   Node settings, self code and the base number prefix
-   (`numbering.base_prefix: true`) live in `irmoq_settings`. Do not add an
+   Node settings, self code and the base number prefix live in
+   `irmoq_settings`. Documents in an exchange plan always carry that prefix
+   (`linkExchangePlans`), a base linked with a code gets `K1`, `K2`... A number
+   already held by another document never stops a message: `placeNumbers`
+   renumbers one of them, the center keeps its own. Do not add an
    exchange-specific write path in business code - use the normal storage
    writes.
    A base is linked with a one-time code (2027-01-02, `api/exchange_link.go`):

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -271,7 +272,7 @@ func (s *Server) exchangeEmpty(ctx context.Context, plan *metadata.ExchangePlanD
 	return msg, nil
 }
 
-// exRenumbered - tiklangandan keyin yozilgan hujjat: raqami band çiqdi va yangisi berildi.
+// exRenumbered - raqami boşqa bazadagi hujjatda band çiqib, yangisini olgan hujjat.
 type exRenumbered struct {
 	Document string `json:"document"`
 	ID       string `json:"id"`
@@ -279,23 +280,34 @@ type exRenumbered struct {
 	New      string `json:"new"`
 }
 
-// returnNumbers - tiklangan bazaga narigi bazadan öz hujjatlari qaytyapti (docs). Nusxadagi hisoblagiç ulardan orqada: kötarilmasa keyingi
-// hujjat band raqam olib, heç qaçon saqlanmasdi. Tiklangandan keyin şu raqam bilan yozib ulgurilgan hujjatga keyingi böş raqam
-// beriladi: qaytayotganini narigi baza şu raqam bilan biladi, ikkalasi bir xil raqamda tursa almaşuv töxtab qolardi. Band raqamning egasi
-// şu xabarda boşqa raqam bilan kelayotgan bölsa (freed), raqamini vaqtinça böşatadi: aks holda natija hujjatlar tartibiga bog'liq bölardi.
-func (s *Server) returnNumbers(ctx context.Context, rd storage.TxReader, tx storage.Tx, docs []exObject) (out []exRenumbered, freed map[string]bool, err error) {
+// exNumbers - kelgan hujjatlarning raqamlari (placeNumbers).
+type exNumbers struct {
+	changed []exRenumbered
+	freed   map[string]bool   // raqamini vaqtinça böşatgan: versiyasi bittaga oşdi
+	given   map[string]string // kelgan hujjatga şu baza bergan raqam
+}
+
+// placeNumbers - kelgan hujjatlarning (docs) raqamlari şu bazaga sig'adi. Hisoblagiç ulardan orqada qolmaydi: kötarilmasa keyingi hujjat
+// band raqam olib, heç qaçon saqlanmasdi. Raqam boşqa hujjatda band bölsa, bittasi yangi raqam oladi, aks holda butun xabar rad etilib,
+// almaşuv töxtab qolardi: oursStay (markaz) - kelgani, aks holda şu bazadagisi. Markaz raqamini özgartirmaydi: uni boşqa kompyuterlar ham
+// biladi. Tiklangan markazda esa teskarisi: qaytayotgan hujjat uning özi bergan raqamda, band qilgani tiklaşdan keyin yozilgan. Band
+// raqamning egasi şu xabarda boşqa raqam bilan kelayotgan bölsa (freed), uni vaqtinça böşatadi: natija hujjatlar tartibiga boğlanmaydi.
+// Yangi raqam yuborgan bazaga ham qaytadi (echo).
+func (s *Server) placeNumbers(ctx context.Context, rd storage.TxReader, tx storage.Tx, docs []exObject, local map[string]*exObject, echo map[string]bool, oursStay bool) (*exNumbers, error) {
+	out := &exNumbers{freed: map[string]bool{}, given: map[string]string{}}
 	up, ok := tx.(storage.NumberRaiser)
 	if !ok {
-		return nil, nil, nil
+		return out, nil
 	}
-	freed = map[string]bool{}
 	reg := s.reg()
 	type series struct{ doc, key string }
-	last, coming := map[series]int64{}, map[string]string{} // coming: hujjat -> kelayotgan raqami
+	type held struct{ doc, number string }
+	last, coming, claimed := map[series]int64{}, map[string]string{}, map[held]bool{} // coming: hujjat -> kelayotgan raqami
 	for _, o := range docs {
 		num, _ := o.Fields["number"].(string)
 		coming[o.ID] = num
 		if def := reg.Documents[o.Object].Numbering; def != nil && num != "" {
+			claimed[held{o.Object, num}] = true
 			if key, seq, ok := def.Parse(ctx, num); ok {
 				k := series{o.Object, key}
 				last[k] = max(last[k], seq)
@@ -311,53 +323,97 @@ func (s *Server) returnNumbers(ctx context.Context, rd storage.TxReader, tx stor
 	})
 	for _, k := range keys {
 		if err := up.RaiseNumber(ctx, k.doc, k.key, last[k]); err != nil {
-			return nil, nil, err
+			return nil, err
+		}
+	}
+	holder := func(object, num string) (*storage.Record, error) {
+		recs, err := rd.Find(ctx, storage.Query{Table: postgres.DocumentTable(object), Where: []storage.Condition{{Column: "number", Op: storage.OpEq, Value: num}}})
+		if err != nil || len(recs) == 0 {
+			return nil, err
+		}
+		return &recs[0], nil
+	}
+	fresh := func(object, num string, date any) (string, error) { // şu davrning keyingi böş raqami
+		def := reg.Documents[object].Numbering
+		key, _, ok := def.Parse(ctx, num)
+		if !ok { // boşqa prefiksli raqam: davri hujjat sanasidan
+			at, ok := asTime(date)
+			if !ok {
+				return "", fmt.Errorf("%s: %q raqamli hujjatning sanasi yöq", object, num)
+			}
+			key = def.PeriodKey(at)
+		}
+		at, err := def.PeriodStart(key)
+		if err != nil {
+			return "", err
+		}
+		for {
+			seq, err := tx.NextNumber(ctx, object, key)
+			if err != nil {
+				return "", err
+			}
+			n, err := def.FormatCtx(ctx, seq, at)
+			if err != nil {
+				return "", err
+			}
+			if claimed[held{object, n}] {
+				continue
+			}
+			if r, err := holder(object, n); err != nil {
+				return "", err
+			} else if r == nil {
+				return n, nil
+			}
 		}
 	}
 	for _, o := range docs {
 		num, _ := o.Fields["number"].(string)
-		def := reg.Documents[o.Object].Numbering
-		if def == nil || num == "" {
-			continue
-		}
-		key, _, ok := def.Parse(ctx, num)
-		if !ok {
+		if reg.Documents[o.Object].Numbering == nil || num == "" {
 			continue
 		}
 		table := postgres.DocumentTable(o.Object)
-		recs, err := rd.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "number", Op: storage.OpEq, Value: num}}})
+		r, err := holder(o.Object, num)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		for _, r := range recs {
-			if own, in := coming[r.ID]; in {
-				if own != num {
-					freed[r.ID] = true
-					if err := tx.Update(ctx, table, r.ID, map[string]any{"number": "~" + r.ID}, recordVersion(r)); err != nil {
-						return nil, nil, err
-					}
-				}
-				continue
-			}
-			seq, err := tx.NextNumber(ctx, o.Object, key)
-			if err != nil {
-				return nil, nil, err
-			}
-			at, err := def.PeriodStart(key)
-			if err != nil {
-				return nil, nil, err
-			}
-			fresh, err := def.FormatCtx(ctx, seq, at)
-			if err != nil {
-				return nil, nil, err
-			}
-			if err := tx.Update(ctx, table, r.ID, map[string]any{"number": fresh}, recordVersion(r)); err != nil {
-				return nil, nil, err
-			}
-			out = append(out, exRenumbered{Document: o.Object, ID: r.ID, Old: num, New: fresh})
+		if r == nil || r.ID == o.ID {
+			continue
 		}
+		if _, in := coming[r.ID]; in {
+			out.freed[r.ID] = true
+			tmp := "~" + strconv.FormatInt(int64(len(out.freed)), 36) // qisqa: PostgreSQL'da ustun raqam uzunligiça, id sig'masdi
+			if err := tx.Update(ctx, table, r.ID, map[string]any{"number": tmp}, recordVersion(*r)); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if !oursStay {
+			n, err := fresh(o.Object, num, r.Fields[metadata.DocumentDateColumn])
+			if err != nil {
+				return nil, err
+			}
+			echo[r.ID] = true
+			if err := tx.Update(ctx, table, r.ID, map[string]any{"number": n}, recordVersion(*r)); err != nil {
+				return nil, err
+			}
+			out.changed = append(out.changed, exRenumbered{Document: o.Object, ID: r.ID, Old: num, New: n})
+			continue
+		}
+		n := ""
+		if was := local[o.ID]; was != nil { // avval berganimiz hali yetib bormagan
+			if mine, _ := was.Fields["number"].(string); !claimed[held{o.Object, mine}] {
+				n = mine
+			}
+		}
+		if n == "" {
+			if n, err = fresh(o.Object, num, o.Fields[metadata.DocumentDateColumn]); err != nil {
+				return nil, err
+			}
+			out.changed = append(out.changed, exRenumbered{Document: o.Object, ID: o.ID, Old: num, New: n})
+		}
+		claimed[held{o.Object, n}], out.given[o.ID], echo[o.ID] = true, n, true
 	}
-	return out, freed, nil
+	return out, nil
 }
 
 // noteRenumbered - almaşgan raqamlar hujjat tarixiga va javobga (almaşuv sahifasi administratorga körsatadi).

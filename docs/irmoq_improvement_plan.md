@@ -686,6 +686,10 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   Endi konstanta serverdagi yozuvga ötadi (`planConstants`, `placeConstants`, `api/exchange_link.go`). Test: `TestExchangeLink_FreshConstants`.
 - [x] O247. (2027-01-02) Past. Dasturni yangilaş va qaytariş antivirus uşlab turgan faylda yiqilmaydi: `patient` (`internal/selfupdate`) 5 soniyagaça qayta urinadi.
   Test: `TestSwap_FileBusy`.
+- [x] O248 (2027-01-02). Muhim. Kod bilan ulangan kompyuterda raqamli hujjat yozib bölmasdi: hisoblagiçi 1 dan boşlanar, serverdan kelgan hujjatlar raqamiga töğri
+  kelardi (409, Savdo'da tasdiqlandi, 0.74.0 dan). Endi server ulanişda prefiks beradi (`nextNodePrefix`: K1, K2, ...), rejadagi hujjatda u doim qöşiladi. Ikkala bazada ham
+  bor raqam xabarni töxtatmaydi: `placeNumbers` (`api/exchange_restored.go`) markaznikini qoldiradi, kelganiga yangi raqam beradi. Testlar: `TestExchangeLink_Numbers*`,
+  `TestExchange_NumbersNoCenter`.
 
 Hisobot konstruktori (2027-01-01):
 - [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,
@@ -753,8 +757,8 @@ Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
   havola qilsa import ötmaydi; (c) HTTP orqali oliş birinçi sahifani qayta-qayta sörab, ikkinçisiga ötmaydi; (d) PostgreSQL'da
   tugun qöşilayotgan paytda commit bölmagan özgariş yangi tugunga yetmaydi; (e) vaqtinça bekor qilingan hujjatning qoldiğini
   boşqa hujjat sarflaşi mumkin; (f) ötkaziş rad etilsa hujjat qoralama bölib qoladi va qayta urinilmaydi; (g) kalitsiz
-  `outbox.send` ikkala bazadan ketadi; (h) savatdan butunlay öçirilgan yozuvning öçirilgani narigi bazaga yetmaydi; (i) prefikssiz
-  ikki bazada bir xil hujjat raqami butun xabarni töxtatadi; (j) 256 MB dan katta töliq fayl çiqadi, lekin qabul qilinmaydi.
+  `outbox.send` ikkala bazadan ketadi; (h) savatdan butunlay öçirilgan yozuvning öçirilgani narigi bazaga yetmaydi; (i) tuzatildi
+  (O248); (j) 256 MB dan katta töliq fayl çiqadi, lekin qabul qilinmaydi.
 - [ ] O97. Past. Markaz qoidasidan keyin qolgan çegaralar (Codex, 2026-12-31): (a) 20 000 dan uzun navbatda sahifalar orasida özgargan
   yozuv ikkinçi sahifada yangi tahrir bölib körinadi - ortiqça uçraşuv yozuvi çiqişi mumkin, qiymat yöqolmaydi; (b) markazsiz ikki
   bazada xabarlar har safar kesişsa qiymatlar almaşaveradi, birinçi töliq xabarlar kesişsa farq jimgina qolişi mumkin - yeçimi

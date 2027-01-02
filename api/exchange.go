@@ -145,6 +145,8 @@ type exNode struct {
 	Partial bool `json:"partial,omitempty"`
 	// PartialSeqs - oldingi sahifalarda boşqa guruh içida kelgan guruhlar va ularning tuğundagi tahrir raqami (cycleMark): oxirgi sahifada ular yöq.
 	PartialSeqs map[string]int64 `json:"partial_seqs,omitempty"`
+	// Prefix - kod bilan ulangan kompyuterga berilgan raqam prefiksi (nextNodePrefix): uning hujjatlari bizniki bilan bir xil raqam olmaydi.
+	Prefix string `json:"prefix,omitempty"`
 	// Constants - ulanganda böşatilgan konstanta -> serverdagi qiymati: yozuvi kelgaç qöyiladi (placeConstants).
 	Constants map[string]string `json:"constants,omitempty"`
 }
@@ -224,7 +226,7 @@ type exResult struct {
 	Met        int              `json:"met"` // uçraşgan tahrirlar röyxatiga tuşgani
 	PostErrors []map[string]any `json:"post_errors"`
 	Errors     []map[string]any `json:"errors"`
-	Renumbered []exRenumbered   `json:"renumbered,omitempty"` // tiklangan bazada raqami band çiqqan hujjatlar
+	Renumbered []exRenumbered   `json:"renumbered,omitempty"` // raqami band çiqib, yangi raqam olgan hujjatlar
 	// Received / ReceivedFull — qabul qiluvchi yuboruvchidan shu raqamgacha oldi (yuboruvchi uchun tasdiq).
 	Received     int64 `json:"received"`
 	ReceivedFull bool  `json:"received_full"`
@@ -287,6 +289,12 @@ type basePrefixCache struct {
 	value  string
 }
 
+func (c *basePrefixCache) set(v string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.value, c.loaded = v, true
+}
+
 func (s *Server) basePrefix(ctx context.Context) string {
 	s.basePfx.mu.Lock()
 	defer s.basePfx.mu.Unlock()
@@ -343,9 +351,7 @@ func (s *Server) handleExchangeBasePrefix(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	s.basePfx.mu.Lock()
-	s.basePfx.value, s.basePfx.loaded = body.Prefix, true
-	s.basePfx.mu.Unlock()
+	s.basePfx.set(body.Prefix)
 	writeJSON(w, http.StatusOK, map[string]any{"prefix": body.Prefix})
 }
 
@@ -1846,6 +1852,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 	}
 	// 1) Ma'lumot bitta tranzaksiyada.
+	var renamed []exRenumbered
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		if err := lockTrees(ctx, tx, planTrees(reg, plan)); err != nil { // qatorlardan oldin (treeLock)
 			return err
@@ -1884,10 +1891,18 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		if err := late.write(ctx, tx); err != nil {
 			return err
 		}
-		var freed map[string]bool
-		if node.Restored {
-			if res.Renumbered, freed, err = s.returnNumbers(ctx, rd, tx, docs); err != nil {
-				return fmt.Errorf("hujjat raqamlari: %w", err)
+		nums, err := s.placeNumbers(ctx, rd, tx, docs, local, echo, self.Center && !node.Restored)
+		if err != nil {
+			return fmt.Errorf("hujjat raqamlari: %w", err)
+		}
+		freed := nums.freed
+		res.Renumbered = nums.changed
+		for _, o := range docs { // raqamni narigi baza almaştirgan: şu bazadagi hujjat tarixida ham körinsin
+			if was := local[o.ID]; was != nil && nums.given[o.ID] == "" {
+				old, _ := was.Fields["number"].(string)
+				if n, _ := o.Fields["number"].(string); old != "" && n != "" && old != n {
+					renamed = append(renamed, exRenumbered{Document: o.Object, ID: o.ID, Old: old, New: n})
+				}
 			}
 		}
 		cut, err := s.breakGroupCycles(ctx, tx, reg, plan, self, node, msg, changed)
@@ -1897,6 +1912,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		mets = append(mets, cut...)
 		for _, o := range docs {
 			doc := reg.Documents[o.Object]
+			if n := nums.given[o.ID]; n != "" {
+				o.Fields["number"] = n
+			}
 			fields := exchangeFields(o.Fields, "id", "version", "updated_at")
 			fields["posted"] = false
 			version, ok := versions[o.ID] // yöq - yangi hujjat
@@ -1958,6 +1976,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	for _, x := range open {
 		x.u.unsure = false
 	}
+	s.noteRenumbered(ctx, user, renamed)
 	if s.editWritten != nil {
 		s.editWritten()
 	}

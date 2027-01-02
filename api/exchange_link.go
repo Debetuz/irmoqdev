@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -329,6 +331,9 @@ func (s *Server) handleExchangeAccept(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			n.Title, n.KeyHash = in.Title, body.KeyHash
+			if n.Prefix, err = nextNodePrefix(ctx, ts); err != nil {
+				return err
+			}
 			if err := writeSetting(ctx, ts, nodeKey(plan.Name, in.Code), n); err != nil {
 				return err
 			}
@@ -344,8 +349,17 @@ func (s *Server) handleExchangeAccept(w http.ResponseWriter, r *http.Request) {
 		if err := json.Unmarshal([]byte(raw), &self); err != nil {
 			return err
 		}
+		var n exNode
+		if raw, _, err = ts.Setting(ctx, nodeKey(plan.Name, in.Code)); err != nil {
+			return err
+		} else if raw == "" { // kod işlatilgan, tugun esa keyin öçirilgan
+			return errExchangeCode
+		}
+		if err := json.Unmarshal([]byte(raw), &n); err != nil {
+			return err
+		}
 		consts, err := s.planConstants(ctx, tx, plan)
-		out = map[string]any{"code": in.Code, "title": in.Title, "server": self.Code, "server_title": self.Title, "constants": consts}
+		out = map[string]any{"code": in.Code, "title": in.Title, "server": self.Code, "server_title": self.Title, "prefix": n.Prefix, "constants": consts}
 		return err
 	})
 	if err != nil {
@@ -354,6 +368,34 @@ func (s *Server) handleExchangeAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	slot.success()
 	writeJSON(w, http.StatusOK, out)
+}
+
+// autoPrefixRe - nextNodePrefix bergan prefiks: qayta ulanganda yangisiga almaşadi, odam qöygani qoladi.
+var autoPrefixRe = regexp.MustCompile(`^K[1-9][0-9]?$`)
+
+const nodePrefixLast = exchangeKeyPrefix + "prefix_last" // oxirgi berilgan tartib raqami
+
+// nextNodePrefix - ulanayotgan kompyuterning raqam prefiksi: K1, K2, ... Tugun öçirilsa ham qayta işlatilmaydi: u yozgan hujjatlar
+// qoladi. 99 tadan keyin böş: raqam töqnaşsa placeNumbers hal qiladi.
+func nextNodePrefix(ctx context.Context, ts storage.SettingsStore) (string, error) {
+	own, _, err := ts.Setting(ctx, basePrefixKeyName)
+	if err != nil {
+		return "", err
+	}
+	raw, _, err := ts.Setting(ctx, nodePrefixLast)
+	if err != nil {
+		return "", err
+	}
+	last, _ := strconv.Atoi(raw)
+	p := ""
+	for last < 99 && (p == "" || p == own) {
+		last++
+		p = "K" + strconv.Itoa(last)
+	}
+	if p == own {
+		p = ""
+	}
+	return p, ts.SetSetting(ctx, nodePrefixLast, strconv.Itoa(last))
 }
 
 // newNode - yangi tugun: birinçi yuboriş töliq, jurnaldagi eski yozuvlar unga kerak emas.
@@ -438,7 +480,7 @@ func (s *Server) handleExchangeJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Birinçi almaşuv darhol. Yiqilsa ham baza ulangan: jadval böyiça qayta uriniladi, sababi tugunda körinadi.
-	res := s.syncNode(r.Context(), principalName(r), plan, code)
+	res := s.syncNode(s.withBasePrefix(r.Context()), principalName(r), plan, code) // prefiks hozirgina berildi
 	out := map[string]any{"plan": plan.Name, "node": code, "cleared": cleared, "synced": res.err == nil && res.send == nil && res.receive == nil}
 	if err := errors.Join(res.err, res.send, res.receive); err != nil {
 		out["sync_error"] = s.errorCause(r.Context(), principalOf(r), err)
@@ -486,6 +528,7 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 		Title       string            `json:"title"`
 		Server      string            `json:"server"`
 		ServerTitle string            `json:"server_title"`
+		Prefix      string            `json:"prefix"`
 		Constants   map[string]string `json:"constants"`
 	}
 	to := c.URL + "/api/v1/exchange/" + url.PathEscape(plan.Name) + "/join"
@@ -521,10 +564,20 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 			n.Constants[name] = id
 		}
 	}
+	prefix := ""
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		ts, err := lockNodes(ctx, tx)
 		if err != nil {
 			return err
+		}
+		if prefix, _, err = ts.Setting(ctx, basePrefixKeyName); err != nil {
+			return err
+		}
+		if metadata.ValidBasePrefix(got.Prefix) && (prefix == "" || autoPrefixRe.MatchString(prefix)) {
+			prefix = got.Prefix
+			if err := ts.SetSetting(ctx, basePrefixKeyName, prefix); err != nil {
+				return err
+			}
 		}
 		for _, x := range starter.recs {
 			if err := ts.SetSetting(ctx, storage.StarterKey(x.it.Name, x.it.ID), ""); err != nil {
@@ -536,6 +589,9 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 		}
 		return writeSetting(ctx, ts, nodeKey(plan.Name, n.Code), n)
 	})
+	if err == nil {
+		s.basePfx.set(prefix)
+	}
 	return n.Code, len(starter.recs), err
 }
 

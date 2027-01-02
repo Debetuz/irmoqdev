@@ -20,6 +20,9 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
+// billYAML - raqamlanadigan hujjat.
+const billYAML = "kind: document\nname: CashBill\nnumbering: {prefix: \"SOT-\", length: 6, period: year}\nheader:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n"
+
 // onLinkBases - almaşuvi hali sozlanmagan ikki baza: HQ kod beradi, br ulanadi.
 func onLinkBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
 	onExchangeBasesWith(t, func(fs fstest.MapFS) {
@@ -29,7 +32,8 @@ func onLinkBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
 			"  catalogs.Places.set(params.place, {title: \"Menikilar\"})\n")
 		fs["constants/main.yaml"] = rvFile("kind: constants\nconstants:\n  - {name: main_place, type: ref, ref: Catalog.Places}\n  - {name: spare_place, type: ref, ref: Catalog.Places}\n")
 		fs["catalogs/shelves.yaml"] = rvFile("kind: catalog\nname: Shelves\nattributes:\n  - {name: place, type: ref, ref: Catalog.Places}\n") // rejada yöq
-		fs["exchange/branches.yaml"] = rvFile("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Places, Document.CashIn]\n")
+		fs["documents/bill.yaml"] = rvFile(billYAML)
+		fs["exchange/branches.yaml"] = rvFile("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Places, Document.CashIn, Document.CashBill]\n")
 	}, func(t *testing.T, hq, br *repostEnv) {
 		for _, e := range []*repostEnv{hq, br} {
 			e.srv.SecretFile = filepath.Join(t.TempDir(), "secret.key")

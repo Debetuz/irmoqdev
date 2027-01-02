@@ -85,7 +85,7 @@ type NumberingDef struct {
 	// BasePrefix — `base_prefix: true` (2026-12-07; 1C "префикс информационной базы"): raqamga shu bazaning
 	// prefiksi qo'shiladi ("SAL-B1-2026-000012"). Filiallar bir xil hujjat turini yaratib, almashuvda
 	// raqamlar to'qnashmasligi uchun. Prefiks baza sozlamasi (`exchange/base_prefix`), kontekst orqali
-	// beriladi; bo'sh bo'lsa raqam avvalgidek.
+	// beriladi; bo'sh bo'lsa raqam avvalgidek. Almaşuv rejasidagi hujjatda doim yoqilgan (linkExchangePlans).
 	BasePrefix bool
 }
 

@@ -108,6 +108,9 @@ func linkExchangePlans(el errorList, reg *SchemaRegistry, fileOf map[string]stri
 				continue
 			}
 			it.Object = found
+			if d := reg.Documents[found]; it.Kind == "document" && d != nil && d.Numbering != nil {
+				d.Numbering.BasePrefix = true // rejadagi hujjat raqami har bazada öz prefiksi bilan: aks holda ikki baza bir xil raqam beradi
+			}
 		}
 	}
 }

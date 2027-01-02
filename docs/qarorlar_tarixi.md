@@ -8145,3 +8145,15 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
   sarlavhadan vaqt, `query.run` dan matn. SQLite'da `created_at` va avvalgi partiyalar nanosekundli. Bittasi yaxlitlansa, çiqim kirim partiyasini topmaydi,
   ikkalasi yaxlitlansa - avval yozilgan partiya topilmaydi. PostgreSQL'da bunday farq yöq. Testlar: `TestScriptTimeSameKey`,
   `TestRegisterKey_NanosecondKeysApart`, `TestSQLite_TimePrecision`.
+
+## Almaşuvda hujjat raqami (O248, 2027-01-02)
+
+- **Nima bölgan edi.** Kod bilan ulangan kompyuter serverdagi hamma hujjatni oladi, raqam hisoblagiçi esa 1 dan boşlanadi: birinçi hujjatning raqami band, yozuv rad etiladi,
+  hisoblagiç ham oldinga siljimaydi. Ikki töla baza birlaştirilganda esa bir xil raqam butun xabarni töxtatardi.
+- **Qaror: har bazaning öz prefiksi.** Server uni ulanişda beradi (`K1`, `K2`, ...), tugun öçirilsa ham qayta işlatmaydi: u yozgan hujjatlar qoladi. Server özi prefikssiz qoladi,
+  raqamlari özgarmaydi. Odam qölda qöygan prefiks almaşmaydi.
+- **Rejadagi hujjatda prefiks doim yoqilgan** (`linkExchangePlans`), `base_prefix: true` yoziş şart emas: uni unutgan dastur faqat ikkinçi baza ulangandan keyin buzilardi. Prefiks
+  berilmagan bazada raqam avvalgidek. PostgreSQL ustunini oddiy migratsiya kengaytiradi.
+- **Band raqam xabarni töxtatmaydi** (`placeNumbers`). Markaz öz raqamini saqlaydi, kelgan hujjat yangisini oladi va u yuborgan bazaga qaytadi. Markazsiz juftlikda va tiklangan
+  bazada şu bazadagi hujjat yangi raqam oladi. Hisoblagiç kelgan raqamlardan orqada qolmaydi.
+- Rad etilgan: raqamni faqat serverdan oliş (aloqasiz kompyuterda hujjat yozib bölmasdi); töqnaşuvni faqat keyin tuzatiş (mijozga berilgan nakladnoy raqami har kuni almaşardi).
