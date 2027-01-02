@@ -7972,3 +7972,20 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
 - **Almaşuvda aylana xabar içida oçilmaydi** (O205): qaysi havola uzilişini faqat bazadagi yakuniy daraxt biladi (`breakGroupCycles`). Şuning uçun
   ixtiyoriy havola avval böş, hamma element yozilgaç töliq yoziladi. Guruh bölmagan özaro havola (ikki tovar bir-biriga analog) - xato emas, u qoladi.
 - **Yaşirin maydonning «asosida kiritiş» skriptiga oçiq berilişi** tekşiruvda yana kamçilik deb körsatildi. Bu O119 qarori, özgartirilmadi.
+
+## Sirlar kaliti Windows xizmatiga ham ötadi (2027-01-02)
+
+Telefon roboti paroli va SI kalitini oçadigan kalit foydalanuvçining papkasida, DPAPI bilan uning hisobiga boğlangan edi. Xizmat öz hisobida
+(`NT SERVICE\<nom>`) işlaydi, şuning uçun xizmatga ötganda robot jimgina töxtardi (O208).
+
+- **Kalit beriladi, sirlar qayta şifrlanmaydi.** `service install` bazani oçmaydi (u PostgreSQL yoki band bölişi mumkin), faqat kalitni
+  dastur yonidagi `<nom>-service.key` ga yozadi. `service uninstall` uni foydalanuvçiga qaytaradi: xizmatda kiritilgan sir ham işlaydi.
+- **Xizmatning fayli kompyuterga boğlangan** (DPAPI, hisobga emas): uni bitta hisob yozib, boşqasi öqiydi. Şu kompyuterdagi boşqa hisoblardan
+  fayl ruxsatlari yopadi, ular kalit yozilişidan oldin qöyiladi. Papka nusxasi boşqa kompyuterda foydasiz. Ruxsat tuşunçasi yöq diskda kalit
+  u yerga yozilmaydi, xizmat hisobining öz papkasida turadi.
+- **Faylda bir neçta kalit bölişi mumkin.** Ikkala tomonda har xil kalit bölsa, birortasi taşlanmaydi: yangi sir birinçisi bilan şifrlanadi,
+  eskisi öz kaliti bilan oçiladi.
+- **Oçilmay qolgan kalit özi almaştirilmaydi.** Domen paroli yangi almaşgan yoki tarmoq yöq payt DPAPI vaqtinça rad etişi mumkin. Yangi kalit
+  faqat odam sirni qayta kiritganda qöşiladi, eski qator qoladi: Windows paroli qaytsa, eski sirlar yana oçiladi.
+- 0.71.0 da faylda bitta kalit kutiladi: fayliga ikkinçi kalit qöşilgandan keyin şu foydalanuvçidagi eski dastur sirlarni oça olmaydi, uni
+  yangilaş kerak. Bu faqat yuqoridagi ikki holatda böladi.

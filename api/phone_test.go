@@ -18,6 +18,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/internal/llm/livetest"
 	"github.com/Debetuz/irmoqdev/internal/sip"
+	"github.com/Debetuz/irmoqdev/internal/vault"
 	"github.com/Debetuz/irmoqdev/internal/voice"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -223,7 +224,7 @@ func (b *phoneBench) create(path string, body map[string]any) string {
 
 func (b *phoneBench) config(change func(*phoneConfig)) {
 	b.t.Helper()
-	v, err := b.srv.phoneVault()
+	v, err := b.srv.phoneVault(vault.Open)
 	if err != nil {
 		b.t.Fatal(err)
 	}

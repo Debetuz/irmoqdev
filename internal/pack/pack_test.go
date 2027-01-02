@@ -123,6 +123,7 @@ func TestSkipFile_Tests(t *testing.T) {
 func TestSkipFile_Secrets(t *testing.T) {
 	for p, want := range map[string]bool{
 		"auth.json": true, "app.db.auth.json": true, "data/App.DB.Auth.JSON": true, "app.db.oidc.json": true, "launcher_auth.json": true,
+		"Savdo-service.key": true, "Savdo-service.key.new": true, "Savdo-service.dsn": true, "config/key.yaml": false,
 		"app.db.auth.json.tmp": true, "app.db.auth.json.before-restore-20270101-101010": true, "app.db.before-restore-20270101-101010": true,
 		"catalogs/auth.yaml": false, "assets/author.json": false, "data.json": false,
 	} {

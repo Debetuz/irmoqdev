@@ -92,7 +92,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Channel Adapter, Anti-Corruption Layer (telefon va jonli SI) | EIP, DDD | `phone_lines:` -> `internal/sip` (operator), `internal/voice` (G.711, qayta namunalaş), `internal/llm/live.go` (ovozli SI), suhbat - `api/phone_talk.go`; ovoz manbasi almaşadi: SIP yoki brauzer mikrofoni (`phoneMedia`, `api/phone_mic.go`) | `internal/sip/trunk_test.go`, `api/phone_test.go` (soxta operator ovozi va `livetest`), `api/phone_line_test.go`, `TestUI_PhoneMicrophone` | 2027-01-02 |
 | Specification (rozilik tartibi), State (taklif holatlari) | DDD | SI yozadigan asbobni çaqirişidan oldin: taklif hisoblandi -> mijozga töliq eşittirildi -> mijoz javob berdi (`phoneOffer`, `api/phone_tools.go`) | `api/phone_test.go` `TestPhone_Order`, `TestPhone_PriceChanged`, `TestPhone_OrderAfterHangup`, `TestPhone_WhileSaving`, `TestPhone_Unsure` | 2027-01-02 |
 | Lease (telefonni bitta server yuritadi) | DDIA | `irmoq_phone_lease` (`storage/callsql`), yangilab turiş `api/phone.go` | `TestPhoneLine_Lease`, `TestPhoneLine_OtherServer`, `TestPhoneLine_LeaseLost`, `storage/*/calls_test.go` | 2027-01-02 |
-| Encryption at rest (kalit bazadan taşqarida) | - | `internal/vault` (AES-256-GCM, Windows'da DPAPI), telefon paroli va SI kaliti | `internal/vault/vault_test.go`, `TestPhoneAPI_Settings` (sir heç qaysi javobda yöq) | 2027-01-02 |
+| Encryption at rest (kalit bazadan taşqarida) | - | `internal/vault` (AES-256-GCM, Windows'da DPAPI), telefon paroli va SI kaliti | `internal/vault/vault_test.go`, `TestPhoneAPI_Settings` (sir heç qaysi javobda yöq), `TestPhoneAPI_KeyFile`; xizmatga ötiş - `TestServiceKey`, `TestRealService` (CI) | 2027-01-02 |
 
 ## Янги қатор қўшишда
 

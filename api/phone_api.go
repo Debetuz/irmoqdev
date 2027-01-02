@@ -16,6 +16,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/internal/llm"
 	"github.com/Debetuz/irmoqdev/internal/sip"
+	"github.com/Debetuz/irmoqdev/internal/vault"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -34,6 +35,15 @@ var errPhoneBusy = errors.New("liniyada suhbat ketyapti")
 // badPhone - sozlamadagi notöğri qiymat; which - interfeys matnining kaliti (errmsg.phone_<which>).
 func badPhone(w http.ResponseWriter, which, msg string) {
 	writeJSON(w, http.StatusBadRequest, errorBody{Error: msg, Code: "invalid_request", Info: &errorInfo{Phone: which}})
+}
+
+// badSecrets - saqlangan sirlar oçilmadi.
+func badSecrets(w http.ResponseWriter, err error) {
+	which := "secrets"
+	if phoneLost(err) == phoneKeyFile {
+		which = "vault"
+	}
+	badPhone(w, which, err.Error())
 }
 
 func (s *Server) phoneDef(w http.ResponseWriter, r *http.Request) (*metadata.PhoneLineDef, storage.CallStore) {
@@ -78,7 +88,9 @@ func (s *Server) phoneLineJSON(ctx context.Context, cs storage.CallStore, def *m
 		"usage": map[string]any{"calls": use.Calls, "seconds": use.Seconds, "cost": use.Cost}}
 	if cfg.Password != "" || cfg.Key != "" {
 		_, _, err := s.phoneUnseal(def.Name, cfg)
-		out["secrets_lost"] = err != nil // baza boşqa kompyuterga köçgan: qaytadan kiritiladi
+		if out["secrets_lost"] = err != nil; err != nil { // qaytadan kiritiladi
+			out["secrets_why"] = phoneLost(err)
+		}
 	}
 	state, status, refused, talking := phoneOff, 0, "", false
 	if l := s.phoneLine(def.Name); l != nil && cfg.Enabled {
@@ -146,7 +158,7 @@ func (s *Server) handlePhoneLinePut(w http.ResponseWriter, r *http.Request) {
 	if cfg.Enabled {
 		switch {
 		case lost != nil:
-			badPhone(w, "secrets", lost.Error())
+			badSecrets(w, lost)
 			return
 		case cfg.Host == "" || cfg.User == "" || password == "":
 			badPhone(w, "need_login", "operator manzili, login yoki parol kiritilmagan")
@@ -274,9 +286,10 @@ func (s *Server) phoneApply(def *metadata.PhoneLineDef, cfg *phoneConfig, req *p
 			return x.name, x.name + " notöğri"
 		}
 		if *x.dst = ""; plain != "" {
-			v, err := s.phoneVault()
+			v, err := s.phoneVault(vault.Renew)
 			if err != nil {
-				return "vault", err.Error()
+				slog.Warn("telefon sirlarining kaliti", "line", def.Name, "err", err)
+				return "vault_save", err.Error()
 			}
 			*x.dst = v.Seal(phoneSecret(def.Name, x.name), plain)
 		}
@@ -332,7 +345,7 @@ func (s *Server) handlePhoneTest(w http.ResponseWriter, r *http.Request) {
 	}
 	key, err := s.phoneKey(def.Name, cfg)
 	if err != nil {
-		badPhone(w, "secrets", err.Error())
+		badSecrets(w, err)
 		return
 	}
 	sess, err := llm.DialLive(r.Context(), llm.LiveConfig{APIKey: key, Model: cfg.Model, Voice: cfg.Voice, Language: def.SpeechLanguage, System: "Connection test.",

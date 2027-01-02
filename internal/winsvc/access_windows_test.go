@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/Debetuz/irmoqdev/internal/secfile"
+	"github.com/Debetuz/irmoqdev/internal/vault"
 )
 
 func accessOf(t *testing.T, path string) string {
@@ -105,6 +106,57 @@ func TestWriteDSN(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "host=h password=p" {
+		t.Errorf("%q %v", b, err)
+	}
+}
+
+// TestServiceKey - örnatişda foydalanuvçining sirlar kaliti xizmat uçun yopiq faylga yoziladi, öçirişda xizmatniki qaytadi (O208).
+func TestServiceKey(t *testing.T) {
+	t.Setenv(vault.EnvKey, "")
+	t.Setenv("AppData", t.TempDir())
+	me, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Installation{Name: "S", Exe: filepath.Join(t.TempDir(), "S.exe")}
+	file := keyFile(in.Exe, in.Name)
+	accounts := []*windows.SID{me.User.Sid} // xizmat hisobi örnida
+	giveKey(in, accounts)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatalf("kalit yöq edi, fayl paydo böldi: %v", err)
+	}
+	user, err := vault.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	giveKey(in, accounts)
+	if got := accessOf(t, file); !strings.HasPrefix(got, "P") || strings.Count(got, "(A;") != 3 {
+		t.Errorf("ruxsat: %s", got)
+	}
+	svc, err := vault.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Unseal("x", user.Seal("x", "sir")); got != "sir" || err != nil {
+		t.Errorf("%q %v", got, err)
+	}
+	t.Setenv("AppData", t.TempDir()) // kaliti yöq foydalanuvçi
+	takeKey(in.Exe, in.Name)
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Errorf("xizmatning fayli qoldi: %v", err)
+	}
+	if user, err = vault.Open(""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := user.Unseal("x", svc.Seal("x", "sir")); got != "sir" || err != nil {
+		t.Errorf("%q %v", got, err)
+	}
+	// Oçilmaydigan kalit (papka boşqa kompyuterdan köçirilgan) öçirilmaydi.
+	if err := os.WriteFile(file, []byte("oçilmaydigan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	takeKey(in.Exe, in.Name)
+	if b, err := os.ReadFile(file); err != nil || string(b) != "oçilmaydigan" {
 		t.Errorf("%q %v", b, err)
 	}
 }

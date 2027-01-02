@@ -65,8 +65,10 @@ func Install(in Installation) (err error) {
 		return err
 	}
 	defer s.Close()
+	var accounts []*windows.SID // LocalSystem'da böş: tizim faylni baribir öqiydi
 	if !in.System {
 		sid, err := accountSID(cfg.ServiceStartName)
+		accounts = append(accounts, sid)
 		if err == nil {
 			secrets := secretFiles(in.Exe, in.Args)
 			if err = openAccess(sid, in.Dirs, secrets); err != nil {
@@ -82,6 +84,7 @@ func Install(in Installation) (err error) {
 		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: time.Minute},
 	}, 86400)
+	giveKey(in, accounts)
 	return nil
 }
 
@@ -118,6 +121,7 @@ func Uninstall(name string) error {
 	}
 	if exe != "" {
 		_ = os.Remove(dsnFile(exe, name))
+		takeKey(exe, name)
 	}
 	if sid != nil {
 		if err := closeAccess(sid, dirs, secrets); err != nil {

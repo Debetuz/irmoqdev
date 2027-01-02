@@ -4,12 +4,18 @@
 // Kalit qayerdan olinadi:
 //   - IRMOQ_SECRET_KEY muhit özgaruvçisi (kamida 32 belgi) - bitta bazaga bir neçta server ulanganda hammasida bir xil;
 //   - bölmasa foydalanuvçi papkasidagi IRMOQ/secret.key fayli, birinçi kerak bölganda tuziladi. Windows'da u DPAPI bilan şu
-//     foydalanuvçiga bog'langan, boşqa tizimda huquqi 0600.
+//     foydalanuvçiga bog'langan, boşqa tizimda huquqi 0600;
+//   - Windows xizmatida - dastur yonidagi `<nom>-service.key` (UseService): xizmat örnatilganda foydalanuvçining kaliti unga ham
+//     yoziladi, öçirilganda qaytadi (Share), sirlar qayta kiritilmaydi (O208).
+//
+// Faylda bir neçta kalit bölişi mumkin (har qatorda bittadan): yangi sir birinçisi bilan şifrlanadi, eskisi öz kaliti bilan oçiladi.
+// Oçilmay qolgan fayl öçirilmaydi: yangi sir kiritilganda unga yangi kalit qöşiladi (Renew).
 //
 // Kalit yöqolsa sirlar tiklanmaydi - qayta kiritiladi. Boşqa maʼlumot şifrlanmaydi.
 package vault
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -22,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -32,43 +39,105 @@ const EnvKey = "IRMOQ_SECRET_KEY"
 const prefix = "enc:v1:"
 
 var (
-	// ErrOtherKey - sir boşqa kalit bilan şifrlangan (baza boşqa kompyuterdan köçirilgan).
-	ErrOtherKey = errors.New("sir boşqa kompyuterda şifrlangan, uni qayta kiriting")
+	// ErrOtherKey - sir boşqa kalit bilan şifrlangan (baza boşqa kompyuterdan köçirilgan yoki dastur boşqa Windows hisobida oçilgan).
+	ErrOtherKey = errors.New("sir boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan, uni qayta kiriting")
 	// ErrBroken - şifrlangan matn buzilgan yoki boşqa maydondan köçirilgan.
 	ErrBroken = errors.New("şifrlangan sir buzilgan, uni qayta kiriting")
+	// ErrUnreadable - kalit fayli bor, lekin içidagi kalit oçilmaydi: Windows paroli majburan almaştirilgan yoki fayl buzilgan.
+	ErrUnreadable = errors.New("kalit fayli öqilmadi")
 )
 
-// Vault - bitta kalit.
+// Vault - kalitlar; yangi sir birinçisi bilan şifrlanadi.
 type Vault struct {
 	id   string
-	aead cipher.AEAD
+	keys map[string]cipher.AEAD
 }
 
-// Open - kalitni oladi; file böş bölsa DefaultFile.
-func Open(file string) (*Vault, error) {
+// File - kalit fayli.
+type File struct {
+	Path string
+	// Guard - xizmatning fayli uçun: faylni boşqa hisoblardan yopadi, kalit yozilişidan OLDIN çaqiriladi. Bunday kalit DPAPI bilan
+	// hisobga emas, kompyuterga bog'lanadi (uni foydalanuvçi yozadi, xizmat öqiydi), papka nusxasi boşqa kompyuterda foydasiz.
+	// nil - foydalanuvçining öz fayli.
+	Guard func(path string) error
+}
+
+var service File
+
+// UseService - şu jarayon Windows xizmati: kalit uning öz faylida (Open dan oldin çaqiriladi).
+func UseService(f File) { service = f }
+
+// Open - kalitni oladi, fayl bölmasa tuzadi; file böş bölsa xizmat yoki foydalanuvçining odatdagi fayli.
+func Open(file string) (*Vault, error) { return open(file, false) }
+
+// Renew - Open, lekin kalit fayli oçilmasa (ErrUnreadable) unga yangi kalit qöşadi. Faqat yangi sir kiritilganda çaqiriladi: eski
+// sirlar baribir oçilmayotgan edi.
+func Renew(file string) (*Vault, error) { return open(file, true) }
+
+func open(file string, renew bool) (*Vault, error) {
 	if v := os.Getenv(EnvKey); v != "" {
 		if len(v) < 32 {
 			return nil, fmt.Errorf("%s juda qisqa: kamida 32 belgi kerak", EnvKey)
 		}
 		k := sha256.Sum256([]byte(v))
-		return fromKey(k[:])
+		return fromKeys([][]byte{k[:]})
 	}
-	if file == "" {
-		var err error
-		if file, err = DefaultFile(); err != nil {
+	files, err := places(file)
+	if err != nil {
+		return nil, err
+	}
+	var keys [][]byte
+	var bad error
+	for _, f := range files {
+		k, err := load(f.Path)
+		keys = append(keys, k...)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) && bad == nil {
+			bad = fmt.Errorf("sirlar kaliti (%s): %w", f.Path, err)
+		}
+	}
+	if len(keys) == 0 {
+		if bad != nil && !(renew && errors.Is(bad, ErrUnreadable)) {
+			return nil, bad
+		}
+		for _, f := range files { // xizmat faylini yopib bölmasa (masalan FAT disk) - xizmat hisobining öz papkasi
+			if keys, err = grow(f); err == nil {
+				break
+			}
+			err = fmt.Errorf("sirlar kaliti (%s): %w", f.Path, err)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
-	key, err := loadKey(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		if err = createKey(file); err == nil || errors.Is(err, fs.ErrExist) { // boşqa nusxa bir vaqtda tuzgan bölişi mumkin
-			key, err = loadKey(file)
-		}
+	return fromKeys(keys)
+}
+
+// places - kalit qidiriladigan fayllar, yangi kalit birinçisiga yoziladi. Xizmatda ikkinçisi ham bor: 0.71.0 kalitni xizmat hisobining
+// papkasiga yozgan.
+func places(file string) ([]File, error) {
+	if file != "" {
+		return []File{{Path: file}}, nil
+	}
+	def, err := DefaultFile()
+	if service.Path == "" {
+		return []File{{Path: def}}, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("sirlar kaliti (%s): %w", file, err)
+		return []File{service}, nil
 	}
-	return fromKey(key)
+	return []File{service, {Path: def}}, nil
+}
+
+// Share - from dagi kalitlarni to ga ham yozadi: ikkala tomon bir-birining sirlarini oçadi. false - from yöq.
+func Share(from, to File) (bool, error) {
+	keys, err := load(from.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err == nil {
+		_, err = grow(to, keys...)
+	}
+	return err == nil, err
 }
 
 // DefaultFile - kalit faylining odatdagi joyi.
@@ -80,60 +149,155 @@ func DefaultFile() (string, error) {
 	return filepath.Join(d, "IRMOQ", "secret.key"), nil
 }
 
-func fromKey(key []byte) (*Vault, error) {
-	b, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
+func fromKeys(keys [][]byte) (*Vault, error) {
+	v := &Vault{keys: map[string]cipher.AEAD{}}
+	for _, key := range keys {
+		b, err := aes.NewCipher(key)
+		if err != nil {
+			return nil, err
+		}
+		a, err := cipher.NewGCM(b)
+		if err != nil {
+			return nil, err
+		}
+		h := sha256.Sum256(append([]byte("irmoq-key-id:"), key...))
+		id := hex.EncodeToString(h[:4])
+		if v.keys[id] = a; v.id == "" {
+			v.id = id
+		}
 	}
-	a, err := cipher.NewGCM(b)
-	if err != nil {
-		return nil, err
-	}
-	h := sha256.Sum256(append([]byte("irmoq-key-id:"), key...))
-	return &Vault{id: hex.EncodeToString(h[:4]), aead: a}, nil
+	return v, nil
 }
 
-func loadKey(file string) ([]byte, error) {
-	var last error
+// load - fayldagi oçiladigan kalitlar; bittasi ham oçilmasa ErrUnreadable.
+func load(file string) ([][]byte, error) {
 	if st, err := os.Stat(file); err == nil && runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 { // nusxadan oçiq huquq bilan tiklangan
 		if err := os.Chmod(file, 0o600); err != nil {
 			return nil, fmt.Errorf("kalit faylini boşqalar öqiy oladi: %w", err)
 		}
 	}
+	var last error
 	for range 20 { // boşqa nusxa hozir yozayotgan bölsa kutiladi
 		b, err := os.ReadFile(file)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		if b, err = base64.StdEncoding.DecodeString(strings.TrimSpace(string(b))); err == nil {
-			if b, err = unprotect(b); err == nil && len(b) == 32 {
-				return b, nil
+		if last = err; err == nil {
+			var keys [][]byte
+			if keys, last = parse(b); len(keys) > 0 {
+				return keys, nil
 			}
-		}
-		if last = err; last == nil {
-			last = errors.New("kalit uzunligi notöğri")
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	return nil, fmt.Errorf("kalit fayli öqilmadi: %w", last)
+	return nil, last
 }
 
-func createKey(file string) error {
-	key := make([]byte, 32)
-	rand.Read(key)
-	p, err := protect(key)
+// parse - oçilgan kalitlar; oçilmagan qatorlar taşlab ketiladi, hammasi oçilmasa err - sababi.
+func parse(b []byte) (keys [][]byte, err error) {
+	err = fmt.Errorf("%w: fayl böş", ErrUnreadable)
+	for line := range strings.Lines(string(b)) {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		k, e := base64.StdEncoding.DecodeString(line)
+		if e == nil {
+			k, e = unprotect(k)
+		}
+		if e == nil && len(k) != 32 {
+			e = errors.New("kalit uzunligi notöğri")
+		}
+		if e != nil {
+			err = fmt.Errorf("%w: %v", ErrUnreadable, e)
+			continue
+		}
+		keys = append(keys, k)
+	}
+	return keys, err
+}
+
+// grow - faylga undagi yöq kalitlarni qöşadi; add berilmasa va oçiladigan kalit bölmasa yangisini tuzadi. Mavjud qatorlar (oçilmaydigani
+// ham) qoladi: Windows paroli qaytarilsa eski sirlar yana oçiladi. Fayldagi hamma oçiladigan kalitni qaytaradi.
+func grow(f File, add ...[]byte) (keys [][]byte, err error) {
+	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
+		return nil, err
+	}
+	tmp := f.Path + ".new"
+	w, err := claim(tmp)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
+	defer func() {
+		if w != nil { // almaştirilmadi
+			_ = w.Close()
+			_ = os.Remove(tmp)
+		}
+	}()
+	old, err := os.ReadFile(f.Path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
-	f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
+	if keys, _ = parse(old); len(keys) == 0 && len(add) == 0 {
+		k := make([]byte, 32)
+		rand.Read(k)
+		add = [][]byte{k}
 	}
-	_, err = f.WriteString(base64.StdEncoding.EncodeToString(p))
-	return errors.Join(err, f.Sync(), f.Close())
+	text := strings.TrimSpace(string(old))
+	before := len(keys)
+	for _, k := range add {
+		if slices.ContainsFunc(keys, func(x []byte) bool { return bytes.Equal(x, k) }) {
+			continue
+		}
+		p, err := protect(k, f.Guard != nil)
+		if err != nil {
+			return nil, err
+		}
+		text = strings.TrimSpace(text + "\n" + base64.StdEncoding.EncodeToString(p))
+		keys = append(keys, k)
+	}
+	if len(keys) == before {
+		return keys, nil
+	}
+	if f.Guard != nil {
+		if err := f.Guard(tmp); err != nil {
+			return nil, fmt.Errorf("fayl boşqa hisoblardan yopilmadi: %w", err)
+		}
+	}
+	_, err = w.WriteString(text)
+	if err = errors.Join(err, w.Sync(), w.Close()); err == nil {
+		for range 20 { // boşqa nusxa faylni öqiyotgan bölsa Windows almaştirmaydi
+			if err = os.Rename(tmp, f.Path); err == nil {
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	if w = nil; err != nil {
+		_ = os.Remove(tmp)
+		return nil, err
+	}
+	return keys, nil
+}
+
+// claimLimit - egasi yöqolgan (dastur yarmida öçgan) .new fayli şundan keyin olib taşlanadi.
+const claimLimit = 10 * time.Second
+
+// claim - .new faylini yaratadi. Uni bitta nusxa yarata oladi, qolganlari kutadi va keyin natijasini körib işlaydi: ikki nusxa bir
+// vaqtda yozib, birining kaliti yöqolmaydi.
+func claim(tmp string) (*os.File, error) {
+	for end := time.Now().Add(2 * claimLimit); ; time.Sleep(25 * time.Millisecond) {
+		w, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			return w, nil
+		}
+		st, serr := os.Stat(tmp)
+		if serr == nil && time.Since(st.ModTime()) > claimLimit {
+			_ = os.Remove(tmp)
+		}
+		if serr != nil && !errors.Is(err, fs.ErrExist) && !errors.Is(serr, fs.ErrPermission) || time.Now().After(end) {
+			return nil, err
+		}
+	}
 }
 
 // Seal - sirni şifrlaydi; böş matn böşligiça qoladi. name - sozlama nomi: şifrni boşqa maydonga köçirib bölmaydi.
@@ -141,9 +305,10 @@ func (v *Vault) Seal(name, plain string) string {
 	if plain == "" {
 		return ""
 	}
-	n := make([]byte, v.aead.NonceSize())
+	a := v.keys[v.id]
+	n := make([]byte, a.NonceSize())
 	rand.Read(n)
-	return prefix + v.id + ":" + base64.StdEncoding.EncodeToString(v.aead.Seal(n, n, []byte(plain), []byte(name)))
+	return prefix + v.id + ":" + base64.StdEncoding.EncodeToString(a.Seal(n, n, []byte(plain), []byte(name)))
 }
 
 // Unseal - şifrni oçadi. Şifrlanmagan matn - ErrBroken: oçiq yozilgan sir jimgina qabul qilinmaydi.
@@ -156,15 +321,16 @@ func (v *Vault) Unseal(name, sealed string) (string, error) {
 	if !ok || !ok2 {
 		return "", ErrBroken
 	}
-	if id != v.id {
+	a := v.keys[id]
+	if a == nil {
 		return "", ErrOtherKey
 	}
 	b, err := base64.StdEncoding.DecodeString(data)
-	n := v.aead.NonceSize()
+	n := a.NonceSize()
 	if err != nil || len(b) < n {
 		return "", ErrBroken
 	}
-	out, err := v.aead.Open(nil, b[:n], b[n:], []byte(name))
+	out, err := a.Open(nil, b[:n], b[n:], []byte(name))
 	if err != nil {
 		return "", ErrBroken
 	}

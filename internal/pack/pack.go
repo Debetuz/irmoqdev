@@ -140,10 +140,11 @@ func SkipFile(p string) bool {
 // SecretFile - foydalanuvçilar va SSO fayli (parol xeşlari, 2FA va OIDC kalitlari): dastur içiga ham, konfiguratsiya
 // versiyalariga ham kirmaydi. Nomning oxiri qaraladi: `auth.json`, `<baza>.auth.json`, `launcher_auth.json` (O133). Davomi bor
 // nom ham: yarim yozilgan `.tmp` va tiklaşdan oldingi `.before-restore-...` nusxasi.
-// Tiklaşdan oldingi baza nusxasi (`<baza>.before-restore-...`) ham şu yerda: uning kengaytmasi `.db` emas.
+// Tiklaşdan oldingi baza nusxasi (`<baza>.before-restore-...`) ham şu yerda: uning kengaytmasi `.db` emas. Windows xizmatining fayllari
+// (`<nom>-service.key`, `.dsn`) ham: sirlar kaliti va PostgreSQL paroli.
 func SecretFile(p string) bool {
 	low := strings.ToLower(path.Base(p))
-	if strings.Contains(low, ".before-restore-") {
+	if strings.Contains(low, ".before-restore-") || strings.Contains(low, "-service.key") || strings.HasSuffix(low, "-service.dsn") {
 		return true
 	}
 	for _, name := range []string{"auth.json", "oidc.json"} {

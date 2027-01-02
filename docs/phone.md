@@ -150,7 +150,14 @@ suhbati bilan bir vaqtda ketsa ikkalasi ham oxirigaça boradi.
 SIP paroli va SI kaliti bazada **şifrlangan** holda turadi. Kalit bazadan taşqarida: Windows'da `%AppData%\IRMOQ\secret.key`,
 Linux'da `~/.config/IRMOQ/secret.key`, yoki `IRMOQ_SECRET_KEY` muhit özgaruvçisi (kamida 32 belgi). Oqibatlari:
 
-- bazani boşqa kompyuterga köçirsangiz, parol va kalitni qayta kiritasiz;
+- bazani boşqa kompyuterga köçirsangiz yoki Windows'ni qayta örnatsangiz, parol va kalitni qayta kiritasiz;
+- dasturni Windows xizmati qilib örnatsangiz, qayta kiritiş **kerak emas**: `service install` sizning kalitingizni dastur yonidagi
+  `<nom>-service.key` fayliga ham yozadi, `service uninstall` uni qaytaradi. Fayl faqat xizmat va administratorlarga oçiq, boşqa
+  kompyuterda foydasiz. Buyruqni dasturda parolni kiritgan Windows foydalanuvçisi berişi kerak: boşqa administrator nomidan örnatilsa yoki
+  xizmat 0.71.0 da örnatilgan bölsa, parol va kalit bir marta qayta kiritiladi. `IRMOQ_SECRET_KEY` işlatsangiz, uni tizim
+  özgaruvçisi qiling - foydalanuvçinikini xizmat körmaydi;
+- oynada «şifrlaş kaliti oçilmadi» deb yozilsa (masalan, administrator Windows parolingizni almaştirgan), parol va kalitni qaytadan kiriting:
+  kalit fayli özi yangilanadi, uni qölda öçirmang. Liniya ungaça qönğiroqlarga javob bermaydi, dasturning qolgan qismi işlayveradi;
 - baza nusxasini oçsangiz (şu kompyuterda ham), liniya özi yoqilmaydi: mijozlarga eski nusxa javob bermaydi. PostgreSQL porti
   özgarganda ham liniyani qayta tasdiqlab yoqasiz. Istisno: PostgreSQL papkasi boşqa kompyuterga butunlay köçirilib, öşa portda va
   öşa `IRMOQ_SECRET_KEY` bilan işga tuşirilsa, dastur uni nusxa deb bilmaydi - sinov uçun boşqa kalit bering;
@@ -179,7 +186,7 @@ boradi; ikki serverda bir vaqtda saqlansa, oxirgisi qoladi. Server, login va par
 liniyani öçirsa böladi - suhbat ham uziladi.
 
 **Robot faqat dastur işlab turganda javob beradi.** Brauzer oynasi yopilgandan keyin oddiy rejimda dastur ham özi yopiladi.
-Doim işlaşi uçun uni Windows xizmati qilib örnating: `<Dastur>.exe service install` (`standalone/README.md`).
+Doim işlaşi uçun uni Windows xizmati qilib örnating: `<Dastur>.exe service install` (`docs/BUILD_APP.md`).
 
 API: `GET /api/v1/phone/lines`, `PUT /api/v1/phone/lines/{name}`, `POST .../test`, `GET .../talk` (WebSocket),
 `GET /api/v1/phone/calls`, `GET /api/v1/phone/calls/{id}`. Parol va kalit heç qaysi javobda qaytmaydi, faqat `password_set`, `key_set`.

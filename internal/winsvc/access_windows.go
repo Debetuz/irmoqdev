@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/Debetuz/irmoqdev/internal/secfile"
+	"github.com/Debetuz/irmoqdev/internal/vault"
 )
 
 // serviceAccount - xizmatning öz hisobi: Windows uni xizmat bilan birga yaratadi, paroli yöq, huquqi faqat berilgan papkalarda.
@@ -97,6 +98,39 @@ func writeDSN(path, dsn string) error {
 		return fmt.Errorf("ulaniş satri fayli yozilmadi: %w", err)
 	}
 	return nil
+}
+
+// giveKey - örnatayotgan foydalanuvçining sirlar kalitini xizmatga ham yozadi: u şifrlagan telefon paroli va SI kaliti xizmatda ham
+// oçiladi. Kalit yöq bölsa heç narsa qilinmaydi; yozilmasa xizmat baribir işlaydi, sirlar qayta kiritiladi.
+func giveKey(in Installation, accounts []*windows.SID) {
+	user, err := vault.DefaultFile()
+	done := false
+	if err == nil {
+		done, err = vault.Share(vault.File{Path: user}, vault.File{Path: keyFile(in.Exe, in.Name),
+			Guard: func(p string) error { return secfile.Restrict(p, accounts...) }})
+	}
+	if err != nil {
+		fmt.Printf("DIQQAT: sirlar kaliti xizmatga ötmadi, telefon roboti paroli va SI kalitini dasturda qayta kiriting: %v\n", err)
+	} else if done {
+		fmt.Printf("sirlar kaliti xizmatga ham berildi: %s\n", keyFile(in.Exe, in.Name))
+	}
+}
+
+// takeKey - giveKey ning teskarisi: xizmatda kiritilgan sirlar dastur oddiy oçilganda ham işlasin. Kalit ötmagunça fayl öçirilmaydi.
+func takeKey(exe, name string) {
+	file := keyFile(exe, name)
+	user, err := vault.DefaultFile()
+	if err == nil {
+		_, err = vault.Share(vault.File{Path: file}, vault.File{Path: user})
+	}
+	if err == nil {
+		if err = os.Remove(file); errors.Is(err, fs.ErrNotExist) {
+			err = nil
+		}
+	}
+	if err != nil {
+		fmt.Printf("DIQQAT: xizmatning sirlar kaliti qaytmadi (%s): %v\n", file, err)
+	}
 }
 
 // installedArgs - örnatilgan xizmat buyruq satridan dastur yöli va argumentlari (RunArg va nomdan keyingilari).

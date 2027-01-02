@@ -1498,7 +1498,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
       database). A server that cannot renew its lease in time hangs up and closes
       the line.
     - Passwords and keys are stored through `internal/vault`, never as plain
-      text, and no API answer, log or error returns them.
+      text, and no API answer, log or error returns them. Storing a new one
+      uses `vault.Renew`, reading uses `vault.Open`: only a person who enters
+      the secret again may add a key to a file that no longer opens, and its
+      old lines stay. `service install` and `uninstall` hand the key over
+      (`vault.Share`), so a secret survives the change of the Windows account
+      (`TestVaultRenew`, `TestVaultService`, `TestServiceKey`).
     - A program without `phone_lines:` has no port, no table and no goroutine.
       SIP, audio and WebSocket code stays pure Go in `internal/` and knows
       nothing about goods, orders or a country.
@@ -1566,7 +1571,7 @@ and vet steps. Failed tests are printed as annotations on the run page.
 | `internal/mcpserver/` (2026-12-01) | `irmoq mcp -schema <dir> [-overlay <dir>] [-db <file.db>]`: MCP server over stdio for external AI agents - `check`, `describe`, `query`, `langref`, `check_script`. Read-only; the schema is reloaded from disk on every call. |
 | `internal/sip/`, `internal/voice/` (2027-01-02) | Phone line: registration at a SIP operator, incoming calls over UDP, RTP, SDP (`sip`); G.711 and resampling between 8, 16 and 24 kHz (`voice`). Pure Go, no TLS/SRTP. Used only by `api/phone*.go`. |
 | `internal/ws/` (2027-01-02) | Small WebSocket client and server (RFC 6455) for the live voice model (`internal/llm/live.go`) and the microphone test (`api/phone_mic.go`). |
-| `internal/vault/` (2027-01-02) | Encrypts secrets kept in the database (AES-256-GCM); the key lives outside it: a per-user file protected by Windows, or `IRMOQ_SECRET_KEY`. |
+| `internal/vault/` (2027-01-02) | Encrypts secrets kept in the database (AES-256-GCM); the key lives outside it: a per-user file protected by Windows, `<name>-service.key` next to the program for a Windows service, or `IRMOQ_SECRET_KEY`. |
 | `storage/callsql/` (2027-01-02) | `irmoq_calls`: journal of phone calls, minutes and cost, shared by both backends. |
 | `cmd/irmoqdemo/` | Small demo binary proving `metadata`+`storage` work end to end. Its `schema/` subfolder doubles as a real, working example of a *user* schema repository — including `schema/AGENTS.md`, the accountant-facing rules template (narrower than this file, no Go). |
 | `cmd/irmoqapi/` | Runs the `api` package's HTTP server against PostgreSQL or a SQLite file (`-schema`, `-backend postgres\|sqlite`, `-db`, `-addr`, `-apply-ddl` flags). |

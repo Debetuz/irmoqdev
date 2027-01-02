@@ -5,6 +5,18 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Windows xizmatiga ötganda telefon roboti paroli qayta kiritilmaydi (O208).** `service install` sirlar kalitini xizmatga ham beradi, `service uninstall`
+  qaytaradi. Ilgari xizmat SIP paroli va SI kalitini oça olmas, robot qönğiroqlarga javob bermay qolardi.
+- **Oçilmay qolgan şifrlaş kaliti özi yangilanadi (O208).** Administrator Windows parolini almaştirsa, kalit fayli oçilmasdi va parolni qayta kiritiş ham yordam
+  bermasdi: `secret.key` faylini qölda öçiriş kerak edi. Endi qayta kiritişning özi yetarli.
+- Oynada sabab töğri yoziladi: sirlar boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan, yoki kalitning özi oçilmagan.
+- Xizmatning `<nom>-service.key` va `<nom>-service.dsn` fayllari (PostgreSQL paroli) konfiguratsiya papkasida turib qolsa ham dastur içiga va konfiguratsiya
+  versiyalariga kirmaydi.
+
 ## 0.71.0 (2027-01-02)
 
 **Yangi**
