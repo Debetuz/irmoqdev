@@ -7724,10 +7724,15 @@ O132-O140.
 - **Qayta işlatilgan raqam tasdiqlanmaydi.** Nusxadan tiklangan baza raqamlarni qaytadan beradi. Uning xabari narigi baza allaqaçon olgan
   raqamda aynan tugasa, javob oddiy «takroriy xabar» ga öxşaydi, aslida esa özgarişlar heç kimga yetmagan. Belgisi: xabar ötkazib
   yuborilgan, biz esa bu raqamlarni ilgari yubormagan edik. Unda `SentUpto` orqaga qaytariladi va `exchange_undelivered` aytiladi.
-  Xabar yölda ekan narigi baza öz xabarini yuborsa, undagi tasdiq ham şu raqamdan oşmaydi (`exNode.SentBefore`): javob hal qiladi.
-  Uçraşuv esa xabardagi raqam böyiça aniqlanadi, aks holda oddiy tahrir ham uçraşuv bölib körinardi. Bitta bazadagi ikki server
-  bir vaqtda sinxronlasa, ikkinçisining xabari birinçisining çegarasini saqlaydi: xabar tuzilgani yetib borgani emas.
-- **Yuboriş ogohlantirişi özgarişlar yetib borganda öçadi.** Narigi bazaning boşqa xabari qabul qilingani uni öçirmaydi.
+  Xabar yölda ekan narigi baza öz xabarini yuborsa, undagi tasdiq ham şu raqamdan oşmaydi (`exSending.Before`): javob hal qiladi.
+  Uçraşuv esa xabardagi raqam böyiça aniqlanadi, aks holda oddiy tahrir ham uçraşuv bölib körinardi.
+- **Tugunga yöldagi sinxronlaş xabari bitta (2027-01-02).** Bitta bazadagi ikki server birga yuborsa, narigi baza ikkinçi xabarni
+  takroriy deb ötkazib yuborar, biz buni qayta işlatilgan raqamdan ajratolmasdik: filialning öşa paytdagi tahriri uçraşuv bölib
+  yöqolardi. Endi xabar belgisi tugunda turadi (`exNode.Sending`), ikkinçi server javobni kutadi, javob va yakunni faqat belgi
+  egasi yozadi. Narxi: server xabar yölda ekan öçib qolsa, keyingi sinxronlaş sörov muddati (5,5 daqiqa) ötgunça kutadi.
+  Rad etilgan: PostgreSQL seans qulfi - ulanişni butun sinxronlaşga band qiladi, ölik ulanişda esa soatlab uşlanib qoladi.
+- **Yuboriş ogohlantirişi özgarişlar yetib borganda öçadi.** Narigi baza yuboriş yiqilgan paytdagi oxirgi raqamgaça olganini
+  tasdiqlaşi kerak (`SendErrorUpto`): uning boşqa xabari ham, undan oldin tuzilgan faylning tasdig'i ham ogohlantirişni öçirmaydi.
 - **Çegarasi:** fayl orqali almaşuv, narigi baza özi boşlagan sinxronlaş va javobi yölda yöqolgan xabar takrorlanganda bu belgi işlamaydi.
   Töliq yeçim - jurnal avlodi (O128).
 - Test: `api/exchange_sync_warn_test.go`.
