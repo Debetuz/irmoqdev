@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/d5/tengo/v2"
-	"github.com/d5/tengo/v2/stdlib"
 	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/formula"
@@ -71,9 +70,15 @@ func stdlibFuncs() map[string]tengo.Object {
 	out := make(map[string]tengo.Object, len(fns))
 	for name, f := range fns {
 		out[name] = &tengo.UserFunction{Name: name, Value: f}
+		if !rowFuncs[name] {
+			out[name] = guarded(out[name])
+		}
 	}
 	return out
 }
+
+// rowFuncs - qatorlarni ögirmay, öz holida aylanadigan funksiyalar: ota havolasi bor daraxt ham mumkin (selfref.go).
+var rowFuncs = map[string]bool{"is_filled": true, "group_sum": true, "sort_by": true, "find_rows": true, "index_by": true, "value_table": true, "calc_formula": true}
 
 // addStdlib — yordamchilarni global qiladi va modullar xaritasini to'ldiradi: `irmoq` (yordamchilar,
 // `decimal`, `reject`, `allocate`), Tengo'ning `text` va `enum` modullari, aniq `json` (sonlar Decimal).
@@ -87,12 +92,12 @@ func addStdlib(s *tengo.Script, mm *tengo.ModuleMap) {
 	for k, v := range fns {
 		attrs[k] = v
 	}
-	attrs["decimal"] = NewDecimalConstructor()
-	attrs["reject"] = newRejectFunction()
-	attrs["allocate"] = NewAllocateFunction()
+	attrs["decimal"] = guarded(NewDecimalConstructor())
+	attrs["reject"] = guarded(newRejectFunction())
+	attrs["allocate"] = guarded(NewAllocateFunction())
 	mm.AddBuiltinModule("irmoq", attrs)
-	mm.AddMap(stdlib.GetModuleMap("text", "enum"))
-	mm.AddBuiltinModule("json", jsonModule())
+	addTengoModules(mm, "text", "enum")
+	mm.AddBuiltinModule("json", guardedAttrs(jsonModule()))
 	mm.AddBuiltinModule(safeModule, safeModuleAttrs)
 }
 
@@ -441,7 +446,11 @@ func fnGroupSum(args ...tengo.Object) (tengo.Object, error) {
 	for i, r := range rows {
 		parts := make([]string, len(keys))
 		for k, name := range keys {
-			parts[k] = keyString(cell(r, name))
+			v := cell(r, name)
+			if err := noSelfRef("group_sum", v); err != nil {
+				return nil, err
+			}
+			parts[k] = keyString(v)
 		}
 		gk := strings.Join(parts, "\x01")
 		g, ok := groups[gk]
@@ -577,6 +586,9 @@ func fnIndexBy(args ...tengo.Object) (tengo.Object, error) {
 		case *tengo.Int:
 			k = fmt.Sprint(t.Value)
 		default:
+			if err := noSelfRef("index_by", v); err != nil {
+				return nil, err
+			}
 			k = v.String()
 		}
 		if _, dup := out[k]; !dup {

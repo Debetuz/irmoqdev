@@ -513,6 +513,19 @@ func TestDebug_CyclicError(t *testing.T) {
 	if _, err := Run(testRegistry(t), src, ScriptContext{Debug: d}); err != nil {
 		t.Fatal(err)
 	}
+	// Ifodada va otladka rejimidagi skriptda `string(...)` ham xato beradi, dastur yopilmaydi (O149).
+	d.on = func(f DebugFrame) {
+		if f.Line == 3 {
+			for _, expr := range []string{"string(m)", `"m: " + m`, `import("json").encode(m)`, "decimal(m)"} {
+				if v, _, err := f.Eval(0, expr); err == nil || !strings.Contains(err.Error(), "özini öz içiga olgan") {
+					t.Errorf("%s: %+v %v", expr, v, err)
+				}
+			}
+		}
+	}
+	if _, err := Run(testRegistry(t), "m := {n: 1}\nm.self = m\nx := string(m)\n", ScriptContext{Debug: d}); err == nil || !strings.Contains(err.Error(), "özini öz içiga olgan") || !strings.Contains(err.Error(), ":3:") {
+		t.Errorf("otladkadagi skript: %v", err)
+	}
 	if !strings.Contains(last, "{e error error: {n: 1, self: {") || !strings.Contains(last, `[error: "yöq", error: <undefined>]`) {
 		t.Errorf("qiymatlar: %s", last)
 	}

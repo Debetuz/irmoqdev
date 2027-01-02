@@ -14,9 +14,15 @@ import (
 
 // NewScript - skriptni platforma yordamchilari (decimal, irmoq/text/json modullari) va sxemaning umumiy
 // modullari (`modules/*.tengo`) bilan tayyorlaydi. Konfiguratsiya testlari (`irmoq test`, B78) shu orqali
-// modul funksiyalarini to'g'ridan-to'g'ri sinaydi.
-func NewScript(reg *metadata.SchemaRegistry, src string) *tengo.Script {
-	return newScript(reg, src).Script
+// modul funksiyalarini to'g'ridan-to'g'ri sinaydi. globals - skript nomlari; ulardagi funksiyalar himoyalangan holda beriladi (selfref.go).
+func NewScript(reg *metadata.SchemaRegistry, src string, globals map[string]tengo.Object) (*tengo.Script, error) {
+	s := newScript(reg, src)
+	for k, v := range globals {
+		if err := s.Add(k, v); err != nil {
+			return nil, err
+		}
+	}
+	return s.Script, nil
 }
 
 // MarkCallLines - `name.x` va `name["x"]` murojaatlarini `marker(<qator>).x` ga aylantiradi: Tengo'da Go funksiyasi

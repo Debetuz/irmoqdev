@@ -7845,3 +7845,17 @@ qatorda bajariladigan ikkitasi (`deleted = 0`, `posted = 1`) esa `likely()` içi
 - **Eski nusxalar.** Papkadagi fayllar keyingi marta almaştirilganda LF böladi. Darhol kerak bölsa: `git ls-files '*.go' | xargs sed -i 's/\r$//'`,
   keyin `git add -u -- '*.go'` (farq çiqmaydi). YAML, Markdown va UI fayllari avvalgidek har kimning öz sozlamasi bilan.
 - Test: `internal/devtools` `TestGitAttributes_GoFilesStayLF`.
+
+## Özini öz içiga olgan qiymat: xato işlatilganda çiqadi (2027-01-02)
+
+- **Savol (O149).** `a.x = a` dan keyin `string(a)`, `copy(a)`, `json.encode(a)` Go stekini töldiradi. Buni `recover` ushlamaydi: dastur
+  yopiladi, serverda hamma foydalanuvçi uziladi. Xato qaçon çiqsin: aylana yasalganda yoki u işlatilganda?
+- **Qaror: işlatilganda.** Daraxtda ota havolasi (`bola.parent = ota`) - odatiy uslub: uni yasaş, öqiş va `find_rows`, `sort_by`,
+  `index_by`, `calc_formula`, `value_table` ga beriş bugun işlaydi va işlayveradi. Faqat ilgari dastur yopiladigan joyda qatorli xato çiqadi.
+- **Qanday.** `guarded` (`businesslogic/selfref.go`) skriptga beriladigan har Go funksiyasini örab, argumentlarini oldindan tekşiradi.
+  Skript nomlari `(*script).Add` orqali qöşiladi, şuning uçun yangi funksiya özi himoyalanadi. `string`, `copy`, `format` va
+  `"matn" + x` matnda almaştiriladi (`rewriteSafe`).
+- **Yopilmagan ikki joy.** `s + a` (çap tomon matn ekani yozuvdan körinmasa) va xarita kaliti `m[a]`. Buning uçun har qöşiş va har indeksni
+  örab çiqiş kerak: 100 ming amalda indeks 11 -> 30 ms, kasr qöşiş 48 -> 89 ms, butun son qöşiş 15 -> 25 ms. Bahosi: şu ikki yozuvda
+  aylana qiymat hali ham dasturni yopadi.
+- Test: `TestScript_SelfReference*`, `TestRun_SelfReference`, `TestDebug_CyclicError`.

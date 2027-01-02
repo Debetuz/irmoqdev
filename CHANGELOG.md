@@ -62,14 +62,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Telegram bot bir xabarni ikki marta işlamaydi (O170).** Baza bir lahza javob bermasa yoki dastur öşa payt yopilsa, mijozning oxirgi xabari
   (masalan buyurtmasi) qayta işlaniş mumkin edi. Endi bot saqlanguniça kutadi va sababini jurnalga yozadi. Bir martalik boğlaş kodi öçmasa, chat
   boğlanmaydi va mijozga qayta uriniş aytiladi
-- **Xaridor yoki tovar böyiça ajratilgan röyxat katta bazada tez (O171).** Hujjatning `indexes:` bölimi endi sanani (`[customer, date]`) va   jadval
-  qismi maydonini (`[rows.item]`) ham qabul qiladi. Savdo'da sotuv, buyurtma, qaytariş, kirim va tölovlar kontragent böyiça indekslangan:   57 000
+- **Xaridor yoki tovar böyiça ajratilgan röyxat katta bazada tez (O171).** Hujjatning `indexes:` bölimi endi sanani (`[customer, date]`) va jadval
+  qismi maydonini (`[rows.item]`) ham qabul qiladi. Savdo'da sotuv, buyurtma, qaytariş, kirim va tölovlar kontragent böyiça indekslangan: 57 000
   sotuvda xaridor böyiça röyxat 18,5 ms örniga 2,1 ms, sanagiçlari 45 ms örniga 1,1 ms.
-- **Katta SQLite bazasida hujjatlar röyxati darhol oçiladi (O172).** Röyxatning birinçi sahifasi uçun baza hamma hujjatni öqib saralardi:   57 000
+- **Katta SQLite bazasida hujjatlar röyxati darhol oçiladi (O172).** Röyxatning birinçi sahifasi uçun baza hamma hujjatni öqib saralardi: 57 000
   sotuvda 128 ms. Endi sana indeksi işlaydi - 2 ms.
 - Hujjatlar röyxati tepasidagi sanagiçlar bitta sörovda hisoblanadi: 57 000 sotuvda 44 ms örniga 18 ms (O173).
 - **Skript xabarlari tugmalarni yopmaydi (O174).** Ogohlantiriş ekran burçagida qalqib, amallar paneli va summa ustunini tösardi, bir xil gap ikki
-  marta   çiqardi va boşqa hujjatga ötilganda ham turardi. Endi xabar sahifa pastida öz joyida turadi, takrorlanmaydi va hujjatdan çiqilganda
+  marta çiqardi va boşqa hujjatga ötilganda ham turardi. Endi xabar sahifa pastida öz joyida turadi, takrorlanmaydi va hujjatdan çiqilganda
   yopiladi.
 - **Yangi bazada boş sahifa birinçi qadamlarni körsatadi (O175).** Savdo'da: soliq rejimi, ombor, tovarlar, boşlanğiç qoldiq va parolli foydalanuvçi.
   Bajarilgan qadam belgilanadi, hammasi bajarilgaç röyxat yöqoladi; u faqat administratorga körinadi va yaşirsa böladi. Oldin soliq rejimisiz kirim va
@@ -118,6 +118,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `{"Value":"500"}` qilib buzardi. Endi ikkalasida lug'at va röyxat - JSON, summa va miqdor - matn; JSON bölmaydigan qiymat xato beradi.
 - **Havola maydonidan Tab bir bosişda ötadi (O200).** Mijoz yoki tovar maydonining röyxati oçiq turganda Tab bosilsa, kursor yöqolib, keyingi
   maydonga ötiş uçun yana bir marta bosiş kerak edi.
+- **Özini öz içiga olgan qiymat dasturni yopmaydi (O149).** Skriptda `a.x = a` kabi qiymatni matnga ögirsangiz, nusxalasangiz, JSON'ga yozsangiz yoki
+  platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
+  havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
+  ikki yozuv: `s + a` (`s` - matnli özgaruvçi) va xarita kaliti `m[a]`.
 
 ## 0.70.0 (2027-01-02)
 
