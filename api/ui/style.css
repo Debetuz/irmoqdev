@@ -1573,3 +1573,23 @@ table.report th.th-group { text-align: center; border-bottom: 1px solid var(--bo
 /* Hujjat formasi bloklari orasi (2026-12-28): standart 6 px, form.gap yoki ui.form_gap bilan özgaradi */
 .doc-form.doc-form > .card, .doc-form.doc-form > .alert, .doc-form.doc-form > .page-head, .doc-form.doc-form .doc-main > .card,
 .doc-form.doc-form .form-page > .card:not(.sec-in-tab) { margin-bottom: var(--form-gap, 6px); }
+
+/* Qog'oz yorug' (O177): bosma şakl varag'i ekranda ham, qog'ozga yoki PDF'ga çiqariladigan har sahifa ham mavzuga qaramaydi -
+   aks holda qorong'i mavzuda qora fonda qora yoki oq qog'ozda oq matn çiqadi. Ikkala röyxat bir xil (urg'u rangidan taşqari). */
+.print-page {
+  --bg: #ffffff; --panel: #ffffff; --surface: #ffffff; --text: #000000; --muted: #4b5563; --border: #c4cad3; --hover: #f1f3f6;
+  --accent: #1d4ed8; --accent-soft: #eef2ff; --danger: #b91c1c; --row-sel: #f1f3f6;
+  --ok-bg: #dcfce7; --ok-text: #166534; --draft-bg: #f1f5f9; --err-bg: #fee2e2; --err-text: #991b1b;
+  --info-bg: #e0e7ff; --info-text: #3730a3; --warn-bg: #fff3cd; --warn-text: #664d03;
+  color-scheme: light;
+}
+@media print {
+  :root {
+    --bg: #ffffff !important; --panel: #ffffff !important; --surface: #ffffff !important; --text: #000000 !important; --muted: #4b5563 !important; --border: #c4cad3 !important; --hover: #f1f3f6 !important;
+    --danger: #b91c1c !important; --row-sel: #f1f3f6 !important;
+    --ok-bg: #dcfce7 !important; --ok-text: #166534 !important; --draft-bg: #f1f5f9 !important; --err-bg: #fee2e2 !important; --err-text: #991b1b !important;
+    --info-bg: #e0e7ff !important; --info-text: #3730a3 !important; --warn-bg: #fff3cd !important; --warn-text: #664d03 !important;
+    color-scheme: light !important;
+  }
+  :root[data-theme="dark"] { --accent: #1d4ed8 !important; --accent-soft: #eef2ff !important; } /* yorug' mavzuda sxema rangi qoladi */
+}

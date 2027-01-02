@@ -77,6 +77,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Hujjatlar röyxatida summa kiçik ekranda ham körinadi (O176).** Sahifadagi hamma qatorda böş ixtiyoriy ustunlar (Savdo'da şartnoma, buyurtma) endi
   joy olmaydi, hujjat summasi esa ular oldida turadi. Ilgari 1366 pikselli ekranda summani köriş uçun jadvalni yonga suriş kerak edi. Ustunlarni
   özingiz sozlagan bölsangiz, hammasi siz tanlagandek qoladi; "Röyxat sozlamasi" oynasida böş ustun yonida şunday deb yoziladi.
+- **Qorong'i mavzuda bosma şakl öqiladi (O177).** Jadval sarlavhasi va jami qatori qora fonda qora edi, hisobot esa qog'ozga oq matn bilan çiqardi.
+  Endi bosma varaq ham, çop etiladigan har sahifa ham yorug' ranglarda; Windows qorong'i rejimda bölsa ham.
 
 ## 0.70.0 (2027-01-02)
 
