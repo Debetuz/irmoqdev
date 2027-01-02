@@ -555,6 +555,7 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   `TestHTTPClient_BodyJSON`.
 - [x] O200 (2027-01-02). Havola maydonining röyxati oçiq payt Tab bosilsa, fokus röyxat içidagi «Hammasini körsatiş» ga tuşar, röyxat yopilgaç yöqolardi:
   keyingi maydonga Tab ikki marta bosilardi. Endi bu tugmalar Tab tartibida yöq. Test: `TestUI_RefListTab`.
+- [x] O201 (2027-01-02). Muhim. `[Opus 5.6, high]` 0.70.0 dasturga yangilaş fayli oynadan yuklanmaydi (413), O137 çegarasi: `bodyLimitFor` (`api/bodylimit.go`).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

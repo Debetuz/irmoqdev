@@ -172,6 +172,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
   havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
   ikki yozuv: `s + a` (`s` - matnli özgaruvçi) va xarita kaliti `m[a]`.
+- **Yangilaş fayli dastur oynasidan yana yuklanadi (O201).** 0.70.0 da «Файлдан ўрнатиш» 413 xatosi bilan tugardi: 16 MB li umumiy çegara dastur
+  fayliga ham tuşgan edi. Endi çegara ilgarigidek 512 MB. 0.70.0 ning özida bu tugma işlamaydi, undan çiqiş uçun dastur faylini qölda almaştiring yoki
+  `Dastur.exe -update <yangi.exe>` dan foydalaning.
 
 ## 0.70.0 (2027-01-02)
 
