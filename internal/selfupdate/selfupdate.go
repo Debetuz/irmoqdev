@@ -24,6 +24,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -285,14 +286,14 @@ func Swap(exe string) error {
 	if _, err := os.Stat(exe + ".new"); err != nil {
 		return errors.New("tayyorlangan yangi fayl yo'q")
 	}
-	if err := os.Remove(old); err != nil && !os.IsNotExist(err) {
+	if err := patient(func() error { return os.Remove(old) }); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("eski nusxa (%s) o'chirilmadi: %w", filepath.Base(old), err)
 	}
-	if err := os.Rename(exe, old); err != nil {
+	if err := rename(exe, old); err != nil {
 		return fmt.Errorf("joriy dasturni chetga surib bo'lmadi: %w", err)
 	}
-	if err := os.Rename(exe+".new", exe); err != nil {
-		_ = os.Rename(old, exe)
+	if err := rename(exe+".new", exe); err != nil {
+		_ = rename(old, exe)
 		return fmt.Errorf("yangi faylni joyiga qo'yib bo'lmadi: %w", err)
 	}
 	return nil
@@ -304,10 +305,21 @@ func Rollback(exe string) error {
 		return errors.New("eski nusxa yo'q")
 	}
 	_ = os.Remove(exe + ".failed")
-	if err := os.Rename(exe, exe+".failed"); err != nil && !os.IsNotExist(err) {
+	if err := rename(exe, exe+".failed"); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return os.Rename(exe+".old", exe)
+	return rename(exe+".old", exe)
+}
+
+func rename(from, to string) error { return patient(func() error { return os.Rename(from, to) }) }
+
+// patient - 5 soniyagaça qayta urinadi: antivirus hozir yozilgan .exe ni tekşirayotgan payt Windows uni almaştirişga bermaydi.
+func patient(do func() error) (err error) {
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if err = do(); err == nil || os.IsNotExist(err) || runtime.GOOS != "windows" || time.Now().After(end) {
+			return err
+		}
+	}
 }
 
 func copyFile(src, dst string) error {
