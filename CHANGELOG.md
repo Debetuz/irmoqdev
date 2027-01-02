@@ -49,6 +49,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   mumkin, `service install` esa kalit borligini körib, ruxsatga tegmasdi. Endi fayl baribir yopiladi, yopilmasa örnatiş xato beradi.
 - **Köp tilli `reject` xato joyini buzmaydi (O223).** Xabar qisqa bölib, xato satrining boşqa joyiga ham tuşib qolsa (masalan `main`), tarjima skript
   nomini ham almaştirib yuborardi.
+- **`service uninstall` oçilmaydigan kalitni öçirib yubormaydi (O223).** Papka boşqa kompyuterdan köçirilgan bölsa, xizmat kaliti faylida u yerda
+  kerak bölgan qator qolgan bölişi mumkin. Endi bunday fayl joyida qoladi va bu ekranda aytiladi.
 - **Oçilmay qolgan şifrlaş kaliti özi yangilanadi (O208).** Administrator Windows parolini almaştirsa, kalit fayli oçilmasdi va parolni qayta kiritiş ham yordam
   bermasdi: `secret.key` faylini qölda öçiriş kerak edi. Endi qayta kiritişning özi yetarli.
 - Oynada sabab töğri yoziladi: sirlar boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan, yoki kalitning özi oçilmagan.

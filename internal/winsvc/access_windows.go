@@ -116,17 +116,25 @@ func giveKey(in Installation, accounts []*windows.SID) {
 	}
 }
 
-// takeKey - giveKey ning teskarisi: xizmatda kiritilgan sirlar dastur oddiy oçilganda ham işlasin. Kalit ötmagunça fayl öçirilmaydi.
+// takeKey - giveKey ning teskarisi: xizmatda kiritilgan sirlar dastur oddiy oçilganda ham işlasin. Kalit ötmagunça fayl öçirilmaydi:
+// undagi bitta kalit bu yerda oçilmasa ham (papka boşqa kompyuterdan köçirilgan) fayl qoladi, asl kompyuterda u kerak bölişi mumkin.
 func takeKey(exe, name string) {
 	file := keyFile(exe, name)
 	user, err := vault.DefaultFile()
 	if err == nil {
 		_, err = vault.Share(vault.File{Path: file}, vault.File{Path: user})
 	}
+	locked := false
 	if err == nil {
-		if err = os.Remove(file); errors.Is(err, fs.ErrNotExist) {
+		if locked, err = vault.Locked(file); err == nil && !locked {
+			err = os.Remove(file)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
 			err = nil
 		}
+	}
+	if locked {
+		fmt.Printf("DIQQAT: faylda şu kompyuterda oçilmaydigan kalit bor, u öçirilmadi: %s\n", file)
 	}
 	if err != nil {
 		fmt.Printf("DIQQAT: xizmatning sirlar kaliti qaytmadi (%s): %v\n", file, err)

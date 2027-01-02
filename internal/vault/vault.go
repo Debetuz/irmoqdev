@@ -205,6 +205,34 @@ func retry(do func() error) (err error) {
 	return err
 }
 
+func openLine(line string) ([]byte, error) {
+	k, err := base64.StdEncoding.DecodeString(line)
+	if err == nil {
+		k, err = unprotect(k)
+	}
+	if err == nil && len(k) != 32 {
+		err = errors.New("kalit uzunligi notöğri")
+	}
+	return k, err
+}
+
+// Locked - faylda şu yerda oçilmaydigan kalit bor: boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan. Share uni köçirmaydi.
+func Locked(file string) (bool, error) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return false, err
+	}
+	for line := range strings.Lines(string(b)) {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		if _, err := openLine(line); err != nil {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // parse - oçilgan kalitlar; oçilmagan qatorlar taşlab ketiladi, bittasi ham oçilmasa err - sababi.
 func parse(b []byte) (keys [][]byte, err error) {
 	err = fmt.Errorf("%w: fayl böş", ErrUnreadable)
@@ -212,13 +240,7 @@ func parse(b []byte) (keys [][]byte, err error) {
 		if line = strings.TrimSpace(line); line == "" {
 			continue
 		}
-		k, e := base64.StdEncoding.DecodeString(line)
-		if e == nil {
-			k, e = unprotect(k)
-		}
-		if e == nil && len(k) != 32 {
-			e = errors.New("kalit uzunligi notöğri")
-		}
+		k, e := openLine(line)
 		if e != nil {
 			err = fmt.Errorf("%w: %v", ErrUnreadable, e)
 			continue

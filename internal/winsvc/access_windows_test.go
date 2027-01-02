@@ -159,6 +159,22 @@ func TestServiceKey(t *testing.T) {
 	if b, err := os.ReadFile(file); err != nil || string(b) != "oçilmaydigan" {
 		t.Errorf("%q %v", b, err)
 	}
+	// Yonida oçiladigani ham bor: u foydalanuvçiga qaytadi, oçilmaydigani esa fayl bilan birga yöqolmaydi.
+	giveKey(in, accounts)
+	if svc, err = vault.Open(file); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AppData", t.TempDir())
+	takeKey(in.Exe, in.Name)
+	if b, err := os.ReadFile(file); err != nil || !strings.HasPrefix(string(b), "oçilmaydigan\n") {
+		t.Errorf("oçilmaydigan kalit yöqoldi: %q %v", b, err)
+	}
+	if user, err = vault.Open(""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := user.Unseal("x", svc.Seal("x", "sir")); got != "sir" || err != nil {
+		t.Errorf("%q %v", got, err)
+	}
 }
 
 func TestInstalledArgs(t *testing.T) {
