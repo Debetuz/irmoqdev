@@ -103,6 +103,7 @@ func TestUI_HalfTypedDate(t *testing.T) {
 	p.click("saqlaş", byText("main button", `t("common.save")`))
 	p.until("maʼlumotnoma: fokus çala maydonda", `document.activeElement === `+born)
 	count("/catalogs/People", 0)
+	p.discard()
 
 	// Hisobot parametri.
 	p.open("/#/report/Visits")

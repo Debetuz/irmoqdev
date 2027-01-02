@@ -96,6 +96,7 @@ func TestUI_FormMarkStale(t *testing.T) {
 
 	// Sekin javob: forma yopilib boşqasi oçilgan.
 	other := a.receiptID(r, "7", false)
+	p.discard()
 	p.open("/#/document/Receipt/" + other)
 	p.until("forma 2", `!!(`+mark+`) && `+holdJS)
 	p.until("sekin", `(__hold("api", ([m, u]) => m === "POST" && u.endsWith("/deletion-mark")), true)`)

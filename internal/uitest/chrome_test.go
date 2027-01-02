@@ -542,6 +542,12 @@ func (p *page) open(path string) {
 	p.until(path+" yuklandi", "location.href !== 'about:blank' && document.readyState === 'complete'")
 }
 
+// discard - formada yozilgani ataylab taşlab ketiladi: busiz sahifadan çiqiş (open) saqlanmagan özgariş uçun töxtatiladi.
+func (p *page) discard() {
+	p.t.Helper()
+	p.until("yozilgani taşlandi", `(dirtyGuard = null, true)`)
+}
+
 func (p *page) mouse(kind string, x, y float64) {
 	p.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), waitFor)
