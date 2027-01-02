@@ -9,6 +9,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **`format("%.*f", -1, decimal(...))` manfiy aniqlikda xato beradi (O62).** Ilgari natija jim nötöğri çiqardi (masalan `2` örniga xatosiz).
 - **Skript xatosidagi ustun raqami asl matnga qaytariladi (O158).** `rewriteSafe` himoya qöşganda (`string`, `format`, `copy`,
   `int`, `/`, `%`, `==`, `"matn" + x`) xato xabaridagi ustun surilardi: `v := [string(1), decimal("x")]` da 18 örniga 36 çiqardi.
   Endi qöşilgan joylar röyxati böyiça ustun asl matnga qaytariladi. Modul içidagi xatolar ham tuzatiladi.

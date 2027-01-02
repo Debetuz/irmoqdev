@@ -85,6 +85,16 @@ func TestScript_IntAndFormatDecimal(t *testing.T) {
 			t.Errorf("%s: %v, kutilgan xato (%s)", expr, err, bad)
 		}
 	}
+	// O62: manfiy aniqlik xato.
+	for _, expr := range []string{
+		`format("%.*f", -1, decimal("1.5"))`,
+		`format("%.*f", -5, decimal("1.5"))`,
+	} {
+		_, err := safeRun(&metadata.SchemaRegistry{}, expr)
+		if err == nil || !strings.Contains(err.Error(), "manfiy") {
+			t.Errorf("%s: manfiy aniqlik xatosi kutilgan: %v", expr, err)
+		}
+	}
 	// Skriptning öz `format` va `int` nomlari almaştirilmaydi.
 	if _, err := safeRun(&metadata.SchemaRegistry{}, "f := func(int) {\n\tformat := func(x) { return \"meniki \" + x }\n\treturn format(int(\"a\"))\n}\nreject(f(func(x) { return x }))"); err == nil || !strings.Contains(err.Error(), "meniki a") {
 		t.Errorf("öz funksiyasi: %v", err)

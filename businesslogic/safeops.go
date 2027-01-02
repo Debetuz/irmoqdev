@@ -273,7 +273,8 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 			i++
 		}
 		fl := f[flags:i]
-		over := "" // çegaradan oşgan kenglik yoki aniqlik
+		over := ""   // çegaradan oşgan kenglik yoki aniqlik
+		negPrec := 0 // manfiy aniqlik (argument orqali)
 		num := func() (int, bool) {
 			if i < len(f) && f[i] == '*' { // kenglik/aniqlik argumentdan
 				i++
@@ -308,6 +309,8 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 			i++
 			if p, ok := num(); ok && p >= 0 {
 				prec = p
+			} else if ok && p < 0 {
+				negPrec = p
 			} else {
 				prec = 0
 			}
@@ -334,6 +337,9 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 		}
 		if over != "" && strings.IndexByte("fFd", verb) >= 0 {
 			return "", nil, fmt.Errorf("format: decimal uçun kenglik va aniqlik %d dan oşmaydi: %s", formatMax, over)
+		}
+		if negPrec != 0 && strings.IndexByte("fFd", verb) >= 0 {
+			return "", nil, fmt.Errorf("format: aniqlik manfiy bölmaydi: %d", negPrec)
 		}
 		var s string
 		switch verb {
