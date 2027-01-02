@@ -100,7 +100,8 @@ yöli yoki `format: image` maydoni örinbosari (`"{const.logo}"`); `text` bilan 
 `processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`. Taşqi tizimga yozadigan sörov (`http.post`, `http.call` POST) faqat `write` da
 mumkin va foydalanuvçi tasdiqlagandan keyin yuboriladi. Baʼzi tizimlarda `GET` ham özgartiradi (`/pay?sum=100`): bunday
 manzilga `app.yaml` da `http_endpoints: [{name: bank_pay, changes_data: true}]` (0.73) yoziladi, unda har qanday sörov şu qoidaga tuşadi.
-Öqiş uçun öşa manzilning özini boşqa nom bilan, belgisiz eʼlon qiling.
+Öqiş uçun öşa manzilning özini boşqa nom bilan, belgisiz eʼlon qiling. Tasdiq kartoçkasida yöl `?` dan keyingi qismi bilan körinadi: kalitni yölga emas,
+manzil sozlamasiga yozing.
 
 ## Hisoblar rejasi
 

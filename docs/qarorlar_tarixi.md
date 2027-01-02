@@ -8099,4 +8099,7 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
   bölişi mumkin. Yöl böyiça naqş (`/pay*`) xizmat yölini özgartirsa jim işlamay qolardi.
 - **Faqat SI asbobi çeklanadi.** Odam işga tuşirgan işlov, reglament işi va Telegram işlovçisi avvalgidek yuboradi: ular amalni özi tanlagan.
 - **Dataset rad etiladi** (sxema xatosi): u jadval böyiça özi qayta öqiydi, har yangilaniş taşqi tizimni özgartirardi.
+- **Tasdiqda sörov qatori ham körinadi va solişturiladi.** Boşqa manzillarda u yaşirin (O143: kalit bölişi mumkin), bu yerda esa maʼlumotning özi şunda:
+  usiz foydalanuvçi summani körmay tasdiqlardi, tasdiqdan keyin özgargani ham bilinmasdi. Kalit manzil sozlamasida turadi, yölga yozilmaydi. Yölda har safar
+  özgaradigan qiymat (vaqt, tasodifiy raqam) bölsa, tasdiqlangan sörov ham rad etiladi: bunday qiymat sarlavhada yuboriladi.
 - Çegarasi: `http.get` / `http.post` töğridan-töğri manzil bilan çaqiriladi, unga belgi qöyib bölmaydi. Bunday xizmat uçun nomli manzil işlatiladi.

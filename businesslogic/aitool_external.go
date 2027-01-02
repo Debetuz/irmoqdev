@@ -12,7 +12,8 @@ import (
 
 // ExternalRequestError - amal hali tasdiqlanmagan (ProcessorContext.Preparing), skript esa taşqi tizimga özgartiradigan sörov yubormoqçi
 // edi. Sörov ketmagan, skript şu joyda töxtagan. Request - "POST <manzil nomi> <yöl>": foydalanuvçiga körsatiladi, sörov qatori yöq
-// (unda kalit bölişi mumkin). Target - yölsiz, SI xizmatiga şu aytiladi: yölda mijoz belgisi yoki kalit bölişi mumkin.
+// (unda kalit bölişi mumkin). `changes_data` manzilida esa maʼlumotning özi sörov qatorida (`/pay?sum=100`): u töliq turadi.
+// Target - yölsiz, SI xizmatiga şu aytiladi: yölda mijoz belgisi yoki kalit bölişi mumkin.
 type ExternalRequestError struct{ Target, Request string }
 
 func (e *ExternalRequestError) Error() string {
@@ -30,7 +31,9 @@ func (g *externalGate) check(method, target, path string, changes bool) error {
 	if method == http.MethodGet && !changes {
 		return nil
 	}
-	path, _, _ = strings.Cut(path, "?")
+	if !changes {
+		path, _, _ = strings.Cut(path, "?")
+	}
 	req := &ExternalRequestError{Target: method + " " + target, Request: strings.TrimSpace(method + " " + target + " " + path)}
 	if g.preparing {
 		return req

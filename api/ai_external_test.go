@@ -26,7 +26,7 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	ext := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
-		got = append(got, r.Method+" "+r.URL.Path+" "+string(b))
+		got = append(got, r.Method+" "+r.URL.RequestURI()+" "+string(b))
 		mu.Unlock()
 		_, _ = w.Write([]byte(`{"rate":"` + rate.Load().(string) + `"}`))
 	}))
@@ -53,6 +53,7 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 		"processors/order.yaml":    proc("Order", "write", "", "http.call(\"bank\", \"PUT\", \"/order/\" + http.call(\"bank\", \"GET\", \"/rate\").json.rate)\nhttp.call(\"bank\", \"POST\", \"/done\")"),
 		"processors/legacyr.yaml":  proc("LegacyR", "read", "", "log(http.call(\"LEGACY\", \"GET\", \"/pay?sum=1\").status)"),
 		"processors/legacyw.yaml":  proc("LegacyW", "write", "", "http.call(\"legacy\", \"GET\", \"/pay?sum=1\")"),
+		"processors/transfer.yaml": proc("Transfer", "write", "", "http.call(\"legacy\", \"GET\", \"/pay?sum=\" + http.call(\"bank\", \"GET\", \"/rate\").json.rate)"),
 		"processors/nowhere.yaml":  proc("Nowhere", "write", "", "http.call(\"soliq\", \"POST\", \"/x\")"),
 		"processors/letters.yaml":  proc("Letters", "read", "", "mail.receive(\"ORDERS\", {mark_seen: true})"),
 		"processors/inbox.yaml":    proc("Inbox", "read", "", "mail.receive(\"ORDERS\")"),
@@ -102,7 +103,7 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 		t.Fatalf("amal: %v %s", acts, text)
 	}
 	confirm(acts[0])
-	if s := sent(); s != `GET /rate ; POST /pay {"rate":"12700","to":"Karimov"}` {
+	if s := sent(); s != `GET /rate ; POST /pay?key=1 {"rate":"12700","to":"Karimov"}` {
 		t.Errorf("tasdiqdan keyin: %q", s)
 	}
 	if _, list := doJSONArray(t, http.MethodGet, base+"/catalogs/Clients", nil); len(list) != 1 {
@@ -157,15 +158,28 @@ func TestSQLite_AIToolNoExternalBeforeConfirm(t *testing.T) {
 	if text, acts = tool("LegacyR"); len(acts) != 0 || sent() != "" || !strings.Contains(text, "mode: read") || strings.Contains(text, "/pay") {
 		t.Errorf("özgartiradigan manzil, read: %s %v", text, acts)
 	}
-	if text, acts = tool("LegacyW"); len(acts) != 1 || sent() != "" || acts[0].(map[string]any)["summary"] != "GET legacy /pay" || strings.Contains(text, "sum=") {
+	if text, acts = tool("LegacyW"); len(acts) != 1 || sent() != "" || acts[0].(map[string]any)["summary"] != "GET legacy /pay?sum=1" || strings.Contains(text, "sum=") {
 		t.Fatalf("özgartiradigan manzil, write: %s %v", text, acts)
 	}
 	confirm(acts[0])
-	if s := sent(); s != "GET /pay " {
+	if s := sent(); s != "GET /pay?sum=1 " {
 		t.Errorf("özgartiradigan manzil, tasdiqdan keyin: %q", s)
 	}
-	if resp, b := doJSON(t, http.MethodPost, base+"/processors/LegacyR/run", map[string]any{"params": map[string]any{"title": "x"}}); resp.StatusCode != http.StatusOK || sent() != "GET /pay " {
+	if resp, b := doJSON(t, http.MethodPost, base+"/processors/LegacyR/run", map[string]any{"params": map[string]any{"title": "x"}}); resp.StatusCode != http.StatusOK || sent() != "GET /pay?sum=1 " {
 		t.Errorf("qölda işga tuşiriş: %d %v", resp.StatusCode, b)
+	}
+	// Bunday manzilda maʼlumot sörov qatorida: foydalanuvçi uni köradi, tasdiqdan keyin özgarsa heç narsa ketmaydi.
+	rate.Store("100")
+	if text, acts = tool("Transfer"); len(acts) != 1 || acts[0].(map[string]any)["summary"] != "GET legacy /pay?sum=100" || strings.Contains(text, "sum=") {
+		t.Fatalf("tölov summasi: %s %v", text, acts)
+	}
+	rate.Store("999999")
+	sent()
+	if _, b := doJSON(t, http.MethodPost, base+"/ai/actions/"+acts[0].(map[string]any)["id"].(string)+"/confirm", nil); b["status"] != "failed" || !strings.Contains(fmt.Sprint(b["error"]), "sum=999999") {
+		t.Errorf("summa özgargan: %v", b)
+	}
+	if s := sent(); s != "GET /rate " {
+		t.Errorf("tasdiqlanmagan summa ketdi: %q", s)
 	}
 	// Sozlanmagan manzil tasdiqqa taklif qilinmaydi.
 	if text, acts = tool("Nowhere"); len(acts) != 0 || !strings.Contains(text, "sozlanmagan") {
