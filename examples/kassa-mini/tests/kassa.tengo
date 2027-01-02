@@ -1,5 +1,6 @@
 // Kassa paketi (packages/kassa) sinov provayderi bilan: chek, to'lov tekshiruvi, qaytarish, smena yopish.
 // Ishga tushirish: irmoq test -schema examples/kassa-mini
+lang("uz-Latn")
 wh := catalogs.Warehouses.create({title: "Do'kon"})
 tea := catalogs.Items.create({title: "Choy", ikpu: "02001001001000000", package_code: "1209885", vat_rate: "12", price: "12000"})
 cup := catalogs.Items.create({title: "Piyola", ikpu: "02001001002000000", package_code: "1209886", vat_rate: "12", price: "5000"})
@@ -42,7 +43,7 @@ assert.equal(documents.PosReturn.get(ret).header.fiscal_sign[:7], "TEST-R-", "qa
 assert.equal(registers.PosCash.balance({terminal: t}).amount, "8000", "kassadan 12000 chiqdi")
 assert.equal(registers.PosReturnable.balance({receipt: r, item: tea}).quantity, "1", "qaytarish mumkin: 1 choy")
 over := documents.PosReturn.create({receipt: r, terminal: t, cash: "24000", card: "0"}, {rows: [{item: tea, quantity: "2", price: "12000"}]})
-assert.fails(fiscalize("PosReturn", over), "ko'p", "chekdagidan ko'p qaytarib bo'lmaydi")
+assert.fails(fiscalize("PosReturn", over), "köp", "chekdagidan ko'p qaytarib bo'lmaydi")
 
 // 5. Smena yopish: inkassatsiya kassadagidan ko'p bo'lmaydi.
 z1 := documents.ShiftClose.create({terminal: t, amount: "9000"}, {})
