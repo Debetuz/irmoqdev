@@ -15,11 +15,14 @@ What changed in each version, in plain language. Download: [Releases](https://gi
 
 This version has no new features, only fixes
 
-- A new computer can now connect with a code to a base that has been in use and updated. The exchange used to be refused because of an empty text field added in a later version
+- A computer connected with a code can now save documents. Its numbers used to clash with the server's, so even the first sale failed. Numbers now look like SOT-K1-2027-000001. Reconnect computers linked on 0.74.0 or 0.74.1
+- Connecting a new computer to a base that has long been in use is no longer refused
 - If you changed only formatted text or a picture in a document and leave without saving, the program now warns you. These changes used to be lost silently
 - Giving the document's Files section its own name no longer hides the file list
 - When a site or bot calls an HTTP service with different parameters, it no longer gets the reply of an older request
 - Gemini usage is shown in full: the model's thinking tokens are counted too
+
+Note: the ready-made Savdo has no exchange plan yet; you add one in the Configurator.
 
 Back up your database before updating.
 

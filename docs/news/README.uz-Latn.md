@@ -15,11 +15,14 @@ Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://gith
 
 Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
 
-- Ançadan beri işlab turgan, yangilangan bazaga yangi kompyuter kod bilan ulanadi. Oldin keyingi versiyada qöşilgan böş matn maydoni tufayli almaşuv rad etilardi
+- Kod bilan ulangan kompyuterda hujjat yozsa böladi. Oldin serverdagi raqam bilan töqnaşib, birinçi sotuv ham saqlanmasdi. Endi raqam SOT-K1-2027-000001 körinişida. 0.74.0 yoki 0.74.1 da ulangan kompyuterni qayta ulang
+- Ançadan beri işlab turgan bazaga yangi kompyuter ulanganda almaşuv rad etilmaydi
 - Hujjatda faqat formatlangan matn yoki rasm özgartirilib, saqlamay çiqilsa, dastur endi ogohlantiradi. Oldin ular savolsiz yöqolardi
 - Hujjatdagi «Fayllar» bölimiga öz nomi berilsa, fayllar röyxati yöqolmaydi
 - Sayt yoki bot HTTP servisga boşqa parametr bilan sörov yuborsa, eski sörovning javobi qaytmaydi
 - Gemini sarfi töliq körsatiladi: modelning öylaş tokenlari ham hisobga kiradi
+
+Eslatma: tayyor Savdo'da almaşuv rejasi hali yöq, uni Konfiguratorda qöşasiz.
 
 Yangilaşdan oldin bazadan nusxa oling.
 
