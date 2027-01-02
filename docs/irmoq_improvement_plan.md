@@ -588,8 +588,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
     `docs/savdo_telefon_roboti.md`, qaror va sabablar `docs/qarorlar_tarixi.md`, qoida AGENTS 89. Testlar: `TestPhone*`, `TestSavdoPhone_*`,
     `internal/sip`, `internal/vault`, `TestUI_Phone*`.
   - Qolgani (band şular uçun oçiq): (a) haqiqiy SIP operatorda bir neça kun sinov - hamma test soxta operatorda; (b) yangi kod bilan haqiqiy
-    Gemini da özbekça va rusça suhbat (mikrofon oynasi); (c) `zaxira-wal` şoxçasi qöşilgaç, `irmoq_calls` `transfer/runtime.go` da köçiriladigan,
-    `irmoq_phone_lease` esa `notCopied` röyxatiga yozilsin (AGENTS 88), aks holda jurnal PostgreSQL'ga köçişda yöqoladi; (d) telefon roboti
+    Gemini da özbekça va rusça suhbat (mikrofon oynasi); (c) bajarildi (2027-01-02): qönğiroqlar jurnali PostgreSQL'ga köçadi, liniya ijarasi
+    köçmaydi (`transfer/runtime.go`, `TestTransfer_RuntimeTables`); (d) telefon roboti
     çiqadigan relizda (0.70.0 usiz çiqdi) `configs/savdo/app.yaml` da `min_platform` kötariladi.
 - [ ] O154. Örtaça. `[Opus 5.6, high]` Telegram tokeni, poçta paroli, almaşuv va SI kalitlari bazada oçiq matnda turadi: baza nusxasini olgan odam
   ularni öqiydi. Telefon roboti sirlari kabi `internal/vault` orqali şifrlansin. Eski oçiq qiymat birinçi saqlaşda yoki işga tuşişda şifrlanadi,

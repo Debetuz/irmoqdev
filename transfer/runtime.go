@@ -25,6 +25,7 @@ import (
 var notCopied = map[string]string{
 	"irmoq_schema_fields": "nişonda joriy sxemadan yoziladi",
 	"irmoq_meta":          "bitta faylli dasturning öz belgisi, PostgreSQL'da işlatilmaydi",
+	"irmoq_phone_lease":   "telefon liniyasining bir daqiqalik ijarasi, yangi server uni özi oladi",
 }
 
 // copiedByEngine - SQLiteToPostgres'da storage usullari bilan köçiriladiganlari.
@@ -55,6 +56,10 @@ var rawTables = []rawTable{
 			_, err := dst.GetIdempotency(ctx, "", "")
 			return err
 		}, nil, "false"},
+	// Qönğiroqlar jurnali (O148): kunlik çeklovlar ham şundan hisoblanadi. Hammasi tarix.
+	{"irmoq_calls", []string{"id", "line", "phone", "started_at", "seconds", "end_reason", "test", "orders", "audio_in", "text_in", "audio_out", "text_out", "cost",
+		"detail"}, "started_at, id",
+		func(ctx context.Context, dst *postgres.Engine) error { return dst.EnsureCalls(ctx) }, nil, "true"},
 }
 
 // serviceTables - manbadagi xizmat jadvallari.

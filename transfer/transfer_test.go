@@ -182,6 +182,13 @@ func runtimeRows(t *testing.T, sq *sqlite.Engine) {
 	must(sq.SetSetting(ctx, "lock_date", "2026-01-31"))
 	must(sq.AddAttachment(ctx, storage.Attachment{ID: uuid.NewString(), Table: "catalog_items", ObjectID: uuid.NewString(), FileName: "a.txt", CreatedAt: now}, []byte("mazmun")))
 	must(sq.AppendEvent(ctx, storage.ObjectEvent{Kind: "catalog", Object: "Items", ObjectID: uuid.NewString(), Action: "create"}))
+	must(sq.EnsureCalls(ctx))
+	must(sq.SaveCall(ctx, storage.PhoneCallRecord{ID: "q1", Line: "Buyurtma", Phone: "+998901234567", StartedAt: time.UnixMilli(1700000000123), Seconds: 65, EndReason: "caller", Orders: 1,
+		AudioIn: 10, TextIn: 20, AudioOut: 30, TextOut: 40, Cost: "0.0125", Detail: "{\"gap\":\"Қ salom\x00\"}"}))
+	must(sq.SaveCall(ctx, storage.PhoneCallRecord{ID: "q2", Line: "Buyurtma", StartedAt: time.UnixMilli(1700000100000), Test: true}))
+	if ok, err := sq.LeaseLine(ctx, "Buyurtma", "eski", time.Minute); err != nil || !ok {
+		t.Fatalf("ijara: %v %v", ok, err)
+	}
 	for _, q := range []string{
 		"INSERT INTO irmoq_outbox (id, endpoint, method, path, body, headers, msg_key, recorder_type, recorder_id, status, attempts, next_at, locked_until, last_error, resp_status, resp_body, created_at, sent_at) VALUES " +
 			"('m1', 'soliq', 'POST', '/x', '{\"s\":\"Қ 12.50\"}', '{\"A\":\"b\"}', 'k1', 'Invoice', 'd1', 'pending', 2, 1700000000123, 0, 'xato', 503, 'band', 1700000000000, NULL), " +
@@ -281,6 +288,16 @@ func TestTransfer_RuntimeTables(t *testing.T) {
 	}
 	if r, err := pg.GetIdempotency(ctx, "s", "k"); err != nil || r == nil || r.Status != 201 {
 		t.Errorf("idempotentlik kaliti: %+v %v", r, err)
+	}
+	if c, err := pg.GetCall(ctx, "q1"); err != nil || c.Line != "buyurtma" || c.Phone != "+998901234567" || c.StartedAt.UnixMilli() != 1700000000123 || c.Seconds != 65 || c.EndReason != "caller" ||
+		c.Test || c.Orders != 1 || c.AudioIn != 10 || c.TextIn != 20 || c.AudioOut != 30 || c.TextOut != 40 || c.Cost != "0.0125" || c.Detail != `{"gap":"Қ salom"}` {
+		t.Errorf("qönğiroq: %+v %v", c, err)
+	}
+	if c, err := pg.GetCall(ctx, "q2"); err != nil || !c.Test || c.Phone != "" || c.Cost != "" {
+		t.Errorf("sinov qönğiroği: %+v %v", c, err)
+	}
+	if ok, err := pg.LeaseLine(ctx, "Buyurtma", "yangi", time.Minute); err != nil || !ok { // ijara köçmaydi: yangi server liniyani darhol oladi
+		t.Errorf("köçgandan keyin ijara: %v %v", ok, err)
 	}
 }
 

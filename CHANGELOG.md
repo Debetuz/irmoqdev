@@ -146,7 +146,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Ötkazişi bekor qilingan hujjatning yuborilayotgan xabari ham endi qayta uriniş navbatidan çiqadi.
 - **SQLite'dan PostgreSQL'ga köçiriş hamma narsani olib ötadi (O131).** Yuborilmagan xabarlar (taşqi tizim, poçta, Telegram) va baza almaşinuvi jurnali
   köçmasdi: xabarlar yöqolar, filiallarga esa köçirişdan keyingi birinçi özgarişlar yetmasdi, dastur «köçiriş tugadi» derdi. Endi ular ham, takroriy sörov
-  kalitlari ham köçadi, qatorlari soni tekşiriladi. Dastur bilmaydigan xizmat jadvali qolsa, «DIQQAT» deb aytiladi. Yuborilmagan xabar matnida
+  kalitlari va telefon qönğiroqlari jurnali ham köçadi, qatorlari soni tekşiriladi. Dastur bilmaydigan xizmat jadvali qolsa, «DIQQAT» deb aytiladi. Yuborilmagan xabar matnida
   PostgreSQL saqlay olmaydigan belgi bölsa köçiriş töxtaydi va qaysi xabar ekanini aytadi.
 - Uzilgan köçiriş nişonda heç narsa qoldirmaydi va uni qayta boşlaş mumkin; ilgari sozlamalar va ilova fayllar qolib, qayta uriniş yiqilardi. Nişonda boşqa
   bazaning xizmat jadvallari bölsa, köçiriş boşlanmaydi.
