@@ -56,6 +56,19 @@ on_open: |
   }
 `
 
+// holdOpen - on_open javobini vaqt emas, testning özi uşlaydi: hold yoqilgan bölsa javob release() gaça kutadi. Belgilangan
+// millisoniyada band kompyuterda test ulgurmay yiqilardi (O235). opens - yuborilgan, answered - javobi berilgan sörovlar;
+// listHold va releaseList - röyxat sörovi uçun şuning özi.
+const holdOpen = `(() => { const real = window.fetch, held = [], lists = [];
+  Object.assign(window, { asked: 0, opens: 0, answered: 0, hold: false, listHold: false, listWaits: () => lists.length,
+    confirm: () => { asked++; return true; },
+    release: () => { hold = false; held.splice(0).forEach((go) => go()); return true; },
+    releaseList: () => { listHold = false; lists.splice(0).forEach((go) => go()); return true; } });
+  window.fetch = async (u, o) => { u = String(u);
+    if (u.includes("/on-open")) { opens++; const res = await real(u, o); if (hold) await new Promise((go) => held.push(go)); answered++; return res; }
+    if (listHold && /documents\/Once\?/.test(u)) await new Promise((go) => lists.push(go));
+    return real(u, o); }; })()`
+
 // on_open bir marta işlaydi va foydalanuvçi işini bosmaydi: javobgaça yozilgan qator qoladi, qolgani töldiriladi; hujjat sanasi
 // va şartli maydon ham yangilanadi; javobdan keyin darhol yozilgani saqlanmagan bölib sanaladi; saqlaş uni kutadi.
 func TestUI_OnOpenOnce(t *testing.T) {
@@ -79,21 +92,19 @@ func TestUI_OnOpenOnce(t *testing.T) {
 		p.until("röyxat", list)
 	}
 	p.open("/#/document/Once")
-	p.do(`(() => { window.confirm = () => true; const real = window.fetch; window.opens = 0; window.openMs = 0; window.listMs = 0;
-	  window.fetch = async (u, o) => { u = String(u);
-	    if (u.includes("/on-open")) { opens++; const res = await real(u, o); await new Promise((r) => setTimeout(r, openMs)); return res; }
-	    if (listMs && /documents\/Once\?/.test(u)) await new Promise((r) => setTimeout(r, listMs));
-	    return real(u, o); }; })()`)
+	p.do(holdOpen)
 
 	// Javobgaça qator yozildi: qator foydalanuvçiniki, sarlavha töldirildi, sörov va xabar bitta.
-	p.do(`(openMs = 1500, location.hash = "#/document/Once/new")`)
+	p.do(`(hold = true, location.hash = "#/document/Once/new")`)
 	p.until("surat javobdan oldin olindi", `dirtyGuard && dirtyGuard.snap !== null && `+num(amount)+` === "" && `+cell(0, 0))
 	if got := p.str(`String(!!` + reason + `.offsetParent)`); got != "false" {
 		t.Error("şartli maydon boşidanoq körinib turibdi")
 	}
 	p.fill("miqdor", cell(0, 0), "9")
+	p.do(`release()`)
 	p.until("sarlavha töldi", num(amount)+` === "7" && `+field("documents", "Once", "place")+`?.value === "Asosiy bank hisobi"`)
-	pause("1800") // takroriy sörov bölsa, javobi ham keladi
+	pause("900") // takroriy sörov bölsa, javobi ham keladi
+	p.until("hamma javob keldi", `opens === answered`)
 	if got := p.str(`[opens, ` + msgs + `, ` + num(cell(0, 0)) + `, !!` + cell(1, 0) + `, isDirty()].join(" ")`); got != "1 yangi 9 false true" {
 		t.Errorf("sörov, xabar, qator, ikkinçi qator, özgariş: %q, kutilgan \"1 yangi 9 false true\"", got)
 	}
@@ -104,7 +115,9 @@ func TestUI_OnOpenOnce(t *testing.T) {
 	leave()
 
 	// Javobdan keyin darhol yozilgan matn: skript qiymatlari özgariş emas, matn - özgariş.
-	p.do(`(openMs = 1200, location.hash = "#/document/Once/new")`)
+	p.do(`(hold = true, location.hash = "#/document/Once/new")`)
+	p.until("surat javobdan oldin olindi", `dirtyGuard && dirtyGuard.snap !== null && !!`+note+` && `+num(amount)+` === ""`)
+	p.do(`release()`)
 	p.until("töldi", num(amount)+` === "7" && !isDirty()`)
 	p.fill("izoh", note, "x")
 	pause("1100")
@@ -114,7 +127,7 @@ func TestUI_OnOpenOnce(t *testing.T) {
 	leave()
 
 	// Suratgaça (forma oçilişi bilan) yozilgan matn ham.
-	p.do(`(openMs = 0, location.hash = "#/document/Once/new")`)
+	p.do(`location.hash = "#/document/Once/new"`)
 	p.until("forma", note)
 	p.fill("izoh", note, "x")
 	p.until("surat", `dirtyGuard && dirtyGuard.snap !== null`)
@@ -123,9 +136,15 @@ func TestUI_OnOpenOnce(t *testing.T) {
 	}
 	leave()
 
-	// Forma çiqqan zahoti saqlaş: on_open natijasi bilan yoziladi.
-	p.do(`(() => { openMs = 300; opens = 0; new MutationObserver((_, o) => { const b = ` + cmd("save") + `; if (b) { o.disconnect(); b.click(); } }).observe(document.querySelector("main"), { childList: true, subtree: true });
+	// Forma çiqqan zahoti saqlaş: on_open javobini kutadi va uning natijasi bilan yoziladi.
+	p.do(`(() => { hold = true; opens = 0; window.saved = false; new MutationObserver((_, o) => { const b = ` + cmd("save") + `; if (b) { o.disconnect(); b.click(); saved = true; } }).observe(document.querySelector("main"), { childList: true, subtree: true });
 	  location.hash = "#/document/Once/new"; })()`)
+	p.until("saqlaş bosildi, javob hali yöq", `saved && opens === 1`)
+	pause("300")
+	if got := p.str(`location.hash`); got != "#/document/Once/new" {
+		t.Errorf("saqlaş on_open javobini kutmadi: %s", got)
+	}
+	p.do(`release()`)
 	p.until("saqlandi", `/Once\/[0-9a-f-]{36}$/.test(location.hash) && dirtyGuard && dirtyGuard.snap !== null`)
 	id := p.str(`location.hash.split("/").pop()`)
 	var saved struct{ Header map[string]any }
@@ -136,18 +155,25 @@ func TestUI_OnOpenOnce(t *testing.T) {
 	leave()
 
 	// Sahifadan çiqilgaç kelgan javob: röyxat hali yuklanyapti, eski forma ekranda, xabar esa endi kerak emas.
-	p.do(`(openMs = 500, opens = 0, listMs = 1200, location.hash = "#/document/Once/` + id + `")`)
+	p.do(`(hold = true, opens = 0, answered = 0, location.hash = "#/document/Once/` + id + `")`)
 	p.until("sörov ketdi", `opens === 1`)
-	p.do(`location.hash = "#/document/Once"`)
+	p.do(`(listHold = true, location.hash = "#/document/Once")`)
+	p.until("röyxat söralyapti", `listWaits() > 0`)
+	p.do(`release()`)
+	p.until("javob keldi", `answered === 1`)
+	pause("100")
+	p.do(`releaseList()`)
 	p.until("röyxat", list)
 	if got := p.str(msgs); got != "" {
 		t.Errorf("çiqib ketilgan formaning xabari: %q", got)
 	}
 
 	// Javobgaça qayta çizilgan forma: xabar yöqolmaydi va bitta.
-	p.do(`(listMs = 0, opens = 0, location.hash = "#/document/Once/` + id + `")`)
+	p.do(`(hold = true, opens = 0, location.hash = "#/document/Once/` + id + `")`)
 	p.until("sörov ketdi", `opens === 1`)
 	p.do(`(render(), true)`)
+	p.until("yangi forma özi söradi", `opens === 2`)
+	p.do(`release()`)
 	p.until("xabar", msgs+` === "eski"`)
 	pause("700")
 	if got := p.str(msgs); got != "eski" {
@@ -177,8 +203,7 @@ func TestUI_OnOpen(t *testing.T) {
 
 	// Özgartirilmagan forma savolsiz yopiladi, xabari ham u bilan ketadi.
 	p.open("/#/document/Opened")
-	p.do(`(() => { window.asked = 0; window.confirm = () => { asked++; return true; }; const real = window.fetch; window.opens = 0; window.openMs = 0;
-	  window.fetch = async (u, o) => { if (String(u).includes("/on-open")) { opens++; await new Promise((r) => setTimeout(r, openMs)); } return real(u, o); }; })()`)
+	p.do(holdOpen)
 	p.do(`location.hash = "#/document/Opened/new"`)
 	filled("yangi forma töldi")
 	p.until("xabar", msgs+` === "yangi" && `+clean)
@@ -190,17 +215,19 @@ func TestUI_OnOpen(t *testing.T) {
 	}
 
 	// Sekin javob: snapşotdan keyin kelgan qiymatlar ham özgariş emas.
-	p.do(`(openMs = 1500, location.hash = "#/document/Opened/new")`)
+	p.do(`(hold = true, location.hash = "#/document/Opened/new")`)
 	p.until("surat javobdan oldin olindi", `dirtyGuard && dirtyGuard.snap !== null && `+num(amount)+` === ""`)
+	p.do(`release()`)
 	filled("keçikib töldi")
 	p.until("toza", clean)
 	p.do(`location.hash = "#/document/Opened"`)
 	p.until("röyxat", `!document.querySelector("main .doc-date-field")`)
 
 	// Javobgaça yozilgan matn qoladi va saqlanmagan özgariş bölib sanaladi.
-	p.do(`location.hash = "#/document/Opened/new"`)
+	p.do(`(hold = true, location.hash = "#/document/Opened/new")`)
 	p.until("forma", `dirtyGuard && dirtyGuard.snap !== null && `+amount)
 	p.fill("summa", amount, "55")
+	p.do(`release()`)
 	p.until("javob keldi", msgs+` === "yangi"`)
 	p.until("qator keldi", num(cell(0, 0))+` === "3"`)
 	if got := p.str(num(amount)); got != "55" {
@@ -211,7 +238,7 @@ func TestUI_OnOpen(t *testing.T) {
 	}
 
 	// Saqlaş - oçiş emas: skript qayta bajarilmaydi, xabar turadi. Qayta oçilsa bir marta bajariladi.
-	p.do(`(openMs = 0, opens = 0, true)`)
+	p.do(`(opens = 0, true)`)
 	p.fill("izoh", note, "qoldir")
 	p.click("saqlaş", cmd("save"))
 	p.until("saqlandi", `/Opened\/[0-9a-f-]{36}$/.test(location.hash) && `+clean)
