@@ -7964,3 +7964,11 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
   söragan har bir asbob tasdiq kutib qolardi. Kerak bölsa `http_endpoints` ga «bu manzil özgartiradi» belgisi qöşiladi: bu sxema tilini kengaytiriş,
   alohida loyiha qarori.
 - **Katta-kiçik harfi har xil yozilgan UUID hisobotda bitta guruh (O145).** Bu xato emas: PostgreSQL'da ham bitta qiymat, jami esa töğri.
+
+## 0.70.0 tekşiruvi: server jamlanma jadvalini özi yaratadi, almaşuvda havola ikkinçi qadamda (2027-01-02)
+
+- **Server tuzilmani özi moslaştirmaydi** degan qoidadan jamlanma istisno (O202): u hosila maʼlumot, harakatlardan istalgan payt qayta quriladi va heç
+  narsani yöqotmaydi. Harakatlar jadvalining özi yöq bölsa tegilmaydi - bu boşqa konfiguratsiya belgisi.
+- **Almaşuvda aylana xabar içida oçilmaydi** (O205): qaysi havola uzilişini faqat bazadagi yakuniy daraxt biladi (`breakGroupCycles`). Şuning uçun
+  ixtiyoriy havola avval böş, hamma element yozilgaç töliq yoziladi. Guruh bölmagan özaro havola (ikki tovar bir-biriga analog) - xato emas, u qoladi.
+- **Yaşirin maydonning «asosida kiritiş» skriptiga oçiq berilişi** tekşiruvda yana kamçilik deb körsatildi. Bu O119 qarori, özgartirilmadi.

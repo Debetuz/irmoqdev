@@ -126,6 +126,7 @@ func MainContext(ctx context.Context, args []string) int {
 
 // totalsAdmin — ikkala backend'ning jamlanma xizmat metodlari.
 type totalsAdmin interface {
+	EnsureTotals(ctx context.Context, reg *metadata.SchemaRegistry) error
 	SyncTotals(ctx context.Context) error
 	RebuildTotals(ctx context.Context, register string) error
 	RebuildLedgerTotals(ctx context.Context, ledger string) error
@@ -257,6 +258,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	}
 	for _, c := range relaxed {
 		log.Printf("baza: %s", c)
+	}
+
+	// Jamlanma keyin yoqilgan registr: jadvali eski bazada yöq, server esa tuzilmani özi moslaştirmaydi (O202).
+	if err := admin.EnsureTotals(ctx, reg); err != nil {
+		return fmt.Errorf("jamlanma jadvalini tayyorlashda xato: %w", err)
 	}
 
 	if totalsCmd != "" {

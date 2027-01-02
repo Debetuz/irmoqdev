@@ -175,6 +175,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Yangilaş fayli dastur oynasidan yana yuklanadi (O201).** 0.70.0 da «Файлдан ўрнатиш» 413 xatosi bilan tugardi: 16 MB li umumiy çegara dastur
   fayliga ham tuşgan edi. Endi çegara ilgarigidek 512 MB. 0.70.0 ning özida bu tugma işlamaydi, undan çiqiş uçun dastur faylini qölda almaştiring yoki
   `Dastur.exe -update <yangi.exe>` dan foydalaning.
+- **Server (`irmoqapi`) jamlanma keyin yoqilgan registr bilan ham oçiladi (O202).** 0.70.0 dagi Savdo konfiguratsiyasini eski bazada işga tuşirganda
+  `totals_batches` jadvali yöqligi sababli server töxtardi. Endi jadval özi yaratiladi va harakatlardan töldiriladi; `-totals check` va `-totals rebuild`
+  ham işlaydi. Yiğilgan dasturda (`.exe`) bu xato bölmagan.
 
 ## 0.70.0 (2027-01-02)
 
