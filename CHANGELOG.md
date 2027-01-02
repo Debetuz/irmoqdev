@@ -113,6 +113,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tuzatildi (O197)
 - Maʼlumotnoma va hujjat röyxatida sahifalaş yonida jami sahifa va qator soni, birinçi va oxirgi sahifa tugmalari. API: `GET /catalogs/{nom}/count`
   (O198)
+- Telefon va planşetda tugmalar, yorliqni yopiş belgisi va belgilaş kataklarining bosiladigan joyi kamida 40x40 piksel (O199)
 
 ## 0.70.0 (2027-01-02)
 

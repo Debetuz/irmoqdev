@@ -1621,3 +1621,18 @@ table.report th.th-group { text-align: center; border-bottom: 1px solid var(--bo
 @keyframes load-bar { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 @media (prefers-reduced-motion: reduce) { .load-bar::after { width: 100%; animation: none; } }
 @media print { .load-bar { display: none !important; } }
+
+/* Barmoq bilan işlaydigan ekran - telefon, planşet (O199): belgi tugmalari va kataklarning bosiladigan joyi kamida 40x40.
+   Katakning özi kattalaşmaydi, atrofidagi joy ham unga tegişli (::before); yorliq içidagisida butun yorliq bosiladi. */
+@media (pointer: coarse) {
+  .btn, .row-act-btn, .icon-btn { min-width: 40px; min-height: 40px; }
+  input[type=checkbox], input[type=radio] { flex: none; width: 20px; height: 20px; }
+  :not(label) > :is(input[type=checkbox], input[type=radio]) { position: relative; }
+  :not(label) > :is(input[type=checkbox], input[type=radio])::before { content: ""; position: absolute; inset: -10px; }
+  :where(label):has(> :is(input[type=checkbox], input[type=radio])) { display: inline-flex; align-items: center; gap: 6px; }
+  label:has(> :is(input[type=checkbox], input[type=radio])) { min-height: 40px; }
+  .grid td.row-act, .grid th.row-act { width: 44px; padding-left: 2px; padding-right: 2px; }
+  .ptab-x { flex: none; width: 40px; height: 40px; margin-right: 0; }
+  .page-tabs { height: 44px; }
+  .tabs .ptab, .tabs .ptab .ptab-link { height: 40px; line-height: 40px; }
+}

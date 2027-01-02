@@ -544,6 +544,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O198 (2027-01-02). Sahifalaş: jami qatorlar va sahifalar soni, birinçi/oxirgi sahifa tugmalari. Yangi `GET /api/v1/catalogs/{nom}/count?<röyxat
   filtrlari>` (qator çegarasi va yaşirin maydon qoidasi röyxatdagidek), faqat sahifalaş kerak bölsa va röyxat çizilgandan keyin söraladi; hujjatda son tayyor
   sanagiçlardan. Testlar: `TestCatalogCount`, `TestUI_PagerTotal`.
+- [x] O199 (2027-01-02). Barmoq bilan işlaydigan ekranda (`pointer: coarse`) tugma, belgi va belgilaş kataklarining bosiladigan joyi kamida 40x40 piksel;
+  siçqonçali kompyuterda köriniş özgarmaydi. Test: `TestUI_TouchTargets` bosilgan nuqtani tekşiradi.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
