@@ -7648,7 +7648,8 @@ async function documentForm(name, id) {
   // (POST .../repost). Qulflangan: o'chirishga belgilangan hujjat va özgartiriş huquqi yöq ötkazilgan hujjat (0.59;
   // orqa sanali hujjatga `backdate` ham kerak - server baribir tekşiradi).
   const past = String(data.header.date || "").slice(0, 10) < nowLocalInput().slice(0, 10);
-  const readonlyPosted = posted && !deleted && (doc.can_edit_posted === false || (past && doc.can_backdate === false));
+  const closedTill = data.period_lock; // {date, role} - sanasi yopilgan davrda (O195): ötkazilgani faqat köriladi, qoralama ötmaydi
+  const readonlyPosted = posted && !deleted && (!!closedTill || doc.can_edit_posted === false || (past && doc.can_backdate === false));
   const locked = deleted || readonlyPosted;
   const slot = h("div"), done = formDone(slot, id);
   slot.locate = (err) => {
@@ -8164,7 +8165,7 @@ async function documentForm(name, id) {
 
   // O'chirish belgisi (2026-09-18). O'tkazilgan hujjatni belgilash 1C'dagidek
   // avval o'tkazishdan chiqaradi (serverda, bitta tranzaksiyada).
-  const markBtn = id && doc.can_write !== false && !(posted && doc.can_unpost === false)
+  const markBtn = id && doc.can_write !== false && !(posted && (doc.can_unpost === false || closedTill))
     ? deletionMarkButton(`/api/v1/documents/${enc(name)}/${enc(id)}`, deleted, slot,
       "", (res) => { warnPastShort(name, id, res); done(render); }, posted)
     : null;
@@ -8256,7 +8257,7 @@ async function documentForm(name, id) {
       edit ? cmdTag("save", hotkey("save", button(t("common.save"), "", write(() => repostFlow(false))))) : null,
       edit ? cmdTag("post_close", button(t("doc.post_and_close"), "", write(() => repostFlow(true)))) : null,
       h("span", { class: "spacer" }),
-      doc.can_unpost !== false ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
+      doc.can_unpost !== false && !closedTill ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
         if (!discardOk()) return;
         const res = await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         toast(t("doc.unposted_toast"));
@@ -8371,6 +8372,7 @@ async function documentForm(name, id) {
     cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));
   const notice = deleted
     ? h("div", { class: "alert info" }, t("doc.marked_notice"))
+    : closedTill ? h("div", { class: "alert warn period-locked" }, t(closedTill.role ? "errmsg.period_locked_role" : "errmsg.period_locked", { lock: wallDate(closedTill.date) }) + ". " + t(posted ? "doc.period_locked_posted" : "doc.period_locked_draft"))
     : posted ? h("div", { class: "alert info" + (readonlyPosted ? " posted-readonly" : "") }, t(readonlyPosted ? "doc.posted_readonly" : "doc.posted_notice")) : null;
   const noActions = !actions.some((x) => x && x.tagName === "BUTTON"); // hamma amalga huquq yöq: böş panel çizilmaydi
   const hasLayout = doc.form && (doc.form.layout || []).length; // 0.31: elementlar daraxti

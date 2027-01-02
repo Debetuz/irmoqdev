@@ -2444,6 +2444,8 @@
   "bulkpost.finished": "Posting of documents finished",
   "bulkpost.stopped": "Posting of documents stopped",
   "doc.posted_readonly": "The document is posted; you don't have the right to change it",
+  "doc.period_locked_posted": "The posted document can only be viewed.",
+  "doc.period_locked_draft": "The draft can be saved, but posted only with a later date.",
   "errmsg.denied_post": "You don't have the right to post this document",
   "errmsg.denied_unpost": "You don't have the right to unpost. A posted document can be neither unposted nor marked for deletion",
   "errmsg.denied_edit_posted": "You don't have the right to change a posted document",

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -626,7 +627,27 @@ func (s *Server) documentView(r *http.Request, doc *metadata.DocumentDef, id str
 	if info := s.draftInfo(principalOf(r), draftBlanks(doc, header.Fields, sections), incompleteInfoMax); info != nil {
 		out["blanks"] = info // yarimta qoralama: nimalar töldirilmagan
 	}
+	if lock := s.periodLockInfo(r.Context(), doc, id, header.Fields); lock != nil {
+		out["period_lock"] = lock
+	}
 	return out, nil
+}
+
+// periodLockInfo (O195) - hujjat sanasi şu foydalanuvçi uçun yopilgan davrda: {date - qaysi kungaça yopiq, role - rolining öz sanasimi}.
+// Forma uni oçilişda aytadi, rad etiş esa avvalgidek yozuvda. Sozlama öqilmasa hujjat baribir köriladi: xatoni yozuv aytadi.
+func (s *Server) periodLockInfo(ctx context.Context, doc *metadata.DocumentDef, id string, header map[string]any) map[string]any {
+	date := docDateOf(header)
+	var pe *storage.PeriodLockedError
+	if date.IsZero() || !errors.As(storage.CheckPeriodLock(ctx, s.Store, date), &pe) {
+		return nil
+	}
+	day := pe.Lock.Format("2006-01-02")
+	if posted, _ := header["posted"].(bool); posted && doc.ClosesPeriod && pe.Role == "" { // davrni şu hujjatning özi yopgan: uni bekor qiliş davrni qayta oçadi
+		if last, listed, err := storage.LastCloser(ctx, s.Store, id, day); err != nil || last || !listed {
+			return nil
+		}
+	}
+	return map[string]any{"date": day, "role": pe.Role != ""}
 }
 
 // PUT /api/v1/documents/{name}/{id} — document.Update ustidan yupqa qobiq.

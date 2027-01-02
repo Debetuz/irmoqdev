@@ -106,6 +106,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qaytadi (O192)
 - Forma va jadval maydonlarida ekran öqigiç uçun nom bor: ilgari yorliq yonidagi katakda turgani uçun öqilmas edi (O193)
 - Kassada "Tozalaş" tugmasidan "(Esc)" olindi: Esc çekni tozalamaydi, faqat qidiruvga ötkazadi (O194)
+- Yopiq davrdagi hujjat oçilganda "davr yopilgan" deb aytiladi, ötkazilgani faqat köriladi; ilgari u tahrirlanadigan körinib, rad etiş saqlaşda
+  çiqardi. API: hujjat javobida `period_lock` (O195)
 
 ## 0.70.0 (2027-01-02)
 

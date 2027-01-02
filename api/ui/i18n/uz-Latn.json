@@ -2441,6 +2441,8 @@
   "bulkpost.finished": "Hujjatlarni ötkaziş tugadi",
   "bulkpost.stopped": "Hujjatlarni ötkaziş töxtadi",
   "doc.posted_readonly": "Hujjat ötkazilgan, uni özgartiriş huquqingiz yöq",
+  "doc.period_locked_posted": "Ötkazilgan hujjatni faqat köriş mumkin.",
+  "doc.period_locked_draft": "Qoralamani saqlaş mumkin, ötkaziş esa faqat keyinroq sana bilan.",
   "errmsg.denied_post": "Bu hujjatni ötkaziş huquqingiz yöq",
   "errmsg.denied_unpost": "Ötkazişni bekor qiliş huquqingiz yöq. Ötkazilgan hujjatni bekor qilib ham, öçirişga belgilab ham bölmaydi",
   "errmsg.denied_edit_posted": "Ötkazilgan hujjatni özgartiriş huquqingiz yöq",
