@@ -105,19 +105,16 @@
 //   - O'tkazilgan hujjatni qayta Post (2026-09-14): ErrAlreadyPosted bilan
 //     rad etiladi (avval harakatlarni IKKILANTIRARDI); posted=true yozuvi
 //     o'qilgan version bilan (parallel ikkinchi Post — storage.ErrStaleState).
-//     1C'dagi "qayta o'tkazish" (Unpost + Post bitta amalda) — QURILMAGAN,
-//     chaqiruvchi avval document.Unpost qiladi.
+//     1C'dagi "qayta o'tkazish" (Unpost + Post bitta amalda) bu paketda emas:
+//     api/doc_repost.go ikkalasini bitta tranzaksiyada çaqiradi.
 //   - "ANIQ shu qatorning balansi" (2026-09-16 — QURILDI): skript
 //     `balances.<Registr>.get(dims)` bilan joriy qoldiqni o'qiydi
 //     (balances.go). O'qilgan kalitlar 4-qadamda qulflanadi va 5-qadamda
 //     qayta o'qiladi (Prefetch bilan bir xil kafolat). Input.Operative
 //     skriptga `operative` sifatida beriladi — 1C'dagidek nazorat odatda
 //     faqat operativ o'tkazishda. Eski Input.Prefetch (hash kalitli) hamon
-//     ishlaydi. Hali yo'q: sanaga (AsOf) ko'ra o'qish, bir nechta kalitni
-//     bitta so'rovda o'qish.
-//   - Deterministic Lock Ordering endi ISHLAYDI (PostgreSQL advisory lock,
-//     storage/postgres/postgres.go), lekin bu FAQAT shu backend'ga xos —
-//     boshqa backend (masalan kelajakdagi SQLite) o'zining mos mexanizmini
-//     (yoki butunlay boshqa strategiyani, chunki SQLite'da haqiqiy parallel
-//     yozuvchilar bo'lmaydi) tanlashi kerak bo'ladi.
+//     ishlaydi. Sanaga köra - `get(dims, sana)`, bir neça kalit - `list(filtr)`.
+//   - Deterministic Lock Ordering: PostgreSQL'da advisory lock
+//     (storage/postgres/postgres.go), SQLite'da no-op - u yerda bir vaqtda
+//     bitta yozuvçi böladi (storage/sqlite/README.md).
 package posting

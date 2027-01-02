@@ -248,20 +248,13 @@ var engine businesslogic.Engine = businesslogic.NewTengoEngine()
 res, err := engine.Run(reg, script, ctx)
 ```
 
-## Ko'lam — ATAYLAB QURILMAGAN
+## Ko'lam
 
-Quyidagilarning barchasi ENDI `posting` paketida qurilgan (2026-09-05,
-ledger uchun 2026-09-06): `RunResult.Movements`/`Entries`'ni haqiqiy
-bazaga yozish, tranzaksiya boshqaruvi, Deterministic Lock Ordering, Smart
-Retry (FAQAT registr uchun — ledger uchun hali yo'q, pastga qarang),
-`Prefetch`'ni haqiqiy oldindan o'qish bilan to'ldirish. Batafsil:
-`posting/README.md`. Shu qatlamda (`businesslogic`) hali ATAYLAB
-QURILMAGAN bo'lib qolganlar:
-
-- `CalculationRegisterDef` uchun proводка adapteri (`AccountingRegisterDef`
-  uchun 2026-09-06'da qurildi — yuqoriga "Entries API" bo'limiga qarang).
-- `cmd/irmoqdemo`'ga ulash (hozircha mustaqil, o'z testlari bilan
-  tekshirilgan kutubxona).
+Bu qatlam bazani bilmaydi. Quyidagilar `posting` paketida:
+`RunResult.Movements`/`Entries`'ni haqiqiy bazaga yozish, tranzaksiya
+boshqaruvi, Deterministic Lock Ordering, Smart Retry (registr va provodka
+qoldig'i uçun), `Prefetch`'ni haqiqiy oldindan o'qish bilan to'ldirish.
+Batafsil: `posting/README.md`.
 
 ## Nega GOPROXY=direct kerak bo'ldi
 

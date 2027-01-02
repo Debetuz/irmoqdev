@@ -119,13 +119,6 @@
 // bilmaydi — Run() hamon bazaga umuman murojaat qilmaydi, `posting`
 // paketi buni tashqaridan ishlatadi (Decoupled Engine printsipi, yuqorida).
 //
-// ATAYLAB QURILMAGAN (hali qolgan):
-//   - AccountingRegisterDef (ikki tomonlama provodka) uchun proводка adapteri
-//     (masalan kelajakdagi `entries.<Ledger>.add(...)`) — Document.
-//     PostRegisters HOZIR faqat oddiy RegisterDef'larga bog'lanadi
-//     (metadata/loader.go, ~1611-qator), shuning uchun bu qatlam (va
-//     undan foydalanuvchi posting paketi) ham hozircha shu bilan
-//     chegaralanadi.
-//   - CalculationRegisterDef bo'yicha harakatlar.
-//   - Skriptdan boshqa skriptlarni (masalan BasedOnDef.FillScript) chaqirish.
+// Provodka (`entries.<Ledger>.add`), hisob-kitob registri (`calculations.<Reg>.add`, calc.go) va asosida kiritiş skripti
+// (BasedOnDef.FillScript) ham şu qatlamda. Skriptga oçiq nomlarning töliq röyxati - langref.go.
 package businesslogic

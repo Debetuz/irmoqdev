@@ -517,6 +517,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   internal/uitest/loadbar_test.go.
 - [x] O187 (2027-01-02). AGENTS.md 15-qoida qayta yozildi: migratsiya nimani özi qöllaydi, nimani tasdiq bilan, nimani rad etadi. Eski matn DROP/RETYPE yöq,
   registr özgarsa yangi baza kerak derdi.
+- [x] O188 (2027-01-02). README va doc.go fayllari kodga moslandi (api, standalone, launcher, storage, sqlite, posting, businesslogic, metadata, AGENTS.md):
+  «hali qurilmagan» deb qolib ketgan, aslida bor mexanizmlar olib taşlandi. api/README.md dagi har kind: uçun endpoint jadvali TestReadme_KindTable bilan
+  yuklagiç va server.go ga bog'langan.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

@@ -28,23 +28,33 @@ MyAccounting.exe -addr 127.0.0.1:9000 -db D:\buxgalteriya\2026.db
 |---|---|---|
 | `-addr` | `127.0.0.1:8080` | Veb-interfeys (`/`) va HTTP/JSON API (`/api/v1`) manzili |
 | `-db` | dastur yonida, dastur nomi bilan (`MyAccounting.db`) | SQLite ma'lumotlar fayli |
+| `-backup`, `-backup-keep`, `-backup-verify`, `-restore` | - | Zaxira oliş, tekşiriş va tiklaş; bajarilgaç töxtaydi |
+| `-transfer-to` | - | Hamma maʼlumotni böş PostgreSQL bazasiga köçiradi va töxtaydi |
+| `-allow-destructive` | `false` | Sxemada yöq ustunlarni maʼlumoti bilan öçiradi |
+
+Qolgan flag'lar - `MyAccounting.exe -h`.
 
 - **Birinchi ishga tushish** (fayl yo'q): DDL + Hisoblar rejasi seed + sxema
   versiyasi (`irmoq_meta` xizmat jadvali) yoziladi. Biror qadam xato bersa,
   chala fayl o'chiriladi.
 - **Keyingi ishga tushishlar**: sxema versiyasi solishtiriladi; mos bo'lsa
   ishlaydi.
-- **Sxema o'zgargan** (dastur yangi sxema bilan qayta yig'ilgan, fayl eski):
-  ishga tushish ANIQ xato bilan rad etiladi — migratsiya mexanizmi hali yo'q,
-  eski jadvallar ustida yangi sxema tushunarsiz SQL xatolariga yoki jim
-  nomuvofiqlikka olib kelardi. Yechim: eski faylni zaxiralab, `-db` bilan
-  yangi fayl.
+- **Sxema özgargan** (dastur yangi sxema bilan qayta yig'ilgan, fayl eski):
+  avtomatik zaxira olinadi va baza yangi sxemaga moslaştiriladi. Nima özi
+  qöllaniladi, nima rad etiladi - `AGENTS.md`, 15-qoida. Ustunni maʼlumoti
+  bilan öçiriş va turini almaştiriş faqat `-allow-destructive` bilan. Rad
+  etilsa (`ErrSchemaIncompatible`) baza özgarmaydi, xato matnida yöllar bor.
+- **Maʼlumot migratsiyasi** (`app.yaml` `migrations:`) tuzilma özgargandan
+  keyin, `internal/appmigrate` da bajariladi.
+- **Eski dastur yangi bazani oçmaydi**: bazadagi dastur relizi yoki saqlaş
+  formati yangiroq bölsa, işga tuşiş rad etiladi.
 - **Begona SQLite fayli** (`irmoq_meta` yo'q) — rad etiladi.
-- **Xavfsizlik**: API'da autentifikatsiya yo'q (`api/doc.go`), shuning uchun
-  standart manzil faqat shu kompyuter (`127.0.0.1`). `-addr 0.0.0.0:...`
-  ma'lumotlarni tarmoqdagi HAR KIMGA parolsiz ochadi. Brauzerda ochilgan
-  boshqa saytlarning yashirin o'zgartiruvchi so'rovlari 403 bilan rad etiladi
-  (`api/ui.go`, `sameOriginMiddleware`).
+- **Kiriş**: foydalanuvçilar va rollar baza yonidagi `auth.json` da. Birinçi
+  administrator yaratilmaguniça API ochiq, şuning uçun standart manzil faqat
+  shu kompyuter (`127.0.0.1`). Tarmoqqa (`-addr 0.0.0.0:...`) oçişdan oldin
+  administrator yarating; internetga proksi orqali çiqsa `-trusted-proxy`
+  ham bering. Brauzerda oçilgan boşqa saytlarning yaşirin özgartiruvçi
+  sörovlari 403 bilan rad etiladi (`api/ui.go`, `sameOriginMiddleware`).
 - Windows'da ishga tushish xatosida konsol "Enter" kutadi (ikki marta bosib
   ochilganda xato matni yo'qolmasligi uchun).
 
@@ -75,19 +85,17 @@ Hosting qilingan yig'ish xizmati (B varianti) — qurilmagan, ROADMAP.md §3.2.
 
 ## Testlar
 
-- `standalone/standalone_test.go` — yangi fayl + API + qayta ishga
-  tushirishda ma'lumot saqlanishi, o'zgargan sxema rad etilishi, noto'g'ri
+- `standalone/*_test.go` - yangi fayl + API + qayta ishga tushirishda
+  ma'lumot saqlanishi, sxema özgarganda moslaştiriş va rad etiş, noto'g'ri
   sxemada fayl yaratilmasligi, begona SQLite fayli rad etilishi.
 - `cmd/irmoq-build/main_test.go` — `go.mod` tahlili, yadro qidirish, modul
   tayyorlash (`.git` nusxalanmasligi), `-check`, va uchidan-uchiga:
   demo sxemadan HAQIQIY dastur yig'ib, ishga tushirib, API javobini
   tekshirish (`go test -short`da o'tkazib yuboriladi).
 
-## Hali qilinmagan
+## Çegaralar
 
-- Sxema migratsiyasi (yuqorida — hozircha aniq rad etish).
-- `irmoq.config.yaml` (ROADMAP.md §1.2: dastur nomi, ikon va h.k.), dastur
-  ikoni/versiya ma'lumoti.
-- PostgreSQL backend'li yig'ish (hozir faqat SQLite — §2.4 maqsadi).
-- Veb-interfeys (2026-09-14, `api/ui/`) — oddiy, sxemadan avtomatik: maydon
-  label'lari, sahifalash, o'chirish, hujjat holatlari (State Machine) hali yo'q.
+- Maʼlumot bazasi faqat SQLite. PostgreSQL uçun server - `cmd/irmoqapi`;
+  mavjud bazani köçiriş - `-transfer-to`.
+- Dastur nomi, belgisi va versiyasi `app.yaml` dan olinadi (`exe_icon` -
+  `irmoq pack`, `internal/pack`).

@@ -21,13 +21,13 @@ This file is the short version: what you need to know before you touch code.
 IRMOQ is a Go + Tengo + PostgreSQL/SQLite platform that reimplements
 1C:Enterprise's business logic (Metadata, Totals, Sequence numbering,
 Document Posting, dependency trees) as an open, AI-agent-friendly
-framework. Current state: eight Go libraries (`metadata`, `storage/postgres`,
-`storage/sqlite` — serverless single-file backend, see its README —
-`businesslogic`, `posting`, `document`, `api` — HTTP/JSON API, covers 6 of
-13 `kind:` types, see its README — and `standalone`, the embedded-schema
-single-file app that `cmd/irmoq-build` produces), plus a minimal built-in
+framework. Main Go packages: `metadata`, `storage/postgres`,
+`storage/sqlite` (serverless single-file backend), `businesslogic`,
+`posting`, `document`, `api` (HTTP/JSON API; which `kind:` has which
+endpoint is the table in `api/README.md`, checked by a test) and
+`standalone` (the embedded-schema single-file app), plus a built-in
 web UI (`api/ui/`, served at `/`, built at runtime from `GET /api/v1/metadata`
-— no build step, no JS framework, no npm; keep it that way).
+- no build step, no JS framework, no npm; keep it that way).
 `cmd/irmoqdemo/` is a small CLI proving the metadata+storage libraries
 work end to end and cross-compiles cleanly to Windows. `cmd/irmoqapi/` runs
 the HTTP API against PostgreSQL or a single SQLite file.
@@ -1499,16 +1499,16 @@ and vet steps. Failed tests are printed as annotations on the run page.
 |---|---|
 | `metadata/` | Schema loader/registry — YAML → validated, linked object model. Read `metadata/README.md`. |
 | `storage/`, `storage/postgres/` | Neutral storage contract + PostgreSQL DDL/CRUD backend. Read `storage/README.md`. |
-| `storage/sqlite/` | Second backend (serverless, single file — the standalone `.exe` path), `modernc.org/sqlite` (pure Go). Same `storage.Engine` contract, with deliberate differences forced by SQLite's type system (decimal columns: equality filters only, no ORDER BY; `Tx.Lock` is a no-op under `BEGIN IMMEDIATE`) — read `storage/sqlite/README.md` before relying on it. |
+| `storage/sqlite/` | Second backend (serverless, single file - the standalone `.exe` path), `modernc.org/sqlite` (pure Go). Same `storage.Engine` contract, with deliberate differences forced by SQLite's type system (decimal columns in `Engine.Find`: equality filters only, no ORDER BY - the query language does both; `Tx.Lock` is a no-op under `BEGIN IMMEDIATE`) - read `storage/sqlite/README.md` before relying on it. |
 | `businesslogic/` | Tengo script execution: decimal arithmetic, register movements. Read `businesslogic/README.md`. |
 | `posting/` | PostDocument orchestration (prefetch → Tengo → lock → commit, Smart Retry) — ties `businesslogic` and `storage` together. Read `posting/README.md`. |
 | `document/` | Document Lifecycle: Create/Update/Unpost — storage-only, no Tengo. Peer to `posting`, not a layer on top of it. Read `document/README.md`. |
-| `api/` | HTTP/JSON API — thin layer on top of `metadata`+`storage/postgres`+`businesslogic`+`posting`+`document`. Covers 12 of 13 `kind:` types (2026-10-02: also Task, Processor, ChartOfCharacteristics as a field type, ChartOfCalculations + CalculationRegister, ChartOfAccountsMapping runtime; only `subconto_type` is a dictionary) — the ones with real storage backing (Catalog, Register, Document, ChartOfAccounts, AccountingRegister, InformationRegister — the last without `audit_trail`) — read `api/README.md` and its `doc.go` before assuming an endpoint exists. Also serves `/configurator` (2026-09-18): a schema-editing dev tool, separate from the runtime UI, that reads/writes the same YAML files (not a runtime metadata store) and works only with `Server.SchemaDir` set (`cmd/irmoqapi -schema`, not `standalone`). Catalog/Document YAML may carry an optional presentation-only `form:` section (header field groups, tabular column order — `metadata/form.go`), edited from the configurator's form designer; it never affects storage. Reports (`kind: report`, 2026-09-18, `metadata/report.go`, `api/reports.go`) are read-only definitions over one source (Register/Catalog/Document/InformationRegister) with `group_by`/`totals`/`sort`/`format`; grouping and decimal sums run server-side in Go with exact decimals — no tables, no storage contract change. Documents may also declare `print_forms:` (structured, no HTML templates — printing/PDF goes through the browser). UI text is translated via key catalogs (`api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json`, English is the source; `api/i18n_test.go` enforces identical keys/placeholders); extra languages are packs `<schema>/i18n/<tag>.json`; default language `-lang` (ru). Business names (documents, fields, reports, dashboards) carry `synonyms: {ru: .., uz-Cyrl: .., uz-Latn: .., en: ..}` (1C "Synonym"; documents also `section_synonyms:` and `state_synonyms:`, enum fields `value_synonyms:`) — display-only, chain language -> en -> title -> identifier; identifiers are never translated (`metadata/synonyms.go`, `lbl()` in `api/ui/app.js`). API errors carry a stable `code` (`classify` in `api/response.go`); the UI shows the translated `err.<code>` headline — add new codes to `errorCodes` and all 4 catalogs. `kind: dashboard` (2026-09-18) is a list of widgets that each call an existing report (table / chart / single total) — no logic of its own. |
+| `api/` | HTTP/JSON API - thin layer on top of `metadata`+`storage/postgres`+`businesslogic`+`posting`+`document`. Which `kind:` has which endpoint: the table in `api/README.md` (`TestReadme_KindTable` checks it against the loader and the routes) - read it before assuming an endpoint exists. Also serves `/configurator` (2026-09-18): a schema-editing dev tool, separate from the runtime UI, that reads/writes the same YAML files (not a runtime metadata store) and works only with `Server.SchemaDir` set (`cmd/irmoqapi -schema`, not `standalone`). Catalog/Document YAML may carry an optional presentation-only `form:` section (header field groups, tabular column order - `metadata/form.go`), edited from the configurator's form designer; it never affects storage. Reports (`kind: report`, 2026-09-18, `metadata/report.go`, `api/reports.go`) are read-only definitions over one source (Register/Catalog/Document/InformationRegister) with `group_by`/`totals`/`sort`/`format`; grouping and decimal sums run server-side in Go with exact decimals - no tables, no storage contract change. Documents may also declare `print_forms:` (structured, no HTML templates - printing/PDF goes through the browser). UI text is translated via key catalogs (`api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json`, English is the source; `api/i18n_test.go` enforces identical keys/placeholders); extra languages are packs `<schema>/i18n/<tag>.json`; default language `-lang` (ru). Business names (documents, fields, reports, dashboards) carry `synonyms: {ru: .., uz-Cyrl: .., uz-Latn: .., en: ..}` (1C "Synonym"; documents also `section_synonyms:` and `state_synonyms:`, enum fields `value_synonyms:`) - display-only, chain language -> en -> title -> identifier; identifiers are never translated (`metadata/synonyms.go`, `lbl()` in `api/ui/app.js`). API errors carry a stable `code` (`classify` in `api/response.go`); the UI shows the translated `err.<code>` headline - add new codes to `errorCodes` and all 4 catalogs. `kind: dashboard` (2026-09-18) is a list of widgets that each call an existing report (table / chart / single total) - no logic of its own. |
 | `internal/llm/` (2026-12-01) | LLM client with a tool-use loop: `anthropic` protocol (official Go SDK, default model `claude-opus-5-5`, server-side refusal fallbacks on Anthropic's own endpoint) and `openai` protocol (stdlib HTTP `/chat/completions` - DeepSeek, OpenAI, local Ollama / LM Studio). Knows nothing about IRMOQ; tools are supplied by the caller. Read `docs/ai_assistant.md`. |
 | `internal/mcpserver/` (2026-12-01) | `irmoq mcp -schema <dir> [-overlay <dir>] [-db <file.db>]`: MCP server over stdio for external AI agents - `check`, `describe`, `query`, `langref`, `check_script`. Read-only; the schema is reloaded from disk on every call. |
 | `cmd/irmoqdemo/` | Small demo binary proving `metadata`+`storage` work end to end. Its `schema/` subfolder doubles as a real, working example of a *user* schema repository — including `schema/AGENTS.md`, the accountant-facing rules template (narrower than this file, no Go). |
 | `cmd/irmoqapi/` | Runs the `api` package's HTTP server against PostgreSQL or a SQLite file (`-schema`, `-backend postgres\|sqlite`, `-db`, `-addr`, `-apply-ddl` flags). |
-| `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run, refuses a file created with a different schema version) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |
+| `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run; a file of another schema version is backed up and migrated, rule 15) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |
 | `cmd/irmoq-build/` | `irmoq-build -schema <dir> [-check] [-out X.exe]`: validates a user schema folder and compiles it into a standalone binary (temp module with `go:embed` + `replace` to this repo, `CGO_ENABLED=0 go build`). The generated `main.go` is five lines on purpose — keep logic in `standalone`. |
 | `launcher/`, `cmd/irmoq-launcher/` (2026-09-18) | Multi-base manager, the 1C "list of infobases" equivalent — lists bases (schema dir + backend + address) in `~/.irmoq/launcher.json`, starts/stops each as a child `irmoqapi` process via `os/exec`, status via HTTP health-check (`GET /api/v1`) not PID tracking. Standalone tool — imports neither `api` nor `standalone`. Read the Launcher section in `docs/qarorlar_tarixi.md`. |
 | `CLAUDE.md` | Short project memory, loaded into every session: frozen decisions, workflow, pointers. |
@@ -1529,9 +1529,8 @@ For an accountant-facing binary with the schema baked in, use
 validates). The result needs no database server — see
 `standalone/README.md`.
 
-The HTTP/JSON API (`api/`, `cmd/irmoqapi/`) now exists — see `api/README.md`.
-It covers 12 of 13 `kind:` types (all except the `subconto_type` dictionary) . There is still no web/
-Telegram-bot integration — if you are asked to add one, the intended shape
-(per the decision log's deferred items) is a website, a Telegram bot, or
-anything else as a thin client calling this one API — not bespoke
-per-channel logic inside this repository.
+The HTTP/JSON API (`api/`, `cmd/irmoqapi/`) - see `api/README.md`. Channels
+are generic too: a website talks to `kind: http_service` handlers
+(`/hs/<Service>/...`), a Telegram bot is declared in `app.yaml` and answered
+by the same handlers (rule 50). A new channel stays a thin client of these -
+no per-channel business logic in Go.

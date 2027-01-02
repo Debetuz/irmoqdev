@@ -8,9 +8,10 @@
 //
 // Ishga tushganda: sxemani yuklaydi -> SQLite faylini ochadi (fayl yangi
 // bo'lsa: DDL + Hisoblar rejasi seed + sxema versiyasi yoziladi; mavjud
-// bo'lsa: sxema versiyasi solishtiriladi) -> HTTP/JSON API'ni (api paketi)
-// tinglaydi. Standart manzil — 127.0.0.1:8080: API'da autentifikatsiya yo'q
-// (api/doc.go), shuning uchun tashqi tarmoqqa ataylab ochilmaydi.
+// bo'lsa: sxema versiyasi solishtiriladi va farq migratsiya qilinadi) ->
+// HTTP/JSON API'ni (api paketi) tinglaydi. Standart manzil - 127.0.0.1:8080:
+// birinçi administrator yaratilmaguniça API oçiq (api/doc.go), şuning uçun
+// taşqi tarmoqqa ataylab oçilmaydi.
 package standalone
 
 import (

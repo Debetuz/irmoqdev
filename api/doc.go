@@ -19,54 +19,10 @@
 // qo'shmaydi — AGENTS.md rule 2 ("Pure Go, no CGo")ning ruhiga ham mos:
 // minimal, tashqi qaramlikdan xoli.
 //
-// # Qamrov (2026-10-02 yangilanishi: 12/13 kind: turi, subconto_type — lug'at)
+// # Qamrov
 //
-// Quyidagi tarixiy bo'lim 2026-09-09 holatini saqlaydi. Keyin qurilganlar: InformationRegister (2026-09-14),
-// Task, Processor, ChartOfCharacteristics (maydon turi), ChartOfCalculations + CalculationRegister, ChartOfAccountsMapping
-// (2026-10-02) — qarang CLAUDE.md va README.md.
-//
-// # Qamrov — NEGA faqat 5 ta kind: turi (13 tadan) [tarix, 2026-09-09]
-//
-// Foydalanuvchi bilan kelishilgan boshlang'ich ko'lam — "darhol to'liq
-// umumiy REST qatlami" (AskUserQuestion, 2026-09-09) — LEKIN bu "to'liq"
-// so'zi haqiqiy runtime imkoniyat bilan cheklanadi: `storage/postgres/
-// ddl.go`ning GenerateDDL funksiyasi (tekshirildi, qarang o'sha faylning
-// 160-200-qatorlari) FAQAT quyidagi 5 ta kind: turi uchun DB jadvali
-// yaratadi — qolgan 8 tasi (InformationRegister, ChartOfCharacteristics,
-// Processor, ChartOfCalculations, CalculationRegister, Task, SubcontoType,
-// ChartOfAccountsMapping) uchun HECH QANDAY jadval, demak HECH QANDAY
-// saqlash/o'qish mexanizmi BUTUN kodbazada (bu paketdan TASHQARI ham)
-// hali mavjud emas. Bu — yangi arxitektura qarori EMAS, balki Bosqich C'dagi
-// tarmoq cheklovi kabi, tekshirib ANIQLANGAN, hozircha o'zgarmas fakt: HTTP
-// qatlami "businesslogic+storage USTIGA" qurilishi kerak (AGENTS.md) — ular
-// hali mavjud bo'lmagan narsani API orqali "qurib chiqib" bo'lmaydi.
-//
-//	✅ Catalog              — to'liq CRUD (Create/Get/List/Update)
-//	✅ Register              — FAQAT o'qish (Find/Balances) — yozish FAQAT
-//	                           Document.Post orqali (movements.<Nom>.add)
-//	✅ Document              — to'liq hayot sikli (Create/Get/Update/Post/
-//	                           Unpost)
-//	✅ ChartOfAccounts        — FAQAT o'qish, METADATA'dan (DB'dan emas —
-//	                           hisoblar YAML orqali e'lon qilinadi va
-//	                           deploy vaqtida seed qilinadi, runtime'da
-//	                           o'zgarmaydi, qarang storage/postgres/seed.go)
-//	✅ AccountingRegister     — FAQAT o'qish (Find/Balances) — yozish FAQAT
-//	                           Document.Post orqali (entries.<Nom>.add).
-//	                           "Balans" (aylanma-saldo, Debit/Kredit/Net)
-//	                           so'rovi 2026-09-09'da qo'shildi:
-//	                           storage.Engine.BatchGetLedgerBalances —
-//	                           BatchGetBalances'ning ledger tengdoshi, ikkita
-//	                           CTE (debit/kredit tomon) + FULL OUTER JOIN
-//	                           orqali (asimmetrik debit_account/
-//	                           credit_account tuzilishi uchun; oddiy
-//	                           BatchGetBalances'ning bitta `RegisterTable`ga
-//	                           qattiq yozilgan SUM(...) GROUP BY'i bunga mos
-//	                           EMAS edi). Batafsil: storage/README.md.
-//	✅ InformationRegister    — 2026-09-14: periodik (INSERT + slice-last,
-//	                           tahrir/o'chirish yo'q) va noperiodik (UPSERT);
-//	                           audit_trail hali qurilmagan (DDL rad etadi).
-//	                           Qarang inforegisters.go.
-//	❌ ChartOfCharacteristics... — API YO'Q (storage darajasida umuman yo'q)
+// Qaysi `kind:` ning qanday endpoint'i bor - README.md, «Qamrov» jadvali (TestReadme_KindTable uni yuklagiç va
+// server.go bilan soliştiradi). Registr va provodka faqat öqiladi: harakatni Document.Post yozadi.
 //
 // # Document.Post — Period/Prefetch NEGA so'rov tanasida talab qilinadi
 //
@@ -107,14 +63,13 @@
 // Cursor keyinroq alohida `cursor` parametri sifatida, mavjud `offset`ni
 // buzmasdan qo'shilishi mumkin.
 //
-// # Autentifikatsiya (v1)
+// # Autentifikatsiya
 //
-// 2026-09-18 da JWT/Session va Basic/Cookie aralash yondashuv qo'shildi.
-// Tizimda "auth.json" fayli yoki Launcher uchun "launcher_auth.json"
-// bo'lsa, API 401 qaytaradi va Bearer token talab qiladi. UI (app.js, configurator.js)
-// o'zi prompt orqali login qilib, tokenni localStorage'da saqlab, `Authorization`
-// sarlavhasi bilan yuboradi. Agar auth yo'q bo'lsa (fayl bo'sh bo'lsa), barcha
-// chaqiruvlar himoyasiz ishlayveradi.
+// Foydalanuvçilar va rollar auth.json da (Server.AuthPath; standart - sxema papkasida, standalone dasturda baza
+// yonida). Fayl yöq bölsa API ochiq va interfeys birinçi administratorni yaratişni taklif qiladi; fayl bor, lekin
+// öqilmasa API yopiq qoladi. Kiriş - POST /auth/login, keyin `Authorization: Bearer <token>`; taşqi dasturlar uçun
+// doimiy API kalitlari (/tokens), OIDC va TOTP ham bor. Yangi marşrut authz.go röyxatiga yozilmasa, u faqat
+// administratorga ochiq.
 //
 // # Veb-interfeys (2026-09-14)
 //
@@ -163,14 +118,11 @@
 // (engine to'ldiradi — document.Create, bitta tranzaksiyada). GET
 // /api/v1/metadata har hujjat uchun "numbered" bayrog'ini beradi. Raqam
 // hujjat YARATILGANDA beriladi (1C uslubi, foydalanuvchi qarori) — demak
-// o'chirilgan hujjat raqami bo'sh qoladi; uzilishsiz ketma-ketlik alohida,
-// hali qurilmagan mexanizm.
+// o'chirilgan hujjat raqami bo'sh qoladi; uzilişsiz ketma-ketlik uçun
+// `assign: post` (raqam ötkazişda beriladi, metadata/numbering.go).
 //
 // # Hali ochiq (kelajakdagi qadamlar)
 //
-//   - Autentifikatsiya (API-key yoki shunga o'xshash).
-//   - Qolgan 8 ta kind: turi uchun storage/business-logic qatlami hali
-//     qurilmagan — API ham shulardan keyin kengayadi.
 //   - Cursor (keyset) pagination — offset 2026-09-14'da qo'shildi (yuqoriga
 //     qarang), cursor esa katta jadval/parallel yozuv sharoitida kerak
 //     bo'lsa alohida qadam.

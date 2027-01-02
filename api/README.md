@@ -221,21 +221,35 @@ yuborgan o'zgartiruvchi so'rov (POST/PUT) — **403** (CSRF himoyasi,
 `sameOriginMiddleware`). curl va boshqa brauzer bo'lmagan mijozlarga ta'sir
 qilmaydi.
 
-## Qamrov — 6 ta kind: turi (13 tadan; InformationRegister 2026-09-14'da qo'shildi)
+## Qamrov: har `kind:` API'da qayerda (2027-01-02)
 
-`storage/postgres/ddl.go`ning `GenerateDDL`si FAQAT quyidagi 5 tasi uchun
-DB jadvali quradi — qolgan 8 tasi uchun HECH QANDAY saqlash mexanizmi
-BUTUN kodbazada yo'q, shuning uchun API ham ular uchun yo'q (batafsil
-sabab: `doc.go`).
+Yuklagiç taniydigan hamma tur şu yerda. Röyxat va endpoint'lar kod bilan `TestReadme_KindTable` da soliştiriladi: yangi tur
+qöşilsa, şu jadvalga ham qator yoziladi. Yöllar `/api/v1` ga nisbatan; hammasi `GET /api/v1` da va `/api/v1/openapi.json` da.
 
-| Kind | Endpoint'lar | Yozish |
+| Tur | Endpoint'lar | Nima |
 |---|---|---|
-| Catalog | `POST/GET/PUT /catalogs/{name}[/{id}]` | To'liq CRUD |
-| Register | `GET /registers/{name}`, `POST /registers/{name}/balances` | FAQAT o'qish — yozish faqat Document.Post orqali |
-| Document | `POST/GET/PUT /documents/{name}[/{id}]`, `POST .../post`, `POST .../unpost`; ro'yxat `GET /documents/{name}?posted=true&<sarlavha maydoni>=...&limit&offset` (2026-09-14, faqat sarlavhalar) | To'liq hayot sikli |
-| ChartOfAccounts | `GET /charts/{name}[/{account}]` | FAQAT o'qish, METADATA'dan (DB'dan emas) |
-| AccountingRegister (ledger) | `GET /ledgers/{name}`, `POST /ledgers/{name}/balances` | FAQAT o'qish — yozish faqat Document.Post orqali |
-| InformationRegister (2026-09-14) | `GET /info-registers/{name}`, `POST /info-registers/{name}`, `POST /info-registers/{name}/slice-last` | Periodik: POST — yangi qator (bir xil period+o'lchov → 409), tahrir/o'chirish yo'q; noperiodik: POST — UPSERT (o'lchov bo'yicha bitta joriy qator). `audit_trail: true` — hali qurilmagan, server ishga tushmaydi (DDL xatosi). `recorder: true` registr (hujjatga bo'ysunuvchi) — POST → 409, qatorlarni faqat hujjatni o'tkazish yozadi, Unpost o'chiradi; GET'da `?recorder_id=` filtri |
+| `catalog` | `GET /catalogs/{name}`, `POST /catalogs/{name}`, `GET /catalogs/{name}/{id}`, `PUT /catalogs/{name}/{id}`, `POST /catalogs/{name}/{id}/deletion-mark` | Töliq CRUD; jismoniy öçiriş faqat savatdan |
+| `document` | `GET /documents/{name}`, `POST /documents/{name}`, `GET /documents/{name}/{id}`, `PUT /documents/{name}/{id}`, `POST /documents/{name}/{id}/post`, `POST /documents/{name}/{id}/unpost`, `POST /documents/{name}/{id}/deletion-mark` | Töliq hayot sikli; röyxat faqat sarlavhalar, `?posted=true&<maydon>=...&limit&offset` |
+| `register` | `GET /registers/{name}`, `GET /registers/{name}/balances`, `POST /registers/{name}/balances`, `GET /registers/{name}/turnover`, `GET /registers/{name}/period-turnover` | Faqat öqiş: harakatni hujjat ötkazişi yozadi |
+| `information_register` | `GET /info-registers/{name}`, `POST /info-registers/{name}`, `POST /info-registers/{name}/slice-last`, `GET /info-registers/{name}/audit` | Davriy - yangi qator (bir xil davr va ölçov - 409), davriy emas - UPSERT; `recorder: true` li registrga faqat hujjat yozadi (POST - 409), `?recorder_id=` filtri bor; `audit` - `audit_trail: true` bölsa |
+| `chart_of_accounts` | `GET /charts/{name}`, `POST /charts/{name}`, `GET /charts/{name}/{account}`, `PUT /charts/{name}/{account}` | Hisoblar bazadan; oldindan belgilangani sxemada özgaradi |
+| `accounting_register` | `GET /ledgers/{name}`, `POST /ledgers/{name}/balances`, `POST /ledgers/{name}/turnover` | Faqat öqiş: provodkani hujjat ötkazişi yozadi |
+| `task` | `GET /tasks/{name}`, `POST /tasks/{name}`, `GET /tasks/{name}/{id}`, `PUT /tasks/{name}/{id}`, `POST /tasks/{name}/{id}/complete` | Içki topşiriq |
+| `processor` | `POST /processors/{name}/run` | Işlov skripti |
+| `calculation_register` | `GET /calc-registers/{name}`, `GET /calc-registers/{name}/effective`, `GET /calc-registers/{name}/base`, `POST /calc-registers/{name}/evaluate`, `POST /calc-registers/{name}/recalculate` | Yozuvni hujjat ötkazişi yozadi |
+| `chart_of_accounts_mapping` | `GET /chart-mappings/{name}`, `GET /chart-mappings/{name}/translate`, `POST /chart-mappings/{name}/materialize` | Hisoblar rejasini boşqasiga ögiriş |
+| `report` | `GET /reports/{name}`, `POST /reports/{name}/export` | Hisobot, fayl fonda tayyorlanadi |
+| `dashboard` | `GET /dashboards/{name}/widgets/{i}`, `GET /bi/dashboards/{name}` | Vidjet maʼlumoti |
+| `chart` | `GET /bi/charts`, `GET /bi/charts/{name}`, `GET /bi/charts/{name}/data` | Diagramma (`docs/bi.md`) |
+| `dataset` | `GET /bi/datasets`, `GET /bi/datasets/{name}`, `POST /bi/datasets/{name}/query` | Maʼlumot töplami (`docs/bi.md`) |
+| `http_service` | `/hs/{service}`, `/hs/{service}/{rest...}` | Taşqi sayt uçun manzil, javobni skript beradi |
+| `exchange_plan` | `GET /exchange`, `GET /exchange/{plan}/nodes/{code}/export`, `POST /exchange/{plan}/nodes/{code}/import`, `POST /exchange/{plan}/nodes/{code}/sync` | Bazalar orasida almaşinuv |
+| `scheduled_job` | `GET /jobs`, `GET /jobs/{name}`, `PUT /jobs/{name}`, `POST /jobs/{name}/run` | Jadval böyiça iş |
+| `constants` | `GET /constants`, `PUT /constants` | Hamma konstanta bitta röyxatda |
+| `app` | `GET /app/{kind}` | Logotip va belgi; qolgan sozlamalar `GET /metadata` da |
+| `role` | `GET /roles` | Huquqlar; foydalanuvçilar - `GET /users` |
+| `journal`, `subsystem`, `chart_of_characteristics`, `chart_of_calculations`, `subconto_type` | `GET /metadata` | Öz endpoint'i yöq: jurnal hujjat röyxatlaridan yiğiladi, bölim menyuda, qolganlari maydon va registr qoidasi |
+| `document_extension`, `update_handler`, `package`, `app_edition` | yöq | Yuklaşda yoki yangilaşda işlaydi: hujjatga qöşimça, yangilaş işlovçisi, paket va naşr tavsifi |
 
 ### Ma'lumot registri (2026-09-14)
 
@@ -426,8 +440,9 @@ POST /api/v1/documents/Receipt/01a.../deletion-mark  {"deleted": true}
 - Ro'yxatlar (`GET /catalogs/{name}`, `GET /documents/{name}`) standart holda
   belgilanganlarni qaytarmaydi; `?include_deleted=true` — hammasi. O'chirish
   belgisi yo'q ro'yxatlarda (registr, ledger) bu parametr — 400.
-- Belgilanganlarni bazadan butunlay o'chirish (1C'dagi "Удаление помеченных
-  объектов", havolalar tekshiruvi bilan) — HALI YO'Q.
+- Belgilanganlarni bazadan butunlay öçiriş (1C'dagi "Удаление помеченных
+  объектов") - savat: `GET /trash`, `POST /trash/delete`, faqat administrator,
+  havolalar tekşiruvi bilan.
 
 ## Hujjat raqami (2026-09-17)
 
