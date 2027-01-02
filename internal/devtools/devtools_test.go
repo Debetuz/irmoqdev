@@ -552,10 +552,25 @@ exit 1`)
 // flock bunday qulfni faqat kutuvçi YOLG'IZ bölganda taniydi: ikkitasi bir-birini abadiy kutgan (2027-01-01, törtta papka qotgan edi).
 func TestLock_KilledOwner(t *testing.T) {
 	r := newRepo(t)
-	start := func(after string) (*exec.Cmd, *bufio.Reader, string) {
+	t.Cleanup(func() { // qulf buzilgan bölsa qotgan jarayonlar papkani uşlab qolmasin
+		if t.Failed() {
+			_, _ = r.exec(nil, "bash", "-c", `for d in /proc/[0-9]*; do [ "$d" = /proc/$$ ] || [ "$(readlink "$d/cwd")" != "$(pwd -P)" ] || kill -9 "${d#/proc/}"; done`)
+		}
+	})
+	next := func(what string, lines <-chan string) string {
+		t.Helper()
+		select {
+		case s := <-lines:
+			return s
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%s: javob yöq, jarayon qotib qoldi", what)
+			return ""
+		}
+	}
+	start := func(after string) (<-chan string, string) { // çiqiş qatorlari (oxirida - qanday tugagani) va jarayon raqami
+		t.Helper()
 		// os.Process.Kill Git'ning bash.exe öramasini öldirardi, qulf esa içki jarayonda: uning Windows raqami alohida olinadi.
-		c := exec.Command("bash", "-c", "cat /proc/$$/winpid 2>/dev/null || echo $$; . scripts/lock.sh; exec 9>>.git/qulf; os_lock 9 nowait; rc=$?; "+
-			"[ $rc != 1 ] || { echo band; os_lock 9; rc=$?; }; [ $rc = 0 ] || exit $rc; echo olindi; "+after)
+		c := exec.Command("bash", "-c", "cat /proc/$$/winpid 2>/dev/null || echo $$; . scripts/lock.sh; exec 9>>.git/qulf; os_lock 9 band || exit; echo olindi; "+after)
 		c.Dir = r.dir
 		if _, err := c.StdinPipe(); err != nil {
 			t.Fatal(err)
@@ -567,35 +582,34 @@ func TestLock_KilledOwner(t *testing.T) {
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
-		in := bufio.NewReader(stdout)
-		pid, err := in.ReadString('\n')
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c, in, strings.TrimSpace(pid)
-	}
-	owner, in, pid := start("read -r _")
-	if line, err := in.ReadString('\n'); err != nil || strings.TrimSpace(line) != "olindi" {
-		t.Fatalf("qulf olinmadi: %q %v", line, err)
-	}
-	done := make(chan string, 2)
-	for range 2 {
-		c, in, _ := start(":")
-		if line, err := in.ReadString('\n'); err != nil || strings.TrimSpace(line) != "band" { // qulf bandligini kördi, endi kutadi
-			t.Fatalf("band qulf: %q %v", line, err)
-		}
+		lines := make(chan string, 10)
 		go func() {
-			line, _ := in.ReadString('\n')
-			if err := c.Wait(); err != nil {
-				line += " " + err.Error()
+			for in := bufio.NewScanner(stdout); in.Scan(); {
+				lines <- strings.TrimSpace(in.Text())
 			}
-			done <- strings.TrimSpace(line)
+			_ = c.Wait()
+			lines <- c.ProcessState.String()
 		}()
+		return lines, next("işga tuşiş", lines)
+	}
+	owner, pid := start("read -r _")
+	if got := next("egasi", owner); got != "olindi" {
+		t.Fatalf("qulf olinmadi: %q", got)
+	}
+	var waiters []<-chan string
+	for range 2 {
+		w, _ := start(":")
+		if got := next("kutuvçi", w); got != "band" { // xabar kutiş siklining içidan: bir marta urinib, rad javobini oldi
+			t.Fatalf("band qulf: %q", got)
+		}
+		waiters = append(waiters, w)
 	}
 	select {
-	case <-done:
-		t.Error("band qulf berildi")
-	case <-time.After(1500 * time.Millisecond): // ikkalasi ham kutişga ötsin
+	case got := <-waiters[0]:
+		t.Fatalf("band qulfda: %q", got)
+	case got := <-waiters[1]:
+		t.Fatalf("band qulfda: %q", got)
+	case <-time.After(500 * time.Millisecond): // yana ikki-uç urinişda ham berilmaydi, xabar takrorlanmaydi
 	}
 	n, err := strconv.Atoi(pid)
 	if err != nil {
@@ -608,16 +622,12 @@ func TestLock_KilledOwner(t *testing.T) {
 	if err := p.Kill(); err != nil {
 		t.Fatal(err)
 	}
-	_ = owner.Wait()
-	for range 2 {
-		select {
-		case got := <-done:
-			if got != "olindi" {
-				t.Errorf("kutuvçi qulfni olmadi: %q", got)
-			}
-		case <-time.After(15 * time.Second):
-			_, _ = r.exec(nil, "bash", "-c", `for d in /proc/[0-9]*; do [ "$d" = /proc/$$ ] || [ "$(readlink "$d/cwd")" != "$(pwd -P)" ] || kill -9 "${d#/proc/}"; done`)
-			t.Fatal("egasi öldi, kutuvçilar esa qotib qoldi")
+	for _, w := range waiters {
+		if got := next("egasi öldi, kutuvçi", w); got != "olindi" {
+			t.Errorf("kutuvçi qulfni olmadi: %q", got)
+		}
+		if got := next("kutuvçi tugaşi", w); got != "exit status 0" {
+			t.Errorf("kutuvçi: %s", got)
 		}
 	}
 }

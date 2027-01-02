@@ -288,13 +288,8 @@ take_lock() {
   dir="$(cd "$(git rev-parse --git-common-dir)" && pwd)" || exit 1
   . "$root/scripts/lock.sh"
   exec 9>>"$dir/irmoq-check.flock" || exit 1
-  os_lock 9 nowait
-  case $? in
-    0) ;;
-    1) echo "Boşqa töliq tekşiruv ketyapti ($(cat "$dir/irmoq-check.where" 2>/dev/null)), kutilmoqda"
-      os_lock 9 || { echo "XATO: navbat kutib bölmadi"; exit 1; } ;;
-    *) echo "XATO: qulflab bölmadi (flock yoki perl kerak)"; exit 1 ;;
-  esac
+  os_lock 9 "Boşqa töliq tekşiruv ketyapti ($(cat "$dir/irmoq-check.where" 2>/dev/null)), kutilmoqda" ||
+    { echo "XATO: qulflab bölmadi (flock yoki perl kerak)"; exit 1; }
   echo "$root" >"$dir/irmoq-check.where"
   # Qulf bizda: röyxatda qolgan PostgreSQL'larning egasi yöq.
   pgfile="$dir/irmoq-check.pg"
