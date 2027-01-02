@@ -130,6 +130,8 @@ type exNode struct {
 	MetSeq      int64 `json:"met_seq,omitempty"`      // bizda tugunga atalgan oxirgi yozuv
 	MetAcked    int64 `json:"met_acked,omitempty"`    // tugun şu raqamgaça oldi
 	MetReceived int64 `json:"met_received,omitempty"` // tugundan şu raqamgaça oldik
+	// Partial - sahifalarga bölingan xabarning oxirgi sahifasi hali qabul qilinmagan: guruhlar aylanasi öşanda oçiladi (breakGroupCycles).
+	Partial bool `json:"partial,omitempty"`
 }
 
 // exSending - yöldagi sinxronlaş xabari.
@@ -1292,6 +1294,7 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	ctx = context.WithValue(ctx, noApprovalGateKey{}, true)
 
 	saved := context.WithoutCancel(ctx) // xabar qöllangan bölsa holati ham yozilsin
+	last := false                       // sahifalarning oxirgisi: yangi hech narsa yöq, lekin oldingilaridan qolgan aylana oçilişi kerak
 	for try := 1; ; try++ {
 		var old bool
 		if n, old, err = s.meetNode(saved, plan.Name, self, n, msg.exPeer, msg.Received, !msg.Full); err != nil {
@@ -1308,8 +1311,9 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 		late := !n.FullPending && msg.Received < n.AckedUpto
 		// Bizning oldingi davrimizni aytgan xabar tiklaşdan oldin tuzilgan yoki narigi baza hali bilmaydi: qabul qilinmaydi, u buni
 		// bizning xabarimizdan biladi va qayta yuboradi.
-		if old || !n.knows(msg.exPeer) || n.Restored && !msg.Full || late || msg.Upto < n.ReceivedUpto || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full) {
-			res.Skipped = true
+		stale := old || !n.knows(msg.exPeer) || n.Restored && !msg.Full || late || msg.Upto < n.ReceivedUpto
+		if stale || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full) {
+			res.Skipped, last = true, !stale && n.Partial && !msg.More
 			break
 		}
 		err := s.exchangeApplyObjects(ctx, user, plan, self, n, msg, res)
@@ -1333,16 +1337,28 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	}
 	checked := n
 	err = s.inTx(saved, func(tx storage.Tx) (err error) {
+		var cut []exMet
+		if last {
+			if err := lockTrees(saved, tx, planTrees(reg, plan)); err != nil {
+				return err
+			}
+			if cut, err = s.breakGroupCycles(saved, tx, reg, plan, self, checked, msg, nil); err != nil {
+				return err
+			}
+		}
 		n, err = changeNode(saved, tx, plan.Name, code, func(n *exNode) error {
 			n.ackSince(checked, msg.Received, msg.ReceivedFull, msg.MetReceived) // tasdiq: tugun bizdan şu raqamgaça olgan
 			n.noteErrors(n.SendError, nil)
 			now := time.Now().UTC()
 			n.LastImport = &now
 			n.hear(msg)
+			if last && n.ReceivedUpto == checked.ReceivedUpto { // orada keyingi sahifa kelgan bölsa, yakuni hali oldinda
+				n.Partial = false
+			}
 			if !res.Skipped || n.Log != checked.Log || n.PeerLog != checked.PeerLog { // davr almaşgan: yozuvlar yangi davrda qayta keladi
 				return nil
 			}
-			res.Met, err = saveMets(saved, tx, plan.Name, n, nil, msg) // obyektlari eski xabarda ham yozuvlar yangi bölişi mumkin
+			res.Met, err = saveMets(saved, tx, plan.Name, n, cut, msg) // obyektlari eski xabarda ham yozuvlar yangi bölişi mumkin
 			return err
 		})
 		return err
@@ -1738,6 +1754,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	}
 	// 1) Ma'lumot bitta tranzaksiyada.
 	err = s.inTx(ctx, func(tx storage.Tx) error {
+		if err := lockTrees(ctx, tx, planTrees(reg, plan)); err != nil { // qatorlardan oldin (treeLock)
+			return err
+		}
 		rd, err := storage.ReaderOf(tx)
 		if err != nil {
 			return err
@@ -1823,6 +1842,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				return fmt.Errorf("%s tugunidan şu payt boşqa xabar qabul qilindi: %w", n.Code, storage.ErrStaleState)
 			}
 			n.ReceivedUpto, n.ReceivedAt, n.Drift, n.GotFull, n.Restored = msg.Upto, &msg.Created, 0, n.GotFull || msg.Full, n.Restored && !msg.Full
+			n.Partial = msg.More
 			res.Met, err = saveMets(ctx, tx, plan.Name, n, mets, msg)
 			return err
 		})

@@ -149,7 +149,13 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	event := func(tx storage.Tx, id string, row map[string]any) error {
 		return eventInTx(ctx, tx, storage.ObjectEvent{Kind: plan.Group, Object: plan.Object, ObjectID: id, Action: action, User: user, Detail: "query", Scope: s.scopeOf(group, plan.Object, row)})
 	}
-	err = s.inTx(ctx, func(tx storage.Tx) error {
+	moves := treeMoves{}
+	if cat, ok := s.reg().Catalog(plan.Object); ok && plan.Group == "catalog" {
+		for _, op := range ops {
+			moves.add(cat, op.id, op.fields)
+		}
+	}
+	write := func(tx storage.Tx) error {
 		if len(creates) > 0 {
 			recs := make([]storage.Record, len(creates))
 			for i, c := range creates {
@@ -193,6 +199,9 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		return settleQueued(ctx, tx, marked...) // belgi keyin olinsa töxtagan navbat uni qayta ötkazmaydi
+	}
+	err = s.inTx(ctx, func(tx storage.Tx) error {
+		return moves.write(ctx, tx, func() error { return write(tx) })
 	})
 	if err != nil {
 		writeError(w, err)
@@ -368,14 +377,14 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 						return nil, nil, fmt.Errorf("%s: %w", id, err)
 					}
 				}
-				if err := s.checkHierarchyParent(r, cat, id, fields); err != nil {
-					return nil, nil, fmt.Errorf("%s: %w", id, err)
-				}
 				if err := s.catalogBeforeWrite(r, cat, id, false, fields); err != nil {
 					return nil, nil, fmt.Errorf("%s: %w", id, err)
 				}
 			}
 			ops = append(ops, dmlOp{id: id, version: version, fields: fields})
+		}
+		if err := s.checkUpdatedTree(ctx, cat, ops); err != nil {
+			return nil, nil, err
 		}
 	case "document":
 		doc, _ := s.reg().Document(plan.Object)

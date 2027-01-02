@@ -13,6 +13,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   serverda ötkazilsa yoki boşqa bölimga ötsa, amal endi rad etiladi: ilgari qoida faqat boşida tekşirilardi. Faylni kim va qaçon özgartirgani ham şu
   amal bilan birga yoziladi, yozilmasa fayl ham özgarmaydi. Töxtagan qayta ötkaziş navbatidagi hujjatning fayli öçirilmaydi. Belgilangan obyekt butunlay
   öçganda fayllari ham şu tranzaksiyada öçadi. Testlar: `TestAttachments_*`.
+- **Guruhlar bir-birining içiga tuşib, daraxtdan yöqolib qolmaydi (O225).** Ikki xodim bir vaqtda A guruhini B içiga va B guruhini A içiga köçirsa,
+  ikkalasi ham qabul qilinar, guruhlar esa içidagi hamma element bilan birga röyxatdan yöqolardi. Xuddi şu narsa bitta `UPDATE` sörovida, `before_write`
+  skripti `parent` qöyganda, işlov skriptida va sahifalarga bölingan almaşuvning oxirgi sahifasi böş kelganda ham bölardi. Endi guruh köçirilgaç daraxt
+  yozuvning özida tekşiriladi. `UPDATE` da qatorlar birga qaraladi: ikki guruhni bitta sörovda orin almaştirsa böladi. 1C bilan sinxronlaşda xatosi
+  tufayli ötkazib yuborilgan guruh aylana bersa, köçirilayotgani yuqori darajaga qöyiladi va hisobotda aytiladi. Testlar: `TestHierarchy_*`,
+  `TestExchange_GroupCycleLastPageEmpty`, `TestExchange_GroupMoveWaits`.
 
 ## 0.72.0 (2027-01-02)
 

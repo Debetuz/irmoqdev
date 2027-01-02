@@ -17,9 +17,11 @@ import (
 // uçun uni bir vaqtda sezgan ikki baza ham bir xil holatga keladi. Özgariş yuborgan bazaga ham qaytadi va "uçraşgan
 // tahrir" bölib röyxatga tuşadi.
 //
-// Xabar qismlarga bölingan bölsa (More) tekşiruv oxirgisida: oraliqda aylana vaqtinça bölişi mumkin.
+// Xabar qismlarga bölingan bölsa (More) tekşiruv oxirgisida: oraliqda aylana vaqtinça bölişi mumkin. Oxirgi qismda obyekt bölmasligi
+// mumkin (jurnal sahifasi aynan tölgan yoki qolgani yuborilmaydi), şuning uçun uni node.Partial eslatib turadi. Daraxtlar qulfi
+// (lockTrees) olingan bölişi kerak.
 func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metadata.SchemaRegistry, plan *metadata.ExchangePlanDef, self exSelf, node *exNode, msg *exMessage, changed []exObject) ([]exMet, error) {
-	if msg.More || len(msg.Objects) == 0 {
+	if msg.More || len(msg.Objects) == 0 && !node.Partial {
 		return nil, nil
 	}
 	rd, err := storage.ReaderOf(tx)
@@ -27,10 +29,7 @@ func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metad
 		return nil, err
 	}
 	var mets []exMet
-	for _, name := range slices.Sorted(maps.Keys(reg.Catalogs)) {
-		if !reg.Catalogs[name].Hierarchical || !plan.Has("catalog", name) {
-			continue
-		}
+	for _, name := range planTrees(reg, plan) {
 		table := postgres.CatalogTable(name)
 		groups, err := rd.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: metadata.HierarchyIsGroup, Op: storage.OpEq, Value: true}}})
 		if err != nil {
@@ -69,6 +68,16 @@ func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metad
 		}
 	}
 	return mets, nil
+}
+
+// planTrees - rejadagi guruhli maʼlumotnomalar.
+func planTrees(reg *metadata.SchemaRegistry, plan *metadata.ExchangePlanDef) (names []string) {
+	for _, name := range slices.Sorted(maps.Keys(reg.Catalogs)) {
+		if reg.Catalogs[name].Hierarchical && plan.Has("catalog", name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // groupCycles - har bir aylanadan bittadan (eng kiçik) id, tartibli. parent: guruh -> uning guruhi ("" - yuqori daraja).

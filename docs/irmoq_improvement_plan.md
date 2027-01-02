@@ -636,6 +636,10 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
 - [x] O224 (2027-01-02). Muhim. `[Opus 5.6, high]` Ilova fayllar (0.70.0 ning Codex tekşiruvi, 3-7): qoida fayl yozilişidan oldin, hodisa esa undan keyin,
   alohida yozilardi. Yeçim: `changeAttachment` (`api/attachments.go`), `storage.AttachmentTx`, `storage.RowLocker`. Testlar: `TestAttachments_EventInTx`,
   `TestAttachments_RuleAtWrite`, `TestAttachments_RowMoved`, `TestAttachments_PurgeWithOwner`.
+- [x] O225 (2027-01-02). Muhim. `[Opus 5.6, high]` Guruhlar aylanasi (0.70.0 ning Codex tekşiruvi, E1, E3, E4): PUT, `UPDATE`, `before_write`, işlov skripti va
+  sahifali almaşuv daraxtni faqat yozişdan oldin yoki umuman tekşirmasdi. Yeçim: `api/hierarchy.go` (`treeMoves`, `treeLock`), `exNode.Partial`,
+  `cutOneCCycles`. Testlar: `TestHierarchy_*`, `TestExchange_GroupCycleLastPageEmpty`, `TestExchange_GroupMoveWaits`. E5 (bir aylana uçun ikki bazada ikkita
+  uçraşuv yozuvi) qoldi: maʼlumotga taʼsir qilmaydi.
 - [x] O214. (2027-01-02) Örtaça. `[Sonnet 5.6, high]` Gemini va OpenAI-mos xizmat bir lahza band bölsa, foydalanuvçi darhol xato körardi, agent
   tsiklining bajarilgan qadamlari ham yöqolardi; Claude'da SDK özi takrorlaydi. Bajarildi: `internal/llm/retry.go` (`postJSON`), ikkala protokol
   şundan foydalanadi. Testlar: `TestRetry_*`, `TestRetryDelay`.

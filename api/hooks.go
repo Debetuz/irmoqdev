@@ -141,7 +141,13 @@ func (s *Server) catalogBeforeWrite(r *http.Request, cat *metadata.CatalogDef, i
 	if err != nil {
 		return err
 	}
-	return s.applySet(r, metadata.PermCatalogs, cat.Name, c.object, fields, set)
+	if err := s.applySet(r, metadata.PermCatalogs, cat.Name, c.object, fields, set); err != nil {
+		return err
+	}
+	if _, ok := set[metadata.HierarchyParent]; ok { // skript qöygan guruh ham foydalanuvçi tanlagani kabi tekşiriladi
+		return s.checkHierarchyParent(r, cat, id, fields)
+	}
+	return nil
 }
 
 func (s *Server) catalogWrite(ctx context.Context, cat *metadata.CatalogDef, id string, isNew bool, fields map[string]any) (hookCall, error) {

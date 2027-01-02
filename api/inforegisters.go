@@ -184,7 +184,7 @@ func (s *Server) handleInfoRegisterWrite(w http.ResponseWriter, r *http.Request)
 // umumiy qulfi ostida qayta tekşiriladi: yozuvdan oldingi tekşiruvdan keyin davr yopilgan bölişi mumkin (O49, AGENTS 86).
 func (s *Server) insertDated(ctx context.Context, recs []storage.Record) error {
 	return s.inTx(ctx, func(tx storage.Tx) error {
-		if err := writeAllTx(ctx, tx, recs, nil); err != nil {
+		if err := s.writeAllTx(ctx, tx, recs, nil); err != nil {
 			return err
 		}
 		if err := storage.GuardSettings(ctx, tx, false); err != nil {

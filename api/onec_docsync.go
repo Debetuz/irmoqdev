@@ -400,7 +400,7 @@ func (s *Server) onecCreateDoc(r *http.Request, doc *metadata.DocumentDef, row m
 	}
 	err = s.inTx(cctx, func(tx storage.Tx) error {
 		if run != nil {
-			if werr := writeAllTx(cctx, tx, run.creates, run.updates); werr != nil {
+			if werr := s.writeAllTx(cctx, tx, run.creates, run.updates); werr != nil {
 				return fmt.Errorf("1C elementlarini yozishda xato: %w", werr)
 			}
 		}

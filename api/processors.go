@@ -436,7 +436,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 			ups[i] = storage.Record{Table: postgres.CatalogTable(u.Catalog), ID: u.ID, Fields: u.Fields}
 		}
 		err := s.inTx(ctx, func(tx storage.Tx) error {
-			if err := writeAllTx(ctx, tx, recs, ups); err != nil {
+			if err := s.writeAllTx(ctx, tx, recs, ups); err != nil {
 				return err
 			}
 			for i := range docs {
@@ -644,7 +644,7 @@ func (s *Server) writeAllCtx(ctx context.Context, recs, updates []storage.Record
 			_ = tx.Rollback(ctx)
 		}
 	}()
-	if err := writeAllTx(ctx, tx, recs, updates); err != nil {
+	if err := s.writeAllTx(ctx, tx, recs, updates); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -655,7 +655,8 @@ func (s *Server) writeAllCtx(ctx context.Context, recs, updates []storage.Record
 }
 
 // writeAllTx - yozuvlar (jadval bo'yicha BulkInsert, berilgan tartibda) va yangilashlar - berilgan tranzaksiyada.
-func writeAllTx(ctx context.Context, tx storage.Tx, recs, updates []storage.Record) error {
+// Tranzaksiyaning birinçi yozuvi bölişi kerak: guruhlar daraxtining qulfi boşqa qulflardan oldin olinadi (treeMoves).
+func (s *Server) writeAllTx(ctx context.Context, tx storage.Tx, recs, updates []storage.Record) error {
 	byTable := map[string][]storage.Record{}
 	var order []string
 	for _, rec := range recs {
@@ -664,17 +665,31 @@ func writeAllTx(ctx context.Context, tx storage.Tx, recs, updates []storage.Reco
 		}
 		byTable[rec.Table] = append(byTable[rec.Table], rec)
 	}
-	for _, t := range order {
-		if err := tx.BulkInsert(ctx, t, byTable[t]); err != nil {
-			return err
+	trees := map[string]*metadata.CatalogDef{}
+	for _, c := range s.reg().Catalogs {
+		if c.Hierarchical {
+			trees[postgres.CatalogTable(c.Name)] = c
 		}
 	}
-	for _, u := range updates {
-		if err := tx.Update(ctx, u.Table, u.ID, u.Fields, -1); err != nil {
-			return fmt.Errorf("%s %s: %w", u.Table, u.ID, err)
+	moves := treeMoves{}
+	for _, u := range updates { // yangi element aylana bermaydi: unga hali heç kim havola qilmagan
+		if c := trees[u.Table]; c != nil {
+			moves.add(c, u.ID, u.Fields)
 		}
 	}
-	return nil
+	return moves.write(ctx, tx, func() error {
+		for _, t := range order {
+			if err := tx.BulkInsert(ctx, t, byTable[t]); err != nil {
+				return err
+			}
+		}
+		for _, u := range updates {
+			if err := tx.Update(ctx, u.Table, u.ID, u.Fields, -1); err != nil {
+				return fmt.Errorf("%s %s: %w", u.Table, u.ID, err)
+			}
+		}
+		return nil
+	})
 }
 
 // processorsJSON — /metadata uchun.

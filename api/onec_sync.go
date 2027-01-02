@@ -293,6 +293,7 @@ func (s *Server) onecSyncCatalog(ctx context.Context, cat *metadata.CatalogDef, 
 	// 2-o'tish: qiymatlar.
 	var creates []storage.Record
 	parentOf := map[string]string{}
+	var moved []onecMove
 	for _, it := range plan {
 		title := titleOf(it.row)
 		isGroup := false
@@ -412,6 +413,12 @@ func (s *Server) onecSyncCatalog(ctx context.Context, cat *metadata.CatalogDef, 
 		}
 		run.updates = append(run.updates, storage.Record{Table: table, ID: it.id, Fields: changed})
 		rp.Updated++
+		if p, _ := changed[metadata.HierarchyParent].(string); p != "" {
+			moved = append(moved, onecMove{it.guid, title, it.id, changed})
+		}
+	}
+	if len(moved) > 0 {
+		cutOneCCycles(rp, existing, creates, run.updates, moved)
 	}
 	// Yangi elementlar: avval guruh (ota), keyin ichidagilar - FK bitta paketda ham to'g'ri tekshirilsin.
 	depth := func(id string) int {
@@ -424,6 +431,36 @@ func (s *Server) onecSyncCatalog(ctx context.Context, cat *metadata.CatalogDef, 
 	sort.SliceStable(creates, func(i, j int) bool { return depth(creates[i].ID) < depth(creates[j].ID) })
 	run.creates = append(run.creates, creates...)
 	return nil
+}
+
+// onecMove - sinxronlaş boşqa guruhga köçirayotgan element; fields - yoziladigan özgarişlar.
+type onecMove struct {
+	guid, title, id string
+	fields          map[string]any
+}
+
+// cutOneCCycles - manbada aylana yöq, lekin ötkazib yuborilgan (yoki filtrga tuşmagan) guruh eski joyida qoladi va qolganlari bilan
+// aylana beradi. Şunda köçirilayotgan guruh yuqori darajaga qöyiladi: aks holda butun sinxronlaş rad etilardi.
+func cutOneCCycles(rp *onecSyncReport, existing, creates, updates []storage.Record, moved []onecMove) {
+	parent := map[string]string{}
+	for _, list := range [][]storage.Record{existing, creates, updates} {
+		for _, rec := range list {
+			if p, ok := rec.Fields[metadata.HierarchyParent]; ok {
+				parent[rec.ID], _ = p.(string)
+			}
+		}
+	}
+	for _, m := range moved {
+		at := parent[m.id]
+		for n := 0; at != "" && at != m.id && n <= len(parent); n++ {
+			at = parent[at]
+		}
+		if at != m.id {
+			continue
+		}
+		parent[m.id], m.fields[metadata.HierarchyParent] = "", nil
+		rp.warn(m.guid, m.title, "guruhi öz içida qolib aylana berardi (ötkazib yuborilgan guruh eski joyida) - ildizga qo'yildi")
+	}
 }
 
 // onecFieldValue - 1C qiymatini IRMOQ maydoni turiga keltiradi. note bo'sh emas - qiymat yaroqsiz (sababi).

@@ -6,7 +6,6 @@ import (
 	"maps"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/google/uuid"
 
@@ -143,13 +142,18 @@ func catalogAction(cat *metadata.CatalogDef, id, action string, row map[string]a
 	return storage.ObjectAction{Kind: "catalog", Object: cat.Name, ID: id, Action: action, Row: row}
 }
 
-// updateCatalogRow - element qatori va uning tarixdagi hodisasi bitta tranzaksiyada; row - özgarişdan keyingi holati.
-func (s *Server) updateCatalogRow(ctx context.Context, cat *metadata.CatalogDef, id, action string, fields map[string]any, version int64, row map[string]any) error {
+// updateCatalogRow - element qatori va uning tarixdagi hodisasi bitta tranzaksiyada; before - özgarişdan oldingi holati.
+func (s *Server) updateCatalogRow(ctx context.Context, cat *metadata.CatalogDef, id, action string, fields map[string]any, version int64, before map[string]any) error {
+	moves := treeMoves{}
+	if fields[metadata.HierarchyParent] != before[metadata.HierarchyParent] {
+		moves.add(cat, id, fields)
+	}
 	return s.inTx(ctx, func(tx storage.Tx) error {
-		if err := tx.Update(ctx, postgres.CatalogTable(cat.Name), id, fields, version); err != nil {
+		err := moves.write(ctx, tx, func() error { return tx.Update(ctx, postgres.CatalogTable(cat.Name), id, fields, version) })
+		if err != nil {
 			return err
 		}
-		return storage.LogAction(ctx, tx, catalogAction(cat, id, action, row))
+		return storage.LogAction(ctx, tx, catalogAction(cat, id, action, mergeFields(before, fields)))
 	})
 }
 
@@ -364,7 +368,7 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.updateCatalogRow(r.Context(), cat, id, "update", fields, version, mergeFields(before, fields)); err != nil {
+	if err := s.updateCatalogRow(r.Context(), cat, id, "update", fields, version, before); err != nil {
 		writeError(w, fmt.Errorf("catalog %q (id=%s): yangilanmadi: %w", cat.Name, id, err))
 		return
 	}
@@ -386,41 +390,6 @@ func parseVersion(v any) (int64, error) {
 	default:
 		return 0, fmt.Errorf("\"version\" — son bo'lishi kerak, olingan JSON turi: %s", jsonKindOf(v))
 	}
-}
-
-// checkHierarchyParent — ierarxik ma'lumotnomada `parent` (2026-12-01): faqat guruh (is_group) bo'lishi, o'ziga
-// va o'z avlodiga ishora qilmasligi shart (aylana bo'lmasin).
-func (s *Server) checkHierarchyParent(r *http.Request, cat *metadata.CatalogDef, selfID string, fields map[string]any) error {
-	if !cat.Hierarchical {
-		return nil
-	}
-	pid, _ := fields[metadata.HierarchyParent].(string)
-	if pid == "" {
-		return nil
-	}
-	table := postgres.CatalogTable(cat.Name)
-	for cur, depth := pid, 0; cur != ""; depth++ {
-		if strings.EqualFold(cur, selfID) {
-			return fmt.Errorf("guruh o'ziga yoki o'z ichidagi guruhga joylashtirilmaydi (aylana)")
-		}
-		if depth > 64 {
-			return fmt.Errorf("guruhlar ierarxiyasi juda chuqur yoki aylana")
-		}
-		recs, err := s.Store.Find(r.Context(), storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: cur}}, Limit: 1})
-		if err != nil {
-			return err
-		}
-		if len(recs) == 0 {
-			return fmt.Errorf("%w: guruh %s topilmadi", storage.ErrNotFound, cur)
-		}
-		if depth == 0 {
-			if g, _ := recs[0].Fields[metadata.HierarchyIsGroup].(bool); !g {
-				return fmt.Errorf("\"%s\" — guruh emas: element faqat guruh ichiga joylashtiriladi", metadata.HierarchyParent)
-			}
-		}
-		cur, _ = recs[0].Fields[metadata.HierarchyParent].(string)
-	}
-	return nil
 }
 
 func catalogHasRequiredWhen(cat *metadata.CatalogDef) bool {

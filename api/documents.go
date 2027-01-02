@@ -235,7 +235,7 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		// Kalit, 1C'dan yangi elementlar va hujjat bitta tranzaksiyada (B59, 2026-12-07).
 		err = s.inTx(r.Context(), func(tx storage.Tx) error {
 			if onecRun != nil {
-				if werr := writeAllTx(r.Context(), tx, onecRun.creates, onecRun.updates); werr != nil {
+				if werr := s.writeAllTx(r.Context(), tx, onecRun.creates, onecRun.updates); werr != nil {
 					return fmt.Errorf("1C elementlarini yozishda xato: %w", werr)
 				}
 			}
