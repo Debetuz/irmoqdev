@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -158,11 +159,10 @@ func rbacRaw(t *testing.T, url, token string) (int, string) {
 func TestRowMoved_Editing(t *testing.T) {
 	for _, b := range rvBackends() {
 		t.Run(b.name, func(t *testing.T) {
-			bs := &boundStore{}
-			fail := false
+			bs, step := &boundStore{}, atomic.Pointer[findStep]{}
 			base := b.open(t, editingSchema(t), func(s *Server) {
 				bs.Engine, bs.SettingsStore, bs.EventPreparer = s.Store, s.Store.(storage.SettingsStore), s.Store.(storage.EventPreparer)
-				s.Store, s.AuthPath = failStore{bs, &fail}, filepath.Join(testutil.TempDir(t), "auth.json")
+				s.Store, s.AuthPath = findStepStore{bs, &step}, filepath.Join(testutil.TempDir(t), "auth.json")
 			}).URL
 			const pw = "correct-horse-1"
 			user := func(tok, name string, extra map[string]any) string {
@@ -198,12 +198,12 @@ func TestRowMoved_Editing(t *testing.T) {
 			north.form(id, "open", "")
 			ali.form(id, "edit", "")
 			north.sees(id, "ali")
-			bs.onFind = func(table string, recs []storage.Record) {
-				if table == postgres.DocumentTable("Note") && len(recs) > 0 {
-					bs.onFind = nil
-					move("S")
-				}
-			}
+			once := findStep(func() error {
+				step.Store(nil)
+				move("S")
+				return nil
+			})
+			step.Store(&once)
 			code, out := north.call(id, "edit")
 			if code != http.StatusNotFound || out["editors"] != nil {
 				t.Errorf("tekşiruvdan keyin köçdi: %d %v", code, out)
@@ -214,9 +214,10 @@ func TestRowMoved_Editing(t *testing.T) {
 			ali.form(id, "open", "")
 
 			// Ruxsat öqilmadi: tahrir belgisi qabul qilinmaydi.
-			fail = true
+			fail := findStep(func() error { return errors.New("sinov: baza javob bermadi") })
+			step.Store(&fail)
 			code, out = north.call(id, "edit")
-			fail = false
+			step.Store(nil)
 			if code == http.StatusOK {
 				t.Errorf("ruxsat öqilmadi: %d %v", code, out)
 			}
@@ -225,14 +226,21 @@ func TestRowMoved_Editing(t *testing.T) {
 	}
 }
 
-type failStore struct {
+// findStep - hujjat öqilgaç bajariladigan qadam; xatosi öqişning xatosi böladi.
+type findStep func() error
+
+// findStepStore - qadam atomic: uni test bilan bir vaqtda tellEditors ning fondagi huquq tekşiruvi ham öqiydi.
+type findStepStore struct {
 	*boundStore
-	fail *bool
+	step *atomic.Pointer[findStep]
 }
 
-func (f failStore) Find(ctx context.Context, q storage.Query) ([]storage.Record, error) {
-	if *f.fail && q.Table == postgres.DocumentTable("Note") {
-		return nil, errors.New("sinov: baza javob bermadi")
+func (s findStepStore) Find(ctx context.Context, q storage.Query) ([]storage.Record, error) {
+	recs, err := s.boundStore.Find(ctx, q)
+	if fn := s.step.Load(); fn != nil && err == nil && q.Table == postgres.DocumentTable("Note") && len(recs) > 0 {
+		if err := (*fn)(); err != nil {
+			return nil, err
+		}
 	}
-	return f.boundStore.Find(ctx, q)
+	return recs, err
 }
