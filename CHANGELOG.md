@@ -89,6 +89,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Import `1.2E-2` körinişidagi sonni qabul qiladi (O183).** Excel juda kiçik va juda katta sonni faylda şunday saqlaydi, import esa "son emas" der
   edi. Son aniq yoyiladi, yaxlitlanmaydi. Buferdan nusxalangan "1,23E+05" avvalgidek olinmaydi: u ekrandagi yaxlitlangan körinişi, asl son undan
   bilinmaydi.
+- **`build-app.cmd -Overlay` naşr qatlamining testlarini ham yuritadi (O184).** Ilgari testlar qatlamsiz yurar, qatlamning öz testlari esa umuman işga
+  tuşmasdi: pullik naşr sinovsiz "READY" der edi. 0.58 dan eski platformada ogohlantiriş çiqadi.
 
 ## 0.70.0 (2027-01-02)
 
