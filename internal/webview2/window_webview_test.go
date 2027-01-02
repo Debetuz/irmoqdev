@@ -43,6 +43,7 @@ func TestMain(m *testing.M) {
 		if d, err := time.ParseDuration(os.Getenv(limitVar)); err == nil {
 			startLimit = d
 		}
+		go diag()
 		began := time.Now()
 		if err := Open(u, "IRMOQ test"); err != nil {
 			fmt.Println("XATO:", err, errors.Is(err, ErrNotOpened), time.Since(began).Round(100*time.Millisecond))
@@ -52,6 +53,33 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+func diag() {
+	began := time.Now()
+	get := user32.NewProc("GetWindowThreadProcessId")
+	cls, txt, vis, next := user32.NewProc("GetClassNameW"), user32.NewProc("GetWindowTextW"), user32.NewProc("IsWindowVisible"), user32.NewProc("GetWindow")
+	hung := user32.NewProc("IsHungAppWindow")
+	for range 8 {
+		time.Sleep(2500 * time.Millisecond)
+		fmt.Println("DIAG t", time.Since(began).Round(100*time.Millisecond))
+		h, _, _ := user32.NewProc("GetTopWindow").Call(0)
+		for h != 0 {
+			var pid uint32
+			tid, _, _ := get.Call(h, uintptr(unsafe.Pointer(&pid)))
+			if int(pid) == os.Getpid() {
+				a, b := make([]uint16, 128), make([]uint16, 128)
+				_, _, _ = cls.Call(h, uintptr(unsafe.Pointer(&a[0])), 128)
+				_, _, _ = txt.Call(h, uintptr(unsafe.Pointer(&b[0])), 128)
+				v, _, _ := vis.Call(h)
+				hg, _, _ := hung.Call(h)
+				fmt.Printf("DIAG w %s|%s|vis=%d|tid=%d|hung=%d\n", syscall.UTF16ToString(a), syscall.UTF16ToString(b), v, tid, hg)
+			}
+			h, _, _ = next.Call(h, 2)
+		}
+	}
+	out, _ := exec.Command("powershell", "-NoProfile", "-Command", "Get-Process msedgewebview2,WerFault -ErrorAction SilentlyContinue | Group-Object ProcessName | % { $_.Name + ' ' + $_.Count }; $p = Get-Process -Id "+fmt.Sprint(os.Getpid())+"; $p.Threads | ? { $_.ThreadState -eq 'Wait' } | Group-Object WaitReason | % { $_.Name + ' ' + $_.Count }; (Get-ItemProperty 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv; $p.Modules | % { $_.ModuleName } | Out-String").CombinedOutput()
+	fmt.Println("DIAG", string(out))
 }
 
 // closeWindow - jarayonning oynasi çiqişi bilan foydalanuvçidek yopadi.
@@ -90,7 +118,7 @@ func startChild(t *testing.T, url string, env ...string) *child {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	t.Cleanup(cancel)
 	dir := tempDir(t)
 	if err := os.WriteFile(filepath.Join(dir, "WebView2Loader.dll"), loaderDLL, 0o644); err != nil {

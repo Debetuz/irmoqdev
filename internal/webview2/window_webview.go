@@ -56,14 +56,24 @@ func open(url, title string) error {
 
 func openOnce(url, title string, limit time.Duration) error {
 	thread := windows.GetCurrentThreadId()
-	timer := time.AfterFunc(limit, func() { _, _, _ = procPostThreadMessage.Call(uintptr(thread), wmQuit, 0, 0) })
+	timer := time.AfterFunc(limit, func() {
+		ok, _, err := procPostThreadMessage.Call(uintptr(thread), wmQuit, 0, 0)
+		println("DIAG quit", ok, err.Error())
+	})
+	began := time.Now()
+	println("DIAG new boşlandi, limit", limit.String())
 	w := webview.New(false)
+	println("DIAG new qaytdi", time.Since(began).String(), reflect.ValueOf(w).Elem().Field(0).IsNil())
 	late := !timer.Stop()
 	// webview_go NULL dastakni ham oddiy obyekt qilib qaytaradi, dastakning özi esa yopiq maydonda.
 	if reflect.ValueOf(w).Elem().Field(0).IsNil() {
 		return nil // oyna çiqqan edi, uni foydalanuvçi yopgan: komponent borligini Ready oldindan tekşiradi
 	}
-	defer w.Destroy()
+	defer func() {
+		println("DIAG destroy")
+		w.Destroy()
+		println("DIAG destroy qaytdi", time.Since(began).String())
+	}()
 	if late || !started(w.Window()) {
 		return ErrNotOpened
 	}
