@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -1009,6 +1010,30 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			}
 			add(c.Kind, c.Object, c.ObjectID, obj)
 		}
+		if msg.More { // sahifadagi yozuv hozirgi mazmuni bilan ketadi: havolasi keyingi sahifada birinçi marta keladigan yozuvga bölişi mumkin
+			ahead, err := changesAhead(ctx, cl, plan, n.Code, msg.Upto)
+			if err != nil {
+				return nil, err
+			}
+			for i := 0; i < len(objs); i++ { // qöşilgani ham qaraladi
+				for id := range objs[i].values() {
+					c, ok := ahead[id]
+					if !ok {
+						continue
+					}
+					delete(ahead, id)
+					if _, in := place[c.Kind+"/"+c.Object+"/"+id]; in {
+						continue
+					}
+					obj, err := s.exchangeCurrent(ctx, reg, c.Kind, c.Object, id, queued)
+					if err != nil {
+						return nil, err
+					}
+					last[id] = c.Seq
+					add(c.Kind, c.Object, id, obj)
+				}
+			}
+		}
 	}
 	// Obyektlar jurnaldan KEYIN öqildi: orada özgargani xabarda yangi mazmuni, lekin eski raqami bilan ketardi va keyingi xabarda
 	// yangi tahrir bölib körinardi. Şuning uçun jurnalning davomi ham şu xabarga qöşiladi. Sahifalangan xabarda (More) bunday emas.
@@ -1050,6 +1075,50 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 		return nil, err
 	}
 	return msg, nil
+}
+
+// changesAhead - jurnalning upto dan keyingi qismida code tuguniga ketadigan yozuvlar (id -> oxirgi özgarişi).
+func changesAhead(ctx context.Context, cl storage.ChangeLog, plan *metadata.ExchangePlanDef, code string, upto int64) (map[string]storage.Change, error) {
+	out := map[string]storage.Change{}
+	for {
+		chs, err := cl.ChangesAfter(ctx, upto, exchangeBatchLimit)
+		if err != nil || len(chs) == 0 {
+			return out, err
+		}
+		for _, c := range chs {
+			if c.Origin != code && c.Origin != storage.ChangeOriginRepost && plan.Has(c.Kind, c.Object) {
+				out[c.ObjectID] = c
+			}
+		}
+		upto = chs[len(chs)-1].Seq
+	}
+}
+
+// values - obyektning hamma matn qiymatlari, hujjat qatorlarida ham (nil - butunlay öçirilgan obyekt).
+func (o *exObject) values() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		if o == nil {
+			return
+		}
+		each := func(fields map[string]any) bool {
+			for _, v := range fields {
+				if x, ok := v.(string); ok && !yield(x) {
+					return false
+				}
+			}
+			return true
+		}
+		if !each(o.Fields) {
+			return
+		}
+		for _, rows := range o.Sections {
+			for _, row := range rows {
+				if !each(row) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // noteSent - tuzilgan xabar tugun holatiga yoziladi. sync - exchangeBuild dagidek.

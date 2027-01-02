@@ -12,6 +12,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Katta navbat bitta sinxronlaşda töliq keladi (O86 c).** Narigi bazada 20 000 dan köp özgariş yiğilgan bölsa, «Sinxronlaş» faqat birinçi qismini olardi va
   uni 50 marta qayta sörardi, qolgani keyingi sinxronlaşlarga qolardi. Endi har qism olingaç tasdiqlanadi va keyingisi söraladi. Test:
   `TestExchange_SyncReceivesAllPages`.
+- **Katta navbatda almaşuv «notöğri havola» deb töxtab qolmaydi (O86 b).** Eski hujjatga keyinroq qöşilgan tovar qöyilsa va ikkalasi navbatning boşqa-boşqa
+  qismiga tuşsa, narigi baza birinçi qismni rad etardi va qayta urinişlar ham ötmasdi. Endi havola qilingan yozuv öşa qism bilan birga ketadi. Yuboruvçi
+  bazani yangilaş kifoya. Test: `TestExchange_SyncPageRefsAhead`.
 
 ## 0.74.2 (2027-01-02)
 
