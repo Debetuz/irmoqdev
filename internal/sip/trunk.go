@@ -73,6 +73,7 @@ type Trunk struct {
 	odd     map[netip.Addr]bool
 	calls   map[string]*Call
 	closing bool
+	talks   sync.WaitGroup // işlayotgan onCall lar
 }
 
 const keepAlive = 20 * time.Second // router ulanişni yopib qöymasligi uçun
@@ -521,6 +522,9 @@ func (t *Trunk) authorize(method, uri string) string {
 	}
 	return name + ": " + v + "\r\n"
 }
+
+// Wait - Close dan keyin: hamma onCall qaytguniça (yakuniy yozuvlari bilan) kutadi.
+func (t *Trunk) Wait() { t.talks.Wait() }
 
 // Close - suhbatlarni tugatadi, röyxatdan öçadi va portni yopadi. Bir marta çaqiriladi.
 func (t *Trunk) Close() {

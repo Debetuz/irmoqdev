@@ -45,7 +45,7 @@ func (c *Call) Read(out func([]int16)) {
 	defer c.t.guard("rtp-read", func() { c.finish(EndPanic) })
 	buf := make([]byte, 2048)
 	var last uint16
-	started := false
+	var port uint16 // oxirgi paket keladigan port; 0 - hali yöq. Boşqa port - boşqa oqim, uning raqamlari alohida
 	heard := time.Now()
 	for {
 		c.rtp.SetReadDeadline(time.Now().Add(time.Second))
@@ -58,8 +58,8 @@ func (c *Call) Read(out func([]int16)) {
 			media, pt := c.media, c.payload
 			c.mu.Unlock()
 			if from := src.Addr().Unmap(); from == media {
-				if seq, data, ok := parseRTP(buf[:n], pt); ok && !(started && int16(seq-last) <= 0 && int16(seq-last) > -100) && c.heardFrom(src, time.Now()) {
-					last, started, heard = seq, true, time.Now()
+				if seq, data, ok := parseRTP(buf[:n], pt); ok && !(port == src.Port() && int16(seq-last) <= 0 && int16(seq-last) > -100) && c.heardFrom(src, time.Now()) {
+					last, port, heard = seq, src.Port(), time.Now()
 					c.alive.Store(true)
 					pcm := make([]int16, len(data))
 					for i, b := range data {
@@ -80,7 +80,7 @@ func (c *Call) Read(out func([]int16)) {
 			return
 		}
 		c.mu.Lock()
-		if c.quiet { // kutişga qöyilgan: ovoz kelmasligi tabiiy
+		if c.mute { // kutişga qöyilgan yoki operator faqat eşitadi: ovoz kelmasligi tabiiy
 			heard = time.Now()
 		}
 		c.mu.Unlock()

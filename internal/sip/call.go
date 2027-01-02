@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,12 +43,16 @@ type Call struct {
 	odd      bool // faqat Read işlatadi
 
 	mu       sync.Mutex
-	last     string // INVITE ga oxirgi javob
-	finished bool   // yakuniy javob berildi
-	remote   netip.AddrPort
-	media    netip.Addr // ovoz faqat şu manzildan olinadi
+	last     string         // INVITE ga oxirgi javob
+	finished bool           // yakuniy javob berildi
+	said     *offer         // operatorning oxirgi SDP si
+	told     netip.AddrPort // unda aytilgan ovoz manzili
+	remote   netip.AddrPort // ovoz aslida ketadigan manzil (NAT boşqa port berişi mumkin)
+	media    netip.Addr     // ovoz faqat şu manzildan olinadi
 	payload  byte
-	quiet    bool      // kutişga qöyilgan
+	quiet    bool      // kutişga qöyilgan: biz ovoz yubormaymiz
+	mute     bool      // operator ovoz yubormaydi: jimlik uziliş emas
+	version  int       // SDP javobimizning raqami
 	late     bool      // operator ovoz manzilini ACK da yuboradi (SDP siz re-INVITE)
 	from     uint16    // ovoz keladigan port: birinçi paketdan
 	fromAt   time.Time // şu portdan oxirgi paket
@@ -80,13 +85,36 @@ func (c *Call) mine(m *Message) bool {
 func (c *Call) setRemote(o *offer) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.payload, c.quiet = o.payload, o.dir == "sendonly" || o.dir == "inactive" || o.addr.IsValid() && o.addr.IsUnspecified()
+	c.said, c.payload = o, o.payload
+	c.quiet = o.dir == "sendonly" || o.dir == "inactive" || o.addr.IsValid() && o.addr.IsUnspecified()
+	c.mute = c.quiet || o.dir == "recvonly"
 	// Ovoz serveri alohida bölişi mumkin (SDP dagi manzil); internetdagi operator bizni içki tarmoqqa yönaltira olmaydi.
 	c.media = c.src.Addr()
 	if a := o.addr; a.IsValid() && !a.IsUnspecified() && !a.IsMulticast() && (!private(a) || private(c.src.Addr())) {
 		c.media = a
 	}
-	c.remote, c.from = netip.AddrPortFrom(c.media, uint16(o.port)), 0
+	to := netip.AddrPortFrom(c.media, uint16(o.port))
+	if to == c.told { // muddat uzaytiriş yoki kutişdan qaytiş: haqiqiy port maʼlum
+		return
+	}
+	moved := c.told.IsValid()
+	c.told, c.remote, c.from = to, to, 0
+	if moved { // eski portdan keçikkan paket ovozni orqaga qaytarmasin; yangi port jim bölsa boşqasiga ötiladi
+		c.from, c.fromAt = to.Port(), time.Now()
+	}
+}
+
+// localSDP - bizning SDP. o nil - operator taklifini aytmadi (SDP siz sörov): hozirgi kodek bilan, ikki tomonlama ovoz.
+func (c *Call) localSDP(o *offer, ip string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if o == nil {
+		x := *c.said
+		x.dir = "sendrecv"
+		o = &x
+	}
+	c.version++
+	return o.answer(ip, c.rtpPort(), c.version)
 }
 
 // portSilence - ovoz porti şunça jim bölsagina boşqa portga ötiladi (router manzilni almaştirgan).
@@ -220,7 +248,7 @@ func (c *Call) Hangup(why string) {
 }
 
 // stopTalking - BYE javobi kutilayotganda ovoz yuborilmaydi.
-func (c *Call) stopTalking() { c.mu.Lock(); c.quiet = true; c.mu.Unlock() }
+func (c *Call) stopTalking() { c.mu.Lock(); c.quiet, c.mute = true, true; c.mu.Unlock() }
 
 func (c *Call) finish(why string) {
 	c.doneOnce.Do(func() {
@@ -327,16 +355,32 @@ func (t *Trunk) onInvite(m *Message, src netip.AddrPort, c *Call) {
 	c = &Call{t: t, id: m.Get("call-id"), phone: t.caller(m), invite: m, src: src, tag: randHex(8), fromTag: Param(m.Get("from"), "tag"), rtp: rtp, reSeq: seqOf(m),
 		acked: make(chan struct{}), byeDone: make(chan struct{}), done: make(chan struct{})}
 	c.setRemote(o)
-	c.answer = o.answer(t.localIP(src), c.rtpPort())
-	t.mu.Lock()
-	t.calls[c.id] = c // paketlar bitta goroutine'da işlanadi: tekşiruvdan keyin boşqasi qöşilmaydi
-	t.mu.Unlock()
+	c.answer = c.localSDP(o, t.localIP(src))
+	if !t.add(c) {
+		rtp.Close()
+		t.reply(m, src, 486, "Busy Here", "")
+		return
+	}
 	t.send(response(m, src, 100, "Trying", "", "", ""), src)
 	c.provisional(180, "Ringing")
 	go func() {
+		defer t.talks.Done()
 		defer t.guard("qönğiroq", func() { c.Hangup(EndPanic) })
 		t.onCall(c)
 	}()
+}
+
+// add - qönğiroqni röyxatga qöşadi. Ulaniş yopilayotgan bölsa - yöq: Close röyxatni allaqaçon olgan, bu qönğiroqni u körmasdi.
+// Bandlik tekşiruvi bilan orasida boşqasi qöşilmaydi: paketlar bitta goroutine'da işlanadi.
+func (t *Trunk) add(c *Call) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closing {
+		return false
+	}
+	t.calls[c.id] = c
+	t.talks.Add(1)
+	return true
 }
 
 // reinvite - takroriy INVITE yoki suhbat içidagi özgariş (muddat uzaytiriş, kutişga qöyiş).
@@ -366,16 +410,16 @@ func (t *Trunk) reinvite(m *Message, src netip.AddrPort, c *Call) {
 		t.reply(m, src, 500, "Server Internal Error", "")
 		return
 	}
-	body := c.answer
+	var o *offer
 	if m.Body != "" {
-		o, err := parseSDP(m.Body)
-		if err != nil {
+		var err error
+		if o, err = parseSDP(m.Body); err != nil {
 			t.reply(m, src, 488, "Not Acceptable Here", "")
 			return
 		}
 		c.setRemote(o)
-		body = o.answer(t.localIP(src), c.rtpPort())
 	}
+	body := c.localSDP(o, t.localIP(src))
 	reply = response(m, src, 200, "OK", c.tag, "Contact: "+t.contact(src)+"\r\nContent-Type: application/sdp\r\n", body)
 	c.mu.Lock()
 	c.reSeq, c.reply, c.late = seq, reply, m.Body == ""
@@ -431,8 +475,9 @@ func (t *Trunk) isOwn(number string) bool {
 	return false
 }
 
-// caller - mijoz raqami. Yönaltirilgan qönğiroqda operator mijoz örniga öz raqamimizni körsatişi mumkin: bunday va yaşirin
-// raqam "" böladi, aks holda hamma qönğiroq bitta mijozniki bölib qolardi.
+// caller - mijoz raqami. From ni qönğiroq qilgan odam yozadi, P-Asserted-Identity va Remote-Party-ID ni esa operator: bölsa,
+// öşa olinadi. Yönaltirilgan qönğiroqda operator mijoz örniga öz raqamimizni körsatişi mumkin: bunday va yaşirin raqam ""
+// böladi, aks holda hamma qönğiroq bitta mijozniki bölib qolardi.
 func (t *Trunk) caller(m *Message) string {
 	for _, p := range strings.FieldsFunc(strings.ToLower(m.Get("privacy")), func(r rune) bool { return r == ';' || r == ',' || r == ' ' }) {
 		if p == "id" || p == "user" || p == "header" { // mijoz raqamini yaşirgan, operator esa baribir körsatgan
@@ -445,8 +490,7 @@ func (t *Trunk) caller(m *Message) string {
 			via = append(via, tail(numberOf(URIOf(v))))
 		}
 	}
-	from := append([]string{}, m.Header["from"]...)
-	for _, v := range append(append(from, m.Header["p-asserted-identity"]...), m.Header["remote-party-id"]...) {
+	for _, v := range slices.Concat(m.Header["p-asserted-identity"], m.Header["remote-party-id"], m.Header["from"]) {
 		n := numberOf(URIOf(v))
 		if n == "" || t.isOwn(n) {
 			continue

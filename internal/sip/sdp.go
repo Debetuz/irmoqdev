@@ -80,9 +80,10 @@ func parseSDP(body string) (*offer, error) {
 	return o, nil
 }
 
-func (o *offer) answer(ip string, port int) string {
+// answer - javob SDP si; version har yangi javobda oşadi (RFC 3264: raqam özgarmasa SDP ham özgarmagan hisoblanadi).
+func (o *offer) answer(ip string, port, version int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "v=0\r\no=- 1 1 IN IP4 %s\r\ns=-\r\nc=IN IP4 %s\r\nt=0 0\r\n", ip, ip)
+	fmt.Fprintf(&b, "v=0\r\no=- 1 %d IN IP4 %s\r\ns=-\r\nc=IN IP4 %s\r\nt=0 0\r\n", version, ip, ip)
 	for i, m := range o.media {
 		if i != o.audio {
 			if f := strings.Fields(m); len(f) >= 4 {

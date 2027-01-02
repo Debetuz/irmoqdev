@@ -541,6 +541,10 @@ func TestCaller(t *testing.T) {
 		{map[string]string{"from": `<sip:901112233@op>`, "privacy": "none"}, "901112233"},
 		{map[string]string{"from": `<sip:939998877@op>`, "diversion": "<sip:+998939998877@op>;reason=no-answer"}, ""},
 		{map[string]string{"from": `<sip:1001@op>`}, ""},
+		// From ni qönğiroq qilgan odam yozadi, qolgan ikkisini operator.
+		{map[string]string{"from": `<sip:901112233@op>`, "p-asserted-identity": "<tel:+998935554433>"}, "+998935554433"},
+		{map[string]string{"from": `<sip:901112233@op>`, "remote-party-id": "<sip:935554433@op>;party=calling"}, "935554433"},
+		{map[string]string{"from": `<sip:901112233@op>`, "p-asserted-identity": "<sip:971234567@op>"}, "901112233"},
 	} {
 		m := &Message{Header: map[string][]string{}}
 		for k, v := range x.h {
@@ -585,9 +589,111 @@ func TestMediaPort(t *testing.T) {
 			t.Errorf("%+v: %v, ovoz %s ga ketadi", x, got, c.remote)
 		}
 	}
-	if c.setRemote(sdp); !c.heardFrom(netip.AddrPortFrom(sdp.addr, 4002), now.Add(4*time.Second)) {
-		t.Error("re-INVITE dan keyingi port olinmadi")
+}
+
+// TestMediaMoved - operator ovozni boşqa portga köçirdi: eski portdan keçikkan paket robot ovozini orqaga qaytarmaydi.
+// Manzil özgarmagan bölsa (muddat uzaytiriş) NAT ortidagi haqiqiy port saqlanadi.
+func TestMediaMoved(t *testing.T) {
+	c, now, ip := &Call{src: netip.MustParseAddrPort("8.8.8.8:5060")}, time.Now(), netip.MustParseAddr("8.8.8.8")
+	heard := func(port uint16, want bool) {
+		t.Helper()
+		if got := c.heardFrom(netip.AddrPortFrom(ip, port), now); got != want || want && c.remote.Port() != port {
+			t.Fatalf("port %d: %v, ovoz %s ga ketadi", port, got, c.remote)
+		}
 	}
+	c.setRemote(&offer{port: 4000, addr: ip})
+	heard(4000, true)
+	c.setRemote(&offer{port: 6000, addr: ip})
+	heard(4000, false)
+	heard(6000, true)
+	now = now.Add(3 * time.Second)
+	heard(7000, true)
+	c.setRemote(&offer{port: 6000, addr: ip})
+	if c.remote.Port() != 7000 {
+		t.Fatalf("muddat uzaytirilgaç ovoz %s ga ketadi", c.remote)
+	}
+}
+
+// TestReinviteOffer - suhbat içidagi SDP siz sörovga hozirgi kodek bilan, ikki tomonlama ovoz taklif qilinadi; SDP raqami
+// har safar oşadi, aks holda operator özgarişni kutmaydi.
+func TestReinviteOffer(t *testing.T) {
+	o := newOperator(t)
+	tr := start(t, o, "maxfiy-parol", func(c *Call) { c.Answer() })
+	online(t, tr)
+	o.send("INVITE", "", "k1", "a", 1, "", from1, o.sdp("127.0.0.2"))
+	tag := Param(o.final().Get("to"), "tag")
+	o.send("ACK", "", "k1", "b", 1, tag, from1, "")
+	want := func(seq int, body string, parts ...string) {
+		t.Helper()
+		o.send("INVITE", "", "k1", fmt.Sprint("r", seq), seq, tag, from1, body)
+		m := o.final()
+		for _, p := range parts {
+			if m.Status != 200 || !strings.Contains(m.Body, p) {
+				t.Fatalf("%d: %q yöq: %s", m.Status, p, m.Body)
+			}
+		}
+		o.send("ACK", "", "k1", fmt.Sprint("k", seq), seq, tag, from1, "")
+	}
+	hold := strings.Replace(o.sdp("127.0.0.2"), "18 8 101", "0", 1) + "a=sendonly\r\n"
+	want(2, hold, "RTP/AVP 0\r\n", "a=recvonly", "o=- 1 2 ")
+	want(3, "", "RTP/AVP 0\r\n", "a=sendrecv", "o=- 1 3 ")
+}
+
+// TestListenOnly - operator faqat eşitadi (recvonly): undan ovoz kelmasligi tabiiy, suhbat uzilmaydi.
+func TestListenOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("17 soniya")
+	}
+	t.Parallel()
+	o := newOperator(t)
+	calls := make(chan *Call, 1)
+	tr := start(t, o, "maxfiy-parol", func(c *Call) {
+		if c.Answer() {
+			go c.Read(func([]int16) {})
+			calls <- c
+		}
+	})
+	online(t, tr)
+	o.send("INVITE", "", "k1", "a", 1, "", from1, o.sdp("127.0.0.2"))
+	tag := Param(o.final().Get("to"), "tag")
+	o.send("ACK", "", "k1", "b", 1, tag, from1, "")
+	c := <-calls
+	o.send("INVITE", "", "k1", "c", 2, tag, from1, o.sdp("127.0.0.2")+"a=recvonly\r\n")
+	o.final()
+	select {
+	case <-c.Done():
+		t.Fatalf("uzildi: %s", c.EndReason())
+	case <-time.After(noAudio + 2*time.Second):
+	}
+}
+
+// TestCloseWait - yopiliş paytida kelgan qönğiroq röyxatga tuşmaydi, Wait esa boşlanganining yakunini kutadi.
+func TestCloseWait(t *testing.T) {
+	o := newOperator(t)
+	in, out := make(chan struct{}), make(chan struct{})
+	tr, err := Start(Config{Host: o.host(), User: "712000000", Password: "maxfiy-parol", Listen: "127.0.0.1:0", Log: t.Logf}, func(c *Call) {
+		close(in)
+		<-out
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	online(t, tr)
+	o.send("INVITE", "", "k1", "a", 1, "", from1, o.sdp("127.0.0.2"))
+	<-in
+	tr.Close()
+	if tr.add(&Call{id: "k2"}) {
+		t.Error("yopilgan ulanişga qönğiroq qöşildi")
+	}
+	done := make(chan struct{})
+	go func() { tr.Wait(); close(done) }()
+	select {
+	case <-done:
+		t.Error("Wait suhbat tugamasdan qaytdi")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(out)
+	<-done
 }
 
 func TestStartRejectsBadConfig(t *testing.T) {
@@ -622,7 +728,7 @@ func FuzzParse(f *testing.F) {
 		tr.caller(m)
 		pickChallenge(m)
 		if o, err := parseSDP(m.Body); err == nil {
-			o.answer("1.2.3.4", 1)
+			o.answer("1.2.3.4", 1, 1)
 		}
 	})
 }
@@ -631,7 +737,7 @@ func FuzzSDP(f *testing.F) {
 	f.Add("m=audio 1 RTP/AVP 0 101\r\nc=IN IP4 1.2.3.4/3\r\na=rtpmap:101 telephone-event/8000\r\na=sendonly\r\nm=video 2 RTP/AVP 9")
 	f.Fuzz(func(t *testing.T, s string) {
 		if o, err := parseSDP(s); err == nil {
-			if _, err := parseSDP(o.answer("1.2.3.4", 9)); err != nil && o.dir != "" {
+			if _, err := parseSDP(o.answer("1.2.3.4", 9, 1)); err != nil && o.dir != "" {
 				t.Fatalf("öz javobimiz öqilmadi: %v\n%q", err, s)
 			}
 		}
