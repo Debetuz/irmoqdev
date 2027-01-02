@@ -216,6 +216,19 @@ func TestOpen_Stuck(t *testing.T) {
 	notOpened(t, "3s", "true 3s", data)
 }
 
+// WebView2 papkasi çala köçirilgan (fayllar bor, içi böş): kutubxona oynani umuman oçmaydi va çaqiruvdan qaytmaydi.
+func TestOpen_BrokenFolder(t *testing.T) {
+	dir := tempDir(t)
+	dll := filepath.Join(dir, `EBWebView\x64\EmbeddedBrowserWebView.dll`)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(dll), 0o755), os.WriteFile(dll, nil, 0o644), os.WriteFile(filepath.Join(dir, "msedgewebview2.exe"), nil, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if !isFixedRuntime(dir) {
+		t.Fatal("papka WebView2 deb tanilmadi: sinov eskirgan")
+	}
+	notOpened(t, "3s", "true", "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER="+dir)
+}
+
 // WebView2 işga tuşmaydi: papkasida brauzerning özi yöq. Oyna bor, sahifa yöq.
 func TestOpen_NotStarted(t *testing.T) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\ClientState\`+clientGUID, registry.QUERY_VALUE)

@@ -18,9 +18,10 @@ import (
 // birinçi murojaatda esa jarayon yiqiladi (0xc0000005, ushlab bölmaydi). Uç holat bor (O235):
 //   - oyna WebView2 tayyor bölguniça yopildi: webview_create NULL qaytaradi, birinçi SetTitle yiqiladi;
 //   - oyna bor, lekin WebView2 işga tuşmadi: içki m_webview NULL, birinçi Bind yoki Navigate yiqiladi;
-//   - WebView2 javob bermadi (masalan maʼlumot papkasi band, ERROR_INVALID_STATE): webview_create böş oyna bilan abadiy kutadi.
+//   - WebView2 javob bermadi (masalan maʼlumot papkasi band, ERROR_INVALID_STATE): webview_create böş oyna bilan abadiy kutadi;
+//   - dastur yonidagi WebView2 papkasi buzuq: webview_create oynasiz abadiy kutadi, WM_QUIT ham uni töxtatmaydi.
 //
-// Birinçi ikkitasi oynaga murojaatdan OLDIN tekşiriladi, uçinçisini startLimit töxtatadi.
+// Birinçi ikkitasi oynaga murojaatdan OLDIN tekşiriladi, uçinçisini startLimit töxtatadi, törtinçisini Open kutmaydi.
 
 // ErrNotOpened - WebView2 oynasi oçilmadi; çaqiruvçi brauzerga ötadi.
 var ErrNotOpened = errors.New("WebView2 oynasi oçilmadi")
@@ -31,30 +32,43 @@ var openPauses = []time.Duration{time.Second, 2 * time.Second}
 // startLimit - hamma urinişlarga birga beriladigan vaqt. Sovuq diskda birinçi işga tuşiş bir neça soniya oladi.
 var startLimit = 30 * time.Second
 
+// stuckAfter - startLimit dan keyin yana şunça kutiladi: şundan keyin ham qaytmagan çaqiruv heç qaçon qaytmaydi.
+const stuckAfter = 3 * time.Second
+
 // Open - sahifani dasturning öz oynasida oçadi; yopilguniça bloklaydi. Foydalanuvçi oynani yuklanmasdan yopsa ham nil.
 func Open(url, title string) error {
-	done := make(chan error, 1)
+	done, opened := make(chan error, 1), make(chan struct{})
 	go func() {
 		// Oyna va uning xabarlari bitta oqimga boğliq. Oqim böşatilmaydi, goroutine bilan birga tugaydi: WebView2 ning keçikkan
 		// javobi yopilgan oynaning xotirasiga bormaydi.
 		runtime.LockOSThread()
-		done <- open(url, title)
+		done <- open(url, title, func() { close(opened) })
 	}()
-	return <-done
+	stuck := time.NewTimer(startLimit + stuckAfter)
+	defer stuck.Stop()
+	select {
+	case err := <-done:
+		return err
+	case <-opened:
+		return <-done
+	case <-stuck.C:
+		return ErrNotOpened
+	}
 }
 
-func open(url, title string) error {
+// open - opened oyna tayyor bölgaç bir marta çaqiriladi.
+func open(url, title string, opened func()) error {
 	deadline := time.Now().Add(startLimit)
 	for _, pause := range openPauses {
-		if err := openOnce(url, title, time.Until(deadline)); err == nil || time.Until(deadline) <= pause {
+		if err := openOnce(url, title, time.Until(deadline), opened); err == nil || time.Until(deadline) <= pause {
 			return err
 		}
 		time.Sleep(pause)
 	}
-	return openOnce(url, title, time.Until(deadline))
+	return openOnce(url, title, time.Until(deadline), opened)
 }
 
-func openOnce(url, title string, limit time.Duration) error {
+func openOnce(url, title string, limit time.Duration, opened func()) error {
 	thread := windows.GetCurrentThreadId()
 	timer := time.AfterFunc(limit, func() { _, _, _ = procPostThreadMessage.Call(uintptr(thread), wmQuit, 0, 0) })
 	w := webview.New(false)
@@ -67,6 +81,7 @@ func openOnce(url, title string, limit time.Duration) error {
 	if late || !started(w.Window()) {
 		return ErrNotOpened
 	}
+	opened()
 	w.SetTitle(title)
 	// Sarlavha sozlamasi (2026-12-16, "Название программы и окна"): WebView2 oynasi document.title ni olmaydi,
 	// şuning uçun UI sozlangan sarlavhani şu funksiya orqali beradi. Boğlangan funksiya UI oqimidan taşqarida
