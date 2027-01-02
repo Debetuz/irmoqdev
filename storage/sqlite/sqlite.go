@@ -737,6 +737,16 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 		if err != nil {
 			return "", nil, fmt.Errorf("%s.%s: %w", table, name, err)
 		}
+		if col.kind == kindBool {
+			// `?` bölsa SQLite qiymatni bilmaydi, oz qator qoladi deb öylaydi va röyxatni sana indeksidan emas, butun jadvalni
+			// öqib saralab beradi. Köp qatorda bajariladigan şart (belgilanmagan, ötkazilgan) likely() bilan aytiladi (O172).
+			cond := fmt.Sprintf("%s %s %d", name, op, dv)
+			if cond == "deleted = 0" || cond == "posted = 1" {
+				cond = "likely(" + cond + ")"
+			}
+			where = append(where, cond)
+			continue
+		}
 		where = append(where, fmt.Sprintf("%s %s ?", name, op))
 		args = append(args, dv)
 	}
@@ -784,6 +794,20 @@ func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) 
 		return nil, err
 	}
 
+	query, err := findSQL(cols, q, whereClause)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+	return scanRecords(rows, q.Table)
+}
+
+// findSQL - Find sörovining matni (whereClause - buildWhere natijasi).
+func findSQL(cols map[string]column, q storage.Query, whereClause string) (string, error) {
 	query := "SELECT * FROM " + q.Table
 	if whereClause != "" {
 		query += " WHERE " + whereClause
@@ -791,16 +815,16 @@ func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) 
 	if len(q.OrderBy)+len(q.OrderKeys) > 0 {
 		keys, err := orderKeySQL(cols, q)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		order := make([]string, len(q.OrderBy))
 		for i, c := range q.OrderBy {
 			col, err := lookupColumn(cols, q.Table, c)
 			if err != nil {
-				return nil, err
+				return "", err
 			}
 			if col.kind == kindDecimal {
-				return nil, fmt.Errorf("sqlite: Find: %s.%s: decimal ustun bo'yicha ORDER BY qo'llab-quvvatlanmaydi (matn tartibi sonli emas)", q.Table, c)
+				return "", fmt.Errorf("sqlite: Find: %s.%s: decimal ustun bo'yicha ORDER BY qo'llab-quvvatlanmaydi (matn tartibi sonli emas)", q.Table, c)
 			}
 			dir := ""
 			if q.OrderDesc {
@@ -825,13 +849,7 @@ func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) 
 	if q.Offset > 0 {
 		query += fmt.Sprintf(" OFFSET %d", q.Offset)
 	}
-
-	rows, err := conn.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, translateError(err)
-	}
-	defer rows.Close()
-	return scanRecords(rows, q.Table)
+	return query, nil
 }
 
 // Count - q.Where shartiga mos qatorlar soni (B38). Limit/Offset/OrderBy e'tiborga olinmaydi.

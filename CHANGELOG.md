@@ -65,6 +65,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Xaridor yoki tovar böyiça ajratilgan röyxat katta bazada tez (O171).** Hujjatning `indexes:` bölimi endi sanani (`[customer, date]`) va   jadval
   qismi maydonini (`[rows.item]`) ham qabul qiladi. Savdo'da sotuv, buyurtma, qaytariş, kirim va tölovlar kontragent böyiça indekslangan:   57 000
   sotuvda xaridor böyiça röyxat 18,5 ms örniga 2,1 ms, sanagiçlari 45 ms örniga 1,1 ms.
+- **Katta SQLite bazasida hujjatlar röyxati darhol oçiladi (O172).** Röyxatning birinçi sahifasi uçun baza hamma hujjatni öqib saralardi:   57 000
+  sotuvda 128 ms. Endi sana indeksi işlaydi - 2 ms.
 
 ## 0.70.0 (2027-01-02)
 

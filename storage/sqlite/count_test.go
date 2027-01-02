@@ -3,8 +3,11 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -39,5 +42,48 @@ func TestSQLite_Count(t *testing.T) {
 	}
 	if _, err := e.Count(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "yoq_ustun", Op: storage.OpEq, Value: 1}}}); err == nil {
 		t.Errorf("noma'lum ustun: xato kutilgan")
+	}
+}
+
+// O172: hujjatlar röyxati sana indeksidan öqiladi. `deleted = ?` bölsa SQLite qiymatni bilmaydi, şart kam qator qoldiradi deb
+// öylaydi va butun jadvalni öqib saralaydi (57 000 sotuvda 128 ms).
+func TestSQLite_Find_ListUsesDateIndex(t *testing.T) {
+	plain, _ := testutil.SectionIndexSchemas(t)
+	e, err := Open(filepath.Join(testutil.TempDir(t), "list.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	ddl, err := GenerateDDL(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyDDL(context.Background(), e.DB(), ddl.Statements()); err != nil {
+		t.Fatal(err)
+	}
+	cols, err := e.tableColumns(context.Background(), e.db, "document_sale")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq := func(col string, v any) storage.Condition {
+		return storage.Condition{Column: col, Op: storage.OpEq, Value: v}
+	}
+	for name, where := range map[string][]storage.Condition{
+		"hamma":      {eq("deleted", false)},
+		"ötkazilgan": {eq("deleted", false), eq("posted", true)},
+	} {
+		clause, args, err := buildWhere("document_sale", cols, where)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, err := findSQL(cols, storage.Query{Table: "document_sale", OrderBy: []string{"date", "id"}, OrderDesc: true, Limit: 50}, clause)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id, parent, notUsed int
+		var plan string
+		if err := e.DB().QueryRow("EXPLAIN QUERY PLAN "+q, args...).Scan(&id, &parent, &notUsed, &plan); err != nil || !strings.Contains(plan, "idx_document_sale_date") {
+			t.Errorf("%s: sana indeksi işlatilmadi: %q %v\n%s", name, plan, err, q)
+		}
 	}
 }

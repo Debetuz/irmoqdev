@@ -7825,3 +7825,14 @@ uning sanagiçlari 45 ms; `indexes: [{fields: [customer, date]}]` bilan 2,1 va 1
 - Jadval qismi maydoni `rows.item` körinişida yoziladi. Bitta indeksda bitta jadval; unique yöq (bitta hujjatda tovar ikki qatorda turişi mumkin).
 - Savdo: sotuv, buyurtma, qaytariş, kirim va tölovlarda kontragent + sana, kirimda `rows.item` (oxirgi kirim narxi). Sotuv qatorlarida tovar
   indeksi yöq: Savdo skriptlari u yerdan tovar böyiça qidirmaydi.
+
+## SQLite: hujjatlar röyxati va `likely()` (2027-01-02)
+
+Röyxat (`deleted = ?`, sana böyiça kamayiş, 50 qator) sana indeksi bölsa ham butun jadvalni öqib saralardi: SQLite `?` qiymatini bilmaydi
+va tenglik şarti oz qator qoldiradi deb hisoblaydi. 57 000 sotuvda 128 ms, har oçilişda. Endi bool şart matnga 0/1 bölib yoziladi, köp
+qatorda bajariladigan ikkitasi (`deleted = 0`, `posted = 1`) esa `likely()` içiga olinadi - 2 ms (`storage/sqlite/sqlite.go` buildWhere).
+
+- `ANALYZE` / `PRAGMA optimize` tanlanmadi: statistika boşqa sörovlarning rejasini ham özgartiradi, natija bazadagi maʼlumotga va
+  buyruq qaçon yurganiga bog'liq bölib qoladi.
+- Kam uçraydigan qiymat (`deleted = 1`, `posted = 0`) `likely()` siz qoldi: u yerda indeks böylab yuriş butun jadvalni öqişdan sekinroq.
+- PostgreSQL statistikani özi yig'adi, u yerda özgariş yöq.

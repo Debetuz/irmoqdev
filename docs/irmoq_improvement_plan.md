@@ -491,6 +491,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   boğlanmaydi (api/telegram.go tgRetry).
 - [x] O171 (2027-01-02). Hujjat indekslari: `indexes:` da sana (`[customer, date]`) va jadval qismi maydoni (`[rows.item]`); Savdo'da sotuv, buyurtma, qaytariş,
   kirim va tölovlarda kontragent + sana, kirim qatorida tovar. 57 000 sotuvda xaridor böyiça röyxat 18,5 -> 2,1 ms, sanagiçlari 45 -> 1,1 ms (T8).
+- [x] O172 (2027-01-02). SQLite'da hujjatlar röyxati sana indeksidan öqiladi: `deleted = ?` şartida baza butun jadvalni öqib saralardi. 57 000 sotuvda
+  röyxatning birinçi sahifasi 128 -> 2 ms.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
