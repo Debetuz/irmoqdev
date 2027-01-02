@@ -9433,8 +9433,8 @@ const DRILL_LIMIT = 200;
 const plainText = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
 
 // So'rov hisobotidagi davr parametrlari: From - oy boşi, To - keyingi oy boşi (kirmaydi; formada - oxirgi kun, lastDayInput).
-const DATE_FROM_PARAMS = ["From", "DateFrom", "Begin", "MonthStart"];
-const DATE_TO_PARAMS = ["To", "DateTo", "End", "NextMonthStart"];
+const DATE_FROM_PARAMS = ["PeriodStart", "From", "DateFrom", "Begin", "MonthStart"];
+const DATE_TO_PARAMS = ["PeriodEnd", "To", "DateTo", "End", "NextMonthStart"]; // serverda - query.PeriodEndParams
 
 // lastDayOf - sörov hisobotidagi davr oxiri oddiy kun bölib kiritiladi.
 const lastDayOf = (rep, f) => (rep.query && f.type === "timestamp" && DATE_TO_PARAMS.includes(f.name) ? { ...f, last_day: true } : f);
@@ -10054,8 +10054,6 @@ function rangeLabel(r) {
   return r.start.slice(0, 10) === last.slice(0, 10) ? day(r.start) : day(r.start) + " - " + day(last);
 }
 
-const PERIOD_START = ["PeriodStart", "From", "DateFrom", "Begin", "MonthStart"];
-const PERIOD_END = ["PeriodEnd", "To", "DateTo", "End", "NextMonthStart"];
 
 // reportPeriodFilters — davrni hisobot filtrlariga: so'rov parametrlari yoki manbadagi period/date/moment oralig'i.
 function reportPeriodFilters(rep, range) {
@@ -10063,8 +10061,8 @@ function reportPeriodFilters(rep, range) {
   if (!rep || !range) return out;
   const names = new Set((rep.filters || []).map((f) => f.name));
   if (rep.query) {
-    for (const n of PERIOD_START) if (names.has(n)) out[n] = range.start;
-    for (const n of PERIOD_END) if (names.has(n)) out[n] = range.end;
+    for (const n of DATE_FROM_PARAMS) if (names.has(n)) out[n] = range.start;
+    for (const n of DATE_TO_PARAMS) if (names.has(n)) out[n] = range.end;
     return out;
   }
   for (const n of ["period", "date", "moment"]) {

@@ -185,9 +185,9 @@ func builtinDateParam(name string, now time.Time) string {
 		t = wall
 	case "Today":
 		t = day
-	case "MonthStart", "From", "DateFrom", "Begin":
+	case "MonthStart", "From", "DateFrom", "Begin", "PeriodStart":
 		t = month // davr boshi: joriy oy boshi (2026-12-01)
-	case "NextMonthStart", "To", "DateTo", "End":
+	case "NextMonthStart", "To", "DateTo", "End", "PeriodEnd":
 		t = month.AddDate(0, 1, 0) // davr oxiri (chegara, < To): joriy oy (2026-12-01)
 	case "QuarterStart":
 		t = time.Date(now.Year(), time.Month((int(now.Month())-1)/3*3+1), 1, 0, 0, 0, 0, time.UTC)
@@ -208,10 +208,12 @@ var builtinDateParamSynonyms = map[string]map[string]string{
 	"MonthStart":     {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
 	"From":           {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
 	"DateFrom":       {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
+	"PeriodStart":    {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
 	"Begin":          {"en": "Period from", "ru": "Период с", "uz-Cyrl": "Давр боши", "uz-Latn": "Davr boşi"},
 	"NextMonthStart": {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
 	"To":             {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
 	"DateTo":         {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
+	"PeriodEnd":      {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
 	"End":            {"en": "Period to (inclusive)", "ru": "Период по (включительно)", "uz-Cyrl": "Даврнинг охирги куни", "uz-Latn": "Davrning oxirgi kuni"},
 	"QuarterStart":   {"en": "Quarter start", "ru": "Начало квартала", "uz-Cyrl": "Чорак боши", "uz-Latn": "Çorak boşi"},
 	"YearStart":      {"en": "Year start", "ru": "Начало года", "uz-Cyrl": "Йил боши", "uz-Latn": "Yil boşi"},

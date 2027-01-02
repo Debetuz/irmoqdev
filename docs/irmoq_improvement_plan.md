@@ -580,6 +580,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   (`handleExchangeNodePut`), sinov `TestExchange_NodeCreatedTwice` (Codex 0.72.0, 2).
 - [x] O221 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `<nom>-service.key` qayta örnatilganda ham yopiladi (`vault.grow`), sinov
   `TestShare_GuardsExistingFile` (Codex 0.72.0).
+- [x] O222 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `PeriodStart`/`PeriodEnd` hisobot oynasida ham davr parametrlari: `DATE_TO_PARAMS` (`api/ui/app.js`),
+  `builtinDateParam`, sinov `TestReport_PeriodEndNames` (Codex 0.72.0).
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
   eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq.
