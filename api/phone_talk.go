@@ -761,7 +761,7 @@ func (t *phoneTalk) onResult(ctx context.Context, r *phoneTask) {
 		t.onOrder(r, out)
 	case r.def.Offer && r != t.quote:
 		out = map[string]any{"error": phoneOldQuote}
-	case r.def.Offer && r.err == nil && r.call.Offer != nil && !r.canceled:
+	case r.def.Offer && r.err == nil && r.call.Offer != nil && !r.canceled && !r.late: // keçikkanini SI bilmaydi, mijoz eşitmagan
 		t.newOffer(r)
 	}
 	if r.canceled && ctx != nil && r.def.NeedsOffer && len(r.items) > 0 {
@@ -792,6 +792,9 @@ func (t *phoneTalk) onOrder(r *phoneTask, out map[string]any) {
 	o := &t.offer
 	t.saving = false
 	switch {
+	case r.err == nil && r.call.Offer != nil && r.late: // robot hozir boşqa gap aytyapti: u yangi summa aytilgan deb sanalardi
+		o.clear()
+		out["error"] = "NOT saved: the price or stock has just changed. Request a new calculation, tell it and ask again"
 	case r.err == nil && r.call.Offer != nil:
 		t.newOffer(r)
 		out["error"] = "NOT saved: the price or stock has just changed. Tell the new result and ask again"

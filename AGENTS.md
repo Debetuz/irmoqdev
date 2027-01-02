@@ -1479,8 +1479,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     - A tool that writes runs only after an offer was made by a script, spoken
       to the end and answered by the caller (`phoneOffer` in
       `api/phone_tools.go`), one at a time; the result of an older calculation
-      never replaces a newer offer. A write has a time limit, and a result that
-      comes late still reaches the model. When the answer to COMMIT is lost,
+      never replaces a newer offer. A write has a time limit, and its result
+      reaches the model even when it comes late. A late result never becomes an
+      offer: the robot is already saying something else. When the answer to COMMIT is lost,
       the robot says neither "saved" nor "not saved" and the staff are told.
       The script gets that offer back from `call.offered`; what the model
       remembers about prices is never used.
@@ -1508,7 +1509,7 @@ and vet steps. Failed tests are printed as annotations on the run page.
       SIP, audio and WebSocket code stays pure Go in `internal/` and knows
       nothing about goods, orders or a country.
     `TestPhone_Order`, `TestPhone_PriceChanged`, `TestPhone_WhileSaving`,
-    `TestPhone_TwoQuotes`, `TestPhone_SlowSave`, `TestPhone_WriteLocked`,
+    `TestPhone_TwoQuotes`, `TestPhone_LateOffer`, `TestPhone_SlowSave`, `TestPhone_WriteLocked`,
     `TestPhone_Unsure`, `TestPhone_NotSaved`, `TestPhone_Rights`,
     `TestPhone_RowAccess`, `TestPhone_Limits`, `TestPhone_Panic`,
     `TestPhone_ToolPanic`, `TestPhoneLine_Lease`, `TestPhoneLine_LeaseLost`

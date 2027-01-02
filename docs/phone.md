@@ -102,7 +102,7 @@ Töliq namuna - `configs/savdo`: `processors/phone_*.yaml`, `modules/phone.tengo
 SI ham, mijoz ham özgartira olmaydigan qoidalar:
 
 1. Taklif tayyorlanmagan, mijozga töliq eşittirilmagan yoki u javob bermagan bölsa, yozadigan asbob bajarilmaydi. Mijoz gapni
-   bölsa, robot summani qaytadan aytadi.
+   bölsa, robot summani qaytadan aytadi. 7 soniyadan keçikkan hisob taklif bölmaydi: robot qayta hisoblaydi.
 2. Bitta qönğiroqda köpi bilan 2 ta buyurtma; bir buyurtma ikki marta yozilmaydi. Buyurtma yozilayotganda yangi hisob ham,
    ikkinçi yoziş ham kutadi. Baza yoziş paytida javob bermasa (hujjat bor-yöqligi nomaʼlum), robot "saqlandi" ham, "saqlanmadi"
    ham demaydi, şu suhbatda boşqa yozmaydi, xodimga esa "buyurtmani tekşiring" degan xabar boradi. Yoziş 15 soniyadan uzoq

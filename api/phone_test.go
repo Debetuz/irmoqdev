@@ -591,6 +591,15 @@ type lostCommit struct {
 	crash2 atomic.Bool // COMMIT paytida
 	busy   atomic.Bool
 	slow   atomic.Int64
+	hold   sync.RWMutex // test uşlab tursa, işlov boşlanişda (konstantalar) kutadi
+}
+
+func (l *lostCommit) Find(ctx context.Context, q storage.Query) ([]storage.Record, error) {
+	if q.Table == metadata.ConstantsTable {
+		l.hold.RLock()
+		defer l.hold.RUnlock()
+	}
+	return l.Engine.Find(ctx, q)
 }
 
 type lostAckTx struct {
@@ -699,6 +708,80 @@ func TestPhone_SlowSave(t *testing.T) {
 	if n := len(b.orders()); n != 1 {
 		t.Fatalf("%d ta hujjat", n)
 	}
+}
+
+// TestPhone_LateOffer - SI ga "dastur javob bermayapti" deyilgandan keyin kelgan natija taklifga aylanmaydi: mijoz uni eşitmagan, uning
+// "ha" si robotning boşqa gapiga.
+func TestPhone_LateOffer(t *testing.T) {
+	late := func(t *testing.T) (*phoneBench, *phoneCall, *lostCommit) {
+		b := newPhoneBench(t, false, func(fs fstest.MapFS) {
+			fs["constants/shop.yaml"] = &fstest.MapFile{Data: []byte("kind: constants\nconstants:\n  - {name: shop, type: string, length: 50}\n")}
+		})
+		st := &lostCommit{Engine: b.srv.Store.(*sqlite.Engine)}
+		b.srv.Store = st
+		b.srv.phone().times.toolWait, b.srv.phone().times.save = 2*time.Second, 50*time.Millisecond
+		return b, b.call("+998901234567"), st
+	}
+	// done - natija suhbatga yetib keldi (jurnalda körinadi).
+	done := func(b *phoneBench, text string) {
+		b.t.Helper()
+		for end := time.Now().Add(livetest.Wait); ; time.Sleep(20 * time.Millisecond) {
+			_, d := b.journal()
+			for _, x := range d.Texts {
+				if x.Who == "tool" && strings.Contains(x.Text, text) {
+					return
+				}
+			}
+			if time.Now().After(end) {
+				b.t.Fatalf("natija kelmadi: %v", d.Texts)
+			}
+		}
+	}
+	t.Run("hisob", func(t *testing.T) {
+		b, c, st := late(t)
+		n := c.ai.Tool(t, "PhoneFind", map[string]any{"text": "brick"})["items"].([]any)[0].(map[string]any)["item"]
+		st.hold.Lock()
+		r := c.ai.Tool(t, "PhoneQuote", map[string]any{"rows": []any{map[string]any{"item": n, "quantity": "2"}}})
+		st.hold.Unlock()
+		if r["error"] != phoneLater {
+			t.Fatalf("%v", r)
+		}
+		done(b, "PhoneQuote")
+		c.say("sotuvçi qayta qönğiroq qiladi", 1.2, true)
+		c.ai.Hear("ha")
+		refused(t, "aytilmagan summa", c.ai.Tool(t, "PhoneOrder", map[string]any{}))
+		c.agreed("2") // qayta hisoblansa, suhbat odatdagidek davom etadi
+		if r := c.ai.Tool(t, "PhoneOrder", map[string]any{}); r["total"] != "3001" || r["status"] == nil {
+			t.Fatalf("%v", r)
+		}
+		c.end(sip.EndCaller)
+		if n := len(b.orders()); n != 1 {
+			t.Fatalf("%d ta hujjat", n)
+		}
+	})
+	t.Run("narx özgargan", func(t *testing.T) {
+		b, c, st := late(t)
+		c.agreed("2")
+		if resp, out := doJSON(t, "PUT", b.ts.URL+"/api/v1/catalogs/Items/"+b.item, map[string]any{"title": "brick", "price": "2000", "version": 1}); resp.StatusCode >= 300 {
+			t.Fatalf("narx: %d %v", resp.StatusCode, out)
+		}
+		st.hold.Lock()
+		r := c.ai.Tool(t, "PhoneOrder", map[string]any{})
+		st.hold.Unlock()
+		if r["error"] != phoneSaving {
+			t.Fatalf("%v", r)
+		}
+		if m := fmt.Sprint(c.ai.Next(t)); !strings.Contains(m, "Result of PhoneOrder") || !strings.Contains(m, "NOT saved") {
+			t.Fatalf("natija yetib bormadi: %s", m)
+		}
+		c.say("buyurtma hali yozilyapti", 1.2, true)
+		c.ai.Hear("ha")
+		refused(t, "aytilmagan yangi summa", c.ai.Tool(t, "PhoneOrder", map[string]any{}))
+		c.end(sip.EndCaller)
+		if n := len(b.orders()); n != 0 {
+			t.Fatalf("%d ta hujjat", n)
+		}
+	})
 }
 
 // TestPhone_WriteLocked - baza qulfi boşqa işda: yoziş çeklangan muddatda töxtaydi, aks holda suhbat tugamay, liniya

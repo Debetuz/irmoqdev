@@ -30,6 +30,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - **Telefon roboti omborda bor tovarni «yöq» demaydi (O148).** Savdo'da rangi yoki ölçami bor tovar omborda tursa ham, robotga «qolmagan» deb berilardi.
   Endi öçirilmagan hamma rang va ölçamning böş qoldiği jamlanadi. Bunday tovarni avvalgidek sotuvçi tanlab beradi. Test: `TestSavdoPhone_VariantStock`.
+- **Telefon roboti mijoz eşitmagan summa böyiça buyurtma yozmaydi (O148).** Hisob keçikib, robot «sotuvçi qayta qönğiroq qiladi» degandan keyin tugasa, u kuçga
+  kirib qolar, mijozning şu gapga aytgan «ha» si esa roziligi deb olinardi. Yoziş paytida özgargan narx ham şunday edi. Endi keçikkan natija taklif
+  hisoblanmaydi: robot qayta hisoblab, yangi summani aytadi. Test: `TestPhone_LateOffer`.
 - **Oynali dastur oçilişda yiqilmaydi (O235).** Foydalanuvçi oynani u yuklanib bölguniça yopsa yoki WebView2 işga tuşmasa, dastur xabarsiz yiqilardi
   (0xc0000005). Endi erta yopilgan oyna oddiy yopilgan hisoblanadi. WebView2 işga tuşmasa, dastur yana ikki marta urinadi, keyin Edge yoki Chrome ilova
   oynasida, u ham bölmasa oddiy brauzerda oçiladi. WebView2 umuman javob bermasa (masalan maʼlumot papkasi band), böş oyna bilan abadiy kutilmaydi: 30
