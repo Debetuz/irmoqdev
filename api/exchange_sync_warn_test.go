@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -344,13 +345,22 @@ func TestExchange_SyncAfterKilledServer(t *testing.T) {
 			}
 		}
 		left(0)
+		if _, err := hq.srv.updateNode(t.Context(), "Branches", "B1", func(n *exNode) {
+			n.noteErrors(&errorCause{Code: "exchange_undelivered"}, &errorCause{Code: "exchange_version"})
+			n.SendErrorUpto = 1e6
+		}); err != nil {
+			t.Fatal(err)
+		}
 		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer cancel()
 		r := localReq("POST", "/api/v1/exchange/Branches/nodes/B1/sync", strings.NewReader("{}")).WithContext(ctx)
 		r.Header.Set("Content-Type", "application/json")
 		hq.ts.Config.Handler.ServeHTTP(httptest.NewRecorder(), r)
-		if n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1"); err != nil || n.Sending == nil || n.Sending.Sync != "öçgan" || n.LastSync == nil {
+		if n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1"); err != nil || n.Sending == nil || n.Sending.Sync != "öçgan" {
 			t.Errorf("kutmagan sinxronlaş boşqasining belgisini olib taşladi: %+v %v", n, err)
+		}
+		if s, r := nodeErrors(hq); s != "exchange_undelivered" || r != "exchange_version" {
+			t.Errorf("kutmagan sinxronlaşdan keyin xatolar: %q %q", s, r)
 		}
 		left(exchangeHTTP.Timeout + exchangeSendingSpare + time.Second)
 		if r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); r["busy"] != nil {
@@ -642,6 +652,108 @@ func TestExchange_OlderAckKeepsSendWarning(t *testing.T) {
 		send(br, hq)
 		if s, _ := nodeErrors(hq); s != "" {
 			t.Errorf("hammasi yetib borgandan keyin: %q", s)
+		}
+	})
+}
+
+// journalView - jurnali ataylab boşqaça körinadigan ombor.
+type journalView struct {
+	storage.Engine
+	storage.ChangeLog
+	storage.SettingsStore
+	storage.SettingsLister
+	gap  int64 // bekor bölgan tranzaksiyalar olgan raqamlar (PostgreSQL ketma-ketligi orqaga qaytmaydi)
+	upto int64 // >0 - bundan keyingi özgarişlar hali öqilmagan
+}
+
+func (s *journalView) MaxChangeSeq(ctx context.Context) (int64, error) {
+	n, err := s.ChangeLog.MaxChangeSeq(ctx)
+	return n + s.gap, err
+}
+
+func (s *journalView) ChangesAfter(ctx context.Context, after int64, limit int) ([]storage.Change, error) {
+	chs, err := s.ChangeLog.ChangesAfter(ctx, after, limit)
+	return slices.DeleteFunc(chs, func(c storage.Change) bool { return s.upto > 0 && c.Seq > s.upto }), err
+}
+
+func withLog(e *repostEnv, l *journalView) {
+	s := e.srv.Store
+	l.Engine, l.ChangeLog, l.SettingsStore, l.SettingsLister = s, s.(storage.ChangeLog), s.(storage.SettingsStore), s.(storage.SettingsLister)
+	e.srv.Store = l
+}
+
+// Raqam qayta işlatilgan, sinxronlaş xabari yölda. Şu payt ikkinçi server yangi özgarişdan OLDIN öqilgan jurnal böyiça fayl tuzib
+// bölsa, bu özgariş u bilan ketmagan: narigi bazaning eski tasdig'i uni jurnaldan öçirmaydi.
+func TestExchange_SyncReusedWithOlderExport(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		log := hq.srv.Store.(storage.ChangeLog)
+		before, err := log.MaxChangeSeq(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		two := hq.peer()
+		withLog(two, &journalView{upto: before})
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(r *http.Request) bool {
+			if strings.HasSuffix(r.URL.Path, "/import") {
+				if code, b := two.try("GET", "exchange/Branches/nodes/B1/export", nil); code != http.StatusOK || b["upto"] != float64(before) {
+					t.Errorf("fayl: %d %v", code, b)
+				}
+			}
+			return true
+		})})
+		hq.doc("CashIn", "3", twoJan2, true)
+		top, err := log.MaxChangeSeq(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := br.srv.updateNode(t.Context(), "Branches", "HQ", func(n *exNode) { n.ReceivedUpto = top }); err != nil {
+			t.Fatal(err)
+		}
+		r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+		if b, _ := r["busy"].(map[string]any); b["code"] != "exchange_undelivered" {
+			t.Errorf("sinxronlaş: %v", r["busy"])
+		}
+		if n, err := hq.srv.exchangeNode(t.Context(), "Branches", "B1"); err != nil || n.AckedUpto >= top {
+			t.Errorf("yetmagan özgariş tasdiqlangan (oxirgi raqam %d): %+v %v", top, n, err)
+		}
+	})
+}
+
+// Yuboriş yiqildi, keyin özgarişlar fayl bilan yetib bordi. Bekor bölgan tranzaksiya olgan raqam ogohlantirişni uşlab qolmaydi.
+func TestExchange_SendWarningIgnoresSequenceGap(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		withLog(hq, &journalView{gap: 1})
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(*http.Request) bool { return false })})
+		hq.doc("CashIn", "3", twoJan2, true)
+		if code, r := hq.call("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); code < 300 {
+			t.Fatalf("aloqa yöq, sinxronlaş esa ötdi: %v", r)
+		}
+		if s, _ := nodeErrors(hq); s != "exchange_unreachable" {
+			t.Errorf("yuboriş yiqilgandan keyin: %q", s)
+		}
+		send(hq, br)
+		send(br, hq)
+		if s, _ := nodeErrors(hq); s != "" {
+			t.Errorf("hammasi yetib borgandan keyin: %q", s)
+		}
+	})
+}
+
+// Yuboriş yiqilsa olişga navbat kelmaydi: olişning oldingi xatosi jadvalda qoladi.
+func TestExchange_SendFailureKeepsReceiveError(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(*http.Request) bool { return false })})
+		if _, err := hq.srv.updateNode(t.Context(), "Branches", "B1", func(n *exNode) { n.noteErrors(nil, &errorCause{Code: "exchange_version"}) }); err != nil {
+			t.Fatal(err)
+		}
+		if code, r := hq.call("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); code < 300 {
+			t.Fatalf("aloqa yöq, sinxronlaş esa ötdi: %v", r)
+		}
+		if s, r := nodeErrors(hq); s != "exchange_unreachable" || r != "exchange_version" {
+			t.Errorf("xatolar: %q %q", s, r)
 		}
 	})
 }

@@ -7731,8 +7731,11 @@ O132-O140.
   yöqolardi. Endi xabar belgisi tugunda turadi (`exNode.Sending`), ikkinçi server javobni kutadi, javob va yakunni faqat belgi
   egasi yozadi. Narxi: server xabar yölda ekan öçib qolsa, keyingi sinxronlaş sörov muddati (5,5 daqiqa) ötgunça kutadi.
   Rad etilgan: PostgreSQL seans qulfi - ulanişni butun sinxronlaşga band qiladi, ölik ulanişda esa soatlab uşlanib qoladi.
-- **Yuboriş ogohlantirişi özgarişlar yetib borganda öçadi.** Narigi baza yuboriş yiqilgan paytdagi oxirgi raqamgaça olganini
-  tasdiqlaşi kerak (`SendErrorUpto`): uning boşqa xabari ham, undan oldin tuzilgan faylning tasdig'i ham ogohlantirişni öçirmaydi.
+- **Yuboriş ogohlantirişi özgarişlar yetib borganda öçadi** (`dropDelivered`): yuboriş yiqilgan paytda navbatda turganlarning hammasi
+  tasdiqlanişi kerak. Narigi bazaning boşqa xabari ham, undan oldin tuzilgan faylning tasdig'i ham uni öçirmaydi. Raqam emas, jurnal
+  qaraladi: PostgreSQL'da bekor bölgan tranzaksiya raqamni olib ketadi va uni heç kim tasdiqlamasdi.
+- **Har yönaliş xatosini faqat uni bajarib körgan sinxronlaş almaştiradi.** Yuboriş yiqilsa olişning oldingi xatosi turadi, navbatni
+  kutmagan sinxronlaş esa tugunga heç narsa yozmaydi.
 - **Çegarasi:** fayl orqali almaşuv, narigi baza özi boşlagan sinxronlaş va javobi yölda yöqolgan xabar takrorlanganda bu belgi işlamaydi.
   Töliq yeçim - jurnal avlodi (O128).
 - Test: `api/exchange_sync_warn_test.go`.

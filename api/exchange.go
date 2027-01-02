@@ -67,7 +67,7 @@ var (
 	errExchangeUndelivered = errors.New("narigi baza özgarişlarni qabul qilmadi, ular navbatda qoldi - qayta sinxronlang")
 	errExchangeVersion     = errors.New("konfiguratsiya versiyasi farq qiladi - ikkala bazani bir xil yangilang")
 	errExchangeUnreachable = errors.New("narigi baza javob bermadi")
-	// Şu bazadagi boşqa serverning xabari yölda (exNode.inFlight): exchangeSync kutadi, bu xato taşqariga çiqmaydi.
+	// Şu bazadagi boşqa serverning xabari yölda (exNode.inFlight): exchangeSync kutadi, xato faqat mijoz kutmay uzilganda qaytadi.
 	errExchangeSending = errors.New("boşqa serverning sinxronlaş xabari yölda")
 	exchangeCodeRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 	exchangeIDRe       = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
@@ -109,7 +109,7 @@ type exNode struct {
 	// LastError ning sabablari (noteErrors): jadval ularni explainError bilan foydalanuvçi tilida körsatadi.
 	SendError    *errorCause `json:"send_error,omitempty"`
 	ReceiveError *errorCause `json:"receive_error,omitempty"`
-	// SendErrorUpto - yuboriş yiqilganda jurnalning oxirgi raqami: tugun şungaça olganini tasdiqlamaguniça SendError turadi.
+	// SendErrorUpto - yuboriş yiqilganda jurnalning oxirgi raqami: şungaça yozilgan özgarişlar tasdiqlanmaguniça SendError turadi (dropDelivered).
 	SendErrorUpto int64     `json:"send_error_upto,omitempty"`
 	Center        bool      `json:"center,omitempty"` // eng yangi xabarida özini markaz degan
 	CenterAt      time.Time `json:"center_at"`        // öşa xabar tuzilgan payt (tugunning soati)
@@ -123,11 +123,10 @@ type exNode struct {
 type exSending struct {
 	Sync string    `json:"sync"` // sinxronlaş belgisi: javobni va yakunni faqat öşa sinxronlaş yozadi
 	At   time.Time `json:"at"`
-	// Before - xabardan oldin yuborilgan raqam (SentUpto). Javob kelguniça tugunning öz xabari bundan kattasini tasdiqlamaydi (ack):
-	// raqam qayta işlatilgan bölsa, u eski jurnalniki bölişi mumkin.
+	// Before - şu xabarsiz ham yuborilgan raqam: undan oldingi SentUpto yoki orada narigi baza sörovi yoxud fayl uçun tuzilgan
+	// xabarniki. Javob kelguniça tugunning öz xabari bundan kattasini tasdiqlamaydi (ack): raqam qayta işlatilgan bölsa, u eski
+	// jurnalniki bölişi mumkin.
 	Before int64 `json:"before"`
-	// Shared - orada narigi baza sörovi yoki fayl uçun ham xabar tuzilgan: tugun şu raqamlarni undan olgan bölişi mumkin.
-	Shared bool `json:"shared,omitempty"`
 }
 
 // exchangeSendingSpare - sörov muddatiga qöşimça: boşqa serverning soati sal farq qilişi mumkin.
@@ -183,8 +182,6 @@ type exMessage struct {
 	Met          []exMet    `json:"met,omitempty"`    // yuboruvçi sezgan uçraşgan tahrirlar
 	MetUpto      int64      `json:"met_upto,omitempty"`
 	MetReceived  int64      `json:"met_received,omitempty"`
-
-	sentUpto int64 // tuzilişidan oldin yuborilgani aniq raqam (exNode.SentUpto)
 }
 
 type exResult struct {
@@ -203,7 +200,7 @@ type exResult struct {
 
 // ack — tugun bizdan `received`gacha olganini tasdiqladi (yuborilganidan katta raqam e'tiborsiz).
 func (n *exNode) ack(received int64, gotFull bool) {
-	if x := n.inFlight(); received > n.SentUpto || x != nil && !x.Shared && received > x.Before {
+	if x := n.inFlight(); received > n.SentUpto || x != nil && received > x.Before {
 		return
 	}
 	n.AckedUpto = max(n.AckedUpto, received)
@@ -983,9 +980,8 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			}
 			n.Sending = &exSending{Sync: sync, At: now, Before: n.SentUpto}
 		} else if n.Sending != nil {
-			n.Sending.Shared = true
+			n.Sending.Before = max(n.Sending.Before, msg.Upto)
 		}
-		msg.sentUpto = n.SentUpto
 		n.SentUpto, n.LastExport = max(n.SentUpto, msg.Upto), &now // töliqdan keyingi birinçi sahifa kiçikroq bölişi mumkin
 		if full {
 			n.FullUpto = msg.Upto
@@ -1289,12 +1285,8 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	}
 	err = s.inTx(saved, func(tx storage.Tx) (err error) {
 		n, err = changeNode(saved, tx, plan.Name, code, func(n *exNode) error {
-			send := n.SendError
 			n.ack(msg.Received, msg.ReceivedFull) // tasdiq: tugun bizdan şu raqamgaça olgan
-			if !n.FullPending && n.AckedUpto >= n.SendErrorUpto {
-				send = nil // yuborilmay qolgani yetib borgan
-			}
-			n.noteErrors(send, nil)
+			n.noteErrors(n.SendError, nil)
 			n.ackMet(msg.MetReceived)
 			now := time.Now().UTC()
 			n.LastImport = &now
@@ -1313,9 +1305,30 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	if res.Met > 0 || len(msg.Met) > 0 {
 		s.trimMets(saved, plan.Name)
 	}
+	s.dropDelivered(saved, plan.Name, n)
 	res.Received, res.ReceivedFull, res.MetReceived = n.ReceivedUpto, n.GotFull, n.MetReceived
 	s.purgeExchangeChanges(ctx)
 	return res, nil
+}
+
+// dropDelivered - yuboriş ogohlantirişini oladi, agar u yozilgan paytdagi hamma özgariş endi tasdiqlangan bölsa. Raqam emas, jurnal
+// qaraladi: bekor bölgan tranzaksiya olgan raqam jurnalda yöq va uni heç kim tasdiqlamaydi. Yiqilsa keyingi xabarda qayta qaraladi.
+func (s *Server) dropDelivered(ctx context.Context, plan string, n *exNode) {
+	if n.SendError == nil || n.FullPending {
+		return
+	}
+	cl, err := s.changeLog()
+	if err != nil {
+		return
+	}
+	if left, err := cl.ChangesAfter(ctx, n.AckedUpto, 1); err != nil || len(left) > 0 && left[0].Seq <= n.SendErrorUpto {
+		return
+	}
+	_, _ = s.updateNode(ctx, plan, n.Code, func(x *exNode) {
+		if x.SendErrorUpto == n.SendErrorUpto {
+			x.noteErrors(nil, x.ReceiveError)
+		}
+	})
 }
 
 // exchangeFields — JSON qiymatlarini saqlash turlariga: butun son - int64, qolgani o'zgarishsiz (decimal,
@@ -1873,6 +1886,10 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sync := uuid.NewString()
 	out, send, receive, err := s.exchangeSync(ctx, principalName(r), plan, code, sync)
+	if errors.Is(err, errExchangeSending) { // mijoz navbatni kutmadi: bu sinxronlaş tugun holatiga heç narsa qöşmaydi
+		writeError(w, err)
+		return
+	}
 	sendCause, receiveCause := s.exchangeCause(ctx, send), s.exchangeCause(ctx, receive)
 	saved, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second) // mijoz uzilsa ham yoziladi, baza jim qolsa kutilmaydi
 	defer cancel()
@@ -1886,7 +1903,11 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 		if n.Sending != nil && n.Sending.Sync == sync {
 			n.Sending = nil // javobsiz qolgan xabarni tugunning keyingi xabari tasdiqlaydi
 		}
-		n.noteErrors(sendCause, receiveCause)
+		lastReceive := receiveCause
+		if err != nil && receive == nil { // yuboriş yiqildi, olişga navbat kelmadi: uning oxirgi xatosi turadi
+			lastReceive = n.ReceiveError
+		}
+		n.noteErrors(sendCause, lastReceive)
 		if n.SendErrorUpto = last; lastErr != nil {
 			n.SendErrorUpto = n.SentUpto
 		}
@@ -1962,7 +1983,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 			}
 			s.exchangeMu.Lock()
 			if ctx.Err() != nil {
-				return nil, ctx.Err()
+				return nil, fmt.Errorf("%w: %w", errExchangeSending, ctx.Err())
 			}
 		}
 	}
@@ -2018,18 +2039,17 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
 		// Xabar narigi baza allaqaçon olgan raqamlar içida, biz esa bu raqamlarni hali heç kimga yubormagan edik: bu baza eski
 		// nusxadan tiklangan va raqamlar qayta işlatilgan. Tasdiqlansa özgarişlar jurnaldan öçib, heç qaçon yetib bormasdi.
-		reused := res.Skipped && !msg.Full && len(msg.Objects) > 0 && res.Received >= msg.Upto && msg.Upto > msg.sentUpto
+		reused := res.Skipped && !msg.Full && len(msg.Objects) > 0 && res.Received >= msg.Upto
 		lost := false
 		node, err := s.updateNode(ctx, plan.Name, code, func(n *exNode) {
 			n.ackMet(res.MetReceived)
 			if lost = n.Sending == nil || n.Sending.Sync != sync; lost {
 				return
 			}
-			// Raqamlar orada boşqa xabar bilan ham ketgan bölsa (exSending.Shared), narigi baza ularni öşandan olgan bölişi mumkin.
-			reused = reused && !n.Sending.Shared
+			before := n.Sending.Before
 			n.Sending = nil
-			if reused {
-				n.SentUpto = msg.sentUpto // oliş ham (msg.Received) ularni tasdiqlab qöymasin
+			if reused = reused && msg.Upto > before; reused {
+				n.SentUpto = before // oliş ham (msg.Received) ularni tasdiqlab qöymasin
 				return
 			}
 			if !res.Skipped {
