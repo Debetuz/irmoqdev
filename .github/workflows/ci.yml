@@ -79,11 +79,13 @@ jobs:
           export CGO_ENABLED=1
           go build -tags webview -o "$RUNNER_TEMP/irmoq-gui.exe" ./cmd/irmoq
           go vet -tags webview ./cmd/irmoq ./launcher ./standalone ./internal/webview2
-          go test -count=1 -tags webview ./internal/webview2
+      # Haqiqiy WebView2 oynasi oçiladi va yopiladi (O235).
+      - name: Dastur oynasi testi
+        run: bash tools/citest.sh webview
       # Haqiqiy Windows xizmati: öz hisobi, papka ruxsatlari (administrator huquqi kerak, şuning uçun faqat şu yerda).
-      # Natijasi iş sahifasida körinadi: jurnal GitHub'ga kirmasdan oçilmaydi, oddiy "ok" esa ötkazib yuborilganini (SKIP) bildirmaydi.
+      # Ikkalasining natijasi iş sahifasida körinadi: jurnal GitHub'ga kirmasdan oçilmaydi, oddiy "ok" esa ötkazib yuborilganini (SKIP) bildirmaydi.
       - name: Windows xizmati testi
-        shell: bash
+        if: ${{ !cancelled() }}
         env:
           IRMOQ_SERVICETEST: "1"
         run: bash tools/citest.sh service
