@@ -11,6 +11,17 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.73.0 (2027-01-02)
+
+- Telegram botdan ommaviy xabarni har tilda alohida yoziş mumkin: har mijozga öz tilidagi matn boradi
+- Taşqi manzilga «maʼlumotni özgartiradi» degan belgi qöyiladi: SI yordamçisi bunday manzilga faqat siz tasdiqlagandan keyin sörov yuboradi
+- Oyna yuklangunça yopilsa yoki WebView2 işga tuşmasa, dastur yiqilmaydi, kerak bölsa Edge, Chrome yoki oddiy brauzerda oçiladi
+- Hisobot otborida maydonlar telefonda siqilib qolmaydi, keng ekranda esa bir qatorga köproq siğadi
+
+**Yangilaşdan oldin qarang.** Sörov tilida yozilgan hisobot endi u maʼlumot oladigan har registr, hujjat va maʼlumotnomaga öqiş huquqi bor xodimgagina oçiladi. Qaysi rolga qaysi huquq yetişmasligini Konfiguratordagi tekşiruv aytadi.
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.72.2 (2027-01-02)
 
 Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi

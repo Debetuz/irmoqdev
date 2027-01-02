@@ -11,6 +11,17 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.73.0 (2027-01-02)
+
+- A Telegram broadcast can be written separately in each language: every customer gets the text in their own
+- An external address can be marked as changing data: the AI assistant sends a request there only after you confirm it
+- If the window is closed before it loads or WebView2 does not start, the program no longer crashes; if needed it opens in Edge, Chrome or your regular browser
+- Report filter fields no longer shrink on a phone, and more of them fit in a row on a wide screen
+
+**Check before updating.** A report written in the query language now opens only for users who can read every register, document and catalog it takes data from. The check in the Configurator shows which role lacks which right.
+
+Back up your database before updating.
+
 ## 0.72.2 (2027-01-02)
 
 This version has no new features, only fixes
