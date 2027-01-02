@@ -12476,6 +12476,127 @@ async function exchangeNodeErrors(n) {
 // renumbered - tiklangan bazada raqami almaşgan hujjatlar (almaşuv natijasi), bir qatordan.
 const renumbered = (res) => (res.renumbered || []).map((x) => `${lbl(metaOf("documents", x.document) || { name: x.document })} ${t("exchange.renumbered", x)}`);
 
+// syncAutoText - tugun qaçon özi sinxronlanadi (api/exchange_auto.go).
+function syncAutoText(a) {
+  if (!a) return t("exchange.auto_manual");
+  const at = a.every ? (a.every % 60 ? t("exchange.auto_every_min", { n: a.every }) : t("exchange.auto_every_hour", { n: a.every / 60 }))
+    : a.times ? t("exchange.auto_daily_at", { times: a.times.join(", ") }) : "";
+  return [at, a.on_start ? t("exchange.auto_start") : ""].filter(Boolean).join("; ");
+}
+
+// syncAutoInput - jadval maydonlari: {el, get}. get: null - faqat tugma bilan.
+function syncAutoInput(a) {
+  const hours = !!(a && a.every && a.every % 60 === 0);
+  const mode = h("select", { "data-auto": "mode" }, [["manual", "exchange.auto_manual"], ["every", "exchange.auto_every"], ["daily", "exchange.auto_daily"]]
+    .map(([v, k]) => h("option", { value: v }, t(k))));
+  mode.value = a && a.every ? "every" : a && a.times ? "daily" : "manual";
+  const num = h("input", { type: "number", min: 1, step: 1, "data-auto": "n", value: a && a.every ? (hours ? a.every / 60 : a.every) : 15 });
+  const unit = h("select", { "data-auto": "unit" }, h("option", { value: "1" }, t("exchange.auto_min")), h("option", { value: "60" }, t("exchange.auto_hour")));
+  unit.value = hours ? "60" : "1";
+  const every = h("span", { class: "auto-every" }, num, " ", unit);
+  const times = h("span", { class: "auto-times" });
+  const addTime = (v) => {
+    const row = h("span", { class: "auto-time" }, h("input", { type: "time", value: v, "data-auto": "time" }),
+      h("button", { type: "button", class: "icon-btn", title: t("common.delete"), "aria-label": t("common.delete"), onclick: () => row.remove() }, "✕"));
+    times.append(row);
+  };
+  (a && a.times ? a.times : ["09:00"]).forEach(addTime);
+  const daily = h("span", { class: "auto-daily" }, times, h("button", { type: "button", class: "btn", "data-auto": "add", onclick: () => addTime("") }, t("exchange.auto_add_time")));
+  const start = h("input", { type: "checkbox", "data-auto": "start", checked: !!(a && a.on_start) });
+  const show = () => { every.hidden = mode.value !== "every"; daily.hidden = mode.value !== "daily"; };
+  mode.addEventListener("change", show);
+  show();
+  return {
+    el: h("div", { class: "sync-auto" }, h("label", { class: "period" }, t("exchange.auto"), mode), every, daily, h("label", { class: "period" }, start, " ", t("exchange.auto_on_start"))),
+    get: () => {
+      const out = { on_start: start.checked };
+      if (mode.value === "every") {
+        const n = Number(num.value) * Number(unit.value);
+        if (!Number.isInteger(n) || n < 1 || n > 10080) throw new Error(t("exchange.auto_bad_every"));
+        out.every = n;
+      }
+      if (mode.value === "daily") {
+        out.times = [...times.querySelectorAll("input")].map((i) => i.value).filter(Boolean);
+        if (!out.times.length) throw new Error(t("exchange.auto_bad_times"));
+      }
+      return out.every || out.times || out.on_start ? out : null;
+    },
+  };
+}
+
+// openHTTP - sir oçiq tarmoqdan şifrsiz ötadigan manzil: http va uy/ofis tarmoğidagi emas.
+function openHTTP(addr) {
+  let u;
+  try { u = new URL(addr); } catch { return false; }
+  return u.protocol === "http:" && !(/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\[)/.test(u.hostname)
+    || !u.hostname.includes(".") || /\.(local|lan|home|internal)$/.test(u.hostname));
+}
+
+// linkBox - tugma ostidagi oyna; bittasi oçiladi.
+function linkBox(btn, ...kids) {
+  const bar = btn.closest(".exchange-link");
+  for (const old of bar.querySelectorAll(".link-box")) old.remove();
+  const box = h("div", { class: "card link-box" }, ...kids);
+  bar.append(box);
+  const first = box.querySelector("input, textarea");
+  if (first) first.focus();
+  return box;
+}
+
+// inviteDialog - serverda: ulaniş kodi (api/exchange_link.go). Kod faqat şu yerda, bir marta körinadi.
+function inviteDialog(btn, pbase) {
+  const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  const title = h("input", { name: "title", maxlength: 100, placeholder: t("exchange.invite_title_ph") });
+  const url = h("input", { name: "url", size: 32, value: local ? "" : location.origin, placeholder: "http://192.168.1.20:8080" });
+  const warn = h("p", { class: "badge warn", hidden: true }, t("exchange.link_http"));
+  const check = () => { warn.hidden = !openHTTP(url.value.trim()); };
+  url.addEventListener("input", check);
+  check();
+  linkBox(btn,
+    h("h3", null, t("exchange.invite")),
+    h("label", { class: "period" }, t("exchange.invite_title"), title),
+    h("label", { class: "period" }, t("exchange.invite_url"), url),
+    h("p", { class: "muted" }, t("exchange.invite_url_hint")), warn,
+    h("button", { type: "button", class: "btn primary", onclick: async () => {
+      try {
+        const res = await api("POST", pbase + "/invites", { title: title.value, url: url.value });
+        const out = h("textarea", { rows: 4, class: "mono", readonly: true, spellcheck: "false", name: "code" });
+        out.value = res.code;
+        linkBox(btn,
+          h("h3", null, res.title),
+          res.open ? h("p", null, h("a", { class: "badge warn", href: "#/users" }, t("exchange.invite_no_users"))) : null,
+          h("p", null, t("exchange.invite_done", { at: localTime(res.expires) })), out,
+          h("div", { class: "form-actions" },
+            h("button", { type: "button", class: "btn primary", onclick: async () => {
+              try { await navigator.clipboard.writeText(out.value); } catch { out.select(); document.execCommand("copy"); }
+              toast(t("report.copied"));
+            } }, t("report.copy")),
+            h("button", { type: "button", class: "btn", onclick: () => render() }, t("common.close"))));
+      } catch (err) { toast(err, "err"); }
+    } }, t("exchange.invite_get")));
+}
+
+// joinDialog - ikkinçi kompyuterda: kod va bitta savol - bu yerda kerakli maʼlumot bormi.
+function joinDialog(btn, reload) {
+  const code = h("textarea", { rows: 4, class: "mono", spellcheck: "false", name: "code", placeholder: "IRMOQ1-..." });
+  const way = (v, key, on) => h("label", { class: "period" }, h("input", { type: "radio", name: "link-way", value: v, checked: on }), " ", t(key));
+  const go = h("button", { type: "button", class: "btn primary" }, t("exchange.join_go"));
+  const box = linkBox(btn,
+    h("h3", null, t("exchange.join")),
+    h("label", { class: "period" }, t("exchange.join_code"), code),
+    way("fresh", "exchange.join_fresh", true), way("merge", "exchange.join_merge", false),
+    h("p", { class: "muted" }, t("exchange.join_hint")), go);
+  go.addEventListener("click", async () => {
+    go.disabled = true;
+    try {
+      const res = await api("POST", "/api/v1/exchange/join", { code: code.value, fresh: box.querySelector("[name=link-way]:checked").value === "fresh" });
+      if (res.synced) toast(t("exchange.join_done"));
+      else toast(t("exchange.join_later", { error: (await explainError(res.sync_error)).text }), "err");
+      reload();
+    } catch (err) { toast(err, "err"); go.disabled = false; }
+  });
+}
+
 async function exchangeView() {
   const data = await api("GET", "/api/v1/exchange");
   const parts = [pageHead(t("exchange.title"), t("exchange.subtitle"))];
@@ -12514,8 +12635,9 @@ async function exchangeView() {
         h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
         h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null,
           n.restored ? h("div", { class: "badge warn", title: t("exchange.restored_hint", { code: n.code }) }, t("exchange.restored")) : null),
-        h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", errors.get(n)),
-        h("td", null,
+        h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", errors.get(n),
+          n.url ? h("div", { class: "muted sync-when" }, syncAutoText(n.auto), n.next_sync ? h("div", null, t("exchange.next", { at: localTime(n.next_sync) })) : null) : null),
+        h("td", { class: "exchange-actions" },
           n.url ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
             e.target.disabled = true;
             try {
@@ -12543,22 +12665,26 @@ async function exchangeView() {
     const nodeDialog = (n) => {
       const f = { code: h("input", { value: n ? n.code : "", disabled: !!n, maxlength: 32 }), title: h("input", { value: n ? n.title : "" }),
         url: h("input", { value: n ? n.url : "", placeholder: "http://192.168.1.20:8080" }), user: h("input", { value: n ? n.user : "" }),
-        password: h("input", { type: "password", placeholder: n && n.has_password ? t("exchange.password_keep") : "" }) };
+        password: h("input", { type: "password", autocomplete: "new-password", placeholder: n && n.has_password ? t("exchange.password_keep") : "" }) };
+      const auto = syncAutoInput(n ? n.auto : null);
       const box = h("div", { class: "card" },
         h("h3", null, n ? n.code : t("exchange.add_node")),
         ...[["code", "exchange.col_code"], ["title", "exchange.node_title"], ["url", "exchange.col_url"], ["user", "exchange.user"], ["password", "exchange.password"]]
+          .filter(([k]) => !(n && n.linked) || k === "title" || k === "url" && n.url) // kod bilan ulangan: kirişi öz kaliti bilan
           .map(([k, lab]) => h("label", { class: "period" }, t(lab), f[k])),
-        h("p", { class: "muted" }, t("exchange.url_hint")),
+        n && n.linked ? null : h("p", { class: "muted" }, t("exchange.url_hint")),
+        n && n.linked && !n.url ? null : auto.el,
         h("button", { type: "button", class: "btn primary", onclick: async () => {
           const c = n ? n.code : f.code.value.trim();
           try {
-            await api("PUT", `${pbase}/nodes/${enc2(c)}`, { title: f.title.value, url: f.url.value, user: f.user.value, password: f.password.value });
+            await api("PUT", `${pbase}/nodes/${enc2(c)}`, { title: f.title.value, url: f.url.value, user: f.user.value, password: f.password.value, auto: f.url.value.trim() ? auto.get() : null });
             reload();
           } catch (err) { toast(err, "err"); }
         } }, t("common.save")));
       card.append(box);
       f[n ? "title" : "code"].focus();
     };
+    const client = plan.nodes.some((n) => n.center); // markazga ulangan baza özi kod bermaydi
     const card = h("div", { class: "card" },
       h("h3", null, lbl(plan), " ", h("span", { class: "muted" }, plan.content.join(", "))),
       h("div", { class: "actions-bar" },
@@ -12577,6 +12703,14 @@ async function exchangeView() {
         h("tbody", null, nodeRows)) : h("p", { class: "muted" }, t("exchange.no_nodes")),
       h("button", { type: "button", class: "btn", onclick: () => nodeDialog(null) }, t("exchange.add_node")),
       await metBlock(plan, pbase, reload));
+    card.querySelector("h3").after(h("div", { class: "exchange-link" },
+      client ? null : cmdTag("link-invite", h("button", { type: "button", class: "btn primary", onclick: (e) => inviteDialog(e.target, pbase) }, t("exchange.invite"))),
+      plan.nodes.length ? null : cmdTag("link-join", h("button", { type: "button", class: "btn", onclick: (e) => joinDialog(e.target, reload) }, t("exchange.join"))),
+      plan.invites.map((i) => h("div", { class: "muted", "data-invite": i.id }, t("exchange.invite_open", { title: i.title, at: localTime(i.expires) }), " ",
+        h("button", { type: "button", class: "btn", onclick: async () => {
+          try { await api("DELETE", `${pbase}/invites/${enc2(i.id)}`); } catch (err) { toast(err, "err"); }
+          reload();
+        } }, t("common.cancel"))))));
     parts.push(card);
   }
   return h("div", null, parts);

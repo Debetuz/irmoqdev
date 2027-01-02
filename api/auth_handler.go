@@ -264,24 +264,50 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-
-	if err := s.dropLoginSettings(r.Context(), username); err != nil {
+	if err := s.firstAdmin(r.Context(), username, password); err != nil {
 		writeError(w, err)
-		return
-	}
-	newCfg := &AuthConfig{Users: map[string]UserEntry{username: {ID: uuid.NewString(), Hash: string(hash), Roles: []string{metadata.AdminRole}}}}
-	if err := saveAuthConfig(s.authFile(), newCfg); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	s.recheckLive()
 
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// firstAdmin - birinçi administrator. authFileMu çaqiruvçida.
+func (s *Server) firstAdmin(ctx context.Context, username, password string) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	if err := s.dropLoginSettings(ctx, username); err != nil {
+		return err
+	}
+	return saveAuthConfig(s.authFile(), &AuthConfig{Users: map[string]UserEntry{username: {ID: uuid.NewString(), Hash: string(hash), Roles: []string{metadata.AdminRole}}}})
+}
+
+// AdminPasswordEnv - ekransiz server (Docker, VPS) uçun: foydalanuvçisi yöq bazada "admin" şu fayldagi parol bilan yaratiladi.
+const AdminPasswordEnv = "IRMOQ_ADMIN_PASSWORD_FILE"
+
+// SetupAdminFile - dastur işga tuşganda bir marta. Foydalanuvçi bor bölsa fayl öqilmaydi: u parolni almaştirmaydi.
+func (s *Server) SetupAdminFile(ctx context.Context, file string) (created bool, err error) {
+	if file == "" || s.authFile() == "" {
+		return false, nil
+	}
+	authFileMu.Lock()
+	defer authFileMu.Unlock()
+	cfg, err := loadAuthConfig(s.authFile())
+	if err != nil || cfg.enabled() {
+		return false, err
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", AdminPasswordEnv, err)
+	}
+	password := strings.TrimRight(string(b), "\r\n")
+	if len(password) < loginPassMinLen || len(password) > 72 { // 72 - bcrypt çegarasi
+		return false, fmt.Errorf("%s: parol 8-72 bayt bölişi kerak", AdminPasswordEnv)
+	}
+	return true, s.firstAdmin(ctx, "admin", password)
 }
 
 func extractToken(r *http.Request) string {

@@ -37,6 +37,14 @@ tunnel (Cloudflare Tunnel, ngrok) yoki proksi (nginx) orqali kelgan so'rov rad e
 (yoki SSH tunnel bilan) "Система -> Пользователи" bölimida administrator yarating, keyin internetga oçing.
 Iloji bo'lsa ikki bosqiçli kiriş (TOTP) ni yoqing.
 
+Ekransiz server yoki Docker uçun boşqa yöl bor: parolni faylga yozib, yölini `IRMOQ_ADMIN_PASSWORD_FILE` da bering (Docker secret ham böladi).
+Foydalanuvçisi yöq bazada dastur işga tuşganda `admin` şu parol bilan yaratiladi. Foydalanuvçi bor bölsa fayl öqilmaydi, yaʼni parolni almaştirmaydi.
+
+## Noutbukni serverga ulaş
+
+Sxemada almaşuv rejasi (`kind: exchange_plan`) bölsa: serverda «Maʼlumot almaşuvi» sahifasida «Kompyuter ulaş» ni bosib kod oling, noutbukdagi
+dasturda şu sahifada «Boş bazaga ulaş» ga qöying. Ikkala tomonda dastur versiyasi bir xil bölsin. Keyin bazalar özi sinxronlanadi.
+
 ## VPS (systemd)
 
 `/etc/systemd/system/uymulk.service`:
