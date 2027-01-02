@@ -95,6 +95,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   edi. Endi xato bölsa papka öçiriladi, `-Force` bilan eski konfiguratsiya yangisi tayyor bölgunça turadi.
 - **Yuklab olingan platformani yangilaş yöli aytiladi (O186).** `new-app.cmd` va `build-app.cmd` platformani bir marta yuklaydi va keyin özi
   yangilamaydi. Endi buni skript har gal aytadi: eng yangi reliz bilan yiğiş uçun `-Refresh`; `docs/BUILD_APP.md` ga ham yozildi.
+- **Telefon va tor oynada hujjat va röyxat darhol körinadi (O179).** Hujjat paneli bitta qatorga yiğiladi (holat, ötkaziş, saqlaş), qolgan amallar va
+  tarix «Yana» tugmasida; röyxat otbori telefonda «Otbor» tugmasi ostida. Ilgari birinçi ekranni tugma va otbor egallab, hujjatning özi pastda
+  qolardi.
 
 ## 0.70.0 (2027-01-02)
 

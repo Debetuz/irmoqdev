@@ -511,6 +511,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O185 (2027-01-02). `new-app.cmd`: sarlavhadagi `\` va `$1` app.yaml'ga aynan tuşadi; xatoda yarimta papka qolmaydi, `-Force` eskisini yangisi tayyor
   bölgaç almaştiradi
 - [x] O186 (2027-01-02). `-Refresh` BUILD_APP.md da; keşdagi platforma işlatilganda skript uni qanday yangilaşni aytadi
+- [x] O179 (2027-01-02). Tor ekranda avval mazmun: hujjat paneli bitta qator (holat, ötkaziş, saqlaş; qolgani «Yana» ostida), röyxat otbori telefonda tugma
+  ostida, harakatlar hujjatdan keyin. Test: internal/uitest/narrow_test.go.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

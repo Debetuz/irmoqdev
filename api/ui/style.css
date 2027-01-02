@@ -612,6 +612,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 /* Hujjat ro'yxati sanagichlari (B38) */
 .doc-counters { display: flex; flex-wrap: wrap; gap: 8px; }
 .list-filter { align-items: center; margin-bottom: 12px; }
+.filter-fold { display: none; }
+@media (max-width: 760px) { /* O179 */
+  .filter-fold { display: inline-flex; }
+  .list-filter.folded > :is(label, .actions-bar, .spacer) { display: none; }
+  .list-cmd > .spacer { display: none; }
+  .list-cmd > .group-bar { display: contents; }
+  .list-cmd > .list-search { flex: 1 1 120px; min-width: 0; width: auto; }
+}
 .list-filter label { flex-direction: row; align-items: center; gap: 6px; }
 .list-filter .doc-filter-ref .ref-field { min-width: 260px; }
 @media (max-width: 620px) {
@@ -1257,11 +1265,22 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .doc-aside-actions .spacer { display: none; }
 .doc-aside-hist { display: grid; gap: 6px; font-size: 12px; }
 .doc-aside-hist .muted { display: block; }
+.doc-aside-fold { display: none; }
 @media (max-width: 1100px) {
   .doc-layout { grid-template-columns: minmax(0, 1fr); row-gap: var(--form-gap, 6px); }
   .doc-form .doc-layout > .doc-aside { margin-bottom: 0; } /* ixçam körinişdagi .card oralig'idan ustun */
   .doc-aside { position: static; max-height: none; order: -1; }
   .doc-aside-actions { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  /* O179: yiğilgan panel - bitta qator; harakatlar röyxati hujjatdan keyin. */
+  .doc-aside-fold { display: inline-flex; justify-self: start; }
+  .doc-aside:not(.open) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; }
+  .doc-aside:not(.open) h4, .doc-aside:not(.open) .doc-aside-hist-box, .doc-aside:not(.open) .doc-aside-actions > :not([data-cmd="post"], [data-cmd="save"]) { display: none; }
+  .doc-aside:not(.open) .doc-aside-actions { display: flex; flex-wrap: wrap; }
+  .doc-aside:not(.open) .doc-aside-actions .btn { width: auto; }
+  .doc-aside:not(.open) :is(.stage-bar, .approval-card) { flex: 1 1 100%; }
+  .doc-layout > .doc-main { display: flex; flex-direction: column; }
+  .doc-layout > .doc-main > * { min-width: 0; }
+  .doc-layout > .doc-main > .effects-card { order: 1; }
 }
 
 /* O'tkazilgan yoki o'chirishga belgilangan hujjat (2026-12-08): faqat o'qish - maydonlar matn bo'lib ko'rinadi,

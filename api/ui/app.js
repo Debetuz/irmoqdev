@@ -3207,6 +3207,17 @@ function wireAutoFilter(bar, applyAll) {
   bar.addEventListener("change", (e) => { if (!e.target.closest(".actions-bar") && !e.target.classList.contains("ref-text")) apply(); });
 }
 
+// foldFilter - telefonda (760 px gaça) otbor maydonlari "Otbor" tugmasi ostida: röyxatning özi ekranda körinsin (O179).
+// Otbor qöyilgan bölsa oçiq. Keng ekranda tugma yöq, maydonlar doim körinadi (style.css).
+function foldFilter(bar, active) {
+  const btn = h("button", { type: "button", class: "btn filter-fold", "aria-expanded": String(!!active) }, t("common.filter") + " \u25be");
+  bar.classList.toggle("folded", !active);
+  btn.addEventListener("click", () => btn.setAttribute("aria-expanded", String(!bar.classList.toggle("folded"))));
+  const first = bar.querySelector(":scope > .doc-counters");
+  if (first) first.after(btn); else bar.prepend(btn);
+  return bar;
+}
+
 // docListFilter (2026-12-01): hujjatlar ro'yxati filtri - holat (sanagichlar, docCounters), sana oralig'i va
 // birinchi ma'lumotnoma havolasi (masalan kontragent). Qiymatlar ro'yxat kaliti bo'yicha eslab qolinadi.
 function docListFilter(doc, pkey, counts) {
@@ -3231,7 +3242,7 @@ function docListFilter(doc, pkey, counts) {
     ref ? h("label", { class: "doc-filter-ref" }, lbl(refField), ref.el) : null,
     state.listF.has(pkey) ? h("div", { class: "actions-bar" }, reset) : null);
   wireAutoFilter(bar, apply);
-  return bar;
+  return foldFilter(bar, f.from || f.to || f.ref);
 }
 
 // dayAfter - «gaça» sanasining qatʼiy yuqori çegarasi: keyingi kun boşi. "23:59:59" oxirgi soniya kasridagi hujjatni tuşirib qoldirardi.
@@ -5209,7 +5220,7 @@ function journalFilterBar(j, jkey, jf, filterFields) {
     to ? h("label", null, t("doc.filter_to"), to) : null,
     state.journalF.has(jkey) ? h("div", { class: "actions-bar" }, reset) : null);
   wireAutoFilter(bar, apply);
-  return bar;
+  return foldFilter(bar, jf.from || jf.to || Object.values(jf.f || {}).some(Boolean)); // standart davr ham körinib turadi
 }
 
 // journalSummary — jurnal pastida registr qoldig'i davr uchun (1C "Банковские выписки": kun boshidagi qoldiq,
@@ -8333,11 +8344,15 @@ async function documentForm(name, id) {
     return el;
   };
   if (panel) {
+    // Tor ekranda (1100 px gaça) panel hujjat tepasida bitta qator: holat, ötkaziş va saqlaş. Qolgan amallar va tarix "Yana"
+    // bosilgaç oçiladi, aks holda hujjatning özi ekrandan pastda boşlanardi (O179).
+    const fold = h("button", { type: "button", class: "btn doc-aside-fold", "aria-expanded": "false", onclick: () => fold.setAttribute("aria-expanded", String(aside.classList.toggle("open"))) }, t("form.more"));
     const aside = h("aside", { class: "card doc-aside", "aria-label": t("doc.panel_title") },
       id && docStatus(doc, posted, deleted) ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted), incompleteMark(data.blanks)) : null,
       stageEl,
       approvalEl,
       noActions ? null : h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),
+      noActions && !id ? null : fold,
       id ? docAsideHistory(name, id) : null);
     return editable(
       head, slot, notice,
@@ -8371,7 +8386,7 @@ function docAsideHistory(name, id) {
       ? last.map((e) => h("div", null, t("history." + e.action), h("span", { class: "muted" }, localTime(e.at) + " · " + (e.user || "—"))))
       : [h("span", { class: "muted" }, t("history.empty"))]));
   }, () => list.replaceChildren(h("span", { class: "muted" }, "—")));
-  return h("div", null, h("h4", null, t("history.title")), list,
+  return h("div", { class: "doc-aside-hist-box" }, h("h4", null, t("history.title")), list,
     h("button", { type: "button", class: "btn", style: "margin-top:6px", onclick: () => historyButton("document", name, id).click() }, t("doc.history_all")));
 }
 
