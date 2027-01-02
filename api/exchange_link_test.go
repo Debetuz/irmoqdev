@@ -446,3 +446,38 @@ func TestExchangeLink_Writer(t *testing.T) {
 		}
 	})
 }
+
+// Keyingi versiyada qöşilgan ixtiyoriy matn eski bazada NULL, yangi bazada esa "" bölib turadi: eski bazaga yangi kompyuter baribir ulanadi.
+func TestExchangeLink_AddedText(t *testing.T) {
+	onExchangeBasesWith(t, func(fs fstest.MapFS) {
+		fs["catalogs/places.yaml"] = rvFile("kind: catalog\nname: Places\nattributes:\n  - {name: title, type: string, length: 30}\n  - {name: note, type: string, length: 30, optional: true}\n")
+		fs["exchange/branches.yaml"] = rvFile("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Places]\n")
+	}, func(t *testing.T, hq, br *repostEnv) {
+		id := hq.create("catalogs/Places", map[string]any{"title": "Uy"})
+		table := postgres.CatalogTable("Places")
+		hq.exec("ALTER TABLE "+table+" DROP COLUMN note", "ALTER TABLE "+table+" ADD COLUMN note TEXT")
+		sync := func(what string) {
+			t.Helper()
+			if got := send(hq, br); got["errors"] != nil && len(got["errors"].([]any)) > 0 {
+				t.Fatalf("%s: %v", what, got)
+			}
+			send(br, hq)
+		}
+		sync("birinçi almaşuv")
+		if got := br.ok("GET", "catalogs/Places/"+id, nil); got["title"] != "Uy" {
+			t.Fatalf("yozuv kelmadi: %v", got)
+		}
+		// Eski bazaning özida NULL qolgani özgariş deb sanalmaydi, qaytgan tahrir esa ötadi.
+		before := hq.ok("GET", "catalogs/Places/"+id, nil)["version"]
+		sync("takror")
+		if after := hq.ok("GET", "catalogs/Places/"+id, nil)["version"]; after != before {
+			t.Errorf("özgarmagan yozuv qayta yozildi: %v -> %v", before, after)
+		}
+		v := br.ok("GET", "catalogs/Places/"+id, nil)["version"]
+		br.ok("PUT", "catalogs/Places/"+id, map[string]any{"title": "Uy", "note": "yangi", "version": v})
+		send(br, hq)
+		if got := hq.ok("GET", "catalogs/Places/"+id, nil); got["note"] != "yangi" {
+			t.Errorf("tahrir qaytmadi: %v", got)
+		}
+	})
+}

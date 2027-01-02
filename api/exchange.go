@@ -1232,6 +1232,7 @@ func (s *Server) exchangeObject(ctx context.Context, reg *metadata.SchemaRegistr
 		obj.ID, _ = rec.Fields["id"].(string)
 	}
 	if kind != "document" {
+		obj.fillText(reg)
 		return obj, nil
 	}
 	doc := reg.Documents[object]
@@ -1254,7 +1255,40 @@ func (s *Server) exchangeObject(ctx context.Context, reg *metadata.SchemaRegistr
 		}
 		obj.Sections[sec] = out
 	}
+	obj.fillText(reg)
 	return obj, nil
+}
+
+// fillText - matndagi NULL örniga "". Keyingi versiyada qöşilgan ixtiyoriy matn eski bazada NULL bölib qoladi, yangi yaratilgan bazada esa
+// ustun NOT NULL: almaştirilmasa xabar rad etilardi, soliştirişda ham bir xil yozuv farqli körinardi.
+func (o *exObject) fillText(reg *metadata.SchemaRegistry) {
+	o.eachField(reg, func(f metadata.FieldDef, fields map[string]any) {
+		col := strings.ToLower(f.Name)
+		if v, ok := fields[col]; ok && v == nil && f.Type == metadata.TypeString {
+			fields[col] = ""
+		}
+	})
+}
+
+// eachField - obyektning har maydoni, hujjat jadvallarining har qatorida ham.
+func (o *exObject) eachField(reg *metadata.SchemaRegistry, fn func(f metadata.FieldDef, fields map[string]any)) {
+	walk := func(defs []metadata.FieldDef, fields map[string]any) {
+		for _, f := range defs {
+			fn(f, fields)
+		}
+	}
+	switch o.Kind {
+	case "catalog":
+		walk(reg.Catalogs[o.Object].Attributes, o.Fields)
+	case "document":
+		doc := reg.Documents[o.Object]
+		walk(doc.HeaderFields, o.Fields)
+		for sec, rows := range o.Sections {
+			for _, row := range rows {
+				walk(doc.TabularSections[sec], row)
+			}
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -1558,29 +1592,15 @@ func (o *exObject) canonicalIDs(reg *metadata.SchemaRegistry) {
 	for i := range o.BasedOn {
 		o.BasedOn[i].ID = metadata.CanonicalUUID(o.BasedOn[i].ID)
 	}
-	refs := func(defs []metadata.FieldDef, fields map[string]any) {
-		for _, f := range defs {
-			if f.Type != metadata.TypeRef && f.Type != metadata.TypeUUID {
-				continue
-			}
-			col := strings.ToLower(f.Name)
-			if v, ok := fields[col].(string); ok {
-				fields[col] = metadata.CanonicalUUID(v)
-			}
+	o.eachField(reg, func(f metadata.FieldDef, fields map[string]any) {
+		if f.Type != metadata.TypeRef && f.Type != metadata.TypeUUID {
+			return
 		}
-	}
-	switch o.Kind {
-	case "catalog":
-		refs(reg.Catalogs[o.Object].Attributes, o.Fields)
-	case "document":
-		doc := reg.Documents[o.Object]
-		refs(doc.HeaderFields, o.Fields)
-		for sec, rows := range o.Sections {
-			for _, row := range rows {
-				refs(doc.TabularSections[sec], row)
-			}
+		col := strings.ToLower(f.Name)
+		if v, ok := fields[col].(string); ok {
+			fields[col] = metadata.CanonicalUUID(v)
 		}
-	}
+	})
 }
 
 // posted - hujjat manbada ötkazilgan (belgilangani ötkazilmaydi).
@@ -1611,6 +1631,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			return fmt.Errorf("xabarda rejaga kirmagan obyekt: %s.%s", o.Kind, o.Object)
 		}
 		o.canonicalIDs(reg)
+		o.fillText(reg) // eski platformadagi baza NULL yuborişi mumkin
 		if !exchangeIDRe.MatchString(o.ID) {
 			return fmt.Errorf("xabarda noto'g'ri id (%s.%s %q)", o.Kind, o.Object, o.ID)
 		}
