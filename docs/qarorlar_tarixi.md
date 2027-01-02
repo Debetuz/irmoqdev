@@ -7802,3 +7802,14 @@ Oddiy matnli eski konfiguratsiyalar özgarmaydi.
 - `RejectError` jadvalni saqlab qoladi: xatoni boşqa kişi (masalan administrator) körsa, uning tilida çiqadi.
 - `irmoq check` nomlari bir neça tilda, xabari esa bitta tilda bölgan konfiguratsiyaga maslahat beradi (xato emas). `packages/kassa`,
   `configs/korxona` va boşqa namunalar hali tarjima qilinmagan.
+
+## Interfeys fayllari siqilgan va ETag bilan (2027-01-02)
+
+Savdo sahifasi birinçi oçilişda 1,17 MB fayl yuklardi (`app.js` 879 KB) va har yangilaşda hammasini qaytadan: `no-cache` bor, ETag yöq
+edi, brauzer "özgardimi" deb söray olmasdi. Endi har fayl bir marta siqiladi (gzip) va mazmunidan ETag oladi: birinçi oçiliş 333 KB,
+keyingilari 304 - fayl matnisiz (`api/assets.go`). Tarjima katalogi ham şunday; sxema paketi Konfiguratorda özgarsa ETag ham özgaradi.
+
+- **`no-cache` qoldi**: brauzer har safar söraydi. Muddatli keş (`max-age`) dastur yangilangandan keyin eski skript bilan yangi serverni
+  uçraştirardi.
+- **API javoblari siqilmaydi.** Ular kiçik, sahifalangan, huquqqa qarab har kimda boşqa. Jonli xabarlar oqimi (`/api/v1/events`) heç qaçon
+  siqilmaydi: xabar siqiş buferida kutib qolardi.

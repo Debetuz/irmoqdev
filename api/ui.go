@@ -89,14 +89,14 @@ var uiAssetTypes = map[string]string{
 
 // GET / — interfeysning asosiy sahifasi.
 func (s *Server) handleUIIndex(w http.ResponseWriter, r *http.Request) {
-	serveUIFile(w, "index.html", "text/html; charset=utf-8")
+	serveUIFile(w, r, "index.html", "text/html; charset=utf-8")
 }
 
 // GET /configurator — sxema muharriri (2026-09-18, qarang configurator.go).
 // SchemaDir bo'sh bo'lsa ham sahifa ochiladi — ichida foydali xato
 // ko'rsatiladi (API chaqiruvlari 501 qaytaradi), alohida marshrut kerak emas.
 func (s *Server) handleConfiguratorIndex(w http.ResponseWriter, r *http.Request) {
-	serveUIFile(w, "configurator.html", "text/html; charset=utf-8")
+	serveUIFile(w, r, "configurator.html", "text/html; charset=utf-8")
 }
 
 // GET /ui/{file} — interfeys skripti va uslubi.
@@ -107,21 +107,17 @@ func (s *Server) handleUIAsset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: ui/%s", storage.ErrNotFound, name))
 		return
 	}
-	serveUIFile(w, name, ctype)
+	serveUIFile(w, r, name, ctype)
 }
 
-func serveUIFile(w http.ResponseWriter, name, ctype string) {
-	data, err := uiFiles.ReadFile("ui/" + name)
+func serveUIFile(w http.ResponseWriter, r *http.Request, name, ctype string) {
+	a, err := uiAsset(name)
 	if err != nil {
 		writeError(w, fmt.Errorf("ui/%s o'qilmadi: %w", name, err))
 		return
 	}
-	w.Header().Set("Content-Type", ctype)
-	// Dastur qayta yig'ilganda brauzer eski skriptni keshdan olmasligi uchun.
-	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	noFraming(w)
-	_, _ = w.Write(data)
+	a.serve(w, r, ctype)
 }
 
 // noFraming - sahifani boşqa sayt öz içiga joylaştirolmaydi (O166): aks holda u kirgan foydalanuvçiga körinmaydigan oynada tugma

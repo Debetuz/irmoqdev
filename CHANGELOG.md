@@ -57,6 +57,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   rusça, özbekça (kirill, lotin) va inglizça. Kassada qoldiq yetmasa tovar nomi ham aytiladi. Xabardagi bölim, hujjat va tugma nomlari ekrandagidek.
   `irmoq test` da `lang("uz-Latn")` xabar tilini tanlaydi. Bular IRMOQ 0.71 ni talab qiladi: relizda Savdo va kassa `min_platform` i 0.71 ga
   köpariladi, buni test eslatadi
+- **Sahifa tarmoqda tezroq oçiladi (O169).** Interfeys fayllari siqilgan holda keladi: Savdo'ning birinçi oçilişida 1,17 MB örniga 333 KB. Keyingi
+  oçilişlarda özgarmagan fayl qayta yuklanmaydi. Wi-Fi va uzoq serverda seziladi
 
 ## 0.70.0 (2027-01-02)
 

@@ -53,6 +53,8 @@ type Server struct {
 	editTest editTuning
 	// unsureEdits - COMMIT javobi yöqolgan tahrirlar: hujjat ID -> tahrirgaça versiyasi (editLanded).
 	unsureEdits sync.Map
+	// catalogs - til -> siqilgan tarjima katalogi (*asset, i18n.go).
+	catalogs sync.Map
 	// loginPause - faqat test uçun: parol tekşirilgan, sessiya hali berilmagan payt.
 	loginPause func()
 	Reg        *metadata.SchemaRegistry

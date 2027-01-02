@@ -485,6 +485,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O168 (2027-01-02). Skript xabarlari foydalanuvçi tilida: `reject`, `user_message`, `ask` {til: matn} jadvalini oladi; Savdo (modules/msg.tengo) va kassa
   paketi (modules/kassa_msg.tengo) 4 tilda. Korxona va boşqa namunalar hozirça bitta tilda. Relizda (0.71) Savdo va kassa `min_platform` i köpariladi
   (configs/messages_test.go eslatadi).
+- [x] O169 (2027-01-02). Interfeys fayllari va tarjima katalogi gzip va ETag bilan beriladi: Savdo birinçi oçilişda 1,17 MB örniga 333 KB, keyin 304
+  (api/assets.go).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
