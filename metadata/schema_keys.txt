@@ -187,6 +187,7 @@ rawConstant.feature 0.40.0
 rawConstants.constants 0.6.2
 rawConstants.kind 0.6.2
 rawDashAction.open 0.6.2
+rawDashAction.open=Users 0.71.0
 rawDashAction.synonyms 0.6.2
 rawDashFilter.field 0.30.0
 rawDashFilter.synonyms 0.30.0
@@ -208,6 +209,7 @@ rawDashWidget.title 0.6.2
 rawDashWidget.trend 0.30.0
 rawDashWidget.value 0.6.2
 rawDashWidget.view 0.6.2
+rawDashWidget.view=setup 0.71.0
 rawDashWidget.warn_at 0.30.0
 rawDashboard.filters 0.30.0
 rawDashboard.folder 0.30.0

@@ -71,6 +71,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Skript xabarlari tugmalarni yopmaydi (O174).** Ogohlantiriş ekran burçagida qalqib, amallar paneli va summa ustunini tösardi, bir xil gap ikki
   marta   çiqardi va boşqa hujjatga ötilganda ham turardi. Endi xabar sahifa pastida öz joyida turadi, takrorlanmaydi va hujjatdan çiqilganda
   yopiladi.
+- **Yangi bazada boş sahifa birinçi qadamlarni körsatadi (O175).** Savdo'da: soliq rejimi, ombor, tovarlar, boşlanğiç qoldiq va parolli foydalanuvçi.
+  Bajarilgan qadam belgilanadi, hammasi bajarilgaç röyxat yöqoladi; u faqat administratorga körinadi va yaşirsa böladi. Oldin soliq rejimisiz kirim va
+  sotuv ötkazilmasligi faqat xato çiqqanda bilinardi. Öz konfiguratsiyangizda - dashbordda `view: setup`.
 
 ## 0.70.0 (2027-01-02)
 

@@ -9845,6 +9845,35 @@ function actionsWidget(w) {
   return h("section", { class: "card dash-widget dash-actions" }, w.title ? h("h2", null, w.title) : null, h("div", { class: "actions-bar" }, btns));
 }
 
+// setupWidget - `view: setup` (O175): boş bazada nima qiliş kerakligi, tartib bilan. Qadam bajarilgani yozuv borligidan bilinadi;
+// hammasi bajarilsa yoki administrator yaşirsa vidjet çizilmaydi.
+async function setupWidget(w, d) {
+  const me = state.meta.me || {};
+  if (!me.admin) return null;
+  const key = `/api/v1/settings/user/ui/setup.${enc(d.name)}`;
+  const first = async (path) => (await api("GET", path)).length > 0;
+  const steps = (await Promise.all((w.actions || []).map(async (a) => {
+    const own = lbl({ name: a.name || "", synonyms: a.synonyms });
+    if (a.kind === "users") return { text: own || t("nav.users"), href: "#/users", done: !!me.auth_enabled };
+    const [group, href] = ACTION_ROUTES[a.kind] || [];
+    const obj = group && (state.meta[group] || []).find((x) => x.name === a.name);
+    if (!obj) return null;
+    const path = { document: `documents/${enc(a.name)}?posted=true&limit=1`, catalog: `catalogs/${enc(a.name)}?limit=1`, info_register: `info-registers/${enc(a.name)}?limit=1` }[a.kind];
+    return { text: own !== a.name ? own : lbl(obj), href: href(a.name), done: await first("/api/v1/" + path) };
+  }))).filter(Boolean);
+  const done = steps.filter((s) => s.done).length;
+  if (done === steps.length || ((await api("GET", key)) || {}).hidden) return null;
+  const next = steps.find((s) => !s.done);
+  const box = h("section", { class: "card dash-widget dash-actions dash-setup" },
+    h("div", { class: "card-head" }, h("h2", null, w.title || t("setup.title"), " ", h("span", { class: "muted small" }, t("setup.progress", { done, all: steps.length }))),
+      h("button", { type: "button", class: "btn small", onclick: async () => {
+        try { await api("PUT", key, { hidden: true }); box.remove(); } catch (err) { toast(err, "err"); }
+      } }, t("setup.hide"))),
+    h("ol", null, steps.map((s) => h("li", { class: s.done ? "done" : s === next ? "next" : "" },
+      s.done ? h("span", null, h("span", { role: "img", "aria-label": t("setup.done") }, "✓"), " ", s.text) : h("a", { href: s.href }, s.text)))));
+  return box;
+}
+
 // ---------------------------------------------------------------------------
 // Analiz ekranlari (0.30): dashbord davri, KPI plitkasi, trend grafigi, drill, ko'p qatorli diagramma.
 // Qiymatlar serverdan aniq decimal matn; parseFloat FAQAT geometriya uçun (pul hisobi emas).
@@ -10311,6 +10340,7 @@ function treemapChart(rows, aria, onPick) {
 
 async function dashboardWidget(w, i, d, range, ctx = {}) {
   if (w.view === "actions") return actionsWidget(w);
+  if (w.view === "setup") return setupWidget(w, d);
   if (w.view === "bichart") return biChartWidget(w, range, ctx);
   const rep = w.report ? state.meta.reports.find((r) => r.name === w.report) : null;
   const dset = w.dataset ? (state.meta.datasets || []).find((x) => x.name === w.dataset) : null;
@@ -10363,7 +10393,7 @@ async function dashboardWidget(w, i, d, range, ctx = {}) {
 async function dashboardView(name, kicker, dobj) {
   const d = dobj || metaOf("dashboards", name);
   // Ruxsat etilmagan hisobot vidjetlari ko'rsatilmaydi (2026-12-01, rollar).
-  const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" ||
+  const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" || w.view === "setup" ||
     (w.view === "bichart" ? !!w.chart && (d.source === "db" || (state.meta.bi_charts || []).some((x) => x.name === w.chart.name)) : w.dataset ? (state.meta.datasets || []).some((x) => x.name === w.dataset) : state.meta.reports.some((r) => r.name === w.report)));
   // Dashbord davri (0.30): tanlov dashbord nomi böyiça eslab qolinadi (sahifa xotirasida).
   if (!state.dashPeriod) state.dashPeriod = new Map();
@@ -10396,7 +10426,7 @@ async function dashboardView(name, kicker, dobj) {
     { params: dashFilterParams(sel, i), onCross: (dim, key, label) => onCross(dim, key, label, i) })
     .catch((err) => h("section", { class: "card" }, errorBox(err)))
     .then((el) => {
-      if (layout && w.layout) el.style.cssText += `grid-column: ${w.layout.x + 1} / span ${w.layout.w}; grid-row: ${w.layout.y + 1} / span ${w.layout.h};`;
+      if (el && layout && w.layout) el.style.cssText += `grid-column: ${w.layout.x + 1} / span ${w.layout.w}; grid-row: ${w.layout.y + 1} / span ${w.layout.h};`;
       return el;
     })));
   // Avtomatik yangilash (2026-12-01, `refresh:` soniya): shu sahifa ochiq va oyna ko'rinib turganda.

@@ -33,7 +33,7 @@ type DashboardWidget struct {
 	// `total` (Value — hisobotning totals maydoni).
 	View  string
 	Value string
-	// Actions — `view: actions` (2026-12-01; OneBase "страницы": tugmalar): tez havolalar.
+	// Actions - `view: actions` (2026-12-01; OneBase "страницы": tugmalar): tez havolalar; `view: setup` (O175) - birinçi qadamlar.
 	Actions []DashboardAction
 	// 0.30 (analysis.go): `view: kpi` - qiymat, soliştiriş (Compare), kiçik trend, rang (Good, WarnAt);
 	// `view: trend` - oxirgi N davr grafigi. Drill - bosilganda ochiladi (bo'sh - vidjet hisoboti).
@@ -59,7 +59,7 @@ type DashboardWidget struct {
 // `Journal.X`, `Register.X`, `InformationRegister.X`, `Processor.X` (ishlov formasi), `Task.X`.
 type DashboardAction struct {
 	Open     string
-	Kind     string // document | report | catalog | journal | register | info_register | processor | task
+	Kind     string // document | report | catalog | journal | register | info_register | processor | task | users (faqat view: setup)
 	Name     string
 	Synonyms LocalizedString
 }
@@ -73,6 +73,12 @@ var dashActionKinds = map[string]string{
 	"Document": "document", "Report": "report", "Catalog": "catalog", "Journal": "journal",
 	"Register": "register", "InformationRegister": "info_register", "Processor": "processor", "Task": "task",
 }
+
+// setupActionKinds - `view: setup` qadami: bajarilgani yozuv borligidan bilinadigan obyektlar.
+var setupActionKinds = map[string]bool{"document": true, "catalog": true, "info_register": true}
+
+// SetupUsers - `view: setup` qadami: foydalanuvçi va parol (kiriş yoqilgan bölsa bajarilgan).
+const SetupUsers = "Users"
 
 type rawDashboard struct {
 	Kind     string            `yaml:"kind"`
@@ -143,9 +149,9 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 			view = "table"
 		}
 		switch view {
-		case "table", "chart", "total", "actions", "kpi", "trend":
+		case "table", "chart", "total", "actions", "setup", "kpi", "trend":
 		default:
-			el.addf(p+".view", "Dashboard.%s: %s.view %q noma'lum (table | chart | total | kpi | trend | actions)", rd.Name, p, w.View)
+			el.addf(p+".view", "Dashboard.%s: %s.view %q noma'lum (table | chart | total | kpi | trend | actions | setup)", rd.Name, p, w.View)
 		}
 		dw := DashboardWidget{Report: w.Report, Title: w.Title, View: view, Value: w.Value}
 		isKPI := view == "kpi" || view == "trend"
@@ -176,25 +182,33 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 			dw.WarnAt = parseKPIWarn(el, p, rd.Name, w.WarnAt)
 		}
 		if w.Drill != "" {
-			if view == "actions" {
-				el.addf(p+".drill", "Dashboard.%s: view: actions da drill bo'lmaydi", rd.Name)
+			if view == "actions" || view == "setup" {
+				el.addf(p+".drill", "Dashboard.%s: view: %s da drill bo'lmaydi", rd.Name, view)
 			} else if k, n, ok := parseDrillTarget(w.Drill); ok {
 				dw.Drill, dw.DrillKind, dw.DrillName = w.Drill, k, n
 			} else {
 				el.addf(p+".drill", "Dashboard.%s: drill %q — Report.X yoki Journal.X", rd.Name, w.Drill)
 			}
 		}
-		if view == "actions" {
+		if view == "actions" || view == "setup" {
 			if w.Report != "" {
-				el.addf(p+".report", "Dashboard.%s: view: actions'da report bo'lmaydi", rd.Name)
+				el.addf(p+".report", "Dashboard.%s: view: %s'da report bo'lmaydi", rd.Name, view)
 			}
 			if len(w.Actions) == 0 {
-				el.addf(p+".actions", "Dashboard.%s: view: actions uchun kamida bitta tugma kerak", rd.Name)
+				el.addf(p+".actions", "Dashboard.%s: view: %s uchun kamida bitta tugma kerak", rd.Name, view)
 			}
 			for j, a := range w.Actions {
 				ap := fmt.Sprintf("%s.actions[%d]", p, j)
+				if view == "setup" && strings.TrimSpace(a.Open) == SetupUsers {
+					dw.Actions = append(dw.Actions, DashboardAction{Open: SetupUsers, Kind: "users", Synonyms: parseSynonyms(el, ap+".synonyms", "Dashboard."+rd.Name, a.Synonyms)})
+					continue
+				}
 				kind, name, ok := strings.Cut(strings.TrimSpace(a.Open), ".")
 				k, known := dashActionKinds[kind]
+				if view == "setup" && !setupActionKinds[k] {
+					el.addf(ap+".open", "Dashboard.%s: view: setup qadami %q - Document.X | Catalog.X | InformationRegister.X | Users", rd.Name, a.Open)
+					continue
+				}
 				if !ok || !known || name == "" {
 					el.addf(ap+".open", "Dashboard.%s: open %q — Document.X | Report.X | Catalog.X | Journal.X | Register.X | InformationRegister.X | Processor.X | Task.X", rd.Name, a.Open)
 					continue
@@ -208,7 +222,7 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 			if w.Report != "" {
 				el.addf(p+".dataset", "Dashboard.%s: report va dataset birga yozilmaydi", rd.Name)
 			}
-			if view == "total" || view == "actions" {
+			if view == "total" || view == "actions" || view == "setup" {
 				el.addf(p+".view", "Dashboard.%s: dataset bilan view: kpi, trend, chart yoki table", rd.Name)
 			}
 			if (view == "chart" || view == "table") && len(w.Measures) == 0 {
@@ -236,10 +250,12 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 func linkDashboard(el errorList, reg *SchemaRegistry, d *DashboardDef) {
 	for i, w := range d.Widgets {
 		p := fmt.Sprintf("widgets[%d]", i)
-		if w.View == "actions" {
+		if w.View == "actions" || w.View == "setup" {
 			for j, a := range w.Actions {
 				var found bool
 				switch a.Kind {
+				case "users":
+					found = true
 				case "document":
 					_, found = reg.Documents[a.Name]
 				case "report":

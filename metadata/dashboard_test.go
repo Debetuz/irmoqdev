@@ -12,6 +12,7 @@ func dashSchema(t *testing.T, dash string) (*SchemaRegistry, error) {
 	t.Helper()
 	return LoadFS(fstest.MapFS{
 		"registers/stock.yaml": &fstest.MapFile{Data: []byte(reportBaseSchema)},
+		"catalogs/items.yaml":  &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n")},
 		"reports/plain.yaml":   &fstest.MapFile{Data: []byte("kind: report\nname: Plain\nsource: Register.Stock\n")},
 		"reports/grouped.yaml": &fstest.MapFile{Data: []byte("kind: report\nname: Grouped\nsource: Register.Stock\ngroup_by: [item]\ntotals: [quantity]\nchart:\n  type: bar\n  label: item\n  value: quantity\n")},
 		"dashboards/d.yaml":    &fstest.MapFile{Data: []byte(dash)},
@@ -101,5 +102,32 @@ func TestLoad_DashboardRefresh(t *testing.T) {
 	}
 	if _, err := load("kind: dashboard\nname: D\nrefresh: 5\nwidgets:\n  - view: actions\n    actions:\n      - {open: Catalog.Items}\n"); err == nil {
 		t.Error("refresh 5 rad etilishi kerak edi")
+	}
+}
+
+// O175: birinçi qadamlar - yozuvi bor-yöqligi bilinadigan obyekt yoki Users.
+func TestLoad_DashboardSetup(t *testing.T) {
+	head := "kind: dashboard\nname: Home\nwidgets:\n  - view: setup\n"
+	reg, err := dashSchema(t, head+"    actions:\n      - {open: Catalog.Items, synonyms: {ru: \"Введите товары\"}}\n      - {open: Users}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := reg.Dashboards["Home"].Widgets[0].Actions
+	if len(a) != 2 || a[0].Kind != "catalog" || a[0].Synonyms["ru"] == "" || a[1].Kind != "users" {
+		t.Fatalf("qadamlar: %+v", a)
+	}
+	if n := reg.NeededPlatform; n.Version != "0.71.0" {
+		t.Errorf("min_platform: %+v", n)
+	}
+	for yml, want := range map[string]string{
+		head: "kamida bitta tugma",
+		head + "    actions: [{open: Report.X}]\n":                                               "view: setup qadami",
+		head + "    actions: [{open: Catalog.Nope}]\n":                                           "topilmadi",
+		head + "    report: X\n    actions: [{open: Users}]\n":                                   "report bo'lmaydi",
+		"kind: dashboard\nname: Home\nwidgets:\n  - {view: actions, actions: [{open: Users}]}\n": "open \"Users\"",
+	} {
+		if _, err := dashSchema(t, yml); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v (kutilgan: %s)", yml, err, want)
+		}
 	}
 }

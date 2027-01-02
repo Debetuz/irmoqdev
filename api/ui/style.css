@@ -420,6 +420,10 @@ tr.clickable:hover td { background: var(--hover); }
 
 /* Tez amallar vidjeti (2026-12-01): dashbord to'rining butun eni. */
 .dash-widget.dash-actions { grid-column: 1 / -1; }
+.dash-setup ol { margin: 0; padding-left: 22px; }
+.dash-setup li { padding: 4px 0; }
+.dash-setup li.done { color: var(--muted); }
+.dash-setup li.next a { font-weight: 600; }
 textarea { resize: vertical; font-family: inherit; }
 
 /* Forma sahifalari (vkladkalar, 2026-12-01). */

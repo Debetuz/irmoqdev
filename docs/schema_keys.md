@@ -73,7 +73,7 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 | `chart.series` | Diagrammada bir neçta qator |
 | `filter_form:` | «Отбор» formasi: `columns`, `order`, `hidden` |
 | `dataset.http.endpoint` | Nomli taşqi HTTP manzili (`path`, `rows` bilan) |
-| `actions` | `view: actions` vidjetidagi tezkor tugmalar (`open`, `synonyms`) |
+| `actions` | `view: actions` vidjetidagi tezkor tugmalar (`open`, `synonyms`). `view: setup` da (0.71 dan) - birinçi qadamlar: hujjat, maʼlumotnoma, maʼlumotlar registri yoki `Users` (foydalanuvçi va parol). Yozuv paydo bölsa (hujjat ötkazilsa) qadam bajarilgan bölib belgilanadi, hammasi bajarilgaç vidjet yöqoladi. Faqat administratorga körinadi |
 | `layout` | Vidjetning 12 ustunli tördagi joyi (`x`, `y`) va ölçami (`w`, `h`) |
 
 ## Jurnal
