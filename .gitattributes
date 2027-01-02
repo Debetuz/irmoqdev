@@ -1,3 +1,5 @@
-# Qobiq skriptlari har doim LF: CRLF bilan git hook va bash Windows'da işga tuşmaydi. Boşqa fayllar - har kimning öz sozlamasi.
+# Qobiq skriptlari har doim LF: CRLF bilan git hook va bash Windows'da işga tuşmaydi. Qolgan fayllar - har kimning öz sozlamasi.
 *.sh text eol=lf
 .githooks/* text eol=lf
+# Go fayllari ham: gofmt CRLF ni xato deb biladi, `gofmt -l .` Windows'da butun daraxtni körsatardi (O189).
+*.go text eol=lf

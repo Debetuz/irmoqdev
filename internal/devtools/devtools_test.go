@@ -696,3 +696,31 @@ func TestPlanItems_StaleRace(t *testing.T) {
 		}
 	}
 }
+
+// Go fayli Windows nusxasida ham LF (O189): avval `gofmt -l .` butun daraxtni (1396 fayl) körsatardi, `gofmt -w .` esa hammasini
+// qayta yozardi.
+func TestGitAttributes_GoFilesStayLF(t *testing.T) {
+	r := newRepo(t)
+	b, err := os.ReadFile(filepath.Join("..", "..", ".gitattributes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.write(".gitattributes", string(b))
+	r.must("config", "core.autocrlf", "true")
+	r.must("add", "-A")
+	r.must("commit", "-q", "-m", "atributlar")
+	for _, f := range []string{"a.go", "scripts/band.sh"} {
+		path := filepath.Join(r.dir, f)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		r.must("checkout", "--", f)
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(got, []byte("\r")) {
+			t.Errorf("%s: core.autocrlf=true nusxasida CRLF böldi", f)
+		}
+	}
+}

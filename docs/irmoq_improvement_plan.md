@@ -520,6 +520,7 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O188 (2027-01-02). README va doc.go fayllari kodga moslandi (api, standalone, launcher, storage, sqlite, posting, businesslogic, metadata, AGENTS.md):
   «hali qurilmagan» deb qolib ketgan, aslida bor mexanizmlar olib taşlandi. api/README.md dagi har kind: uçun endpoint jadvali TestReadme_KindTable bilan
   yuklagiç va server.go ga bog'langan.
+- [x] O189 (2027-01-02). `.gitattributes`: Go fayllari Windows nusxasida ham LF, `gofmt -l .` ortiqça röyxat bermaydi. Test: TestGitAttributes_GoFilesStayLF.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

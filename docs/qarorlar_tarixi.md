@@ -7836,3 +7836,12 @@ qatorda bajariladigan ikkitasi (`deleted = 0`, `posted = 1`) esa `likely()` içi
   buyruq qaçon yurganiga bog'liq bölib qoladi.
 - Kam uçraydigan qiymat (`deleted = 1`, `posted = 0`) `likely()` siz qoldi: u yerda indeks böylab yuriş butun jadvalni öqişdan sekinroq.
 - PostgreSQL statistikani özi yig'adi, u yerda özgariş yöq.
+
+## Go fayllari hamma nusxada LF (2027-01-02)
+
+- **Nega.** `core.autocrlf=true` bölgan Windows nusxasida hamma Go fayli CRLF edi: `gofmt -l .` 1396 faylni körsatar, `gofmt -w .` esa butun
+  daraxtni qayta yozardi. AGENTS.md shu buyruqni "heç narsa çiqmasligi kerak" deb beradi, agent esa çiqişga işonadi.
+- **Yeçim.** `.gitattributes` da `*.go text eol=lf` (avval faqat qobiq skriptlari edi). Bazadagi matn özgarmaydi, commit'da farq yöq.
+- **Eski nusxalar.** Papkadagi fayllar keyingi marta almaştirilganda LF böladi. Darhol kerak bölsa: `git ls-files '*.go' | xargs sed -i 's/\r$//'`,
+  keyin `git add -u -- '*.go'` (farq çiqmaydi). YAML, Markdown va UI fayllari avvalgidek har kimning öz sozlamasi bilan.
+- Test: `internal/devtools` `TestGitAttributes_GoFilesStayLF`.
