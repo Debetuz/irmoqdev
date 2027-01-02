@@ -263,3 +263,24 @@ func TestVaultService(t *testing.T) {
 		t.Errorf("qayta oçilganda boşqa kalit: %s %s", id, again)
 	}
 }
+
+// Kalit xizmat faylida bor, lekin fayl nusxadan oçiq ruxsat bilan qaytgan bölişi mumkin: qayta örnatişda u yana yopiladi.
+func TestShare_GuardsExistingFile(t *testing.T) {
+	t.Setenv(EnvKey, "")
+	from := File{Path: filepath.Join(t.TempDir(), "secret.key")}
+	mustOpen(t, from.Path)
+	closed := []string{}
+	to := File{Path: filepath.Join(t.TempDir(), "S-service.key"), Guard: func(p string) error { closed = append(closed, filepath.Base(p)); return nil }}
+	for range 2 {
+		if done, err := Share(from, to); !done || err != nil {
+			t.Fatalf("%v %v", done, err)
+		}
+	}
+	if len(closed) != 2 || closed[1] != "S-service.key" {
+		t.Errorf("yopilgan fayllar: %v", closed)
+	}
+	to.Guard = func(string) error { return errors.New("FAT") }
+	if _, err := Share(from, to); err == nil {
+		t.Error("yopilmagan fayl haqida aytilmadi")
+	}
+}

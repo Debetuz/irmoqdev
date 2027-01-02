@@ -578,6 +578,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   tegilmaydi, sinovlar `TestScript_DebugColumn`, `TestScript_SafeColumnRejectText` (Codex 0.71.0, 10-11).
 - [x] O220 (2027-01-02). Örtaça. `[Opus 5.6, high]` Almaşuv: tugunni ikki server bir vaqtda oçsa, ikkinçisi mavjud holatni bosmaydi
   (`handleExchangeNodePut`), sinov `TestExchange_NodeCreatedTwice` (Codex 0.72.0, 2).
+- [x] O221 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `<nom>-service.key` qayta örnatilganda ham yopiladi (`vault.grow`), sinov
+  `TestShare_GuardsExistingFile` (Codex 0.72.0).
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
   eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq.

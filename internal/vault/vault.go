@@ -277,6 +277,12 @@ func grow(f File, add ...[]byte) (keys [][]byte, err error) {
 		keys = append(keys, k)
 	}
 	if len(keys) == before {
+		// Qöşadigan kalit yöq, lekin fayl bekitilmagan nusxadan kelgan bölişi mumkin: örnatiş (Share) uni baribir yopadi.
+		if f.Guard != nil && len(add) > 0 {
+			if err := f.Guard(f.Path); err != nil {
+				return nil, fmt.Errorf("fayl boşqa hisoblardan yopilmadi: %w", err)
+			}
+		}
 		return keys, nil
 	}
 	if f.Guard != nil {

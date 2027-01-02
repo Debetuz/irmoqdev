@@ -41,6 +41,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «Yuklanmoqda» da xatosiz qotib qolardi. Endi bor tildagi nom körinadi.
 - **Windows xizmatiga ötganda telefon roboti paroli qayta kiritilmaydi (O208).** `service install` sirlar kalitini xizmatga ham beradi, `service uninstall`
   qaytaradi. Ilgari xizmat SIP paroli va SI kalitini oça olmas, robot qönğiroqlarga javob bermay qolardi.
+- **Xizmat kaliti fayli qayta örnatilganda ham boşqa hisoblardan yopiladi (O221).** Papka nusxadan qaytganda fayl hammaga oçiq ruxsat bilan qolişi
+  mumkin, `service install` esa kalit borligini körib, ruxsatga tegmasdi. Endi fayl baribir yopiladi, yopilmasa örnatiş xato beradi.
 - **Oçilmay qolgan şifrlaş kaliti özi yangilanadi (O208).** Administrator Windows parolini almaştirsa, kalit fayli oçilmasdi va parolni qayta kiritiş ham yordam
   bermasdi: `secret.key` faylini qölda öçiriş kerak edi. Endi qayta kiritişning özi yetarli.
 - Oynada sabab töğri yoziladi: sirlar boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan, yoki kalitning özi oçilmagan.
