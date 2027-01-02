@@ -1433,9 +1433,9 @@ function refCombo(f, value, opts, disabled, required) {
       }
     });
   }
-  const foot = h("div", { class: "ref-foot" },
-    h("a", { href: "#", onmousedown: (e) => { e.preventDefault(); showAll(); } }, t("ref.show_all")),
-    opts.noCreate || disabled ? null : h("button", { type: "button", class: "btn ref-create", title: t("ref.create", { name: metaLbl("catalogs", f.ref_name) }),
+  const foot = h("div", { class: "ref-foot" }, // tabindex -1: Tab keyingi maydonga ötsin, röyxat fokus ketişi bilan yopiladi
+    h("a", { href: "#", tabindex: "-1", onmousedown: (e) => { e.preventDefault(); showAll(); } }, t("ref.show_all")),
+    opts.noCreate || disabled ? null : h("button", { type: "button", class: "btn ref-create", tabindex: "-1", title: t("ref.create", { name: metaLbl("catalogs", f.ref_name) }),
       onmousedown: (e) => { e.preventDefault(); create(); } }, "+"));
   list.append(items, foot);
   const openBtn = h("button", { type: "button", class: "btn ref-open", title: t("ref.open") }, "⧉");

@@ -116,6 +116,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Telefon va planşetda tugmalar, yorliqni yopiş belgisi va belgilaş kataklarining bosiladigan joyi kamida 40x40 piksel (O199)
 - **`http.post` lug'atni JSON qilib yuboradi (O146).** Ilgari `http.post(url, {...})` JSON emas, skript yozuvini yuborardi, `http.call` esa summani
   `{"Value":"500"}` qilib buzardi. Endi ikkalasida lug'at va röyxat - JSON, summa va miqdor - matn; JSON bölmaydigan qiymat xato beradi.
+- **Havola maydonidan Tab bir bosişda ötadi (O200).** Mijoz yoki tovar maydonining röyxati oçiq turganda Tab bosilsa, kursor yöqolib, keyingi
+  maydonga ötiş uçun yana bir marta bosiş kerak edi.
 
 ## 0.70.0 (2027-01-02)
 

@@ -549,6 +549,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O146 (2027-01-02). `http.post` va `http.call` tanasi: lug'at va röyxat JSON böladi (decimal - matn, `outbox.send` dagidek), JSON bölmaydigan qiymat -
   xato. Ilgari `http.post` lug'atning Tengo yozuvini (`{to: "Karimov"}`) JSON deb yuborardi, `http.call` esa decimal örniga `{"Value":"500"}` yozardi. Test:
   `TestHTTPClient_BodyJSON`.
+- [x] O200 (2027-01-02). Havola maydonining röyxati oçiq payt Tab bosilsa, fokus röyxat içidagi «Hammasini körsatiş» ga tuşar, röyxat yopilgaç yöqolardi:
+  keyingi maydonga Tab ikki marta bosilardi. Endi bu tugmalar Tab tartibida yöq. Test: `TestUI_RefListTab`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

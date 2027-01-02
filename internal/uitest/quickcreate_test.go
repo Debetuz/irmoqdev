@@ -91,3 +91,19 @@ func TestUI_QuickCreateResult(t *testing.T) {
 	p.do(`location.hash = "#/catalog/ReqCat"`)
 	p.until("heç narsa yozilmagan: söralmaydi", `asked.length === 0 && !`+dlg+` && document.querySelector("main .grid")`)
 }
+
+// Havola maydonining röyxati oçiq payt Tab keyingi maydonga ötadi. Ilgari fokus röyxat içidagi havolaga tuşar, röyxat esa şu
+// zahoti yopilib, fokus yöqolardi: Tab ikki marta bosilardi.
+func TestUI_RefListTab(t *testing.T) {
+	a := reqApp(t)
+	a.create("/catalogs/ReqCat", map[string]any{"title": "Bor", "unit": "kg", "vip": false})
+	p := newPage(t, a.url)
+	p.open("/#/document/ReqDoc/new")
+	p.click("havola maydoni", field("documents", "ReqDoc", "cat"))
+	p.until("röyxat oçildi", `document.querySelector("main .ref-list:not([hidden]) .ref-item")`)
+	p.key("Tab", 9)
+	p.until("röyxat yopildi", `!document.querySelector("main .ref-list:not([hidden])")`)
+	if got := p.str(`((e) => e.closest("main") && e.offsetParent && !e.closest(".ref-list") ? "" : e.outerHTML.slice(0, 80))(document.activeElement)`); got != "" {
+		t.Errorf("fokus yöqoldi: %s", got)
+	}
+}
