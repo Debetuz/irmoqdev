@@ -1588,6 +1588,7 @@ function quickCreate(catalog, init = {}) {
       h("h2", null, t("ref.create", { name: lbl(cat) })), slot,
       formGrid(inputs.map(([f, i]) => [lbl(f), i.el])),
       h("div", { class: "form-actions" }, save, cancel));
+    markRequired(inputs);
     const overlay = h("div", { class: "overlay" }, form);
     const close = (id) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(id); };
     const onKey = (e) => { if (e.key === "Escape") close(null); };
@@ -1596,7 +1597,8 @@ function quickCreate(catalog, init = {}) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       act(slot, [save], async () => {
-        const body = Object.fromEntries(sendable(inputs).map(([f, i]) => [f.name, i.get()]));
+        const missing = [], body = collect(sendable(inputs), missing, inputs);
+        needFilled(missing);
         const res = await api("POST", `/api/v1/catalogs/${enc(catalog)}`, body);
         toast(t("common.saved"));
         close(res.id);
@@ -1966,6 +1968,43 @@ function draftGet(f, inp, miss) {
   if (f.type === "bool" || f.ref_kind === "chart_of_characteristics" || !inp.blank()) return inp.get();
   if (!f.optional) miss(f, inp);
   return f.type === "string" ? "" : null;
+}
+
+// collect - forma qiymatlari (pairs: [[maydon, input()]]); böş majburiylari missing ga yiğiladi. group - guruh yozuvi: nomidan boşqa
+// maydonlari böş qolişi mumkin. all - şartli majburiylik (required_when) uçun hamma maydon, yuborilmaydiganlari ham.
+function collect(pairs, missing, all = pairs, group = false) {
+  const miss = (f, inp) => missing.push({ el: inp.el, place: lbl(f) });
+  const raw = pairs.some(([f]) => f.required_when) ? Object.fromEntries(all.map(([f, i]) => [f.name, rawValueOf(f, i)])) : null;
+  return Object.fromEntries(pairs.map(([f, i]) => {
+    if (group && f.group_optional && i.blank()) return [f.name, null];
+    if (f.required_when && i.blank() && condsMet(f.required_when, raw, all.map(([x]) => x))) miss(f, i);
+    return [f.name, draftGet(f, i, miss)];
+  }));
+}
+
+// needFilled - böş majburiy maydonlarning hammasi bitta xatoda aytiladi va belgilanadi (actErr, err.els).
+function needFilled(missing) {
+  if (!missing.length) return;
+  const err = missing.length === 1 ? emptyField(missing[0].place) : new Error(incompleteText(missing.map((x) => x.place)));
+  err.els = missing.map((x) => x.el);
+  throw err;
+}
+
+// markRequired (O191) - majburiy maydon yorliğida "*". Şartli majburiylikni (required_when) wireFieldLogic özi qöyadi. group - collect dagi kabi.
+function markRequired(pairs, group = false) {
+  for (const [f, i] of pairs) {
+    if (f.optional || f.formula || f.locked || f.type === "bool" || f.ref_kind === "chart_of_characteristics") continue;
+    const lab = fieldLabel(i.el);
+    if (lab) lab.classList.toggle("req", !(group && f.group_optional));
+  }
+}
+
+// fieldBox - maydonning formadagi eng taşqi örami, fieldLabel - yorliği (gridda oldingi katak, örama içida - özining yorliği).
+const fieldBox = (el) => el.closest(".form-hfield") || el.closest(".field-top") || el.closest(".fp-field") || el;
+const cellLabel = (box) => { const p = box.previousElementSibling; return p && p.tagName === "LABEL" ? p : null; };
+function fieldLabel(el) {
+  const box = fieldBox(el), cell = cellLabel(box);
+  return (box !== el && box.querySelector(":scope > label, :scope > .field-top > label")) || (cell && cell.textContent ? cell : null);
 }
 
 // charsOf - xususiyatlar qiymati: obyekt yoki uning JSON matni (skript va baza şunday beradi). Buzuq matn - null.
@@ -3783,12 +3822,16 @@ async function catalogForm(name, id) {
       : formGroupsInline(cat.fields.filter((f) => !hiddenAttrs.has(f.name)), cat.form, (f) => inputByName.get(f.name)),
     h("div", { class: "form-actions" }, cmdTag("save", save), cmdTag("list", h("a", { class: "btn", href: `#/catalog/${enc(name)}` }, t("common.cancel"))),
       markBtn ? h("span", { class: "spacer" }) : null, cmdTag("mark", markBtn)));
+  // Ierarxik ma'lumotnoma guruhi (2026-12-01): nomdan boshqa maydonlar bo'sh qolishi mumkin.
+  const grpBox = cat.hierarchical && inputByName.get("is_group") ? inputByName.get("is_group").el : null;
+  const marks = () => markRequired(inputs, !!(grpBox && grpBox.checked));
+  if (grpBox) grpBox.addEventListener("change", marks);
+  marks();
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [save], () => writing(inputs.map(([, i]) => i.el), async () => {
-      // Ierarxik ma'lumotnoma guruhi (2026-12-01): nomdan boshqa maydonlar bo'sh qolishi mumkin.
-      const grp = cat.hierarchical && inputByName.get("is_group") && inputByName.get("is_group").el.checked;
-      const body = Object.fromEntries(sendable(inputs).map(([f, i]) => [f.name, grp && f.group_optional && i.blank() ? null : i.get()]));
+      const missing = [], body = collect(sendable(inputs), missing, inputs, !!(grpBox && grpBox.checked));
+      needFilled(missing);
       if (id) {
         body.version = rec.version;
         await api("PUT", `/api/v1/catalogs/${enc(name)}/${enc(id)}`, body);
@@ -4468,10 +4511,12 @@ async function taskForm(name, id) {
     formGroupsInline(task.fields, null, (f) => (inputs.find(([x]) => x.name === f.name) || [])[1]),
     h("div", { class: "form-actions" }, save, doneBtn, h("a", { class: "btn", href: `#/task/${enc(name)}` }, t("common.cancel")),
       markBtn ? h("span", { class: "spacer" }) : null, markBtn));
+  markRequired(inputs);
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [save], () => writing(inputs.map(([, i]) => i.el), async () => {
-      const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+      const missing = [], body = collect(inputs, missing);
+      needFilled(missing);
       if (id) {
         body.version = rec.version;
         await api("PUT", `/api/v1/tasks/${enc(name)}/${enc(id)}`, body);
@@ -5327,14 +5372,11 @@ function wireFieldLogic(fields, inputByName) {
   const initial = new Map(ruled.map((f) => [f.name, controls(inputByName.get(f.name).el).map((c) => c.disabled)]));
   const preview = document.body.classList.contains("form-preview");
   const groupSel = '[data-fkind="group"]';
-  const boxOf = (el) => el.closest(".form-hfield") || el.closest(".field-top") || el.closest(".fp-field") || el;
-  const cellLabel = (box) => { const p = box.previousElementSibling; return p && p.tagName === "LABEL" ? p : null; };
   const apply = () => {
     const values = Object.fromEntries(fields.map((f) => [f.name, rawValueOf(f, inputByName.get(f.name))]));
     for (const f of ruled) {
       const el = inputByName.get(f.name).el;
-      const box = boxOf(el), cell = cellLabel(box);
-      const lab = (box !== el && box.querySelector(":scope > label, :scope > .field-top > label")) || (cell && cell.textContent ? cell : null);
+      const box = fieldBox(el), cell = cellLabel(box), lab = fieldLabel(el);
       if (f.visible_when && !preview) {
         const vis = condsMet(f.visible_when, values, fields);
         box.hidden = !vis;
@@ -8031,14 +8073,8 @@ async function documentForm(name, id) {
   const capture = (missing) => {
     settleDate(); // tugma maydondan çiqmasdan bosilgan bölişi mumkin (klaviatura)
     const inputs = sendable(headerInputs).filter(([f]) => !f.formula);
-    const miss = (f, inp) => missing.push({ el: inp.el, place: lbl(f) });
-    const raw = missing && inputs.some(([f]) => f.required_when) ? Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) : null;
     return {
-      header: { ...Object.fromEntries(inputs.map(([f, i]) => {
-        if (!missing) return [f.name, i.get()];
-        if (f.required_when && i.blank() && condsMet(f.required_when, raw, doc.header)) miss(f, i);
-        return [f.name, draftGet(f, i, miss)];
-      })), date: dateInput.get() },
+      header: { ...(missing ? collect(inputs, missing, headerInputs) : Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]))), date: dateInput.get() },
       sections: Object.fromEntries(editors.map((e) => [e.name, e.get(missing)])),
     };
   };
@@ -8047,10 +8083,8 @@ async function documentForm(name, id) {
   const captureFull = () => {
     const missing = [];
     const body = capture(missing);
-    if (!missing.length) return body;
-    const err = missing.length === 1 ? emptyField(missing[0].place) : new Error(incompleteText(missing.map((x) => x.place)));
-    err.els = missing.map((x) => x.el);
-    throw err;
+    needFilled(missing);
+    return body;
   };
   // save(body) - ötkazişdan oldin captureFull() natijasi bilan; body berilmasa - qoralama. savedText - natija xabari.
   let savedText = "";
@@ -8330,6 +8364,7 @@ async function documentForm(name, id) {
       : [formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)), editors.map((e) => e.el)],
     formHTMLBlocks("documents", name, id, doc.form),
   ];
+  if (!locked) markRequired(headerInputs);
   const editable = (...children) => { // formaning ildizi; editable - "kim tahrirlayapti" uçun (editingForm)
     const el = h("div", { class: "doc-form" + (locked ? " doc-locked" : "") }, ...children);
     // Bloklar orasi (2026-12-28): şu forma (`form.gap`), bölmasa dastur (`ui.form_gap`); ikkalasi yöq - 6 px (style.css).
@@ -8640,10 +8675,12 @@ function infoWriteForm(ir) {
     slot,
     formGrid([...(period ? [[t("common.date"), period.el]] : []), ...inputs.map(([f, i]) => [lbl(f), i.el])]),
     h("div", { class: "form-actions" }, submit));
+  markRequired(inputs);
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [submit], async () => {
-      const body = Object.fromEntries(sendable(inputs).map(([f, i]) => [f.name, i.get()]));
+      const missing = [], body = collect(sendable(inputs), missing, inputs);
+      needFilled(missing);
       if (period) body.period = period.get();
       await api("POST", `/api/v1/info-registers/${enc(ir.name)}`, body);
       toast(t("common.written"));

@@ -100,6 +100,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qolardi.
 - **Sekin sahifada yuklaniş çizig'i çiqadi (O180).** Bölim bosilganda yangi sahifa 300 ms da tayyor bölmasa, ekran tepasida harakatlanuvçi çiziq
   körinadi. Ilgari eski sahifa qimirlamay turar, odam bosiş ötmadi deb qayta bosardi.
+- Majburiy maydon yorlig'ida "*" turadi; saqlaşda böş qolgan majburiy maydonlarning hammasi birdan aytiladi va belgilanadi (ilgari xato bittalab
+  çiqardi) (O191)
 
 ## 0.70.0 (2027-01-02)
 

@@ -523,6 +523,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O189 (2027-01-02). `.gitattributes`: Go fayllari Windows nusxasida ham LF, `gofmt -l .` ortiqça röyxat bermaydi. Test: TestGitAttributes_GoFilesStayLF.
 - [x] O190 (2027-01-02). Ildizdagi architecture_analysis.md va irmoq-architecture-decisions.md docs/arxiv/ ga köçirildi va tarixiy deb belgilandi: ular amaldagi
   qarorlarga zid takliflarni (WebAssembly, Vue, float64) körsatma kabi berardi.
+- [x] O191 (2027-01-02). Majburiy maydonlar: yorlig'ida "*" (maʼlumotnoma, hujjat, vazifa, maʼlumot registri, tez yaratiş oynasi), saqlaşda böş maydonlarning
+  hammasi bitta xatoda aytiladi va belgilanadi. Ilgari xato bittalab çiqardi. Guruh yozuvida `group_optional` maydonlar belgilanmaydi. Test:
+  `TestUI_RequiredFields`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
