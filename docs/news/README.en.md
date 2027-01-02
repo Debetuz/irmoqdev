@@ -13,8 +13,9 @@ What changed in each version, in plain language. Download: [Releases](https://gi
 
 ## 0.72.0 (2027-01-02)
 
-This version fixes errors in reports, the Windows service and the Launcher
+This version fixes errors in data exchange, reports and the Windows service
 
+- A database restored from a copy by hand no longer loses changes in exchange, even if the connection drops
 - A report no longer includes a movement from the first moment of the next period: it used to appear in both periods
 - Moving the program to a Windows service no longer requires the phone robot password again
 - If secrets stop opening after a Windows password change, entering them again is enough
@@ -22,7 +23,7 @@ This version fixes errors in reports, the Windows service and the Launcher
 - The window opens even if the program name is written in only one language
 - An amount with a capital letter in its name is no longer lost when translated to another chart of accounts
 
-Back up your database before updating.
+Back up your database before updating. Update every database in the exchange.
 
 ## 0.71.0 (2027-01-02)
 
