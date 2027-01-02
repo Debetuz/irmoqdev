@@ -11,6 +11,20 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.72.1 (2027-01-02)
+
+Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
+
+- Hisobot davri oxirgi kunni töliq oladi va ortiqça kun qöşmaydi: ilgari kunning oxirgi soniyasidagi harakat tuşib qolişi mumkin edi
+- Ikki xodim bir vaqtda guruhlarni bir-birining içiga köçirsa, ular röyxatdan yöqolib qolmaydi
+- Hujjat faylini özgartiriş qoidasi yoziş paytida ham tekşiriladi: öşa lahzada davr yopilsa, fayl özgarmaydi
+- Fayl qöşilsa yoki öçirilsa, boşqa oynadagi röyxat ham darrov yangilanadi
+- Telegram bot xabarni yuborilayotgan paytdagi tilda yozadi: mijoz tilni almaştirgan bölsa, eski tilda ketmaydi
+- Kirişdagi soxta urinişlar xotirani töldirib yubormaydi
+- Yarim kelgan sörov jimgina bajarilmaydi, xatosi aytiladi
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.72.0 (2027-01-02)
 
 Bu versiya bazalar almaşuvi, hisobot va Windows xizmatidagi xatolarni tuzatadi

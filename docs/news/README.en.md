@@ -11,6 +11,20 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.72.1 (2027-01-02)
+
+This version has no new features, only fixes
+
+- A report period covers the whole last day and adds no extra day: a movement in the last second of the day could be missed before
+- When two people move groups into each other at the same time, the groups no longer disappear from the list
+- The rule for changing document files is also checked at the moment of writing: if the period is closed at that moment, the file stays as it was
+- When a file is added or deleted, the list is updated in other windows right away
+- The Telegram bot writes in the language chosen at the time of sending: if the customer switched languages, the message does not go out in the old one
+- Fake login attempts no longer fill up memory
+- A request that arrives incomplete is not carried out silently: the program reports the error
+
+Back up your database before updating.
+
 ## 0.72.0 (2027-01-02)
 
 This version fixes errors in data exchange, reports and the Windows service

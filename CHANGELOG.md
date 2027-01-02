@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya
+## 0.72.1 (2027-01-02)
 
 **Tuzatildi**
 
@@ -26,7 +26,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `korxona` va `hosting` dagi uçta hisobotda oxirgi kun soat 00:00 da uzilib qolardi: parametrlari endi `PeriodStart` va `PeriodEnd`.
   Testlar: `TestReport_RangeLastSecond`, `TestConfigs_ReportPeriodNames`, `TestUI_ReportDrillPeriodAlias`, `TestUI_ReportPresetWithoutMidnight`,
   `TestUI_ReportExportReversedPeriod`.
-- **Telegram boti xabarni yuborilayotgan paytdagi tilda yozadi (O227).** Ertaga rejalaştirilgan ommaviy xabarning tili yaratilgan paytda tanlanardi: mijoz
+- **Telegram boti xabarni yuborilayotgan paytdagi tilda yozadi (O227).** Ertaga rejalaştirilgan ommaviy xabarning tili rejaga qöyilgan paytda tanlanardi: mijoz
   tilni almaştirsa yoki administrator uni yopsa, xabar baribir eski tilda ketardi. Endi til har bir yuborişda, qayta urinişda ham, yangidan tanlanadi.
   Şu bilan birga: «Tekşiriş» tugmasi Telegram javobini kutayotgan payt boşqa administrator tilni yopsa, u qayta oçilib qolmaydi; baza bir lahza band
   bölsa, mijozning til tanlovi yöqolmaydi; tili yopilgan mijoz yangisini tanlasa, suhbat boşidan boşlanmaydi; sozlamadan `languages` olib taşlansa,
@@ -39,11 +39,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tozalanmay qolardi. Endi jadvalda köpi bilan 4096 yozuv turadi: joy kerak bölsa bloklanmagan eng eskisi çiqariladi, yangi odamning kirişi
   yopilmaydi. Hisob öçirilib, şu login bilan yangisi oçilsa, eskisining bloki unga ötmaydi. Brauzer uzib yuborgan sörov parol tekşirtirmaydi. Dastur
   va Launcher uçun bir xil. Testlar: `TestLoginLimiter_Bounded`, `TestLauncherLoginLimiter_Bounded`, `TestSQLite_NewAccountNotBlocked`.
-- **Yarim kelgan sörov jimgina bajarilmaydi** (O231). JSON qiymatidan keyin ortiqça maʼlumot bölsa - 400, tana çegaradan oşsa - 413. Ilgari server
+- **Yarim kelgan sörov jimgina bajarilmaydi (O231).** JSON qiymatidan keyin ortiqça maʼlumot bölsa - 400, tana çegaradan oşsa - 413. Ilgari server
   boşidagi bölagini bajarib, davomini taşlab ketardi: diagramma prevyusi 256 KB dan keyingisini kesardi, konfiguratsiya versiyasi uzun yoki buzuq izoh bilan
-  izohsiz saqlanardi.
-- **Biriktirilgan fayllar röyxati boşqa oynada ham yangilanadi** (O232). Fayl qöşilsa yoki öçirilsa, şu yozuv oçiq turgan boşqa oynalar röyxatni özi qayta
-  öqiydi. Ilgari u yerda eski röyxat turardi.
+  izohsiz saqlanardi. Test: `TestSQLite_BodyEnd`.
+- **Biriktirilgan fayllar röyxati boşqa oynada ham yangilanadi (O232).** Fayl qöşilsa yoki öçirilsa, şu yozuv oçiq turgan boşqa oynalar röyxatni özi qayta
+  öqiydi. Ilgari u yerda eski röyxat turardi. Testlar: `TestSQLite_FileEvents`, `TestUI_PostedAttachmentsKept`.
 
 ## 0.72.0 (2027-01-02)
 
