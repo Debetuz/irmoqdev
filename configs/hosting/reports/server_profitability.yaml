@@ -7,7 +7,7 @@ query: |
          SUM(p.cost) AS total_cost,
          SUM(p.revenue) - SUM(p.cost) AS net_profit
   FROM Register.HostingPnL AS p
-  WHERE p.period >= &BeginOfPeriod AND p.period <= &EndOfPeriod
+  WHERE p.period >= &PeriodStart AND p.period < &PeriodEnd
   GROUP BY p.server.title
   ORDER BY p.server.title
 column_synonyms:

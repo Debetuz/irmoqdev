@@ -19,6 +19,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yozuvning özida tekşiriladi. `UPDATE` da qatorlar birga qaraladi: ikki guruhni bitta sörovda orin almaştirsa böladi. 1C bilan sinxronlaşda xatosi
   tufayli ötkazib yuborilgan guruh aylana bersa, köçirilayotgani yuqori darajaga qöyiladi va hisobotda aytiladi. Testlar: `TestHierarchy_*`,
   `TestExchange_GroupCycleLastPageEmpty`, `TestExchange_GroupMoveWaits`.
+- **Hisobot davri oxirgi kunni töliq oladi va ortiqça kun qöşmaydi (O226).** Registr manbali hisobot va aylanma hisoboti oxirgi kunning 23:59:59 dan keyingi
+  kasr soniyasidagi harakatni taşlab ketardi, dashbord esa PostgreSQL'da keyingi kunning yarim tundagi harakatini ham qöşardi. «Bugun», «Şu oy» tugmalari
+  yozgi vaqtga yarim tunda ötadigan mamlakatlarda bir kun ortiq olardi. Davri `DateFrom`/`DateTo`, `Begin`/`End` deb nomlangan hisobotdan jurnalga
+  ötilganda tanlangan davr endi birga ötadi. Teskari davr (boşi oxiridan keyin) fonda eksportda ham rad etiladi: avval böş Excel fayl tuzilardi.
+  `korxona` va `hosting` dagi uçta hisobotda oxirgi kun soat 00:00 da uzilib qolardi: parametrlari endi `PeriodStart` va `PeriodEnd`.
+  Testlar: `TestReport_RangeLastSecond`, `TestConfigs_ReportPeriodNames`, `TestUI_ReportDrillPeriodAlias`, `TestUI_ReportPresetWithoutMidnight`,
+  `TestUI_ReportExportReversedPeriod`.
 
 ## 0.72.0 (2027-01-02)
 

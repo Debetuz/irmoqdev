@@ -326,6 +326,10 @@ func reportRangeFilters(rep *metadata.ReportDef, in url.Values) ([]storage.Condi
 		if err != nil {
 			return nil, nil, fmt.Errorf("query parametri %q: %w", key, err)
 		}
+		// 23:59:59 - şu soniya töliq: undan keyingi kasr ham davrga kiradi (oyna va dashbord davr oxirini şunday yuboradi).
+		if at, ok := v.(time.Time); ok && op == storage.OpLte && at.Nanosecond() == 0 {
+			op, v = storage.OpLt, at.Add(time.Second)
+		}
 		conds = append(conds, storage.Condition{Column: field, Op: op, Value: v})
 	}
 	return conds, rest, nil

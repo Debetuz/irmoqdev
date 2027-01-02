@@ -119,7 +119,7 @@ func TestSQLite_Hosting_AccountingAndMonitoring(t *testing.T) {
 
 	// Hisobotlarni tekshirish
 	for _, rep := range []string{
-		"ServerProfitability?BeginOfPeriod=2026-12-01T00:00:00Z&EndOfPeriod=2026-12-31T23:59:59Z",
+		"ServerProfitability?PeriodStart=2026-12-01T00:00:00Z&PeriodEnd=2027-01-01T00:00:00Z",
 		"ExpiringDatabases",
 		"ClientAdvancesReport?Now=2027-01-01T00:00:00Z",
 		"ServerHealth?Now=2027-01-01T00:00:00Z",

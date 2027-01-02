@@ -455,7 +455,7 @@ func TestSQLite_Korxona_Stage4(t *testing.T) {
 	}
 
 	// F3.7: Hisobotlar
-	for _, rep := range []string{"TrialBalance", "CashFlowStatement?BeginOfPeriod=2026-12-01T00:00:00Z&EndOfPeriod=2026-12-31T23:59:59Z", "PosCashReport?Now=2026-12-31T23:59:59Z"} {
+	for _, rep := range []string{"TrialBalance", "CashFlowStatement?PeriodStart=2026-12-01T00:00:00Z&PeriodEnd=2027-01-01T00:00:00Z", "PosCashReport?Now=2026-12-31T23:59:59Z"} {
 		r, b := doJSON(t, http.MethodGet, ts.URL+"/api/v1/reports/"+rep, nil)
 		if r.StatusCode != http.StatusOK {
 			t.Fatalf("report %s: %d %v", rep, r.StatusCode, b)

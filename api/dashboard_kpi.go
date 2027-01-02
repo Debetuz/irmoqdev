@@ -109,7 +109,7 @@ func reportPeriodParams(rep *metadata.ReportDef, p kpiPeriod) (url.Values, bool)
 	for _, n := range []string{"period", "date", "moment"} {
 		if f, found := rep.Field(n); found && f.Type == metadata.TypeTimestamp {
 			q.Set(n+"__from", st)
-			q.Set(n+"__to", p.end.Add(-time.Nanosecond).Format(time.RFC3339Nano))
+			q.Set(n+"__to", p.end.Add(-time.Second).Format(time.RFC3339)) // şu soniya töliq kiradi (reportRangeFilters)
 			return q, true
 		}
 	}

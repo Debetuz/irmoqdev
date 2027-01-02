@@ -55,6 +55,9 @@ func (s *Server) runTurnoverReport(w http.ResponseWriter, r *http.Request, rep *
 			if strings.HasSuffix(key, "__from") {
 				q.From = &t
 			} else {
+				if t.Nanosecond() == 0 { // 23:59:59 - şu soniya töliq (reportRangeFilters kabi), baza aniqligi mikrosoniya
+					t = t.Add(time.Second - time.Microsecond)
+				}
 				q.To = &t
 			}
 		default:

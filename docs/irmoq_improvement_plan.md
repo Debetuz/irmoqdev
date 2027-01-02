@@ -640,6 +640,10 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   sahifali almaşuv daraxtni faqat yozişdan oldin yoki umuman tekşirmasdi. Yeçim: `api/hierarchy.go` (`treeMoves`, `treeLock`), `exNode.Partial`,
   `cutOneCCycles`. Testlar: `TestHierarchy_*`, `TestExchange_GroupCycleLastPageEmpty`, `TestExchange_GroupMoveWaits`. E5 (bir aylana uçun ikki bazada ikkita
   uçraşuv yozuvi) qoldi: maʼlumotga taʼsir qilmaydi.
+- [x] O226 (2027-01-02). Örtaça. `[Opus 5.6, high]` Hisobot davri (0.70.0 ning Codex tekşiruvi, R3-R7): davr çegarasi oynada, dashbordda va serverda har xil
+  hisoblanardi. Yeçim: `reportRangeFilters` va `runTurnoverReport` (butun soniya), `dayStart`, `lastSecond`, `drillCall`, `given` (`api/ui/app.js`). Testlar:
+  `TestReport_RangeLastSecond`, `TestConfigs_ReportPeriodNames`, `TestUI_Report*Period*`, `TestUI_ReportPresetWithoutMidnight`. R2 (eski saqlangan variantda
+  soat bilan yozilgan davr oxiri kun oxirigaça kengayadi) özgartirilmadi: davr oynada kun bilan tanlanadi, oxirgi kun töliq kiradi (loyiha qarori, 2027-01-02).
 - [x] O214. (2027-01-02) Örtaça. `[Sonnet 5.6, high]` Gemini va OpenAI-mos xizmat bir lahza band bölsa, foydalanuvçi darhol xato körardi, agent
   tsiklining bajarilgan qadamlari ham yöqolardi; Claude'da SDK özi takrorlaydi. Bajarildi: `internal/llm/retry.go` (`postJSON`), ikkala protokol
   şundan foydalanadi. Testlar: `TestRetry_*`, `TestRetryDelay`.

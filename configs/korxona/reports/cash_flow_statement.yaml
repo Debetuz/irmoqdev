@@ -5,12 +5,12 @@ query: |
   SELECT cf.flow_item.title AS item_name,
          SUM(cf.amount) AS total_amount
   FROM Register.CashFlow AS cf
-  WHERE cf.period >= &BeginOfPeriod AND cf.period <= &EndOfPeriod
+  WHERE cf.period >= &PeriodStart AND cf.period < &PeriodEnd
   GROUP BY cf.flow_item.title
   ORDER BY cf.flow_item.title
 column_synonyms:
   item_name: {ru: "Статья ДДС", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Cash flow item"}
   total_amount: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
 param_synonyms:
-  BeginOfPeriod: {ru: "Период с", uz-Cyrl: "Давр боши", uz-Latn: "Davr boşi", en: "Period from"}
-  EndOfPeriod: {ru: "Период по", uz-Cyrl: "Давр охири", uz-Latn: "Davr oxiri", en: "Period to"}
+  PeriodStart: {ru: "Период с", uz-Cyrl: "Давр боши", uz-Latn: "Davr boşi", en: "Period from"}
+  PeriodEnd: {ru: "Период по", uz-Cyrl: "Давр охири", uz-Latn: "Davr oxiri", en: "Period to"}

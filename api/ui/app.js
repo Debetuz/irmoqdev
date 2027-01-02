@@ -9456,18 +9456,21 @@ function lastDayInput(value, label, disabled) {
   } };
 }
 
+// dayStart - taqvim kunining boşi (oy 0 dan). Mahalliy `new Date(y, m, d)` emas: yozgi vaqtga yarim tunda ötadigan joyda 00:00 bölmaydi,
+// u 01:00 berardi va davrga ortiqça kun qöşilardi.
+const dayStart = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().replace(/\.\d+Z$/, "Z");
+
 // builtinDate - örnatilgan sana parametrining HOZIRGI standarti (röyxat serverdagi builtinDateParam bilan bir xil).
 // Serverniki sahifa yuklangan paytda olinadi: dastur yarim tundan ötib oçiq qolsa "bugun" va "oy boşi" eskirardi.
 // Hujjat sanasi ham brauzer soatidan qöyiladi (nowLocalInput), şuning uçun hisobot ham öşa soatga tayanadi.
 function builtinDate(name) {
   const d = new Date(), y = d.getFullYear(), m = d.getMonth();
-  const at = name === "Now" ? d
-    : name === "Today" ? new Date(y, m, d.getDate())
-      : name === "QuarterStart" ? new Date(y, m - m % 3, 1)
-        : name === "YearStart" ? new Date(y, 0, 1)
-          : DATE_FROM_PARAMS.includes(name) ? new Date(y, m, 1)
-            : DATE_TO_PARAMS.includes(name) ? new Date(y, m + 1, 1) : null;
-  return at && fromLocalInput(nowLocalInput(at));
+  return name === "Now" ? fromLocalInput(nowLocalInput(d))
+    : name === "Today" ? dayStart(y, m, d.getDate())
+      : name === "QuarterStart" ? dayStart(y, m - m % 3, 1)
+        : name === "YearStart" ? dayStart(y, 0, 1)
+          : DATE_FROM_PARAMS.includes(name) ? dayStart(y, m, 1)
+            : DATE_TO_PARAMS.includes(name) ? dayStart(y, m + 1, 1) : null;
 }
 
 // savedReportFilters - saqlangan sozlamadagi filtr qiymatlari. 0.60.1 gaça "Hozir" (&Now) ham saqlangan paytda qotib
@@ -9722,17 +9725,19 @@ async function reportView(name, draft = null) {
     for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
     return snap;
   };
-  // given - filtr qiymatlari {parametr: qiymat}; çala sana - xato.
-  const given = () => Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]));
-  const queryOf = (vals) => [...Object.entries(vals).map(([k, v]) => `${enc(k)}=${enc(v)}`), ...groupQs()];
-  const load = () => act(slot, [run], async () => {
-    syncDates();
-    const vals = given(); // natijadagi havolalar ham şu qiymatlar bilan: javob kelguniça maydon özgarişi mumkin
+  // given - filtr qiymatlari {parametr: qiymat}; çala sana va teskari davr - xato («Körsatiş» da ham, fonda eksportda ham).
+  const given = () => {
     if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && (rep.query ? fromE.inp.get() >= toE.inp.get() : fromE.inp.get() > toE.inp.get())) {
       const err = new Error(t("report.period_reversed"));
       err.el = fromE.inp.el;
       throw err;
     }
+    return Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]));
+  };
+  const queryOf = (vals) => [...Object.entries(vals).map(([k, v]) => `${enc(k)}=${enc(v)}`), ...groupQs()];
+  const load = () => act(slot, [run], async () => {
+    syncDates();
+    const vals = given(); // natijadagi havolalar ham şu qiymatlar bilan: javob kelguniça maydon özgarişi mumkin
     const qs = queryOf(vals).join("&");
     if (draft) draft.wait = false;
     const res = draft
@@ -9921,18 +9926,13 @@ async function reportView(name, draft = null) {
   // Davr tugmalari (2026-12-01): "Сегодня / Этот месяц / Этот год" — sana oralig'ini bir bosishda to'ldiradi.
   // Manbali hisobotda `<maydon>__from` / `__to` (to — kun oxiri, ichiga oladi); so'rov hisobotida From/MonthStart va
   // To/NextMonthStart (to — keyingi davr boshi, kirmaydi).
-  const pad = (n) => String(n).padStart(2, "0");
-  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}Z`;
   const preset = (kind) => () => {
-    const now = new Date();
-    const start = kind === "day" ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
-      : kind === "month" ? new Date(now.getFullYear(), now.getMonth(), 1) : new Date(now.getFullYear(), 0, 1);
-    const next = kind === "day" ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
-      : kind === "month" ? new Date(start.getFullYear(), start.getMonth() + 1, 1) : new Date(start.getFullYear() + 1, 0, 1);
-    const end = rep.query ? next : new Date(next.getTime() - 1000); // manbali: kun oxiri 23:59:59 ham kiradi
+    const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+    const [start, next] = kind === "day" ? [dayStart(y, m, d), dayStart(y, m, d + 1)]
+      : kind === "month" ? [dayStart(y, m, 1), dayStart(y, m + 1, 1)] : [dayStart(y, 0, 1), dayStart(y + 1, 0, 1)];
     if (fromE.mode && fromE.mode.value) { fromE.mode.value = ""; fromE.mode.dispatchEvent(new Event("change")); }
-    setInputValue({ type: "timestamp" }, fromE.inp, iso(start));
-    if (toE) setInputValue({ type: "timestamp" }, toE.inp, iso(end));
+    setInputValue({ type: "timestamp" }, fromE.inp, start);
+    if (toE) setInputValue({ type: "timestamp" }, toE.inp, rep.query ? next : lastSecond(next));
     if (!missing() && !(draft && draft.wait)) load(); // köriş kutayotgan bölsa sörov faqat «Körsatiş» bilan ketadi
   };
   const presets = fromE ? h("div", { class: "presets" },
@@ -10054,6 +10054,8 @@ function rangeLabel(r) {
   return r.start.slice(0, 10) === last.slice(0, 10) ? day(r.start) : day(r.start) + " - " + day(last);
 }
 
+// lastSecond - manbali hisobot davrining oxiri: 23:59:59, server şu soniyani töliq oladi (reportRangeFilters).
+const lastSecond = (end) => new Date(Date.parse(end) - 1000).toISOString().replace(/\.\d+Z$/, "Z");
 
 // reportPeriodFilters — davrni hisobot filtrlariga: so'rov parametrlari yoki manbadagi period/date/moment oralig'i.
 function reportPeriodFilters(rep, range) {
@@ -10069,7 +10071,7 @@ function reportPeriodFilters(rep, range) {
     const f = (rep.filters || []).find((x) => x.name === n && x.type === "timestamp");
     if (f) {
       out[n + "__from"] = range.start;
-      out[n + "__to"] = new Date(Date.parse(range.end) - 1000).toISOString().replace(/\.\d+Z$/, "Z");
+      out[n + "__to"] = lastSecond(range.end);
       break;
     }
   }
@@ -10149,7 +10151,8 @@ function drillCall(d, row, current) {
       else if (op === "" || op === "eq") filters[base] = v; // sörov parametrida faqat tenglik bor
     }
   }
-  const from = current && (current.PeriodStart || current.From), to = current && (current.PeriodEnd || current.To);
+  const edge = (names) => names.map((n) => (current || {})[n]).find((v) => /^\d{4}-\d\d-\d\dT/.test(v)); // nomi şunday, lekin sana bölmagan parametr ham bor
+  const from = edge(DATE_FROM_PARAMS), to = edge(DATE_TO_PARAMS);
   return { filters, range: from && to ? { start: from, end: to } : null };
 }
 
