@@ -1,12 +1,4 @@
 "use strict";
-// SSO (OIDC): server kirishdan keyin tokenni `#oidc_token=...` bilan qaytaradi — saqlab, manzildan olib tashlaymiz.
-(function () {
-  const m = /^#oidc_token=(.+)$/.exec(location.hash);
-  if (!m) return;
-  try { localStorage.setItem("irmoq_token", decodeURIComponent(m[1])); } catch (x) { /* saqlab bo'lmadi */ }
-  history.replaceState(null, "", location.pathname + location.search + "#/");
-})();
-
 // IRMOQ o'rnatilgan veb-interfeysi (2026-09-14).
 //
 // Butun interfeys sxemadan quriladi: GET /api/v1/metadata javobidagi maydon
@@ -103,10 +95,12 @@ async function initI18n() {
 // lbl — metadata obyektining ko'rinadigan nomi ({name, synonyms, title?}):
 // tanlangan til -> en -> title -> identifikator (2026-09-19, `synonyms:`).
 // Identifikator faqat zaxira: kod, YAML va API doim identifikator bilan ishlaydi.
-function lbl(o) {
+function lbl(o) { return lblIn(o, i18n.lang); }
+// lblIn - nom berilgan tilda. Alohida funksiya: names.map(lbl) ikkinçi argument qilib tartib raqamini uzatadi.
+function lblIn(o, lang) {
   if (!o) return "";
   const sy = o.synonyms;
-  return (sy && (sy[i18n.lang] || sy.en)) || o.title || o.name;
+  return (sy && (sy[lang] || sy.en)) || o.title || o.name;
 }
 
 // secLbl (2026-12-06) — tabel qismi nomi: sinonim (til -> en); yo'q bo'lsa identifikator emas, "Табличная часть"
@@ -428,23 +422,50 @@ function toast(msg, kind, href) {
 // showUserMessages — skriptdagi user_message(...) (2026-12-07, 1C "Сообщить"): toast'dan farqli, yopilguncha
 // turadi va yangilari qo'shilib boradi (keyingi "Saqlandi" xabari ularni bosib ketmaydi).
 // {text, href, warn, key}: warn - ogohlantiriş rangi; key - şu narsa haqidagi avvalgi xabar örniga qöyiladi.
+// Oddiy matn - skript xabari: u turgan sahifaniki, boşqa formaga ötilganda yopiladi (moveUserMessages). Ekrandagi bilan bir xili
+// qayta qöşilmaydi: ikki maydonning on_change'i bitta gapni ikki marta aytardi (O174).
 function showUserMessages(list) {
   if (!Array.isArray(list) || !list.length) return;
   let box = document.getElementById("user-msgs");
   if (!box) {
     box = h("div", { id: "user-msgs", class: "user-msgs", role: "status" });
-    document.body.append(box);
+    document.querySelector(".layout").append(box); // sahifa mazmuni ostida, öz joyi bilan: tugma va ustunlarni yopmaydi
+    new ResizeObserver(() => document.documentElement.style.setProperty("--umsg-h", box.offsetHeight + "px")).observe(box);
   }
   for (const m of list) {
+    const page = typeof m === "string" ? pagePath() : "";
+    const same = page && [...box.children].find((x) => x.msgPage && x.msgText === m);
+    if (same) {
+      Object.assign(same, { msgPage: page, msgAt: Date.now() });
+      same.classList.remove("again");
+      void same.offsetWidth; // animatsiya boşidan: xabar qaytadan kelgani bilinsin
+      same.classList.add("again");
+      continue;
+    }
     // 2026-12-18: {text, href} - havolali bildirişnoma (notify(..., link.list(...))); bossa sahifa oçiladi, xabar yopiladi.
     const link = m && typeof m === "object" && String(m.href || "").startsWith("#/")
       ? h("a", { href: m.href, class: "toast-link", onclick: () => item.remove() }, t("view.open")) : null;
     const item = h("div", { class: "user-msg" + (m && m.warn ? " warn" : "") }, h("span", null, String(m && typeof m === "object" ? m.text : m), link ? " " : null, link),
-      h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => item.remove() }, "✕"));
+      h("button", { type: "button", class: "icon-btn", title: t("common.close"), "aria-label": t("common.close"), onclick: () => item.remove() }, "✕"));
     if (m && m.key) item.dataset.key = m.key;
+    if (page) Object.assign(item, { msgPage: page, msgText: m, msgAt: Date.now() });
     box.append(item);
   }
   while (box.children.length > 10) box.firstChild.remove();
+  box.scrollTop = box.scrollHeight;
+}
+
+// pagePath - sahifa (tur, obyekt, yozuv): röyxatning отбор va sahifa raqami unga kirmaydi.
+function pagePath() { return routeParts().slice(0, 3).join("/"); }
+
+// moveUserMessages - sahifa almaşdi: skript xabarlari yopiladi. Yangi hujjat saqlanib öz manziliga ötsa (saved) hammasi qoladi,
+// «Saqlaş va yopiş» kabi amaldan keyin esa hozirgina kelgani - foydalanuvçi uni hali öqimagan.
+function moveUserMessages(saved) {
+  const page = pagePath();
+  for (const x of document.querySelectorAll("#user-msgs .user-msg")) {
+    if (!x.msgPage || x.msgPage === page) continue;
+    if (saved || Date.now() - x.msgAt < 3000) x.msgPage = page; else x.remove();
+  }
 }
 
 // act — tugma bosilganda: xatoni tozalaydi, tugmalarni bloklaydi (ikki marta
@@ -503,7 +524,7 @@ const CLIENT_ID = "c" + Math.random().toString(36).slice(2, 12) + Date.now().toS
 // Foydalanuvçi emas, sahifaning özi yuborgan sörov (forma taymeri va uning ortidan ketadiganlari): sessiya muddatini
 // uzaytirmaydi va kiriş oynasini oçmaydi. bg.messages berilsa xabarlar darhol körsatilmaydi, çaqiruvçiga qaytadi; bg.signal -
 // sörovni uziş uçun (AbortSignal), bg.limit - eng köp kutiş (ms; kiriş oynasidan keyingi qayta sörovda boşidan sanaladi);
-// bg.user - foydalanuvçining öz sörovi, faqat uzişi bor.
+// bg.user - foydalanuvçining öz sörovi, faqat uzişi bor; bg.key - takroriy sörov kaliti (Idempotency-Key).
 let apiQuiet = false;
 // quietly - fn ichida (kutişsiz) yuborilgan hamma sörov fon sörovi bölib ketadi: yangi havola nomi, rasm, formula hisobi.
 function quietly(fn, quiet = true) {
@@ -532,8 +553,10 @@ async function api(method, path, body, bg) {
   const opts = { method, headers: {} };
   const token = localStorage.getItem("irmoq_token");
   if (token) opts.headers["Authorization"] = "Bearer " + token;
+  opts.headers["Accept-Language"] = i18n.lang; // skript xabari (reject, user_message) interfeys tilida
   opts.headers["X-Irmoq-Client"] = CLIENT_ID; // B72: o'z o'zgarishimiz jonli hodisada qaytib kelmasin
   if (quiet) opts.headers["X-Irmoq-Background"] = "1";
+  if (bg && bg.key) opts.headers["Idempotency-Key"] = bg.key; // takrorlangan sörov ikkinçi yozuv yaratmaydi
   if (bg && (bg.signal || bg.limit)) opts.signal = bg.signal || AbortSignal.timeout(bg.limit);
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
@@ -589,6 +612,7 @@ async function apiError(data, status) {
   const err = new Error(x.text);
   err.tech = x.tech;
   err.field = (d.info && d.info.field) || null;
+  err.phone = (d.info && d.info.phone) || "";
   err.fields = (d.info && d.info.fields) || null; // töldirilmagan maydonlar (incomplete_document)
   err.incident = d.incident;
   err.code = d.code;
@@ -636,6 +660,7 @@ async function explainError(d, status) {
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.entry) text = t("errmsg.entry_" + info.entry.reason, { account: info.entry.account, other: info.entry.other });
+  else if (info.phone) text = t("errmsg.phone_" + info.phone, PHONE_WORDS);
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
   else if (info.cell) text = t(info.cell.column ? "errmsg.cell_column" : "errmsg.cell_ref", { ...info.cell, max: fmtDec(info.cell.max) });
   else if (info.line) text = t("errmsg.query_at", { line: info.line, column: info.column });
@@ -1316,7 +1341,7 @@ function refCombo(f, value, opts, disabled, required) {
   const showLabel = async () => {
     const id = holder.value;
     const l = await refLabelOf(f.ref_name, id);
-    if (holder.value === id) { curLabel = l; if (document.activeElement !== txt) txt.value = l; }
+    if (holder.value === id) { curLabel = l; if (!edited || document.activeElement !== txt) txt.value = l; } // yozilayotgan matnga tegilmaydi
   };
   const setVal = (id, fire, l) => {
     holder.value = id || "";
@@ -1377,6 +1402,7 @@ function refCombo(f, value, opts, disabled, required) {
     const lf = labelField(cat);
     const typed = txt.value.trim();
     const id = await quickCreate(f.ref_name, lf && typed && typed !== curLabel ? { [lf]: typed } : {});
+    close(); // fokus maydonga qaytganda röyxat oçiladi, bu yerda u kerak emas
     if (!id) return;
     state.refs.delete(f.ref_name); // to'liq ro'yxat keshi eskirdi
     setVal(id, true);
@@ -1409,9 +1435,9 @@ function refCombo(f, value, opts, disabled, required) {
       }
     });
   }
-  const foot = h("div", { class: "ref-foot" },
-    h("a", { href: "#", onmousedown: (e) => { e.preventDefault(); showAll(); } }, t("ref.show_all")),
-    opts.noCreate || disabled ? null : h("button", { type: "button", class: "btn ref-create", title: t("ref.create", { name: metaLbl("catalogs", f.ref_name) }),
+  const foot = h("div", { class: "ref-foot" }, // tabindex -1: Tab keyingi maydonga ötsin, röyxat fokus ketişi bilan yopiladi
+    h("a", { href: "#", tabindex: "-1", onmousedown: (e) => { e.preventDefault(); showAll(); } }, t("ref.show_all")),
+    opts.noCreate || disabled ? null : h("button", { type: "button", class: "btn ref-create", tabindex: "-1", title: t("ref.create", { name: metaLbl("catalogs", f.ref_name) }),
       onmousedown: (e) => { e.preventDefault(); create(); } }, "+"));
   list.append(items, foot);
   const openBtn = h("button", { type: "button", class: "btn ref-open", title: t("ref.open") }, "⧉");
@@ -1555,27 +1581,43 @@ function pickDialog(pick) {
 
 // quickCreate — ma'lumotnoma elementini oynada yaratish (2026-12-01, havola maydonidagi "+").
 // Natija: yangi element id'si yoki null (bekor qilindi).
+// Yozilgan narsa sörovsiz yöqolmaydi; yopilgaç fokus oçgan maydonga qaytadi (O192).
 function quickCreate(catalog, init = {}) {
   const cat = refMeta("catalogs", catalog);
+  const back = document.activeElement;
   return new Promise((resolve) => {
     const inputs = cat.fields.map((f) => [f, input(f, f.locked ? undefined : init[f.name])]);
     const slot = h("div");
     slot.locate = locateIn("catalogs", catalog, inputs);
     const save = h("button", { type: "submit", class: "btn primary" }, t("common.save"));
     const cancel = h("button", { type: "button", class: "btn" }, t("common.cancel"));
-    const form = h("form", { class: "card quick-create" },
-      h("h2", null, t("ref.create", { name: lbl(cat) })), slot,
+    const title = t("ref.create", { name: lbl(cat) });
+    const form = h("form", { class: "card quick-create", role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("h2", null, title), slot,
       formGrid(inputs.map(([f, i]) => [lbl(f), i.el])),
       h("div", { class: "form-actions" }, save, cancel));
+    markRequired(inputs);
     const overlay = h("div", { class: "overlay" }, form);
-    const close = (id) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(id); };
-    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    const snap = () => JSON.stringify(inputs.map(([f, i]) => rawValueOf(f, i)));
+    const was = snap();
+    const close = (id) => {
+      if (!overlay.isConnected) return;
+      overlay.remove();
+      document.removeEventListener("keydown", onKey);
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+      resolve(id);
+    };
+    overlay.dirty = () => snap() !== was || inputs.some(([, i]) => halfIn(i.el)); // isDirty ham söraydi
+    overlay.gone = () => close(null); // boşqa sahifaga ötildi (onHashChange)
+    const leave = () => { if (!overlay.dirty() || window.confirm(t("form.unsaved_action"))) close(null); };
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented && isTopOverlay(overlay)) leave(); };
     document.addEventListener("keydown", onKey);
-    cancel.addEventListener("click", () => close(null));
+    cancel.addEventListener("click", leave);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       act(slot, [save], async () => {
-        const body = Object.fromEntries(sendable(inputs).map(([f, i]) => [f.name, i.get()]));
+        const missing = [], body = collect(sendable(inputs), missing, inputs);
+        needFilled(missing);
         const res = await api("POST", `/api/v1/catalogs/${enc(catalog)}`, body);
         toast(t("common.saved"));
         close(res.id);
@@ -1913,7 +1955,18 @@ function input(f, value, opts = {}) {
   inp.get = () => {
     try { return get(); } catch (err) { err.el = err.el || inp.el; throw err; } // forma şu maydonni belgilaydi
   };
+  nameControls(inp.el, opts.label || lbl(f), !f.optional && !f.formula && f.type !== "bool");
   return inp;
+}
+
+// nameControls (O193) - ekran öqigiç uçun maydon nomi: yorliq yonidagi katakda (jadvalda - ustun boşida) turadi, brauzer uni özi bog'lamaydi.
+function nameControls(el, label, required) {
+  const q = "input:not([type=hidden]), select, textarea, [contenteditable]";
+  for (const c of el.matches(q) ? [el] : el.querySelectorAll(q)) {
+    if (c.hidden || c.hasAttribute("aria-label")) continue; // xususiyatlar guruhida har maydon öz nomini oldi
+    c.setAttribute("aria-label", label);
+    if (required) c.setAttribute("aria-required", "true");
+  }
 }
 
 // emptyField - maydon töldirilmagan; cell - tabel qismi katagi uçun qisqaroq matn (sectionEditor).
@@ -1945,6 +1998,43 @@ function draftGet(f, inp, miss) {
   if (f.type === "bool" || f.ref_kind === "chart_of_characteristics" || !inp.blank()) return inp.get();
   if (!f.optional) miss(f, inp);
   return f.type === "string" ? "" : null;
+}
+
+// collect - forma qiymatlari (pairs: [[maydon, input()]]); böş majburiylari missing ga yiğiladi. group - guruh yozuvi: nomidan boşqa
+// maydonlari böş qolişi mumkin. all - şartli majburiylik (required_when) uçun hamma maydon, yuborilmaydiganlari ham.
+function collect(pairs, missing, all = pairs, group = false) {
+  const miss = (f, inp) => missing.push({ el: inp.el, place: lbl(f) });
+  const raw = pairs.some(([f]) => f.required_when) ? Object.fromEntries(all.map(([f, i]) => [f.name, rawValueOf(f, i)])) : null;
+  return Object.fromEntries(pairs.map(([f, i]) => {
+    if (group && f.group_optional && i.blank()) return [f.name, null];
+    if (f.required_when && i.blank() && reqMet(f.required_when, raw, all.map(([x]) => x))) miss(f, i);
+    return [f.name, draftGet(f, i, miss)];
+  }));
+}
+
+// needFilled - böş majburiy maydonlarning hammasi bitta xatoda aytiladi va belgilanadi (actErr, err.els).
+function needFilled(missing) {
+  if (!missing.length) return;
+  const err = missing.length === 1 ? emptyField(missing[0].place) : new Error(incompleteText(missing.map((x) => x.place)));
+  err.els = missing.map((x) => x.el);
+  throw err;
+}
+
+// markRequired (O191) - majburiy maydon yorliğida "*". Şartli majburiylikni (required_when) wireFieldLogic özi qöyadi. group - collect dagi kabi.
+function markRequired(pairs, group = false) {
+  for (const [f, i] of pairs) {
+    if (f.optional || f.formula || f.locked || f.type === "bool" || f.ref_kind === "chart_of_characteristics") continue;
+    const lab = fieldLabel(i.el);
+    if (lab) lab.classList.toggle("req", !(group && f.group_optional));
+  }
+}
+
+// fieldBox - maydonning formadagi eng taşqi örami, fieldLabel - yorliği (gridda oldingi katak, örama içida - özining yorliği).
+const fieldBox = (el) => el.closest(".form-hfield") || el.closest(".field-top") || el.closest(".fp-field") || el;
+const cellLabel = (box) => { const p = box.previousElementSibling; return p && p.tagName === "LABEL" ? p : null; };
+function fieldLabel(el) {
+  const box = fieldBox(el), cell = cellLabel(box);
+  return (box !== el && box.querySelector(":scope > label, :scope > .field-top > label")) || (cell && cell.textContent ? cell : null);
 }
 
 // charsOf - xususiyatlar qiymati: obyekt yoki uning JSON matni (skript va baza şunday beradi). Buzuq matn - null.
@@ -2142,7 +2232,7 @@ function buildInput(f, value, opts) {
   }
   if (f.format === "richtext") {
     // B69: formatlangan matn - qalin, kursiv, tagiga chizilgan, ro'yxatlar.
-    const ed = h("div", { class: "rich-edit", contenteditable: disabled ? "false" : "true" });
+    const ed = h("div", { class: "rich-edit", role: "textbox", "aria-multiline": "true", contenteditable: disabled ? "false" : "true" });
     ed.append(richNodes(value || ""));
     const cmd = (c, label, title) => {
       const b = h("button", { type: "button", class: "btn rich-btn", title, disabled }, label);
@@ -3118,7 +3208,8 @@ function pagedQuery(key, desc, opts = {}) {
 }
 // pageRows — ortiqcha qatorni kesadi; pagerEl — "oldingi/keyingi" (kerak bo'lmasa null).
 const pageRows = (rows) => rows.slice(0, PAGE_SIZE);
-function pagerEl(key, rows) {
+// total (O198) - jami qatorlar sonini beruvçi funksiya: faqat sahifalaş kerak bölganda çaqiriladi, röyxat uni kutmaydi.
+function pagerEl(key, rows, total) {
   const page = pageOf(key);
   const hasNext = rows.length > PAGE_SIZE;
   // Hajm tanlovi eng kichik hajmdan ko'p qator bo'lsa ham ko'rinadi (100 tanlangan bo'lsa qaytarib bo'lsin).
@@ -3138,7 +3229,18 @@ function pagerEl(key, rows) {
   const next = h("button", { type: "button", class: "btn", disabled: !hasNext }, t("pager.next"));
   prev.addEventListener("click", () => go2(page - 1));
   next.addEventListener("click", () => go2(page + 1));
-  return h("div", { class: "pager" }, prev, h("span", { class: "muted" }, t("pager.page", { n: page + 1 })), next, sizeEl);
+  const edge = (text, title, to, disabled) => h("button", { type: "button", class: "btn pager-edge", title: t(title), "aria-label": t(title), disabled, onclick: () => go2(to()) }, text);
+  let end = page; // oxirgi sahifa: son kelguniça nomaʼlum
+  const first = edge("«", "pager.first", () => 0, page === 0), last = total ? edge("»", "pager.last", () => end, true) : null;
+  const info = h("span", { class: "muted pager-total" }); // tugmalardan keyin: son kelganda ular joyidan siljimaydi
+  const el = h("div", { class: "pager" }, first, prev, h("span", { class: "muted" }, t("pager.page", { n: page + 1 })), next, last, info, sizeEl);
+  if (total) Promise.resolve(total()).then((n) => {
+    if (!Number.isFinite(n) || n <= page * PAGE_SIZE) return; // röyxat oralig'ida özgargan: notögri son yozilmaydi
+    end = Math.ceil(n / PAGE_SIZE) - 1;
+    last.disabled = end === page;
+    info.textContent = t("pager.total", { pages: fmtDec(String(end + 1)), total: fmtDec(String(n)) });
+  }, () => { /* sanalmasa sahifa raqami yetarli */ });
+  return el;
 }
 
 // listSearch (2026-12-01): ro'yxat qidiruvi — matn maydonlarida (va hujjat raqamida) qism-satr, serverda.
@@ -3186,6 +3288,17 @@ function wireAutoFilter(bar, applyAll) {
   bar.addEventListener("change", (e) => { if (!e.target.closest(".actions-bar") && !e.target.classList.contains("ref-text")) apply(); });
 }
 
+// foldFilter - telefonda (760 px gaça) otbor maydonlari "Otbor" tugmasi ostida: röyxatning özi ekranda körinsin (O179).
+// Otbor qöyilgan bölsa oçiq. Keng ekranda tugma yöq, maydonlar doim körinadi (style.css).
+function foldFilter(bar, active) {
+  const btn = h("button", { type: "button", class: "btn filter-fold", "aria-expanded": String(!!active) }, t("common.filter") + " \u25be");
+  bar.classList.toggle("folded", !active);
+  btn.addEventListener("click", () => btn.setAttribute("aria-expanded", String(!bar.classList.toggle("folded"))));
+  const first = bar.querySelector(":scope > .doc-counters");
+  if (first) first.after(btn); else bar.prepend(btn);
+  return bar;
+}
+
 // docListFilter (2026-12-01): hujjatlar ro'yxati filtri - holat (sanagichlar, docCounters), sana oralig'i va
 // birinchi ma'lumotnoma havolasi (masalan kontragent). Qiymatlar ro'yxat kaliti bo'yicha eslab qolinadi.
 function docListFilter(doc, pkey, counts) {
@@ -3210,7 +3323,7 @@ function docListFilter(doc, pkey, counts) {
     ref ? h("label", { class: "doc-filter-ref" }, lbl(refField), ref.el) : null,
     state.listF.has(pkey) ? h("div", { class: "actions-bar" }, reset) : null);
   wireAutoFilter(bar, apply);
-  return bar;
+  return foldFilter(bar, f.from || f.to || f.ref);
 }
 
 // dayAfter - «gaça» sanasining qatʼiy yuqori çegarasi: keyingi kun boşi. "23:59:59" oxirgi soniya kasridagi hujjatni tuşirib qoldirardi.
@@ -3325,11 +3438,16 @@ function arrangeCols(cols, st) {
     parent.postMessage({ type: "irmoq-list-cols", cols: all.map((c) => ({ key: c.key, label: c.label instanceof Node ? c.label.textContent : String(c.label) })) }, location.origin);
   }
   const fixed = (end) => cols.filter((c) => !c.key && (c.pos === "end") === end);
+  const custom = !!(st && ((st.order || []).length || (st.hidden || []).length));
+  // blank (O176): sahifadagi hamma qatorda böş ixtiyoriy ustun, sozlama bölmasa jadvalga çiqmaydi. `visible` da qoladi: bu
+  // foydalanuvçi tanlovi emas, oynada belgilangan turadi.
+  const isBlank = (c) => !custom && c.blank;
   return {
-    shown: [...fixed(false), ...vis, ...fixed(true)],
+    shown: [...fixed(false), ...vis.filter((c) => !isBlank(c)), ...fixed(true)],
     all,
     visible: vis.map((c) => c.key),
-    custom: !!(st && ((st.order || []).length || (st.hidden || []).length)),
+    blank: new Set(vis.filter(isBlank).map((c) => c.key)),
+    custom,
   };
 }
 
@@ -3363,7 +3481,7 @@ function listColsDialog(pkey, arr) {
         [items[i], items[j]] = [items[j], items[i]];
         draw();
       };
-      return h("label", { class: "setup-row" }, cb, h("span", null, label.get(k)),
+      return h("label", { class: "setup-row" }, cb, h("span", null, label.get(k), arr.blank.has(k) ? h("span", { class: "muted small" }, " - ", t("list.cols_empty")) : null),
         h("button", { type: "button", class: "cols-move", disabled: i === 0, title: "\u2191", onclick: move(-1) }, "\u2191"),
         h("button", { type: "button", class: "cols-move", disabled: i === items.length - 1, title: "\u2193", onclick: move(1) }, "\u2193"));
     }));
@@ -3420,7 +3538,7 @@ function deletionMarkButton(path, deleted, slot, confirmText, onDone, posted) {
   const b = h("button", { type: "button", class: "btn " + (deleted ? "" : "danger") },
     deleted ? t("deletion.unmark") : t("deletion.mark"));
   b.addEventListener("click", () => {
-    if (!deleted && confirmText && !window.confirm(confirmText)) return;
+    if (!discardOk() || !deleted && confirmText && !window.confirm(confirmText)) return;
     act(slot, [b], async () => {
       let res;
       try {
@@ -3631,7 +3749,9 @@ async function catalogList(name) {
   const fx = routeFilter();
   const curGroup = cat.hierarchical && !Object.keys(fx).length ? state.catGroup.get(pkey) || "" : ""; // отбор - butun ma'lumotnoma böyiça
   const groups = cat.hierarchical ? await api("GET", `/api/v1/catalogs/${enc(name)}?is_group=true&limit=1000`) : [];
-  const all = await api("GET", `/api/v1/catalogs/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}), ...fx, ...sortExtra(pkey) } })}`);
+  const conds = { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}), ...fx };
+  const all = await api("GET", `/api/v1/catalogs/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: { ...conds, ...sortExtra(pkey) } })}`);
+  const total = () => api("GET", `/api/v1/catalogs/${enc(name)}/count?${new URLSearchParams({ ...(showMarked(pkey) ? { include_deleted: "true" } : {}), ...conds })}`).then((r) => r.total);
   const refs = await preloadRefs(cat.fields, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return catalogList(name); } // sahifa bo'shab qoldi
   const rows = pageRows(all);
@@ -3687,7 +3807,7 @@ async function catalogList(name) {
         empty: emptyText,
         format: { rules: (cat.list_format || []).filter((r) => !r.section), fields: cat.fields },
       }));
-  let content = h("div", { class: "list-main" }, body, pagerEl(pkey, all));
+  let content = h("div", { class: "list-main" }, body, pagerEl(pkey, all, total));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
     const sel = rows.find((r) => r.id === selId);
@@ -3746,12 +3866,16 @@ async function catalogForm(name, id) {
       : formGroupsInline(cat.fields.filter((f) => !hiddenAttrs.has(f.name)), cat.form, (f) => inputByName.get(f.name)),
     h("div", { class: "form-actions" }, cmdTag("save", save), cmdTag("list", h("a", { class: "btn", href: `#/catalog/${enc(name)}` }, t("common.cancel"))),
       markBtn ? h("span", { class: "spacer" }) : null, cmdTag("mark", markBtn)));
+  // Ierarxik ma'lumotnoma guruhi (2026-12-01): nomdan boshqa maydonlar bo'sh qolishi mumkin.
+  const grpBox = cat.hierarchical && inputByName.get("is_group") ? inputByName.get("is_group").el : null;
+  const marks = () => markRequired(inputs, !!(grpBox && grpBox.checked));
+  if (grpBox) grpBox.addEventListener("change", marks);
+  marks();
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [save], () => writing(inputs.map(([, i]) => i.el), async () => {
-      // Ierarxik ma'lumotnoma guruhi (2026-12-01): nomdan boshqa maydonlar bo'sh qolishi mumkin.
-      const grp = cat.hierarchical && inputByName.get("is_group") && inputByName.get("is_group").el.checked;
-      const body = Object.fromEntries(sendable(inputs).map(([f, i]) => [f.name, grp && f.group_optional && i.blank() ? null : i.get()]));
+      const missing = [], body = collect(sendable(inputs), missing, inputs, !!(grpBox && grpBox.checked));
+      needFilled(missing);
       if (id) {
         body.version = rec.version;
         await api("PUT", `/api/v1/catalogs/${enc(name)}/${enc(id)}`, body);
@@ -3764,7 +3888,7 @@ async function catalogForm(name, id) {
     }));
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id && !(cat.hierarchical && rec.is_group) ? printMenu("catalogs", cat, id) : null, id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item", { name: lbl(cat) }), t("catalog.page_kicker", { name: lbl(cat) }), id && !(cat.hierarchical && rec.is_group) ? printMenu("catalogs", cat, id) : null, id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -4001,6 +4125,19 @@ async function unpostedBlock(ulog) {
 // isTopOverlay - oyna eng ustkisimi: ustida boşqa oyna yoki qidiruv (Ctrl+K) oçiq bölsa, klaviş ostkisiga tegişli emas.
 const isTopOverlay = (overlay) => [...document.querySelectorAll(".overlay, .search-overlay")].pop() === overlay;
 
+// Tab (O192) - fokus eng ustki oyna içida aylanadi: aks holda u orqadagi sahifaga ötib, körinmaydigan tugma bosilişi mumkin edi.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+  const top = [...document.querySelectorAll(".overlay")].pop();
+  if (!top || !isTopOverlay(top)) return;
+  const els = [...top.querySelectorAll("button, a[href], input, select, textarea, summary, iframe, [tabindex]")].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent);
+  if (!els.length) return;
+  const edge = e.shiftKey ? els[0] : els[els.length - 1];
+  if (document.activeElement !== edge && top.contains(document.activeElement)) return;
+  e.preventDefault();
+  (e.shiftKey ? els[els.length - 1] : els[0]).focus();
+});
+
 // historyButton (2026-12-01; 1C "История изменений"): obyekt tarixi oynasi — kim, qachon, nima qildi.
 function historyButton(kind, name, id) {
   return h("button", {
@@ -4082,7 +4219,7 @@ function catalogImportButton(cat) {
 // onecSyncButton - 1C bilan sinxronlash (2026-12-07, onec: e'loni): avval tekshirish (dry_run, hech narsa
 // yozilmaydi), keyin sinxronlash. Natija - har ma'lumotnoma bo'yicha sonlar va o'tkazib yuborilganlar sababi.
 function onecSyncButton(cat) {
-  if (!cat.onec) return null;
+  if (!cat.onec || !onecReady(cat.onec.source)) return null;
   return h("button", {
     type: "button", class: "btn",
     onclick: () => {
@@ -4132,16 +4269,17 @@ function onecSyncButton(cat) {
 // 1C'dan to'ldirish (2026-12-07, based_on: onec): hujjatlar ro'yxatida "Из 1С" tugmasi -> 1C hujjatlarini
 // tanlash oynasi -> qoralama (hech narsa saqlanmaydi) -> forma. Topilmagan elementlar formada (onecFillPanel).
 function onecFillButtons(doc) {
-  if (!doc.can_write || !(doc.onec_based_on || []).length) return null;
-  return doc.onec_based_on.map((src) => h("button", { type: "button", class: "btn", onclick: () => onecChooseDialog(doc, src) },
-    t("onec.fill_button", { object: onecObjectLabel(src.object) })));
+  const srcs = (doc.onec_based_on || []).filter((s) => onecReady(s.onec));
+  if (!doc.can_write || !srcs.length) return null;
+  return srcs.map((src) => h("button", { type: "button", class: "btn", title: onecObjectLabel(src.object), onclick: () => onecChooseDialog(doc, src) },
+    srcs.length > 1 ? t("onec.fill_button", { object: onecObjectLabel(src.object) }) : t("onec.fill_short")));
 }
 
 // 1C hujjatlarini ommaviy sinxronlash (2026-12-07, 5-bosqich): ro'yxatda "Синхронизировать с 1С" -> davr va
 // manba -> "Проверить" (hech narsa yozilmaydi; 1C da yo'q maydonlar uchun standart qiymatlar so'raladi) ->
 // "Синхронизировать" (yangi hujjatlar yaratiladi, ixtiyoriy - o'tkaziladi). Faqat `key` e'lon qilingan manbalar.
 function onecDocSyncButton(doc) {
-  const srcs = (doc.onec_based_on || []).filter((s) => s.key);
+  const srcs = (doc.onec_based_on || []).filter((s) => s.key && onecReady(s.onec));
   if (!doc.can_write || !srcs.length) return null;
   return h("button", { type: "button", class: "btn", onclick: () => onecDocSyncDialog(doc, srcs) }, t("onec.sync_button"));
 }
@@ -4257,6 +4395,9 @@ function onecDocSyncDialog(doc, srcs) {
   document.addEventListener("keydown", onKey);
   document.body.append(overlay);
 }
+
+// onecReady (O196) - ulaniş manzili kiritilgan; aks holda 1C tugmalari körsatilmaydi.
+const onecReady = (name) => (state.meta.onec_sources || []).some((s) => s.configured && s.name.toLowerCase() === String(name).toLowerCase());
 
 // onecObjectLabel - "Document_РеализацияТоваровУслуг" -> "Реализация товаров услуг" (1C nomi so'zlarga bo'linadi).
 function onecObjectLabel(obj) {
@@ -4431,10 +4572,12 @@ async function taskForm(name, id) {
     formGroupsInline(task.fields, null, (f) => (inputs.find(([x]) => x.name === f.name) || [])[1]),
     h("div", { class: "form-actions" }, save, doneBtn, h("a", { class: "btn", href: `#/task/${enc(name)}` }, t("common.cancel")),
       markBtn ? h("span", { class: "spacer" }) : null, markBtn));
+  markRequired(inputs);
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [save], () => writing(inputs.map(([, i]) => i.el), async () => {
-      const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+      const missing = [], body = collect(inputs, missing);
+      needFilled(missing);
       if (id) {
         body.version = rec.version;
         await api("PUT", `/api/v1/tasks/${enc(name)}/${enc(id)}`, body);
@@ -4445,7 +4588,7 @@ async function taskForm(name, id) {
       done(() => go(`task/${name}`));
     }));
   });
-  return h("div", null, pageHead(id ? t("task.edit") : t("task.new"), t("task.page_kicker", { name: lbl(task) }), id ? attachmentsButton("tasks", name, id) : null), form);
+  return h("div", null, pageHead(id ? t("task.edit") : t("task.new", { name: lbl(task) }), t("task.page_kicker", { name: lbl(task) }), id ? attachmentsButton("tasks", name, id) : null), form);
 }
 
 // Ishlov (Processor, 2026-10-02): parametrlar formasi + "Bajarish"; natija — log va yaratilgan elementlar soni.
@@ -4803,6 +4946,16 @@ function groupSettle(doc, pkey, rows) {
   return gr;
 }
 
+// listedCount - sanagiçlardan şu sörovli röyxatda körinadiganlari. Bayroq server öqigandek: 1, t yoki true. Belgilangan hujjat
+// doim ötkazilmagan.
+function listedCount(q, counts) {
+  const on = (k) => /^(1|t|true)$/i.test(q.get(k) || "");
+  const posted = on("posted");
+  if (on("only_deleted")) return posted ? 0 : counts.deleted;
+  const marked = on("include_deleted") && !posted ? counts.deleted : 0;
+  return (posted ? counts.posted : q.has("posted") ? counts.draft : counts.total) + marked;
+}
+
 async function documentList(name) {
   const doc = metaOf("documents", name);
   const pkey = `document/${name}`;
@@ -4811,10 +4964,12 @@ async function documentList(name) {
   const cextra = { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx };
   delete cextra.posted;
   delete cextra.only_deleted;
+  const listQ = pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx, ...sortExtra(pkey) } });
   const [all, counts] = await Promise.all([
-    api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx, ...sortExtra(pkey) } })}`),
+    api("GET", `/api/v1/documents/${enc(name)}${listQ}`),
     api("GET", `/api/v1/documents/${enc(name)}/counts?${new URLSearchParams(cextra)}`).catch(() => null),
   ]);
+  const total = counts && (() => listedCount(new URLSearchParams(listQ), counts));
   const refs = await preloadRefs(doc.header, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return documentList(name); } // sahifa bo'shab qoldi
   const rows = pageRows(all); // eng yangisi tepada (order=desc) yoki sxemaning order_by tartibi (B65)
@@ -4828,11 +4983,16 @@ async function documentList(name) {
   if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
   // 1C GUID (based_on: onec kaliti) ustuni standart holda yaşirin, sozlamadan yoqiladi.
   const guids = new Set((doc.onec_based_on || []).map((o) => o.key).filter(Boolean));
-  cols.push(...doc.header.map((f) => (guids.has(f.name) ? { ...fieldCol(f, refs), hiddenByDefault: true } : fieldCol(f, refs))), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
+  const head = doc.header.map((f) => ({ ...fieldCol(f, refs), hiddenByDefault: guids.has(f.name),
+    blank: f.optional && rows.length > 0 && rows.every((r) => r[f.name] == null || r[f.name] === "") })); // O176
+  cols.push(...head, { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
   // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
+  // Ixtiyoriy havolalardan (şartnoma, buyurtma) oldin turadi: tor ekranda ham körinadi (O176).
+  const optRef = doc.header.findIndex((f, i) => i > 0 && f.optional && f.ref_name);
+  let sumAt = optRef < 0 ? cols.length : cols.indexOf(head[optRef]);
   for (const lt of doc.list_totals || []) {
     const sc = lt.field.scale || 0;
-    cols.push({
+    cols.splice(sumAt++, 0, {
       key: lt.key, label: lbl(lt.field), num: true,
       value: (r) => (r._totals && r._totals[lt.key] != null ? fmtDec(r._totals[lt.key]) : ""),
       total: (rs) => fmtDec(decSum(rs.filter((r) => !r.deleted).map((r) => r._totals && r._totals[lt.key]), sc)),
@@ -4972,7 +5132,7 @@ async function documentList(name) {
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
       gridKeys(table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, touchOpen: !panel, rowCls: (r) => (failedIds.has(r.id) ? "post-failed" : ""), onContext: menu, onOpen: openDoc, selected: selId, empty: listEmpty(t("doc.empty_hint"), listQExtra(pkey), docListExtra(doc, pkey), fx), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") }), pkey, rows, { pick, open: openDoc, mark: () => { const r = oneRow(); if (r) markByKey(doc, r); } })),
-    pagerEl(pkey, all));
+    pagerEl(pkey, all, total));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
     const sel = rows.find((r) => r.id === selId);
@@ -5178,7 +5338,7 @@ function journalFilterBar(j, jkey, jf, filterFields) {
     to ? h("label", null, t("doc.filter_to"), to) : null,
     state.journalF.has(jkey) ? h("div", { class: "actions-bar" }, reset) : null);
   wireAutoFilter(bar, apply);
-  return bar;
+  return foldFilter(bar, jf.from || jf.to || Object.values(jf.f || {}).some(Boolean)); // standart davr ham körinib turadi
 }
 
 // journalSummary — jurnal pastida registr qoldig'i davr uchun (1C "Банковские выписки": kun boshidagi qoldiq,
@@ -5272,6 +5432,9 @@ function cmpDecStr(a, b) {
 }
 const ListStylesUI = ["danger", "warn", "ok", "muted", "bold"];
 function condsMet(conds, values, fields) { return (conds || []).every((c) => condMatch(c, values, fields)); }
+// reqMet - şartli majburiylik (required_when). Şart maydoni formada yöq (roldan yaşirilgan) bölsa qiymatini faqat server biladi: bu yerda
+// talab qilinmaydi.
+const reqMet = (conds, values, fields) => conds.every((c) => fields.some((f) => f.name.toLowerCase() === c.field.toLowerCase())) && condsMet(conds, values, fields);
 
 // wireFieldLogic — visible_when (maydon va yorlig'i yashiriladi), required_when (yorliqda "*"), readonly_when
 // (boshqaruvlar o'chiriladi). Har qanday maydon o'zgarganda qayta baholanadi; server required_when'ni baribir tekshiradi.
@@ -5285,20 +5448,17 @@ function wireFieldLogic(fields, inputByName) {
   const initial = new Map(ruled.map((f) => [f.name, controls(inputByName.get(f.name).el).map((c) => c.disabled)]));
   const preview = document.body.classList.contains("form-preview");
   const groupSel = '[data-fkind="group"]';
-  const boxOf = (el) => el.closest(".form-hfield") || el.closest(".field-top") || el.closest(".fp-field") || el;
-  const cellLabel = (box) => { const p = box.previousElementSibling; return p && p.tagName === "LABEL" ? p : null; };
   const apply = () => {
     const values = Object.fromEntries(fields.map((f) => [f.name, rawValueOf(f, inputByName.get(f.name))]));
     for (const f of ruled) {
       const el = inputByName.get(f.name).el;
-      const box = boxOf(el), cell = cellLabel(box);
-      const lab = (box !== el && box.querySelector(":scope > label, :scope > .field-top > label")) || (cell && cell.textContent ? cell : null);
+      const box = fieldBox(el), cell = cellLabel(box), lab = fieldLabel(el);
       if (f.visible_when && !preview) {
         const vis = condsMet(f.visible_when, values, fields);
         box.hidden = !vis;
         if (cell) cell.hidden = !vis;
       }
-      if (f.required_when && lab) lab.classList.toggle("req", condsMet(f.required_when, values, fields));
+      if (f.required_when && lab) lab.classList.toggle("req", reqMet(f.required_when, values, fields));
       if (f.readonly_when) {
         const ro = condsMet(f.readonly_when, values, fields);
         controls(el).forEach((c, k) => { c.disabled = ro || (initial.get(f.name)[k] || false); });
@@ -5476,12 +5636,15 @@ async function backupsView() {
     h("pre", { class: "muted small" }, "backup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
   const now = h("button", { type: "button", class: "btn primary" }, t("backup.now"));
   now.addEventListener("click", () => act(slot, [now], async () => { await api("POST", "/api/v1/backups"); toast(t("common.saved")); render(); }));
-  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
+  const kb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
   const info = [
     [t("backup.dir"), st.dir], [t("backup.every"), st.every], [t("backup.keep"), String(st.keep_last || "∞")],
     [t("backup.last"), st.last_at && !st.last_at.startsWith("0001") ? localTime(st.last_at) + (st.last_error ? " — " + st.last_error : "") : "—"],
     [t("backup.next"), st.next_at && !st.next_at.startsWith("0001") ? localTime(st.next_at) : "—"],
   ];
+  if (st.free_bytes || st.low_space) info.push([t("backup.free"), kb(st.free_bytes || 0) + (st.low_space ? " - " + t("backup.low_space", { need: kb(st.need_bytes) }) : "")]); // O144
+  if (state.meta) state.meta.backup_errors = [st.last_error, st.verify_error, st.upload_error].filter(Boolean);
+  showBackupNotice();
   // B77: oxirgi tiklash tekshiruvi va S3 ga yuklash natijasi.
   const when = (at) => (at && !at.startsWith("0001") ? localTime(at) + " — " : "");
   if (st.verify_enabled) info.push([t("backup.verified"), (st.verify_error ? when(st.verified_at) + t("backup.verify_failed") + ": " + st.verify_error : (st.verified ? when(st.verified_at) + verifyText(st.verified) : "—"))]);
@@ -5739,7 +5902,38 @@ async function trashView() {
       h("p", { class: "muted" }, t("trash.hint")),
       items.length ? h("div", { class: "form-actions" }, count, del) : null),
     out,
-    h("section", { class: "card flush" }, list));
+    h("section", { class: "card flush" }, list),
+    unusedImagesCard());
+}
+
+// Işlatilmagan rasmlar (O167): forma saqlanmay yopilgan yoki rasm almaştirilgan. Qidiruv butun bazani öqiydi - sahifa oçilganda
+// emas, tugma bosilganda yuradi; öçirişni ham dastur emas, administrator boşlaydi.
+function unusedImagesCard() {
+  const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
+  const slot = h("div");
+  const found = h("span", { class: "muted", role: "status" });
+  const check = h("button", { type: "button", class: "btn" }, t("trash.images_check"));
+  const del = h("button", { type: "button", class: "btn danger", hidden: true }, t("trash.images_delete"));
+  let last = null;
+  const show = (r) => {
+    last = r;
+    found.textContent = r.count ? t("trash.images_found", { n: r.count, size: size(r.size) }) : t("trash.images_none");
+    del.hidden = !r.count;
+  };
+  check.addEventListener("click", () => act(slot, [check, del], async () => show(await api("GET", "/api/v1/trash/images"))));
+  del.addEventListener("click", () => {
+    if (!confirm(t("trash.images_confirm", { n: last.count, size: size(last.size) }))) return;
+    act(slot, [check, del], async () => {
+      const r = await api("POST", "/api/v1/trash/images/delete");
+      toast(t("trash.images_done", { n: r.deleted, size: size(r.size) }));
+      show({ count: 0 });
+    });
+  });
+  return h("section", { class: "card trash-images" },
+    h("h2", null, t("trash.images")),
+    h("p", { class: "muted" }, t("trash.images_hint")),
+    slot,
+    h("div", { class: "form-actions" }, check, del, found));
 }
 
 // "Сообщить об ошибке" (B47, 2026-12-01; OneBase bugreport namunasi): foydalanuvchi uch savolga javob
@@ -6030,6 +6224,8 @@ async function onecView() {
     };
     const store = async () => {
       const r = await api("PUT", `/api/v1/onec/sources/${enc(src.name)}`, body());
+      const known = (state.meta.onec_sources || []).find((s) => s.name === src.name);
+      if (known) known.configured = !!r.configured;
       pass.value = "";
       clear.checked = false;
       pass.placeholder = r.has_password ? t("onec.password_saved") : "";
@@ -7278,14 +7474,6 @@ async function showMovements(doc, id, number) {
   const onKey = (e) => {
     if (e.defaultPrevented || !isTopOverlay(overlay)) return;
     if (e.key === "Escape") { close(); return; }
-    if (e.key === "Tab") { // fokus oyna içida qoladi
-      const els = [...overlay.querySelectorAll("button, a[href], input, summary")].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent);
-      const edge = e.shiftKey ? els[0] : els[els.length - 1];
-      if (document.activeElement !== edge && overlay.contains(document.activeElement)) return;
-      e.preventDefault();
-      (e.shiftKey ? els[els.length - 1] : els[0]).focus();
-      return;
-    }
     const i = tabs.indexOf(document.activeElement);
     if (i < 0 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
     e.preventDefault();
@@ -7501,7 +7689,8 @@ async function documentForm(name, id) {
   // (POST .../repost). Qulflangan: o'chirishga belgilangan hujjat va özgartiriş huquqi yöq ötkazilgan hujjat (0.59;
   // orqa sanali hujjatga `backdate` ham kerak - server baribir tekşiradi).
   const past = String(data.header.date || "").slice(0, 10) < nowLocalInput().slice(0, 10);
-  const readonlyPosted = posted && !deleted && (doc.can_edit_posted === false || (past && doc.can_backdate === false));
+  const closedTill = data.period_lock; // {date, role} - sanasi yopilgan davrda (O195): ötkazilgani faqat köriladi, qoralama ötmaydi
+  const readonlyPosted = posted && !deleted && (!!closedTill || doc.can_edit_posted === false || (past && doc.can_backdate === false));
   const locked = deleted || readonlyPosted;
   const slot = h("div"), done = formDone(slot, id);
   slot.locate = (err) => {
@@ -7958,14 +8147,8 @@ async function documentForm(name, id) {
   const capture = (missing) => {
     settleDate(); // tugma maydondan çiqmasdan bosilgan bölişi mumkin (klaviatura)
     const inputs = sendable(headerInputs).filter(([f]) => !f.formula);
-    const miss = (f, inp) => missing.push({ el: inp.el, place: lbl(f) });
-    const raw = missing && inputs.some(([f]) => f.required_when) ? Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) : null;
     return {
-      header: { ...Object.fromEntries(inputs.map(([f, i]) => {
-        if (!missing) return [f.name, i.get()];
-        if (f.required_when && i.blank() && condsMet(f.required_when, raw, doc.header)) miss(f, i);
-        return [f.name, draftGet(f, i, miss)];
-      })), date: dateInput.get() },
+      header: { ...(missing ? collect(inputs, missing, headerInputs) : Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]))), date: dateInput.get() },
       sections: Object.fromEntries(editors.map((e) => [e.name, e.get(missing)])),
     };
   };
@@ -7974,10 +8157,8 @@ async function documentForm(name, id) {
   const captureFull = () => {
     const missing = [];
     const body = capture(missing);
-    if (!missing.length) return body;
-    const err = missing.length === 1 ? emptyField(missing[0].place) : new Error(incompleteText(missing.map((x) => x.place)));
-    err.els = missing.map((x) => x.el);
-    throw err;
+    needFilled(missing);
+    return body;
   };
   // save(body) - ötkazişdan oldin captureFull() natijasi bilan; body berilmasa - qoralama. savedText - natija xabari.
   let savedText = "";
@@ -8025,7 +8206,7 @@ async function documentForm(name, id) {
 
   // O'chirish belgisi (2026-09-18). O'tkazilgan hujjatni belgilash 1C'dagidek
   // avval o'tkazishdan chiqaradi (serverda, bitta tranzaksiyada).
-  const markBtn = id && doc.can_write !== false && !(posted && doc.can_unpost === false)
+  const markBtn = id && doc.can_write !== false && !(posted && (doc.can_unpost === false || closedTill))
     ? deletionMarkButton(`/api/v1/documents/${enc(name)}/${enc(id)}`, deleted, slot,
       "", (res) => { warnPastShort(name, id, res); done(render); }, posted)
     : null;
@@ -8037,7 +8218,7 @@ async function documentForm(name, id) {
     : [];
   const basedOnButtons = basedOnTargets.map((tgt) => {
     const b = cmdTag("based_on:" + tgt.name, h("button", { type: "button", class: "btn" }, t("doc.based_on", { doc: lbl(tgt) })));
-    b.addEventListener("click", () => act(slot, [b], async () => {
+    b.addEventListener("click", () => discardOk() && act(slot, [b], async () => {
       const res = await api("POST", `/api/v1/documents/${enc(tgt.name)}/based-on`, { source: name, source_id: id });
       done(() => {
         state.prefill = { doc: tgt.name, header: res.header, sections: res.sections, basedOn: res.based_on };
@@ -8117,7 +8298,8 @@ async function documentForm(name, id) {
       edit ? cmdTag("save", hotkey("save", button(t("common.save"), "", write(() => repostFlow(false))))) : null,
       edit ? cmdTag("post_close", button(t("doc.post_and_close"), "", write(() => repostFlow(true)))) : null,
       h("span", { class: "spacer" }),
-      doc.can_unpost !== false ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
+      doc.can_unpost !== false && !closedTill ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
+        if (!discardOk()) return;
         const res = await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         toast(t("doc.unposted_toast"));
         warnPastShort(name, id, res);
@@ -8231,6 +8413,7 @@ async function documentForm(name, id) {
     cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));
   const notice = deleted
     ? h("div", { class: "alert info" }, t("doc.marked_notice"))
+    : closedTill ? h("div", { class: "alert warn period-locked" }, t(closedTill.role ? "errmsg.period_locked_role" : "errmsg.period_locked", { lock: wallDate(closedTill.date) }) + ". " + t(posted ? "doc.period_locked_posted" : "doc.period_locked_draft"))
     : posted ? h("div", { class: "alert info" + (readonlyPosted ? " posted-readonly" : "") }, t(readonlyPosted ? "doc.posted_readonly" : "doc.posted_notice")) : null;
   const noActions = !actions.some((x) => x && x.tagName === "BUTTON"); // hamma amalga huquq yöq: böş panel çizilmaydi
   const hasLayout = doc.form && (doc.form.layout || []).length; // 0.31: elementlar daraxti
@@ -8256,6 +8439,7 @@ async function documentForm(name, id) {
       : [formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)), editors.map((e) => e.el)],
     formHTMLBlocks("documents", name, id, doc.form),
   ];
+  if (!locked) markRequired(headerInputs);
   const editable = (...children) => { // formaning ildizi; editable - "kim tahrirlayapti" uçun (editingForm)
     const el = h("div", { class: "doc-form" + (locked ? " doc-locked" : "") }, ...children);
     // Bloklar orasi (2026-12-28): şu forma (`form.gap`), bölmasa dastur (`ui.form_gap`); ikkalasi yöq - 6 px (style.css).
@@ -8270,11 +8454,15 @@ async function documentForm(name, id) {
     return el;
   };
   if (panel) {
+    // Tor ekranda (1100 px gaça) panel hujjat tepasida bitta qator: holat, ötkaziş va saqlaş. Qolgan amallar va tarix "Yana"
+    // bosilgaç oçiladi, aks holda hujjatning özi ekrandan pastda boşlanardi (O179).
+    const fold = h("button", { type: "button", class: "btn doc-aside-fold", "aria-expanded": "false", onclick: () => fold.setAttribute("aria-expanded", String(aside.classList.toggle("open"))) }, t("form.more"));
     const aside = h("aside", { class: "card doc-aside", "aria-label": t("doc.panel_title") },
       id && docStatus(doc, posted, deleted) ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted), incompleteMark(data.blanks)) : null,
       stageEl,
       approvalEl,
       noActions ? null : h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),
+      noActions && !id ? null : fold,
       id ? docAsideHistory(name, id) : null);
     return editable(
       head, slot, notice,
@@ -8308,7 +8496,7 @@ function docAsideHistory(name, id) {
       ? last.map((e) => h("div", null, t("history." + e.action), h("span", { class: "muted" }, localTime(e.at) + " · " + (e.user || "—"))))
       : [h("span", { class: "muted" }, t("history.empty"))]));
   }, () => list.replaceChildren(h("span", { class: "muted" }, "—")));
-  return h("div", null, h("h4", null, t("history.title")), list,
+  return h("div", { class: "doc-aside-hist-box" }, h("h4", null, t("history.title")), list,
     h("button", { type: "button", class: "btn", style: "margin-top:6px", onclick: () => historyButton("document", name, id).click() }, t("doc.history_all")));
 }
 
@@ -8562,10 +8750,12 @@ function infoWriteForm(ir) {
     slot,
     formGrid([...(period ? [[t("common.date"), period.el]] : []), ...inputs.map(([f, i]) => [lbl(f), i.el])]),
     h("div", { class: "form-actions" }, submit));
+  markRequired(inputs);
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [submit], async () => {
-      const body = Object.fromEntries(sendable(inputs).map(([f, i]) => [f.name, i.get()]));
+      const missing = [], body = collect(sendable(inputs), missing, inputs);
+      needFilled(missing);
       if (period) body.period = period.get();
       await api("POST", `/api/v1/info-registers/${enc(ir.name)}`, body);
       toast(t("common.written"));
@@ -9792,6 +9982,35 @@ function actionsWidget(w) {
   return h("section", { class: "card dash-widget dash-actions" }, w.title ? h("h2", null, w.title) : null, h("div", { class: "actions-bar" }, btns));
 }
 
+// setupWidget - `view: setup` (O175): boş bazada nima qiliş kerakligi, tartib bilan. Qadam bajarilgani yozuv borligidan bilinadi;
+// hammasi bajarilsa yoki administrator yaşirsa vidjet çizilmaydi.
+async function setupWidget(w, d) {
+  const me = state.meta.me || {};
+  if (!me.admin) return null;
+  const key = `/api/v1/settings/user/ui/setup.${enc(d.name)}`;
+  const first = async (path) => (await api("GET", path)).length > 0;
+  const steps = (await Promise.all((w.actions || []).map(async (a) => {
+    const own = lbl({ name: a.name || "", synonyms: a.synonyms });
+    if (a.kind === "users") return { text: own || t("nav.users"), href: "#/users", done: !!me.auth_enabled };
+    const [group, href] = ACTION_ROUTES[a.kind] || [];
+    const obj = group && (state.meta[group] || []).find((x) => x.name === a.name);
+    if (!obj) return null;
+    const path = { document: `documents/${enc(a.name)}?posted=true&limit=1`, catalog: `catalogs/${enc(a.name)}?limit=1`, info_register: `info-registers/${enc(a.name)}?limit=1` }[a.kind];
+    return { text: own !== a.name ? own : lbl(obj), href: href(a.name), done: await first("/api/v1/" + path) };
+  }))).filter(Boolean);
+  const done = steps.filter((s) => s.done).length;
+  if (done === steps.length || ((await api("GET", key)) || {}).hidden) return null;
+  const next = steps.find((s) => !s.done);
+  const box = h("section", { class: "card dash-widget dash-actions dash-setup" },
+    h("div", { class: "card-head" }, h("h2", null, w.title || t("setup.title"), " ", h("span", { class: "muted small" }, t("setup.progress", { done, all: steps.length }))),
+      h("button", { type: "button", class: "btn small", onclick: async () => {
+        try { await api("PUT", key, { hidden: true }); box.remove(); } catch (err) { toast(err, "err"); }
+      } }, t("setup.hide"))),
+    h("ol", null, steps.map((s) => h("li", { class: s.done ? "done" : s === next ? "next" : "" },
+      s.done ? h("span", null, h("span", { role: "img", "aria-label": t("setup.done") }, "✓"), " ", s.text) : h("a", { href: s.href }, s.text)))));
+  return box;
+}
+
 // ---------------------------------------------------------------------------
 // Analiz ekranlari (0.30): dashbord davri, KPI plitkasi, trend grafigi, drill, ko'p qatorli diagramma.
 // Qiymatlar serverdan aniq decimal matn; parseFloat FAQAT geometriya uçun (pul hisobi emas).
@@ -10258,6 +10477,7 @@ function treemapChart(rows, aria, onPick) {
 
 async function dashboardWidget(w, i, d, range, ctx = {}) {
   if (w.view === "actions") return actionsWidget(w);
+  if (w.view === "setup") return setupWidget(w, d);
   if (w.view === "bichart") return biChartWidget(w, range, ctx);
   const rep = w.report ? state.meta.reports.find((r) => r.name === w.report) : null;
   const dset = w.dataset ? (state.meta.datasets || []).find((x) => x.name === w.dataset) : null;
@@ -10310,7 +10530,7 @@ async function dashboardWidget(w, i, d, range, ctx = {}) {
 async function dashboardView(name, kicker, dobj) {
   const d = dobj || metaOf("dashboards", name);
   // Ruxsat etilmagan hisobot vidjetlari ko'rsatilmaydi (2026-12-01, rollar).
-  const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" ||
+  const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" || w.view === "setup" ||
     (w.view === "bichart" ? !!w.chart && (d.source === "db" || (state.meta.bi_charts || []).some((x) => x.name === w.chart.name)) : w.dataset ? (state.meta.datasets || []).some((x) => x.name === w.dataset) : state.meta.reports.some((r) => r.name === w.report)));
   // Dashbord davri (0.30): tanlov dashbord nomi böyiça eslab qolinadi (sahifa xotirasida).
   if (!state.dashPeriod) state.dashPeriod = new Map();
@@ -10343,7 +10563,7 @@ async function dashboardView(name, kicker, dobj) {
     { params: dashFilterParams(sel, i), onCross: (dim, key, label) => onCross(dim, key, label, i) })
     .catch((err) => h("section", { class: "card" }, errorBox(err)))
     .then((el) => {
-      if (layout && w.layout) el.style.cssText += `grid-column: ${w.layout.x + 1} / span ${w.layout.w}; grid-row: ${w.layout.y + 1} / span ${w.layout.h};`;
+      if (el && layout && w.layout) el.style.cssText += `grid-column: ${w.layout.x + 1} / span ${w.layout.w}; grid-row: ${w.layout.y + 1} / span ${w.layout.h};`;
       return el;
     })));
   // Avtomatik yangilash (2026-12-01, `refresh:` soniya): shu sahifa ochiq va oyna ko'rinib turganda.
@@ -10428,7 +10648,7 @@ function sheetView(sheet) {
 // sahifa skriptsiz iframe ichida (sandbox: skript, forma, navigasiya yo'q; allow-same-origin - balandlikni
 // o'lçash va chop etish uchun).
 async function fetchHTMLText(url) {
-  const headers = {};
+  const headers = { "Accept-Language": i18n.lang };
   const token = localStorage.getItem("irmoq_token");
   if (token) headers["Authorization"] = "Bearer " + token;
   const resp = await fetch(url, { headers });
@@ -10984,6 +11204,250 @@ async function telegramView() {
     ...cards,
     (st.bots || []).length ? await broadcastsCard(st.bots) : null,
     (st.bots || []).some((b) => b.link === "users") ? myTelegramCard() : null);
+}
+
+// "Telefon roboti" (O148, admin): operator va SI ulanişi, çeklovlar, mikrofon bilan sinov. Parol va kalit serverdan
+// qaytmaydi, böş qoldirilsa saqlangani qoladi.
+const PHONE_WORDS = { sip: "SIP", gem: "Gemini", site: "aistudio.google.com", https: "HTTPS", br: "Edge, Chrome", svc: "<Dastur>.exe service install", ex: "sip.operator.uz" };
+const PHONE_LIMITS = [["call_minutes", 60], ["day_minutes", 1440], ["number_minutes", 1440], ["number_calls", 1000], ["hidden_minutes", 1440], ["keep_days", 3650]];
+const PHONE_PRICES = ["audio_in", "audio_out", "text_in", "text_out"];
+const phoneTime = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+const pt = (key, params) => t("phone." + key, { ...PHONE_WORDS, ...params });
+
+// phoneState - liniya belgisi va u işlamasa sababi.
+function phoneState(l) {
+  const code = l.enabled ? l.state : "off";
+  const kind = code === "ok" ? "on" : code === "connecting" || code === "off" ? code : "fault";
+  const badges = [h("span", { class: "badge " + ({ on: "ok", connecting: "warn", fault: "danger" }[kind] || ""), "data-phone-state": code }, pt(kind)),
+    l.talking ? h("span", { class: "badge warn" }, pt("talking")) : null].filter(Boolean);
+  const notes = [
+    kind === "fault" ? h("div", { class: "alert err" }, pt("st_" + code, { status: l.status })) : null,
+    l.secrets_lost && code !== "other_key" ? h("div", { class: "alert warn" }, pt("lost")) : null,
+    l.refused ? h("div", { class: "alert warn" }, pt("refused_call", { to: l.refused })) : null].filter(Boolean);
+  const u = l.usage;
+  const usage = pt("usage", { n: u.calls, time: phoneTime(u.seconds) }) + (u.cost && u.calls ? ", $" + fmtDec(u.cost) : "");
+  return { badges, notes, usage };
+}
+
+async function phoneView() {
+  const [st, roles, users] = await Promise.all([api("GET", "/api/v1/phone/lines"), api("GET", "/api/v1/roles"),
+    (state.meta.me || {}).auth_enabled ? api("GET", "/api/v1/users") : []]);
+  const live = new Map(); // liniya -> holatni yangilaş
+  const cards = st.lines.map((l) => {
+    const text = (v, props) => h("input", { type: "text", value: v || "", autocomplete: "off", ...props });
+    const f = {
+      enabled: h("input", { type: "checkbox", checked: !!l.enabled, name: "phone-enabled" }),
+      host: text(l.host, { placeholder: PHONE_WORDS.ex, name: "phone-host" }),
+      user: text(l.user, { placeholder: "712000000", name: "phone-user" }),
+      password: h("input", { type: "password", autocomplete: "new-password", name: "phone-password", placeholder: l.password_set ? t("ai.key_saved") : "" }),
+      own: text((l.own || []).join(", "), { placeholder: "+998712000000", name: "phone-own" }),
+      key: h("input", { type: "password", autocomplete: "new-password", name: "phone-key", placeholder: l.key_set ? t("ai.key_saved") : "AIza..." }),
+      model: text(l.model, { placeholder: st.default_model, name: "phone-model" }),
+      voice: text(l.voice, { placeholder: st.default_voice, name: "phone-voice" }),
+      notify: h("select", { name: "phone-notify" }, h("option", { value: "" }, pt("notify_admin")),
+        ...roles.filter((r) => !r.builtin).map((r) => h("option", { value: "role:" + r.name }, lbl(r))),
+        ...users.map((u) => h("option", { value: u.name }, u.name))),
+    };
+    if (l.notify_to && ![...f.notify.options].some((o) => o.value === l.notify_to)) f.notify.append(h("option", { value: l.notify_to }, l.notify_to));
+    f.notify.value = l.notify_to || "";
+    const limits = Object.fromEntries(PHONE_LIMITS.map(([k, top]) => [k, h("input", { type: "number", min: "1", max: String(top), step: "1", value: l.limits[k], name: "phone-" + k })]));
+    const cost = text(l.limits.day_cost, { name: "phone-day_cost", inputmode: "decimal" });
+    const prices = Object.fromEntries(PHONE_PRICES.map((k) => [k, text(l.prices[k], { placeholder: l.schema_prices[k] || "", name: "phone-price-" + k, inputmode: "decimal" })]));
+    const hint = (...x) => h("p", { class: "muted small" }, ...x);
+    const badge = h("div", { class: "inline" });
+    const notes = h("div");
+    const usage = h("p", { class: "muted small" });
+    const show = (x) => { const s = phoneState(x); badge.replaceChildren(...s.badges); notes.replaceChildren(...s.notes); usage.textContent = [x.languages.join(", "), s.usage].filter(Boolean).join(" · "); };
+    show(l);
+    live.set(l.name, show);
+    const slot = h("div");
+    const out = h("div");
+    const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+    const check = h("button", { type: "button", class: "btn" }, pt("check"));
+    const store = async () => {
+      const body = { enabled: f.enabled.checked, host: f.host.value, user: f.user.value, own: f.own.value.split(/[,;]/), model: f.model.value, voice: f.voice.value, notify_to: f.notify.value,
+        limits: { ...Object.fromEntries(PHONE_LIMITS.map(([k]) => [k, Math.trunc(Number(limits[k].value)) || 0])), day_cost: cost.value.trim().replace(",", ".") },
+        prices: Object.fromEntries(PHONE_PRICES.map((k) => [k, prices[k].value.trim().replace(",", ".")])) };
+      for (const k of ["password", "key"]) if (f[k].value.trim()) body[k] = f[k].value.trim();
+      const path = `/api/v1/phone/lines/${enc(l.name)}`;
+      let r;
+      try {
+        r = await api("PUT", path, body);
+      } catch (err) {
+        if (err.phone !== "place" || !confirm(pt("place_q"))) throw err;
+        r = await api("PUT", path, { ...body, confirm_place: true });
+      }
+      for (const k of ["password", "key"]) { f[k].value = ""; if (r[k + "_set"]) f[k].placeholder = t("ai.key_saved"); }
+      show(r);
+    };
+    save.addEventListener("click", () => act(slot, [save, check], async () => { await store(); toast(t("common.saved")); }));
+    check.addEventListener("click", () => act(slot, [save, check], async () => {
+      out.replaceChildren(h("p", { class: "muted" }, t("common.loading")));
+      try {
+        await store();
+        const r = await api("POST", `/api/v1/phone/lines/${enc(l.name)}/test`);
+        if (r.ok) { out.replaceChildren(h("div", { class: "alert ok" }, pt("check_ok"))); return; }
+        const err = new Error(pt("ai_" + r.kind));
+        err.tech = [r.error];
+        throw err;
+      } catch (err) { out.replaceChildren(); throw err; }
+    }));
+    return h("section", { class: "card", "data-phone-line": l.name },
+      h("div", { class: "card-head" }, h("h2", null, lbl(l)), badge),
+      usage, notes, slot,
+      formGrid([
+        [pt("enabled"), h("div", null, f.enabled)], [pt("host"), f.host], [pt("user"), f.user], [pt("password"), f.password],
+        [pt("key"), h("div", null, f.key, hint(pt("secret_hint")))]]),
+      h("details", { class: "phone-more", open: !!(l.limits.day_cost || l.notify_to) || undefined }, h("summary", null, pt("more")),
+        formGrid([
+          [pt("own"), h("div", null, f.own, hint(pt("own_hint")))],
+          [pt("notify_to"), f.notify], [pt("model"), f.model], [pt("voice"), f.voice],
+          ...PHONE_LIMITS.slice(0, 5).map(([k]) => [pt("l_" + k), limits[k]]),
+          [pt("l_day_cost"), h("div", null, cost, hint(pt("limits_hint")))],
+          [pt("l_keep_days"), limits.keep_days]]),
+        h("h3", null, pt("prices")),
+        formGrid(PHONE_PRICES.map((k) => [pt("p_" + k), prices[k]])), hint(pt("prices_hint"))),
+      h("div", { class: "form-actions" }, save, check), out,
+      phoneTalkBox(l));
+  });
+  const root = h("div", null,
+    pageHead(t("nav.phone"), t("const.kicker"), sysLink("phone-calls", "nav.phone_calls")),
+    h("div", { class: "alert info" }, pt("intro")),
+    h("details", { class: "card tg-howto", open: st.lines.some((l) => !l.key_set) || undefined },
+      h("summary", null, h("b", null, pt("howto_title"))), h("ol", null, ...pt("howto").split(" | ").map((x) => h("li", null, x)))),
+    ...cards);
+  // Holat özi yangilanadi: operatorga ulaniş bir neça soniya oladi.
+  const timer = setInterval(async () => {
+    if (!root.isConnected) { clearInterval(timer); return; }
+    try { for (const l of (await api("GET", "/api/v1/phone/lines", undefined, {})).lines) live.get(l.name)?.(l); } catch { /* keyingi safar */ }
+  }, 4000);
+  return root;
+}
+
+// phoneTalkBox - robot bilan mikrofon orqali gaplaşiş (WebSocket, api/phone_mic.go): ikkilik kadr - ovoz, matn - holat.
+function phoneTalkBox(line) {
+  const phone = h("input", { type: "text", placeholder: "+998901234567", name: "phone-talk-number", autocomplete: "off" });
+  const btn = h("button", { type: "button", class: "btn", name: "phone-talk" }, pt("talk_start"));
+  const say = h("p", { class: "muted", role: "status" });
+  let stop = null;
+  const start = async () => {
+    let mic, audio, ws;
+    const end = (text) => {
+      if (stop !== end) return;
+      stop = null;
+      window.removeEventListener("hashchange", leave);
+      clearInterval(gone);
+      if (mic) mic.getTracks().forEach((x) => x.stop());
+      if (audio) audio.close();
+      if (ws) ws.close();
+      btn.textContent = pt("talk_start");
+      say.textContent = text;
+    };
+    const leave = () => end("");
+    // Sahifa manzil özgarmasdan ham qayta çiziladi (til, körinişni saqlaş): tugmasi yöq mikrofon yoqiq qolmasin.
+    const gone = setInterval(() => { if (!btn.isConnected) end(""); }, 500);
+    stop = end;
+    window.addEventListener("hashchange", leave);
+    btn.textContent = pt("talk_stop");
+    say.textContent = pt("talk_wait");
+    if (!navigator.mediaDevices || !window.AudioWorkletNode) { end(pt("mic_insecure")); return; }
+    try {
+      audio = new AudioContext({ sampleRate: 8000 });
+      const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      mic = got;
+      if (stop === end) await audio.audioWorklet.addModule("/ui/phone_mic.js");
+      if (stop !== end) { got.getTracks().forEach((x) => x.stop()); return; }
+      const node = new AudioWorkletNode(audio, "irmoq-phone", { outputChannelCount: [1], channelCount: 1, channelCountMode: "explicit" });
+      audio.createMediaStreamSource(mic).connect(node);
+      node.connect(audio.destination);
+      ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/v1/phone/lines/${enc(line.name)}/talk?phone=${enc(phone.value)}`);
+      ws.binaryType = "arraybuffer";
+      node.port.onmessage = (e) => { if (ws.readyState === 1) ws.send(e.data); };
+      ws.onmessage = (e) => {
+        if (typeof e.data !== "string") node.port.postMessage(e.data, [e.data]);
+        else if (e.data === "ok") say.textContent = pt("talk_on");
+        else end(pt("talk_end", { why: pt("end_" + e.data.slice(4)) }));
+      };
+      ws.onclose = () => end(pt("talk_lost"));
+    } catch (err) {
+      end(pt(err.name === "NotAllowedError" ? "mic_denied" : err.name === "NotFoundError" ? "mic_none" : "mic_failed"));
+    }
+  };
+  btn.addEventListener("click", () => { if (stop) stop(pt("talk_done")); else start(); });
+  return h("details", { class: "phone-more" }, h("summary", null, pt("talk")),
+    h("p", { class: "muted small" }, pt("talk_hint")),
+    h("div", { class: "inline" }, h("label", null, pt("talk_phone"), " ", phone), btn), say);
+}
+
+// "Qönğiroqlar jurnali" (O148, system: [phone_calls]): qator bosilsa suhbat matni oçiladi.
+async function phoneCallsView() {
+  const lines = state.meta.phone_lines || [];
+  const lineName = (n) => { const l = lines.find((x) => x.name.toLowerCase() === n.toLowerCase()); return l ? lbl(l) : n; };
+  const line = h("select", { name: "calls-line" }, h("option", { value: "" }, pt("all_lines")), ...lines.map((l) => h("option", { value: l.name }, lbl(l))));
+  const phone = h("input", { type: "text", placeholder: pt("find"), name: "calls-phone" });
+  const from = h("input", { type: "date" }), to = h("input", { type: "date" });
+  const slot = h("div"), box = h("div"), more = h("button", { type: "button", class: "btn" }, pt("more_calls"));
+  const cols = ["time", "phone", lines.length > 1 ? "line" : "", "seconds", "result", "orders", "cost"].filter(Boolean);
+  let body = null, count = 0, turn = 0;
+  const row = (c) => {
+    const missed = !c.seconds;
+    const cells = {
+      time: h("td", null, localTime(c.started_at)),
+      phone: h("td", null, c.phone ? "+" + c.phone : h("span", { class: "muted" }, pt("hidden")), c.test ? [" ", h("span", { class: "badge" }, pt("test"))] : null),
+      line: h("td", null, lineName(c.line)),
+      seconds: h("td", { class: "num" }, missed ? "" : phoneTime(c.seconds)),
+      result: h("td", null, h("span", { class: missed ? "badge danger" : "" }, pt("end_" + c.end_reason))),
+      orders: h("td", { class: "num" }, c.orders ? String(c.orders) : ""),
+      cost: h("td", { class: "num" }, c.cost ? "$" + fmtDec(c.cost) : ""),
+    };
+    const tr = h("tr", { class: "clickable", tabindex: "0", "data-call": c.id }, ...cols.map((k) => cells[k]));
+    const toggle = () => act(slot, [], async () => {
+      if (tr.nextSibling && tr.nextSibling.classList.contains("phone-detail")) { tr.nextSibling.remove(); return; }
+      const d = await api("GET", `/api/v1/phone/calls/${enc(c.id)}`);
+      if (tr.isConnected && !(tr.nextSibling && tr.nextSibling.classList.contains("phone-detail"))) tr.after(h("tr", { class: "phone-detail" }, h("td", { colspan: String(cols.length) }, phoneCallDetail(d.detail))));
+    });
+    tr.addEventListener("click", toggle);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === tr) { e.preventDefault(); toggle(); } });
+    return tr;
+  };
+  const load = async (next) => {
+    const mine = ++turn;
+    const day = (el, plus) => { const d = new Date(el.value + "T00:00:00"); d.setDate(d.getDate() + plus); return enc(d.toISOString()); };
+    const q = [line.value && "line=" + enc(line.value), phone.value.trim() && "phone=" + enc(phone.value), from.value && "from=" + day(from, 0), to.value && "to=" + day(to, 1), "offset=" + (next ? count : 0)].filter(Boolean).join("&");
+    const r = await api("GET", "/api/v1/phone/calls?" + q);
+    if (mine !== turn) return; // filtr yana özgargan
+    if (!next) {
+      count = 0;
+      body = h("tbody");
+      box.replaceChildren(r.calls.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, h("tr", null, ...cols.map((k) => h("th", null, pt("col_" + k))))), body)) : h("p", { class: "muted" }, pt("calls_empty")));
+    }
+    body.append(...r.calls.map(row));
+    count += r.calls.length;
+    more.hidden = !r.more;
+  };
+  for (const el of [line, phone, from, to]) el.addEventListener("change", () => act(slot, [], () => load(false)));
+  more.addEventListener("click", () => act(slot, [more], () => load(true)));
+  await load(false);
+  return h("div", null,
+    pageHead(t("nav.phone_calls"), t("const.kicker"), (state.meta.me || {}).admin ? sysLink("phone", "nav.phone") : null),
+    h("div", { class: "alert info" }, pt("calls_intro")),
+    h("section", { class: "card" },
+      h("div", { class: "inline phone-filter" }, lines.length > 1 ? line : null, phone, h("span", { class: "period" }, from, " - ", to)),
+      slot, box, h("div", { class: "form-actions" }, more)));
+}
+
+// phoneCallDetail - bitta qönğiroq: suhbat, yozilgan hujjatlar; asbob javoblari va xatolar «Texnik tafsilot» ostida.
+function phoneCallDetail(d) {
+  if (!d) return h("p", { class: "muted" }, pt("no_text"));
+  const texts = d.texts || [];
+  const talk = texts.filter((x) => x.who === "customer" || x.who === "robot");
+  const tech = [d.model, d.error, ...texts.filter((x) => x.who === "tool" || x.who === "system").map((x) => phoneTime(x.at) + "  " + x.text),
+    ...(d.offers || []).map((o) => `${phoneTime(o.at)}  ${JSON.stringify(o.reply)}${o.answer ? " <- " + o.answer : ""}${o.saved ? " (+)" : ""}`)].filter(Boolean);
+  const docName = (n) => { const m = (state.meta.documents || []).find((x) => x.name === n); return m ? lbl(m) : n; };
+  return h("div", null,
+    (d.orders || []).length ? h("p", null, ...d.orders.map((o) => [h("a", { href: `#/document/${enc(o.document)}/${enc(o.id)}` }, docName(o.document) + " " + shortId(o.id)), " "])) : null,
+    talk.length ? h("div", { class: "phone-text" }, ...talk.map((x) => h("p", null, h("span", { class: "muted small" }, phoneTime(x.at)), " ", h("b", null, pt("who_" + x.who) + ":"), " ", x.text))) : h("p", { class: "muted" }, pt("no_text")),
+    tech.length ? h("details", { class: "err-tech" }, h("summary", null, pt("tech")), h("div", { class: "small" }, tech.join("\n"))) : null);
 }
 
 // datasetsView — "Наборы данных" (0.30 BI-1): manba, nusxa holati, yangilaş, Excel/CSV yuklaş.
@@ -11780,6 +12244,7 @@ function pickSubsystem(kind, name) {
   if (!(state.meta.subsystems || []).length) return;
   if (!kind) { state.sub = ""; return; }
   if (SETTINGS_ROUTES.has(kind)) { state.sub = SETTINGS_SUB; return; }
+  if (kind === "pos") kind = "document"; // kassir ekrani - şu hujjat bölimida (O178)
   if (!KIND_GROUP[kind]) return; // print, turnover ...
   const subs = visibleSubsystems();
   const has = (s) => s.dashboard === name && kind === "dashboard" || s.groups.some((g) => g.items.some((it) => it.kind === kind && it.name === name))
@@ -12001,6 +12466,9 @@ async function exchangeNodeErrors(n) {
 
 // Almashuv rejalari (2026-12-07): shu bazaning kodi va raqam prefiksi, tugunlar, sinxronlash, fayl orqali
 // yuborish va qabul qilish. Faqat administrator.
+// renumbered - tiklangan bazada raqami almaşgan hujjatlar (almaşuv natijasi), bir qatordan.
+const renumbered = (res) => (res.renumbered || []).map((x) => `${lbl(metaOf("documents", x.document) || { name: x.document })} ${t("exchange.renumbered", x)}`);
+
 async function exchangeView() {
   const data = await api("GET", "/api/v1/exchange");
   const parts = [pageHead(t("exchange.title"), t("exchange.subtitle"))];
@@ -12028,7 +12496,8 @@ async function exchangeView() {
         try {
           const res = await api("POST", nbase + "/import", JSON.parse(await file.files[0].text()));
           toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : "") + metText(res.met), res.post_errors.length || res.errors.length ? "err" : undefined);
-          if (res.post_errors.length || res.errors.length) window.alert([...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`).join("\n"));
+          const lines = [...[...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`), ...renumbered(res)];
+          if (lines.length) window.alert(lines.join("\n"));
         } catch (err) { toast(err, "err"); }
         reload();
       });
@@ -12036,7 +12505,8 @@ async function exchangeView() {
       return h("tr", null,
         h("td", null, h("b", null, n.code), n.center ? h("span", { class: "badge ok" }, t("exchange.center_badge")) : null, n.title ? h("div", { class: "muted" }, n.title) : null),
         h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
-        h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null),
+        h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null,
+          n.restored ? h("div", { class: "badge warn", title: t("exchange.restored_hint", { code: n.code }) }, t("exchange.restored")) : null),
         h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", errors.get(n)),
         h("td", null,
           n.url ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
@@ -12045,7 +12515,7 @@ async function exchangeView() {
               const res = await api("POST", nbase + "/sync", {});
               const cnt = (list) => list.reduce((a, r) => a + r.applied, 0);
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
-              const lines = perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`);
+              const lines = [...perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`), ...[...res.sent, ...res.received].flatMap(renumbered)];
               if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band yoki xabar qabul qilinmadi: özgarişlar navbatda
               if (res.receive_error) lines.splice(res.busy ? 1 : 0, 0, t("exchange.receive_failed", { error: (await explainError(res.receive_error)).text }));
               toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }) + metText(res.received.reduce((a, r) => a + (r.met || 0), 0)), lines.length ? "err" : undefined);
@@ -12116,7 +12586,7 @@ const SETTINGS_SUB = "__settings";
 const isAuthorSettings = (s) => String(s.name || "").toLowerCase() === "settings";
 // Shu bo'limga tegishli tizim sahifalari (chap menyuda "Настройки" belgilanadi).
 const SETTINGS_ROUTES = new Set(["settings", "allcatalogs", "features", "query", "constants", "stages", "approvals", "users", "lockdate", "ai", "onec",
-  "outbox", "telegram", "datasets", "bi", "http-endpoints", "mailboxes", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
+  "outbox", "telegram", "phone", "phone-calls", "datasets", "bi", "http-endpoints", "mailboxes", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
 
 const sysLink = (path, key) => h("a", { href: "#/" + path, "data-key": `${path}/undefined` }, t(key));
 
@@ -12162,6 +12632,8 @@ function settingsColumns() {
     me.admin && (m.onec_sources || []).length ? sysLink("onec", "nav.onec") : null,
     me.admin && (m.exchange_plans || []).length ? sysLink("exchange", "nav.exchange") : null,
     me.admin && (m.telegram_bots || []).length ? sysLink("telegram", "nav.telegram") : null,
+    me.admin && (m.phone_lines || []).length ? sysLink("phone", "nav.phone") : null,
+    me.phone_calls && (m.phone_lines || []).length ? sysLink("phone-calls", "nav.phone_calls") : null,
     me.admin && (m.outbox_endpoints || []).length ? sysLink("outbox", "nav.outbox") : null,
     me.admin && (m.http_endpoints || []).length ? sysLink("http-endpoints", "nav.http_endpoints") : null,
     me.admin && (m.mailboxes || []).length ? sysLink("mailboxes", "nav.mailboxes") : null,
@@ -12658,11 +13130,17 @@ function buildNav() {
   $tabs.hidden = false;
   sysWrap.hidden = false;
 
+  // Kassir ekrani (O178): `pos:` li hujjat turgan bölimda tepada. Sotuvçi kun böyi şu ekranda işlaydi.
+  const posLinks = (items) => {
+    const docs = (state.meta.documents || []).filter((d) => d.pos && d.can_write !== false && d.can_create !== false && items.some((it) => it.kind === "document" && it.name === d.name));
+    return docs.map((d) => h("a", { href: objHref("pos", d.name), "data-key": `pos/${d.name}`, class: "nav-important" }, icon("cash"),
+      h("span", null, docs.length > 1 ? `${t("pos.open_screen")}: ${lbl(d)}` : t("pos.open_screen"))));
+  };
   if (!(state.meta.subsystems || []).length) {
     // Tekis menyu (podsistemasiz sxemalar): obyekt guruhlari va oxirida o'rnatilgan "Настройки".
     document.body.classList.remove("with-subsystems");
     document.getElementById("sys-menu").replaceChildren(...systemLinks(), langMenuBlock());
-    const links = [];
+    const links = posLinks((state.meta.documents || []).map((d) => ({ kind: "document", name: d.name })));
     for (const [group, kind, title] of GROUPS) {
       if (!state.meta[group].length) continue;
       links.push(h("div", { class: "nav-group" }, t(title)));
@@ -12718,6 +13196,7 @@ function buildNav() {
     const block2 = flat ? flatBlock : block;
     const hidden = new Set(s.hide_create || []);
     const out = [];
+    out.push(...posLinks(s.groups.flatMap((g) => g.items)));
     if (s.dashboard) out.push(h("a", { href: objHref("dashboard", s.dashboard), "data-key": `dashboard/${s.dashboard}` }, icon("grid"), h("span", null, objLabel("dashboard", s.dashboard))));
     const imp = new Set((s.important || []).map((it) => `${it.kind}/${it.name}`));
     const role = (it) => (imp.has(`${it.kind}/${it.name}`) ? "main" : NAV_ROLE[it.kind] || "main");
@@ -13082,10 +13561,15 @@ function watchDirty(root) {
   }, 900);
 }
 function isDirty() {
+  if ([...document.querySelectorAll(".overlay")].some((o) => o.dirty && o.dirty())) return true; // tez yaratiş oynasi
   const g = dirtyGuard;
-  if (!g || g.snap === null || !document.body.contains(g.root)) return false;
+  if (!g || !document.body.contains(g.root)) return false;
+  if (g.snap === null) return g.typed.size > 0; // surat hali olinmagan
   return [...formSnapshot(g.root).values()].join("\u0001") !== [...g.snap.values()].join("\u0001");
 }
+// discardOk - amal formani bazadagi holatidan qayta oçadi (bekor qiliş, belgilaş) yoki undan çiqadi (asosida kiritiş): yozilgani
+// yöqolişi avval söraladi. Avval bu amallar savolsiz bajarilib, saqlanmagan miqdor jimgina eskisiga qaytardi (2027-01-02).
+const discardOk = () => !isDirty() || window.confirm(t("form.unsaved_action"));
 // rebaseDirty - skript özgartirgan va qöşgan maydonlar suratga hozirgi qiymati bilan kiradi (before - skriptdan oldingi holat),
 // foydalanuvçi özgartirgani esa saqlanmagan bölib qoladi. keepDirty - keyinroq qöyilgan bitta maydon.
 function rebaseDirty(g, before) {
@@ -13174,6 +13658,7 @@ function onHashChange() {
     location.hash = lastHash;
     return;
   }
+  for (const o of document.querySelectorAll(".overlay")) if (o.gone) o.gone();
   dirtyGuard = null;
   copySeq++;
   clearTimeout(live.refreshTimer); // oldingi sahifaning yangilanişi
@@ -13182,7 +13667,8 @@ function onHashChange() {
   render();
   if (state.repostStopped) showRepostNotice(); // navbatni bittalab ham tugatişadi: eslatma eskirib qolmasin
 }
-window.addEventListener("beforeunload", (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
+// Kassa savati boşqa sahifaga ötganda saqlanadi, oyna yopilganda esa yöqoladi.
+window.addEventListener("beforeunload", (e) => { if (isDirty() || $main.querySelector('.pos[data-cart="1"]')) { e.preventDefault(); e.returnValue = ""; } });
 // Klavishlar (2026-12-01): Ctrl+S — saqlash, Ctrl+Enter — saqlash va o'tkazish (formadagi tugmalar).
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -13210,7 +13696,8 @@ function loadPageTabs() {
   try {
     const all = JSON.parse(localStorage.getItem(PAGE_TABS_KEY) || "{}");
     const list = all && all[location.host];
-    return Array.isArray(list) ? list.filter((x) => x && typeof x.h === "string") : [];
+    if (!Array.isArray(list)) return [];
+    return list.filter((x) => x && typeof x.h === "string").map((x) => (x.g === i18n.lang ? x : { ...x, l: tabRelabel(x), g: i18n.lang }));
   } catch (_) { return []; }
 }
 function savePageTabs(list) {
@@ -13227,7 +13714,23 @@ function pageTabLabel(hash, view) {
   const ff = view && view.querySelector ? view.querySelector(".fixed-filter") : null; // qat'iy отбор - yorliqda ham
   if (txt && ff && ff.dataset.tab) txt += ": " + ff.dataset.tab;
   if (!txt) { try { txt = decodeURIComponent(hash.replace(/^#\/?/, "")); } catch (_) { txt = hash; } }
-  return txt.length > PAGE_TAB_LABEL_MAX ? txt.slice(0, PAGE_TAB_LABEL_MAX - 1) + "…" : txt;
+  return txt.slice(0, 200);
+}
+// tabRelabel (O197) - boşqa tilda saqlangan yorliq (x.g) joriy tilda: obyekt nomi almaşadi, raqam yoki element nomi qoladi.
+function tabRelabel(x) {
+  const parts = x.h.split("?")[0].split("/"), [, kind, name = "", id] = parts;
+  const grp = GROUPS.find(([, k]) => k === kind);
+  let obj;
+  try { obj = grp && name && (state.meta[grp[0]] || []).find((o) => o.name === decodeURIComponent(name)); } catch (_) { /* buzuq havola */ }
+  if (!obj) {
+    const sys = name ? null : searchMenuEntries().find((e) => e.href === x.h);
+    return sys ? sys.text : String(x.l || "");
+  }
+  const fresh = id === "new" ? { catalog: "catalog.new_item", document: "doc.new_title", task: "task.new" }[kind] : id && kind === "task" ? "task.edit" : null;
+  if (fresh) return t(fresh, { name: lbl(obj) });
+  if (id && kind === "catalog") return String(x.l || ""); // element nomi
+  const was = lblIn(obj, x.g), old = String(x.l || "");
+  return old.startsWith(was) ? lbl(obj) + old.slice(was.length) : old;
 }
 // rememberPageTab - joriy sahifani ro'yxatga qo'shadi/yangilaydi; ro'yxatni qaytaradi.
 function rememberPageTab(hash, label) {
@@ -13236,8 +13739,8 @@ function rememberPageTab(hash, label) {
   pendingTabClose = null;
   const now = Date.now();
   const cur = list.find((x) => x.h === hash);
-  if (cur) { cur.l = label; cur.u = now; }
-  else list.push({ h: hash, l: label, u: now });
+  if (cur) { cur.l = label; cur.u = now; cur.g = i18n.lang; }
+  else list.push({ h: hash, l: label, u: now, g: i18n.lang });
   while (list.length > PAGE_TABS_MAX) {
     let oldest = 0;
     for (let i = 1; i < list.length; i++) if (list[i].u < list[oldest].u) oldest = i;
@@ -13252,7 +13755,7 @@ function pageTabsBar(list, active) {
   const items = list.map((x) => {
     const on = x.h === active;
     return h("div", { class: "ptab" + (on ? " active" : ""), title: x.l },
-      h("a", { class: "ptab-link", href: x.h, "aria-current": on ? "page" : false }, x.l),
+      h("a", { class: "ptab-link", href: x.h, "aria-current": on ? "page" : false }, x.l.length > PAGE_TAB_LABEL_MAX ? x.l.slice(0, PAGE_TAB_LABEL_MAX - 1) + "…" : x.l),
       h("button", { class: "ptab-x", type: "button", title: t("tabs.close"), "aria-label": t("tabs.close"), onclick: (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -13497,6 +14000,20 @@ async function fixedFilterBar(fields, filter) {
     h("a", { class: "btn small", href: location.hash.split("?")[0] }, t("list.fixed_filter_clear")));
 }
 
+// pageLoading (O180) - sahifa 300 ms da tayyor bölmasa tepada ingiçka yuklaniş çizig'i: eski sahifa turganida bosiş ötgani
+// bilinadi, odam qayta bosmaydi. Jonli yangilaşda (hold) çiqmaydi.
+let loadTimer = 0;
+function pageLoading(on) {
+  clearTimeout(loadTimer);
+  const show = (v) => {
+    const bar = document.getElementById("load-bar");
+    bar.setAttribute("aria-label", t("common.loading"));
+    bar.hidden = !v;
+    $main.setAttribute("aria-busy", String(v));
+  };
+  if (on) loadTimer = setTimeout(show, 300, true); else show(false);
+}
+
 async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (jonli yangilaş: foydalanuvçi yozyapti)
   const seq = ++state.renderSeq, hash = location.hash;
   const [kind, name, id, extra] = routeParts();
@@ -13513,6 +14030,8 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
     state.openedForm = "";
     dropUserMessages("form-open");
   }
+  moveUserMessages(!!id && !!pendingTabClose);
+  if (!hold) pageLoading(true);
 
   let view;
   let failed = false;
@@ -13547,6 +14066,8 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
       case "http-endpoints": view = await httpEndpointsView(); break;
       case "mailboxes": view = await mailboxesView(); break;
       case "telegram": view = await telegramView(); break;
+      case "phone": view = await phoneView(); break;
+      case "phone-calls": view = await phoneCallsView(); break;
       case "datasets": view = await datasetsView(); break;
       case "formpreview": view = await formPreviewView(name, id); break;
       case "bi": view = name === "chart" ? await biChartEditor(id) : name === "dash" ? await biDashView(id) : name === "dash-edit" ? await biDashEditor(id) : await biCatalogView(); break;
@@ -13577,6 +14098,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
     view = h("div", null, pageHead(t("common.error"), ""), errorBox(err));
   }
   if (seq !== state.renderSeq) return; // foydalanuvchi boshqa sahifaga o'tib ulgurdi
+  pageLoading(false);
   if (hold && hold()) { liveScheduleRefresh(hash); return; }
   if (!failed) { // 0.31: buyruqlar paneli (konfiguratsiyadagi command_panel)
     const pv = kind === "formpreview";
@@ -13601,7 +14123,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
   syncRowBars(); // sahifa tayyorlanguniça qator amali tugagan bölişi mumkin
   if (!failed) attachHelp(kind, name); // B80: "?" - shu obyekt uchun yordam
   // Formalar (hujjat, ma'lumotnoma elementi, topshiriq) — saqlanmagan o'zgarishlarni kuzatish (2026-12-01).
-  if (id && (kind === "document" || kind === "catalog" || kind === "task")) watchDirty($main);
+  if (id && (kind === "document" || kind === "catalog" || kind === "task") || kind === "constants" && !failed) watchDirty($main);
   else dirtyGuard = null;
   editingForm(!failed && kind === "document" && view.editable ? { doc: name, id } : null);
 }
@@ -13918,6 +14440,11 @@ function liveDispatch(type, ev) {
     return;
   }
   if (type === "editing") { editingShow(ev); return; }
+  if (type === "backup") { // jadval böyiça zaxira tugadi: ogohlantiriş çiqadi yoki ketadi
+    if (state.meta) state.meta.backup_errors = ev.errors;
+    showBackupNotice();
+    return;
+  }
   if (type === "approval") {
     // Kelishuv: joriy qadam roliga so'rov, yuboruvchiga natija. Ochiq forma kartasi o'zi yangilanadi.
     window.dispatchEvent(new CustomEvent("irmoq-approval", { detail: ev }));
@@ -14005,7 +14532,19 @@ function liveStaleBanner() {
   $main.prepend(bar);
 }
 
+// takeSSO - SSO kirişidan qaytiş (`#sso`): tokenni server faqat kirişni boşlagan brauzerga beradi (api/oidc.go). Begona havolada
+// javob 401 - joriy kiriş özgarmaydi.
+async function takeSSO() {
+  if (location.hash !== "#sso") return;
+  history.replaceState(null, "", location.pathname + location.search + "#/");
+  try {
+    const r = await fetch("/api/v1/auth/oidc/session", { method: "POST" });
+    if (r.ok) localStorage.setItem("irmoq_token", (await r.json()).token);
+  } catch { /* kiriş sahifasi çiqadi */ }
+}
+
 async function init() {
+  await takeSSO();
   await initI18n();
   setupLanguageSelect();
   setupZoom();
@@ -14044,6 +14583,7 @@ async function init() {
   render();
   showLayerNotice();
   showIndexNotice();
+  showBackupNotice();
   showChartNotice();
   showNavNotice();
   showNamesNotice();
@@ -14079,6 +14619,16 @@ function showIndexNotice() {
   box.replaceChildren(h("span", null, t("index.problems", { n: list.length })));
   box.title = list.join("\n");
   box.hidden = false;
+}
+
+// Oxirgi zaxira nusxa olinmagan, tekşiruvdan ötmagan yoki S3 ga yuklanmagan (O144) - administratorga.
+function showBackupNotice() {
+  const box = document.getElementById("backup-notice");
+  const list = (state.meta && state.meta.backup_errors) || [];
+  if (!box) return;
+  box.replaceChildren(h("a", { href: "#/backups" }, t("backup.problems")));
+  box.title = list.join("\n");
+  box.hidden = !list.length;
 }
 
 // Sxemadagi balansdan taşqari belgilar bazaga yozilmagan: dastur bazadagi eski belgilar bilan işlayapti (2026-12-31).
@@ -14195,8 +14745,13 @@ async function posView(name) {
   const watched = new Set(doc.on_change || []);
   const ext = doc.post_external;
   const st = state.pos || (state.pos = new Map());
-  const keep = st.get(name) || {};
-  st.set(name, keep);
+  const cartKey = `irmoq_pos:${(state.meta.me || {}).name || ""}:${name}`;
+  const desk = st.get(cartKey) || {}; // owner - savatni saqlaydigan oxirgi körinişi, paying - ketayotgan tölov
+  st.set(cartKey, desk);
+  await desk.paying; // sahifadan çiqib qaytildi: çekning natijasini kutadi, aks holda savat ikkinçi marta sotilardi
+  const owner = desk.owner = {};
+  const cart = await posCart(cartKey, name);
+  const keep = cart.head || {};
 
   const constVals = headFs.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
   const headInputs = headFs.map((f) => {
@@ -14210,11 +14765,18 @@ async function posView(name) {
   const root = h("div", { class: "pos" });
   const at = location.hash;
   const onPage = () => root.isConnected && location.hash === at;
-  let rows = []; // [{vals: {maydon: xom qiymat}, label}]
+  let rows = cart.rows || []; // [{vals: {maydon: xom qiymat}, label}]
   let sel = -1;
   let total = "0";
-  let docId = null; // saqlangan, lekin hali ötkazilmagan çek (qayta uriniş uçun)
-  let sent = ""; // öşa çekning bazadagi mazmuni (content): savat keyin özgargan bölsa qayta saqlanadi
+  let docId = cart.docId || null; // saqlangan, lekin hali ötkazilmagan çek (qayta uriniş uçun)
+  let sent = cart.sent || ""; // öşa çekning bazadagi mazmuni (content): savat keyin özgargan bölsa qayta saqlanadi
+  // stored - savat va tepadagi maydonlar şu oynada saqlanadi: boşqa sahifaga ötib qaytilganda yoki sahifa yangilanganda turadi.
+  let draft = cart.draft || null; // javobi hali kelmagan yangi çek {key, body, text}: qayta urinişda aynan şu sörov takrorlanadi
+  const stored = () => {
+    if (desk.owner !== owner) return; // sahifaning yangi körinişi oçilgan
+    try { sessionStorage.setItem(cartKey, JSON.stringify({ head: keep, rows: rows.map(({ vals, label }) => ({ vals, label })), docId, sent, draft })); } catch { /* töla */ }
+    root.dataset.cart = rows.length ? "1" : "";
+  };
   let busy = false;
   const qScale = qtyF.scale || 0;
   const aScale = (totalF || amountF || qtyF).scale || 0;
@@ -14297,6 +14859,7 @@ async function posView(name) {
     });
     if (tbody.children.length !== rows.length || rows.some((r, i) => tbody.children[i] !== r.el.tr)) tbody.replaceChildren(...rows.map((r) => r.el.tr));
     payBtn.disabled = busy || !rows.length;
+    stored();
   }
 
   function setQty(r, v) {
@@ -14415,7 +14978,7 @@ async function posView(name) {
     markField((priceF && f.field === priceF.name && tr.querySelector(".pos-price")) || (f.field === qtyF.name && tr.querySelector(".pos-qty")) || tr.children[1]);
   }
   const reset = () => {
-    rows = []; sel = -1; total = "0"; docId = null; sent = "";
+    rows = []; sel = -1; total = "0"; docId = null; sent = ""; draft = null;
     search.value = "";
     drawRows(); drawTotal();
     search.focus();
@@ -14519,16 +15082,31 @@ async function posView(name) {
   // nomaʼlum çekka tegilmaydi: çek çiqqan bölişi mumkin, buni keyingi qadam aytadi.
   async function saveReceipt(payVals) {
     const body = content(payVals), text = JSON.stringify(body);
-    if (docId && text === sent) return;
     const url = `/api/v1/documents/${enc(name)}`;
-    if (docId && ext && (await api("GET", `${url}/${enc(docId)}/external`)).status === "pending") return;
+    if (!docId) {
+      draft = draft || { key: CLIENT_ID + "-" + Date.now().toString(36), text, body: { ...body, header: { ...body.header, date: fromLocalInput(nowLocalInput()) } } };
+      stored();
+      try {
+        docId = (await api("POST", url, draft.body, { user: true, key: draft.key })).id;
+        sent = draft.text;
+        draft = null;
+      } catch (err) {
+        if (!noAnswer(err)) draft = null; // rad etildi: çek yaratilmagan
+        throw err;
+      } finally {
+        stored();
+      }
+    }
+    if (text === sent) return;
+    if (ext && (await api("GET", `${url}/${enc(docId)}/external`)).status === "pending") return;
     body.header.date = fromLocalInput(nowLocalInput());
-    if (docId) await api("PUT", `${url}/${enc(docId)}`, body);
-    else docId = (await api("POST", url, body)).id;
+    await api("PUT", `${url}/${enc(docId)}`, body);
     sent = text;
+    stored();
   }
 
-  async function pay(payVals, change) {
+  const pay = (payVals, change) => (desk.paying = sell(payVals, change));
+  async function sell(payVals, change) {
     busy = true; drawRows();
     clearFieldMarks();
     let failed = null;
@@ -14540,6 +15118,7 @@ async function posView(name) {
       const id = docId;
       const changeMsg = /^0+(\.0+)?$/.test(change) ? "" : " " + t("pos.change", { sum: fmtDec(change) });
       reset();
+      if (!onPage()) toast(t("pos.done") + changeMsg);
       setStatus(t("pos.done") + changeMsg, "ok", h("a", { class: "btn small", href: `#/document/${enc(name)}/${enc(id)}` }, t("pos.open_doc")));
       if (pos.print) window.open(`${location.pathname}#/print/${enc(name)}/${enc(id)}/${enc(pos.print)}`, "_blank");
     } catch (err) {
@@ -14559,6 +15138,7 @@ async function posView(name) {
         actions.push(h("button", { type: "button", class: "btn small", onclick: again }, t("pos.retry")));
       }
       box.append(...actions);
+      if (!onPage()) toast(err, "err");
       setStatus(err, "err", box);
       failed = err;
     } finally {
@@ -14598,9 +15178,26 @@ async function posView(name) {
         h("div", { class: "pos-total-label" }, t("pos.total")), totalEl, payBtn, clearBtn,
         h("p", { class: "muted small pos-keys" }, t("pos.keys")))),
     status);
-  drawRows(); drawTotal();
+  drawTotal();
+  recompute();
   setTimeout(() => search.focus(), 0);
   return root;
+}
+
+// posCart - oldin yiğilgan savat (sessionStorage: faqat şu oyna, kalitida foydalanuvçi nomi). Uning saqlangan çeki orada hujjat
+// formasidan ötkazilgan bölsa savat sotilgan, öçirişga belgilangan bölsa çek yangidan yaratiladi.
+async function posCart(key, doc) {
+  let c = {};
+  try { c = JSON.parse(sessionStorage.getItem(key) || "{}") || {}; } catch { /* buzilgan yozuv */ }
+  if (!c.docId) return c;
+  try {
+    const d = (await api("GET", `/api/v1/documents/${enc(doc)}/${enc(c.docId)}`)).header;
+    if (d.posted) return { head: c.head };
+    if (!d.deleted) return c;
+  } catch (err) {
+    if (err.status !== 404) return c;
+  }
+  return { ...c, docId: null, sent: "" };
 }
 
 // Faollik signali (2026-12-12): brauzerda oçilgan dastur (WebView2 yöq) ham oyna yopilgaç tugaşi uçun server

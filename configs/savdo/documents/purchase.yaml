@@ -190,6 +190,9 @@ numbering:
   prefix: "KIR-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [supplier, date]}
+  - {fields: [rows.item]}   # oxirgi kirim narxi (modules/pricing.tengo)
 post_registers: [Stock, Batches, Settlements, OrdersToReceive, VatTurnover, CurrencySettlements]
 script_inline: |
   org := import("org").of(header.org, constants, reject)
@@ -205,7 +208,7 @@ script_inline: |
   ci := cur.info(query, decimal, header.currency, header.rate, period)
   if !is_undefined(ci.err) { reject(ci.err) }
   if ci.foreign && !is_undefined(header.supplier_order) && header.supplier_order != "" {
-      reject("Valyutadagi kirimni buyurtmaga bog'lab bo'lmaydi: buyurtma so'mda yuritiladi")
+      reject(import("msg").order_currency())
   }
   total := decimal("0")
   total_cur := decimal("0")
@@ -214,10 +217,10 @@ script_inline: |
   for i, row in rows {
       qty := base[i]
       amount := (decimal(row.quantity) * decimal(row.price)).round(2)
-      if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
+      if decimal(row.amount) != amount { reject(import("msg").line_amount(row.amount, amount)) }
       vat := decimal("0")
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
-      if vat < decimal("0") || vat > amount { reject("QQS summasi noto'g'ri: " + string(vat)) }
+      if vat < decimal("0") || vat > amount { reject(import("msg").vat_wrong(vat)) }
       total_cur = total_cur + amount
       amount = cur.uzs(ci, amount)
       vat = cur.uzs(ci, vat)

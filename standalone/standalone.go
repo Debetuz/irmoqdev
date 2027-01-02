@@ -8,9 +8,10 @@
 //
 // Ishga tushganda: sxemani yuklaydi -> SQLite faylini ochadi (fayl yangi
 // bo'lsa: DDL + Hisoblar rejasi seed + sxema versiyasi yoziladi; mavjud
-// bo'lsa: sxema versiyasi solishtiriladi) -> HTTP/JSON API'ni (api paketi)
-// tinglaydi. Standart manzil — 127.0.0.1:8080: API'da autentifikatsiya yo'q
-// (api/doc.go), shuning uchun tashqi tarmoqqa ataylab ochilmaydi.
+// bo'lsa: sxema versiyasi solishtiriladi va farq migratsiya qilinadi) ->
+// HTTP/JSON API'ni (api paketi) tinglaydi. Standart manzil - 127.0.0.1:8080:
+// birinçi administrator yaratilmaguniça API oçiq (api/doc.go), şuning uçun
+// taşqi tarmoqqa ataylab oçilmaydi.
 package standalone
 
 import (
@@ -24,6 +25,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -35,6 +37,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/autobackup"
 	"github.com/Debetuz/irmoqdev/internal/appmigrate"
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 	"github.com/Debetuz/irmoqdev/internal/winsvc"
 
@@ -110,6 +113,8 @@ type Options struct {
 	// Lang — interfeysning standart tili (ru | uz-Latn | uz-Cyrl | en yoki
 	// sxemadagi `i18n/<til>.json` paketi); bo'sh bo'lsa ru.
 	Lang string
+	// TrustedProxies - `-trusted-proxy` (api.Server.TrustedProxies).
+	TrustedProxies []netip.Prefix
 	// AllowDestructive - sxemada yo'q ustunlarni ma'lumoti bilan O'CHIRISHga va ustun turini o'zgartirishga ruxsat
 	// (-allow-destructive). Standart - yo'q: bunday sxema o'zgarishi rad etiladi.
 	AllowDestructive bool
@@ -151,6 +156,9 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	}
 	if opts.DBPath == "" {
 		return fmt.Errorf("standalone: ma'lumotlar fayli (DBPath) ko'rsatilmagan")
+	}
+	if err := secfile.Check(autobackup.AuthFile(opts.DBPath)); err != nil {
+		return err
 	}
 
 	reg, err := metadata.LoadFS(schema, ".")
@@ -232,11 +240,12 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		opts.UIProbe(apiSrv.UIOpened)
 	}
 	apiSrv.DefaultLang = opts.Lang
+	apiSrv.TrustedProxies = opts.TrustedProxies
 	apiSrv.PackFS = schema
 	apiSrv.Backend = "sqlite"
 	apiSrv.DBPath = opts.DBPath
 	// Foydalanuvchilar va rollar biriktirilishi baza fayli yonida (2026-10-01, RBAC). Fayl yo'q bo'lsa — ochiq rejim.
-	apiSrv.AuthPath = authFilePath(opts.DBPath)
+	apiSrv.AuthPath = autobackup.AuthFile(opts.DBPath)
 	// Konfigurator bazadagi qatlamga yozadi (B64); "▶" dan keyin bazadagi sxema versiyasi yangilanadi.
 	apiSrv.SetIndexProblems(indexProblems)
 	apiSrv.SetChartProblems(chartProblems)
@@ -275,7 +284,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	}
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup; foydalanuvchilar fayli ham nusxalanadi.
 	if reg.App != nil && reg.App.Backup != nil {
-		apiSrv.Backups = autobackup.ForSQLite(opts.DBPath, reg.App.Backup, backupAuth)
+		apiSrv.Backups = autobackup.ForSQLite(opts.DBPath, reg.App.Backup, apiSrv.AuthFile)
 		apiSrv.WireBackupChecks() // B77: har nusxa tiklab tekshiriladi, sozlangan bo'lsa S3 ga yuklanadi
 		apiSrv.Backups.Start(ctx, time.Minute)
 		logf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, apiSrv.Backups.Dir, reg.App.Backup.KeepLast)
@@ -294,6 +303,11 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	if n := len(reg.TelegramBots()); n > 0 {
 		apiSrv.StartTelegram(ctx)
 		logf("telegram: %d ta bot", n)
+	}
+	// Telefon roboti (O148).
+	if n := len(reg.PhoneLines()); n > 0 {
+		apiSrv.StartPhone(ctx)
+		logf("telefon: %d ta liniya", n)
 	}
 	if opts.Update != nil {
 		apiSrv.Update = opts.Update(reg, ln.Addr().String())
@@ -776,7 +790,8 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	addr := flags.String("addr", DefaultAddr, "HTTP API manzili (standart — faqat shu kompyuter)")
 	db := flags.String("db", defaultDBPath(), "SQLite ma'lumotlar fayli (yo'q bo'lsa yaratiladi)")
 	lang := flags.String("lang", os.Getenv("IRMOQ_LANG"), "Interfeys tili: ru (standart) | uz-Latn | uz-Cyrl | en | sxemadagi til paketi")
-	transferTo := flags.String("transfer-to", "", "Barcha ma'lumotni BO'SH PostgreSQL bazasiga ko'chiradi (DSN) va to'xtaydi; ilovani to'xtatib ishlating")
+	trustedProxy := flags.String("trusted-proxy", os.Getenv("IRMOQ_TRUSTED_PROXY"), "Dastur oldidagi işonçli proksi yoki tunnel manzili, vergul bilan (masalan 127.0.0.1): kiriş çeklovi mijozning özi manzilini X-Forwarded-For dan oladi")
+	transferTo := flags.String("transfer-to", "", "Barcha ma'lumotni BO'SH PostgreSQL bazasiga ko'chiradi (DSN, @fayl yoki env:NOM) va to'xtaydi; ilovani to'xtatib ishlating")
 	showVersion := flags.Bool("version", false, "IRMOQ platforma versiyasini chiqarib, to'xtaydi")
 	allowDestructive := flags.Bool("allow-destructive", false, "Sxemadan olib tashlangan ustunlarni ma'lumoti bilan O'CHIRADI (avval zaxira oling: -backup)")
 	backupTo := flags.String("backup", "", "Zaxira nusxa: fayl yoki papka yo'li (papka bo'lsa nom vaqtdan hosil bo'ladi); bajarilgach to'xtaydi")
@@ -823,6 +838,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		}
 		return 0
 	}
+	trusted, err := api.ParseTrustedProxies(*trustedProxy)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+		return 2
+	}
 	updateHost := func(reg *metadata.SchemaRegistry, actual string) *selfupdate.Host {
 		exe, err := selfExe()
 		if err != nil {
@@ -853,7 +873,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 
 	if *backupTo != "" || *restoreFrom != "" {
-		if err := backupCommand(ctx, *db, *backupTo, *backupKeep, *restoreFrom); err != nil {
+		if err := autobackup.Command(ctx, *db, autobackup.AuthFile(*db), *backupTo, *backupKeep, *restoreFrom); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1
@@ -877,7 +897,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		return 0
 	}
 	if *transferTo != "" {
-		if err := transferData(ctx, schema, *db, *transferTo); err != nil {
+		dsn, err := secfile.Arg(*transferTo)
+		if err == nil {
+			err = transferData(ctx, schema, *db, dsn)
+		}
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1
@@ -885,7 +909,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		return 0
 	}
 	if headless || !nativeWindowSupported() {
-		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost}); err != nil {
+		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost}); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1
@@ -929,11 +953,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 	defer release()
 	_ = os.Remove(instanceAddrFile(*db)) // avvalgi nusxa majburan yopilgan bo'lsa eski manzil qolgan
-	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
+	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 	if readyAddr == "" {
 		err := <-runErrCh
 		if !addrFlagGiven && isAddrInUseErr(err) {
-			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
+			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 			if readyAddr == "" {
 				err = <-runErrCh
 			}
@@ -948,7 +972,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 				err = fmt.Errorf("eski faylni zaxiralab bo'lmadi: %w", berr)
 			} else {
 				fmt.Fprintf(os.Stderr, "eski baza zaxiralandi: %s\n", backup)
-				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
+				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, TrustedProxies: trusted, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 				if readyAddr == "" {
 					err = <-runErrCh
 				}
@@ -1046,75 +1070,6 @@ func transferData(ctx context.Context, schema fs.FS, dbPath, pgDSN string) error
 		reg = layered
 	}
 	return transfer.FromFile(ctx, reg, dbPath, pgDSN, log.Printf)
-}
-
-// backupCommand — `-backup` / `-restore` (storage/sqlite/backup.go).
-func backupCommand(ctx context.Context, dbPath, backupTo string, keep int, restoreFrom string) error {
-	if backupTo != "" && restoreFrom != "" {
-		return fmt.Errorf("-backup va -restore birga berilmaydi")
-	}
-	if restoreFrom != "" {
-		moved, err := sqlite.Restore(ctx, restoreFrom, dbPath, time.Now())
-		if err != nil {
-			return err
-		}
-		if moved != "" {
-			log.Printf("eski baza saqlandi: %s", moved)
-		}
-		if err := restoreAuth(restoreFrom, dbPath); err != nil {
-			return err
-		}
-		log.Printf("baza tiklandi: %s <- %s", dbPath, restoreFrom)
-		return nil
-	}
-	path, removed, err := sqlite.BackupAndRotate(ctx, dbPath, backupTo, keep, time.Now())
-	if err != nil {
-		return err
-	}
-	log.Printf("zaxira nusxa tayyor: %s", path)
-	if err := backupAuth(dbPath, path); err != nil {
-		return err
-	}
-	for _, r := range removed {
-		log.Printf("eski nusxa o'chirildi: %s", r)
-		_ = os.Remove(authFilePath(r)) // nusxa bilan birga uning foydalanuvchilar fayli ham
-	}
-	return nil
-}
-
-// authFilePath — baza fayli yonidagi foydalanuvchilar fayli (qarang api.Server.AuthPath).
-func authFilePath(dbPath string) string { return dbPath + ".auth.json" }
-
-// backupAuth — zaxira nusxa bilan birga foydalanuvchilar/rollar faylini ham saqlaydi (bo'lsa): usiz
-// boshqa kompyuterda tiklangan baza ochiq rejimda qolib, hamma kirib ketardi.
-func backupAuth(dbPath, backupPath string) error {
-	data, err := os.ReadFile(authFilePath(dbPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("foydalanuvchilar fayli o'qilmadi: %w", err)
-	}
-	return os.WriteFile(authFilePath(backupPath), data, 0o600)
-}
-
-// restoreAuth — zaxira yonida foydalanuvchilar fayli bo'lsa uni tiklaydi (joriysi .before-restore nomiga suriladi).
-func restoreAuth(backupPath, dbPath string) error {
-	data, err := os.ReadFile(authFilePath(backupPath))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("zaxiradagi foydalanuvchilar fayli o'qilmadi: %w", err)
-	}
-	dst := authFilePath(dbPath)
-	if _, err := os.Stat(dst); err == nil {
-		if err := os.Rename(dst, dst+".before-restore-"+time.Now().Format("20060102-150405")); err != nil {
-			return err
-		}
-	}
-	log.Printf("foydalanuvchilar fayli tiklandi: %s", dst)
-	return os.WriteFile(dst, data, 0o600)
 }
 
 // ErrSchemaIncompatible — baza fayli mos kelmaydigan (migratsiya qamrovidan tashqari) sxema

@@ -1,3 +1,6 @@
+> **TARIXIY HUJJAT, KÖRSATMA EMAS.** Kod yozilişidan oldingi muhokama; WebAssembly, Vue va float64 haqidagi takliflar amaldagi qarorlarga
+> zid. Hozirgi qarorlar: `CLAUDE.md` (muzlatilgan qarorlar), `AGENTS.md` (qoidalar), `docs/qarorlar_tarixi.md` (sabablari).
+
 # IRMOQ — Архитектуравий Қарорлар (Master Decision Log)
 
 > Бу ҳужжат — лойиҳа давомида қатъий келишилган, "музлатилган" қарорларни сақлайди. Янги муҳокама шу ерга қўшилиб борилади. Мақсад: битта ягона ҳақиқат манбаи, зиддиятсиз.

@@ -3,8 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"io"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -15,12 +14,14 @@ import (
 )
 
 // Obyekt tarixi (2026-12-01; 1C "История изменений"): hujjat va ma'lumotnoma elementi ustidagi muvaffaqiyatli
-// amallar `irmoq_events`ga yoziladi (kim, qachon, nima). Yozish xatosi asosiy amalni buzmaydi (logga).
+// amallar `irmoq_events`ga yoziladi (kim, qachon, nima). Hodisa obyektni özgartirgan tranzaksiyada yoziladi (2027-01-02,
+// storage.LogAction): yozilmasa amal ham bekor. Obyekt qatoriga tegmaydigan amallar (fayl, kelişuv, taşqi tizim) hodisasi
+// avvalgidek amaldan keyin (appendEventQuiet), xatosi faqat jurnalga.
 //
 //	GET /api/v1/history/{kind}/{name}/{id}   kind: catalog | document — obyektni o'qish ruxsati bilan, har hodisa esa
 //	öz paytidagi qator doirasi bilan (visibleEvents)
 
-// historyRecorder — status va (yaratishda id uchun) javob tanasini ushlaydi.
+// historyRecorder — javob kodini va (livePub: yaratishda id uchun) tanasini ushlaydi.
 type historyRecorder struct {
 	http.ResponseWriter
 	status int
@@ -44,80 +45,56 @@ func (h *historyRecorder) Write(b []byte) (int, error) {
 	return h.ResponseWriter.Write(b)
 }
 
-// replayed - saqlangan javob qaytdi (Idempotency-Key takrori): yangi amal bölmagan.
-func replayed(w http.ResponseWriter) bool { return w.Header().Get(idemReplayHeader) != "" }
+// trackEvent - qaytgan kontekst bilan bajarilgan amal ev ni öz tranzaksiyasida yozadi (storage.WithEvent). Hudud yozilgan
+// qatordan olinadi: amaldan keyin bazadan öqilsa, orada boşqa hududga ötgan yozuvning hodisasi begona hududga tuşardi (O15).
+func (s *Server) trackEvent(ctx context.Context, ev storage.ObjectEvent) (context.Context, *storage.TrackedEvent, error) {
+	if err := s.prepareEvents(ctx); err != nil {
+		return ctx, nil, err
+	}
+	group := eventGroup(ev.Kind)
+	object := s.canonicalName(group, ev.Object)
+	te := &storage.TrackedEvent{ObjectEvent: ev, ScopeOf: func(row map[string]any) map[string]any { return s.scopeOf(group, object, row) }}
+	return storage.WithEvent(ctx, te), te, nil
+}
 
-// logged — handler muvaffaqiyatli (2xx) tugasa tarixga yozadi. action: create | update | post | unpost | mark | state
-// (yoki state_off - marshrutdan tashqari o'tish, B71).
+// prepareEvents - tarix jadvali tranzaksiyadan oldin.
+func (s *Server) prepareEvents(ctx context.Context) error {
+	if p, ok := s.Store.(storage.EventPreparer); ok {
+		if err := p.EnsureEvents(ctx); err != nil {
+			return fmt.Errorf("obyekt tarixi: %w", err)
+		}
+	}
+	return nil
+}
+
+// eventInTx - hodisani obyektni özi yozayotgan kod tranzaksiyasida yozadi; prepareEvents oldinroq çaqirilgan.
+func eventInTx(ctx context.Context, tx storage.Tx, ev storage.ObjectEvent) error {
+	et, ok := tx.(storage.EventTx)
+	if !ok {
+		return nil
+	}
+	if err := et.AppendEvent(ctx, ev); err != nil {
+		return fmt.Errorf("obyekt tarixi yozilmadi: %w", err)
+	}
+	return nil
+}
+
+// logged — handler amali tarixga yoziladi va muvaffaqiyatli (2xx) tugasa jonli hodisa yuboriladi. action: create | update | post
+// | unpost | mark | state (yoki state_off - marshrutdan tashqari o'tish, B71). Obyekt özgarmagan bölsa hodisa yöq.
 func (s *Server) logged(kind, action string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		el, ok := s.Store.(storage.EventLog)
-		if !ok {
-			rec := &historyRecorder{ResponseWriter: w}
-			next(rec, r)
-			if rec.status >= 200 && rec.status <= 299 && r.PathValue("id") != "" && !replayed(w) {
-				s.publishLogged(r, kind, action, r.PathValue("id"))
-			}
+		ev := storage.ObjectEvent{Kind: kind, Object: r.PathValue("name"), ObjectID: r.PathValue("id"), Action: action, User: storage.AuditUser(r.Context())}
+		ctx, te, err := s.trackEvent(r.Context(), ev)
+		if err != nil {
+			writeError(w, err)
 			return
 		}
-		var reqBody []byte
-		if r.Body != nil && (action == "mark" || action == "state" || action == "post") {
-			reqBody, _ = io.ReadAll(io.LimitReader(r.Body, 1<<20))
-			r.Body = io.NopCloser(bytes.NewReader(reqBody))
-		}
-		ctx, row := withActedRow(r.Context())
 		r = r.WithContext(ctx)
 		rec := &historyRecorder{ResponseWriter: w}
 		next(rec, r)
-		if rec.status == 0 {
-			rec.status = http.StatusOK
+		if rec.status <= 299 && te.Logged != nil && w.Header().Get(idemReplayHeader) == "" { // takror: hodisa bekor bölgan tranzaksiyada qolgan
+			s.publishLogged(r, kind, te.Logged.Action, te.Logged.ObjectID)
 		}
-		if rec.status < 200 || rec.status > 299 || replayed(w) {
-			return
-		}
-		ev := storage.ObjectEvent{Kind: kind, Object: r.PathValue("name"), ObjectID: r.PathValue("id"), Action: action, User: storage.AuditUser(r.Context())}
-		if ev.ObjectID == "" { // yaratish: id javobda
-			var resp map[string]any
-			if json.Unmarshal(rec.body.Bytes(), &resp) == nil {
-				ev.ObjectID, _ = resp["id"].(string)
-			}
-		}
-		var req map[string]any
-		_ = json.Unmarshal(reqBody, &req)
-		switch action {
-		case "mark":
-			if d, _ := req["deleted"].(bool); !d {
-				ev.Action = "unmark"
-			}
-		case "state":
-			// B71: javobdan - qaysi bosqichdan qaysiga; o'zgarishsiz chaqiruv yozilmaydi, marshrutdan tashqari o'tish
-			// alohida amal (state_off) bo'lib qoladi ("qayerda qotib qoldi" hisobotida ko'rinadi).
-			var resp struct {
-				From     string `json:"from"`
-				State    string `json:"state"`
-				Changed  bool   `json:"changed"`
-				OffRoute bool   `json:"off_route"`
-			}
-			if json.Unmarshal(rec.body.Bytes(), &resp) == nil && resp.State != "" {
-				if !resp.Changed {
-					return
-				}
-				ev.Detail = resp.From + " → " + resp.State
-				if resp.OffRoute {
-					ev.Action = "state_off"
-				}
-			} else {
-				ev.Detail, _ = req["state"].(string)
-			}
-		case "post":
-			ev.Detail, _ = req["period"].(string)
-		}
-		if ev.ObjectID == "" {
-			return
-		}
-		s.publishLogged(r, kind, ev.Action, ev.ObjectID)
-		ev.Scope = s.scopeOf(eventGroup(kind), s.canonicalName(eventGroup(kind), ev.Object), row.fields)
-		s.appendEventQuiet(r.Context(), el, ev)
 	}
 }
 
@@ -177,26 +154,7 @@ func eventGroup(kind string) string {
 	return metadata.PermDocuments
 }
 
-// actedRow - amal tasdiqlagan yozuv maydonlari, özgartirişdan keyingi holati (O15). Hodisaning hududi şundan olinadi:
-// amal tugagandan keyin bazadan öqilsa, orada boşqa hududga ötgan yozuvning hodisasi begona hududga yozilardi.
-type actedRow struct{ fields map[string]any }
-
-type actedRowKey struct{}
-
-func withActedRow(ctx context.Context) (context.Context, *actedRow) {
-	row := &actedRow{}
-	return context.WithValue(ctx, actedRowKey{}, row), row
-}
-
-// noteActedRow - oxirgi çaqiruv qoladi: tekşiruvdagi yozuvdan keyin yozilgan holati beriladi.
-func noteActedRow(ctx context.Context, fields map[string]any) {
-	if row, ok := ctx.Value(actedRowKey{}).(*actedRow); ok {
-		row.fields = fields
-	}
-}
-
-// appendEventQuiet - hodisani tarixga yozadi; xatosi asosiy amalni buzmaydi. Scope'ni amalning özi beradi (actedRow yoki
-// scopeOf); berilmagan bölsa joriy yozuvdan olinadi.
+// appendEventQuiet - hodisani tarixga yozadi; xatosi asosiy amalni buzmaydi. Scope'ni amalning özi beradi (scopeOf); berilmagan bölsa joriy yozuvdan olinadi.
 func (s *Server) appendEventQuiet(ctx context.Context, el storage.EventLog, ev storage.ObjectEvent) {
 	if ev.Scope == nil {
 		ev.Scope = s.eventScope(ctx, ev)

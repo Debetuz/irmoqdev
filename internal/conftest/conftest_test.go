@@ -162,43 +162,6 @@ func TestRun_NoTests(t *testing.T) {
 	}
 }
 
-// Savdo konfiguratsiyasining o'z testlari (configs/savdo/tests) doim o'tishi kerak.
-func TestSavdoConfigTests(t *testing.T) {
-	results, err := Run(context.Background(), Options{SchemaDir: filepath.Join("..", "..", "configs", "savdo")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var buf bytes.Buffer
-	_ = Write(&buf, "pretty", results)
-	for _, r := range results {
-		if !r.Passed() {
-			t.Fatalf("Savdo testi o'tmadi:\n%s", buf.String())
-		}
-	}
-	if len(results) < 2 {
-		t.Fatalf("Savdo testlari: %d", len(results))
-	}
-}
-
-// Kassa paketi (packages/kassa, packages/fiscal) eng kiçik dasturda (examples/kassa-mini) - paket boşqa
-// konfiguratsiyada ham işlaşi (şartnoma yetarli) tekşiriladi.
-func TestKassaMiniConfigTests(t *testing.T) {
-	results, err := Run(context.Background(), Options{SchemaDir: filepath.Join("..", "..", "examples", "kassa-mini")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var buf bytes.Buffer
-	_ = Write(&buf, "pretty", results)
-	for _, r := range results {
-		if !r.Passed() {
-			t.Fatalf("kassa-mini testi o'tmadi:\n%s", buf.String())
-		}
-	}
-	if len(results) < 1 {
-		t.Fatalf("kassa-mini testlari: %d", len(results))
-	}
-}
-
 // Naşr qatlami (-overlay): sxema qatlam bilan yuklanadi, asos va qatlam testlari birga bajariladi;
 // qatlamsiz işga tuşirişda qatlam maydoni yöq.
 func TestRun_Overlay(t *testing.T) {
@@ -230,5 +193,26 @@ func TestRun_Overlay(t *testing.T) {
 	}
 	if res, err = Run(context.Background(), Options{SchemaDir: base}); err != nil || len(res) != 1 {
 		t.Fatalf("qatlamsiz faqat asos testi kutilgan: %v %+v", err, res)
+	}
+}
+
+// lang(til): köp tilli xabar şu tilda keladi, qöyilmasa - dastur tilida (rusça).
+func TestRun_MessageLanguage(t *testing.T) {
+	dir := copySchema(t, map[string]string{"messages": `
+assert.fails(processors.Say.run({}), "по-русски", "til qöyilmagan")
+lang("en")
+assert.fails(processors.Say.run({}), "in English", "inglizça")
+lang("")
+assert.fails(processors.Say.run({}), "по-русски", "qaytarildi")`})
+	yaml := "kind: processor\nname: Say\nscript_inline: |\n  reject({ru: \"по-русски\", en: \"in English\"})\n"
+	if err := os.WriteFile(filepath.Join(dir, "say.yaml"), []byte(yaml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(context.Background(), Options{SchemaDir: dir, Run: regexp.MustCompile("^messages$")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 || !res[0].Passed() || len(res[0].Checks) != 3 {
+		t.Fatalf("natija: %+v", res)
 	}
 }

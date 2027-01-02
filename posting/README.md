@@ -80,9 +80,9 @@ interfeysi orqali (testlar, muqobil motorlar uchun).
 ## Nega `Period`/`DocumentID` Document.HeaderFields'dan avtomatik topilmaydi
 
 `period` metadata darajasida `reservedFieldNames`da (hech qanday
-HeaderField shu nomda bo'la olmaydi) — va "qaysi header maydon hujjat
-sanasini bildiradi" degan alohida metadata konstruktsiyasi hali yo'q (bu —
-kelajakdagi hujjat life-cycle qatlamining ishi). Shu sababli `Post()` buni
+HeaderField shu nomda bo'la olmaydi). Har hujjatning öz sanasi bor
+(`metadata.DocumentDateColumn`) va API `period` berilmasa şuni uzatadi
+(`api/documents.go`), lekin bu qatlam uni özi tanlamaydi: `Post()` sanani
 HAR QANDAY hujjat turi uchun bir xilda, taxmin qilmasdan, chaqiruvchidan
 oddiy parametr sifatida oladi — chaqiruvchi (masalan kelajakdagi "PostSale"
 business-oqimi) o'zining aniq qaysi maydon sana ekanini biladi.
@@ -163,21 +163,22 @@ cheklovlari — AccountName -> AccountID tarjimasining to'g'riligini FAQAT
 haqiqiy bazaga qarshi to'liq tasdiqlash mumkin, `IRMOQ_TEST_DATABASE_URL`
 bo'lmasa avtomatik skip).
 
-## Ko'lam — ATAYLAB QURILMAGAN
+## Ko'lam: keyin qurilganlar
 
 - ~~Ledger-balansga asoslangan micro-check (Smart Retry)~~ — QURILDI
   (2026-10-02): `ledger_balances.<Registr>.get({account})` va
   `.list({account, as_of})` — `ledgerbalances.go`. `list` natijasi qatorma-qator
   (subkonto va qoldiq) solishtiriladi, hisobning jami emas (O36).
-- `CalculationRegisterDef` posting'i — `businesslogic` bilan bir xil
-  chegara.
+- ~~`CalculationRegisterDef` posting'i~~ - QURILDI (2026-10-02): hujjatdagi
+  `post_calc_registers` va skriptdagi `calculations.<Registr>.add(...)`.
 - ~~`reject()` xatosini farqlash~~ — QURILDI (2026-09-14, `ErrRejected`;
   2026-09-16'dan `*RejectError{Message}`).
 - ~~Prefetch'ni "ANIQ shu qatorning balansi" uslubida o'qish~~ — QURILDI
   (2026-09-16): `balances.<Registr>.get(dims)` — `balances.go`. O'qilgan
   kalitlar qulflanadi va qulfdan keyin qayta tekshiriladi. `Input.Operative`
   skriptga `operative` sifatida beriladi (qaysi holat operativ — chaqiruvchi
-  belgilaydi; api: sana bugun). Hali yo'q: `get` sanaga (AsOf) ko'ra o'qish,
-  bir nechta kalitni bitta so'rovda o'qish (har kalit — alohida so'rov).
-- Boshqa backend (masalan SQLite) uchun jadval nomlash va Lock strategiyasi
-  — hozircha `posting` faqat `storage/postgres`ga bog'liq.
+  belgilaydi; api: sana bugun). Sanaga köra öqiş - `get(dims, sana)`, bir
+  neça kalit - `list(filtr)`.
+- SQLite'da ham işlaydi: jadval nomlari ikkala backend'da bir xil (şuning
+  uçun nomlar `storage/postgres` dan olinadi), `Tx.Lock` esa u yerda no-op
+  (`storage/sqlite/README.md`).

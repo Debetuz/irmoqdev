@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,9 +38,14 @@ func TestSQLite_BackupVerifyAndS3(t *testing.T) {
 	var mu sync.Mutex
 	objects := map[string]string{}
 	var auths []string
+	var denyUsers atomic.Bool
 	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPut {
 			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if denyUsers.Load() && strings.HasSuffix(r.URL.Path, autobackup.AuthFile("")) {
+			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		b, _ := io.ReadAll(r.Body)
@@ -50,8 +56,12 @@ func TestSQLite_BackupVerifyAndS3(t *testing.T) {
 	}))
 	t.Cleanup(s3.Close)
 
+	users := filepath.Join(dir, "auth.json")
+	if err := os.WriteFile(users, []byte(`{"users":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	srv := NewServer(reg, eng)
-	srv.Backups = autobackup.ForSQLite(dbPath, &metadata.BackupDef{Every: 24 * time.Hour, KeepLast: 3}, nil)
+	srv.Backups = autobackup.ForSQLite(dbPath, &metadata.BackupDef{Every: 24 * time.Hour, KeepLast: 3}, func() string { return users })
 	srv.WireBackupChecks()
 	ts := httptest.NewServer(srv.Routes())
 	t.Cleanup(ts.Close)
@@ -107,6 +117,9 @@ func TestSQLite_BackupVerifyAndS3(t *testing.T) {
 	if _, ok := objects["/zaxira/savdo2/"+name]; !ok {
 		t.Errorf("S3 da obyekt yo'q: %v", objects)
 	}
+	if got := objects["/zaxira/savdo2/"+autobackup.AuthFile(name)]; got != `{"users":{}}` {
+		t.Errorf("S3 da foydalanuvçilar fayli yöq: %q", got) // usiz S3 dan tiklangan baza parolsiz oçilardi (O144)
+	}
 	for _, a := range auths {
 		if strings.Contains(a, "SECRET") {
 			t.Fatal("maxfiy kalit sarlavhada")
@@ -123,6 +136,20 @@ func TestSQLite_BackupVerifyAndS3(t *testing.T) {
 	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/backups/upload", map[string]any{"file": name}); resp.StatusCode != http.StatusOK || !strings.HasSuffix(b["uploaded"].(string), name) {
 		t.Fatalf("upload: %d %v", resp.StatusCode, b)
 	}
+	// Foydalanuvçilar fayli yuklanmasa baza ham S3 ga bormaydi: u yerda parolsiz oçiladigan nusxa qolmasin (O144).
+	mu.Lock()
+	clear(objects)
+	mu.Unlock()
+	denyUsers.Store(true)
+	if resp, _ := doJSON(t, http.MethodPost, ts.URL+"/api/v1/backups/upload", map[string]any{"file": name}); resp.StatusCode == http.StatusOK {
+		t.Error("foydalanuvçilar fayli yuklanmadi, javob esa muvaffaqiyat")
+	}
+	denyUsers.Store(false)
+	mu.Lock()
+	if len(objects) != 0 {
+		t.Errorf("S3 da parolsiz nusxa qoldi: %d obyekt", len(objects))
+	}
+	mu.Unlock()
 	// Papkadan tashqari nom - rad.
 	if resp, _ := doJSON(t, http.MethodPost, ts.URL+"/api/v1/backups/verify", map[string]any{"file": "../savdo.db"}); resp.StatusCode == http.StatusOK {
 		t.Fatal("papkadan tashqari fayl tekshirildi")

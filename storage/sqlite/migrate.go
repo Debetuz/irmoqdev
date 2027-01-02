@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // MigrateSchema — bazani reg'dagi Catalog/Document ta'rifiga moslashtiradi.
@@ -288,6 +289,11 @@ type MigrateChange struct {
 // RetypesMoves - harakat jadvali (ötkaziş yozadigan) ustunining turi özgaradi.
 func (c MigrateChange) RetypesMoves() bool {
 	return c.Kind == MigrateRetypeColumn && isAppendOnly(c.Table)
+}
+
+// Note - String'ning tarjima uçun şakli (storage.MigrateNote).
+func (c MigrateChange) Note() (string, map[string]any) {
+	return storage.MigrateNote(string(c.Kind), c.Table, c.Column, c.From, c.To)
 }
 
 func (c MigrateChange) String() string {

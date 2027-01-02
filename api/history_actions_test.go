@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -19,7 +20,7 @@ import (
 // Tarix oynasi «Amal» ustunida `t("history." + action)` ni körsatadi (api/ui/app.js): server yozadigan har bir amal nomining
 // tört tilda matni bölişi kerak, aks holda foydalanuvçi kalitning özini köradi (O20).
 func TestHistoryActions_Translated(t *testing.T) {
-	actions := writtenActions(t, apiSources(t))
+	actions := writtenActions(t, apiSources(t), parseDir(t, filepath.Join("..", "document")), parseDir(t, filepath.Join("..", "posting")))
 	for _, must := range []string{"create", "post", "unmark", "state_off", "approval_submit", "approval_reject", "approval_reset", "external_manual"} {
 		if !slices.Contains(actions, must) {
 			t.Errorf("koddan %q topilmadi: qidiruv buzilgan (%v)", must, actions)
@@ -119,25 +120,36 @@ func (i storageOnly) Import(p string) (*types.Package, error) {
 	return pkg, nil
 }
 
-// writtenActions - ObjectEvent.Action ga yoziladigan hamma qiymatlar, koddan; yozuv joyi maydonning turi böyiça topiladi. Qiymat
+// writtenActions - ObjectEvent.Action va ObjectAction.Action ga yoziladigan hamma qiymatlar, koddan; yozuv joyi maydonning turi böyiça topiladi. Qiymat
 // funksiya parametri bölsa (logged, externalEvent, ...), şu funksiya çaqiruvlaridagi argument olinadi. Qiymatini aniqlab
 // bölmaydigan joy - test xatosi.
-func writtenActions(t actionsT, files []*ast.File) []string {
+func writtenActions(t actionsT, pkgs ...[]*ast.File) []string {
 	fset, ignore := historyFset, func(error) {}
 	conf := types.Config{Importer: storageOnly{}, Error: ignore}
 	store, _ := conf.Check("github.com/Debetuz/irmoqdev/storage", fset, parseDir(t, filepath.Join("..", "storage")), nil)
 	conf.Importer = storageOnly{store}
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
-	_, _ = conf.Check("api", fset, files, info)
-	event := store.Scope().Lookup("ObjectEvent").Type()
-	field := -1
-	for i := range event.Underlying().(*types.Struct).NumFields() {
-		if event.Underlying().(*types.Struct).Field(i).Name() == "Action" {
-			field = i
-		}
+	for i, files := range pkgs {
+		_, _ = conf.Check(fmt.Sprintf("p%d", i), fset, files, info)
 	}
-	if field < 0 {
-		t.Fatal("ObjectEvent.Action yöq")
+	fields := map[types.Object]int{} // Action maydoni -> tartibi
+	fieldOf := func(typ types.Type) (*types.Var, int) {
+		if named, ok := typ.(*types.Named); ok && named.Obj().Pkg() == store && (named.Obj().Name() == "ObjectEvent" || named.Obj().Name() == "ObjectAction") {
+			st := named.Underlying().(*types.Struct)
+			for i := range st.NumFields() {
+				if st.Field(i).Name() == "Action" {
+					return st.Field(i), i
+				}
+			}
+		}
+		return nil, -1
+	}
+	for _, name := range []string{"ObjectEvent", "ObjectAction"} {
+		v, i := fieldOf(store.Scope().Lookup(name).Type())
+		if v == nil {
+			t.Fatal(name + ".Action yöq")
+		}
+		fields[v] = i
 	}
 	isAction := func(e ast.Expr) bool {
 		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
@@ -145,7 +157,8 @@ func writtenActions(t actionsT, files []*ast.File) []string {
 			return false
 		}
 		if s := info.Selections[sel]; s != nil {
-			return s.Obj() == event.Underlying().(*types.Struct).Field(field)
+			_, ok := fields[s.Obj()]
+			return ok
 		}
 		t.Errorf("%s: .Action qaysi turniki - nomaʼlum", fset.Position(e.Pos()))
 		return false
@@ -156,7 +169,7 @@ func writtenActions(t actionsT, files []*ast.File) []string {
 		body *ast.BlockStmt
 	}
 	var fns []fn
-	for _, file := range files {
+	for _, file := range slices.Concat(pkgs...) {
 		for _, d := range file.Decls {
 			if d, ok := d.(*ast.FuncDecl); ok && d.Body != nil {
 				fns = append(fns, fn{d.Name.Name, d.Type, d.Body})
@@ -242,7 +255,8 @@ func writtenActions(t actionsT, files []*ast.File) []string {
 			if p, ok := typ.(*types.Pointer); ok { // []*ObjectEvent{{...}}
 				typ = p.Elem()
 			}
-			if typ == nil || !types.Identical(typ, event) {
+			_, field := fieldOf(typ)
+			if field < 0 {
 				return
 			}
 			for i, el := range x.Elts {

@@ -47,6 +47,7 @@ func TestCheck_HiddenFieldLeak(t *testing.T) {
 	const order, bill = "documents/order.yaml", "documents/bill.yaml"
 	for _, c := range []struct{ name, file, text, want string }{
 		{"rad matni", order, hiddenOrder + block("before_write", `if object.cost > 5 { reject("narx " + string(object.cost)) }`), "object.cost"},
+		{"til jadvali", order, hiddenOrder + block("before_write", `reject({ru: "цена", en: "price " + string(object.cost)})`), "object.cost"},
 		{"format", order, hiddenOrder + block("before_write", `reject(format("narx %v", object.cost))`), "object.cost"},
 		{"xabar, özgaruvçi", order, hiddenOrder + block("before_write", "c := object.cost * 2\nuser_message(\"narx \" + string(c))"), "object.cost"},
 		{"savol", order, hiddenOrder + block("post_question", `ask("narx " + string(object.cost))`), "object.cost"},

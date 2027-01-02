@@ -2,11 +2,12 @@
 // skriptlari shuni chaqiradi; provayder bilan ishlash - packages/fiscal.
 //
 // ctx: {query, decimal, constants, object, rows, id, user, doc}  (doc - "PosReceipt" | "PosReturn" | "ShiftClose")
-// prepare(ctx, op) -> {request} | {result: {maydon: qiymat}} | {fail}
+// prepare(ctx, op) -> {request} | {result: {maydon: qiymat}} | {fail}   (fail - matn yoki {til: matn}, kassa_msg.tengo)
 // finish(ctx, op, response) -> {result} | {fail} | {unknown}
 
 fiscal := import("fiscal")
 app := import("kassa_app")
+msg := import("kassa_msg")
 
 str := func(v) {
 	if is_undefined(v) { return "" }
@@ -32,9 +33,9 @@ receipt := func(ctx, op, t) {
 	items := []
 	for r in ctx.rows {
 		found := query.run("SELECT i.title AS title, i.ikpu AS ikpu, i.package_code AS package_code, i.vat_rate AS vat_rate FROM Catalog.Items AS i WHERE i.id = &Id", {Id: r.item})
-		if len(found) == 0 { return {fail: "Tovar topilmadi: " + str(r.item)} }
+		if len(found) == 0 { return {fail: msg.item_not_found(r.item)} }
 		it := found[0]
-		if str(it.ikpu) == "" { return {fail: "Tovarda IKPU (MXIK) kodi yo'q: " + str(it.title)} }
+		if str(it.ikpu) == "" { return {fail: msg.no_ikpu(str(it.title))} }
 		bc := query.run("SELECT b.barcode AS code FROM InfoRegister.Barcodes AS b WHERE b.item = &Id LIMIT 1", {Id: r.item})
 		code := ""
 		if len(bc) > 0 { code = str(bc[0].code) }
@@ -67,20 +68,20 @@ check := func(ctx, op, r) {
 	if op == "close_shift" {
 		amount := ctx.object.amount
 		if is_undefined(amount) { amount = zero }
-		if amount < zero { return "Inkassatsiya summasi manfiy" }
+		if amount < zero { return msg.collection_negative() }
 		b := query.run("SELECT c.amount_balance AS a FROM Register.PosCash.Balance(NULL, terminal = &T) AS c", {T: ctx.object.terminal})
 		have := zero
 		if len(b) > 0 && !is_undefined(b[0].a) { have = b[0].a }
-		if amount > have { return "Kassada pul yetarli emas: bor " + string(have) + ", inkassatsiya " + string(amount) }
+		if amount > have { return msg.no_cash(have, amount) }
 	} else {
-		if len(r.items) == 0 { return "Chek bo'sh" }
+		if len(r.items) == 0 { return msg.receipt_empty() }
 		total := zero
 		for it in r.items {
-			if it.quantity <= zero { return "Miqdor musbat bo'lishi kerak: " + it.name }
+			if it.quantity <= zero { return msg.qty_positive(it.name) }
 			total = total + it.amount
 		}
-		if r.cash < zero || r.card < zero { return "To'lov summasi manfiy bo'lishi mumkin emas" }
-		if r.cash + r.card != total { return "To'lovlar yig'indisi chek summasiga teng emas: " + string(r.cash + r.card) + " / " + string(total) }
+		if r.cash < zero || r.card < zero { return msg.payment_negative() }
+		if r.cash + r.card != total { return msg.payment_sum(r.cash + r.card, total) }
 		if op == "refund" {
 			left := {}
 			for b in query.run("SELECT p.item AS item, p.quantity_balance AS q FROM Register.PosReturnable.Balance(NULL, receipt = &R) AS p", {R: ctx.object.receipt}) {
@@ -89,24 +90,26 @@ check := func(ctx, op, r) {
 			for row in ctx.rows {
 				avail := left[row.item]
 				if is_undefined(avail) { avail = zero }
-				if row.quantity > avail { return "Qaytarilayotgan miqdor chekdagidan ko'p: qolgan " + string(avail) }
+				if row.quantity > avail { return msg.refund_too_many(avail) }
 				left[row.item] = avail - row.quantity
 			}
 			if r.cash > zero {
 				b := query.run("SELECT c.amount_balance AS a FROM Register.PosCash.Balance(NULL, terminal = &T) AS c", {T: ctx.object.terminal})
 				have := zero
 				if len(b) > 0 && !is_undefined(b[0].a) { have = b[0].a }
-				if r.cash > have { return "Kassada naqd pul yetarli emas: bor " + string(have) }
+				if r.cash > have { return msg.no_cash(have, r.cash) }
 			}
 		}
 	}
-	return str(app.check({query: query, decimal: ctx.decimal, constants: ctx.constants, op: op, object: ctx.object, rows: ctx.rows, doc: ctx.doc, id: ctx.id}))
+	e := app.check({query: query, decimal: ctx.decimal, constants: ctx.constants, op: op, object: ctx.object, rows: ctx.rows, doc: ctx.doc, id: ctx.id})
+	if is_undefined(e) { return "" }
+	return e
 }
 
 prepare := func(ctx, op) {
 	t := terminal(ctx.query, ctx.object.terminal)
-	if is_undefined(t) { return {fail: "Kassa topilmadi"} }
-	if is_undefined(t.provider) || t.provider == "" { return {fail: "Kassada fiskal provayder tanlanmagan"} }
+	if is_undefined(t) { return {fail: msg.pos_not_found()} }
+	if is_undefined(t.provider) || t.provider == "" { return {fail: msg.no_provider()} }
 	r := {}
 	if op == "close_shift" {
 		r = {provider: t.provider, settings: {url: str(t.url), token: str(t.token)}, order: doc_number(ctx), items: [], cash: ctx.decimal("0"), card: ctx.decimal("0")}
@@ -115,7 +118,7 @@ prepare := func(ctx, op) {
 		if !is_undefined(r.fail) { return r }
 		if op == "refund" {
 			src := ctx.query.run("SELECT d.fiscal_terminal AS t, d.fiscal_seq AS s, d.fiscal_time AS tm, d.fiscal_sign AS g FROM Document.PosReceipt AS d WHERE d.id = &Id", {Id: ctx.object.receipt})
-			if len(src) == 0 || str(src[0].g) == "" { return {fail: "Asl chek fiskal belgisiz"} }
+			if len(src) == 0 || str(src[0].g) == "" { return {fail: msg.refund_unsigned()} }
 			r.refund = {terminal: str(src[0].t), seq: str(src[0].s), time: str(src[0].tm), sign: str(src[0].g)}
 		}
 	}

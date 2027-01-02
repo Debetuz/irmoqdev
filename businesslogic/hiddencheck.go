@@ -142,7 +142,16 @@ func (c *fieldChecker) leak(x *parser.CallExpr) {
 		switch {
 		case !c.global(fn.Name):
 		case slices.Contains(messageFuncs, fn.Name):
-			for _, u := range c.hiddenInAll(x.Args...) {
+			args := x.Args
+			if len(args) == 1 {
+				if m, ok := args[0].(*parser.MapLit); ok { // {til: matn}
+					args = make([]parser.Expr, len(m.Elements))
+					for i, el := range m.Elements {
+						args[i] = el.Value
+					}
+				}
+			}
+			for _, u := range c.hiddenInAll(args...) {
 				c.leaked(u, "", "xabarda ("+fn.Name+") körinadi")
 			}
 		case fn.Name == "set" && c.place.Set != "":

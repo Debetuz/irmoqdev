@@ -92,7 +92,7 @@ func runSavdoVariants(t *testing.T, ts *httptest.Server) {
 	if _, b := post("Sale", "2026-03-04T09:00:00Z", http.StatusUnprocessableEntity, sell, row(shirt, blue, "6", "200", "1200")); !strings.Contains(fmt.Sprint(b), "Köylak (Kök)") {
 		t.Errorf("xabarda xarakteristika nomi yöq: %v", b)
 	}
-	if _, b := post("Sale", "2026-03-04T10:00:00Z", http.StatusUnprocessableEntity, sell, row(shirt, "", "1", "200", "200")); !strings.Contains(fmt.Sprint(b), "tanlanmagan") {
+	if _, b := post("Sale", "2026-03-04T10:00:00Z", http.StatusUnprocessableEntity, sell, row(shirt, "", "1", "200", "200")); !strings.Contains(fmt.Sprint(b), "Не выбрана характеристика") {
 		t.Errorf("tanlanmagan xarakteristika: %v", b)
 	}
 

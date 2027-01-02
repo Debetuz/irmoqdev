@@ -259,7 +259,7 @@ func (s *Server) externalFinish(ctx context.Context, user string, doc *metadata.
 	if err != nil {
 		if errors.Is(err, businesslogic.ErrRejected) {
 			_ = s.saveExternal(ctx, doc.Name, id, nil)
-			s.externalEvent(ctx, doc, id, "external_rejected", user, hookMessage(err), header.Fields)
+			s.externalEvent(ctx, doc, id, "external_rejected", user, hookMessage(ctx, err), header.Fields)
 			return nil, fmt.Errorf("%w: %w", errExternalFailed, err)
 		}
 		s.markExternalError(ctx, doc, id, err.Error())
@@ -309,7 +309,7 @@ func externalDetail(res map[string]string) string {
 // externalHookContext - prepare va finish ötkazişning bir qismi: ötkaziş skripti kabi qator çeklovisiz öqiydi (rls_script.go).
 func (s *Server) externalHookContext(ctx context.Context, user string, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any, consts map[string]any) businesslogic.HookContext {
 	return businesslogic.HookContext{
-		Name: "Document." + doc.Name, Fields: doc.HeaderFields, Object: header, SectionDefs: doc.TabularSections,
+		Ctx: context.WithoutCancel(ctx), Name: "Document." + doc.Name, Fields: doc.HeaderFields, Object: header, SectionDefs: doc.TabularSections,
 		Sections: sections, ID: id, User: user, Query: s.scriptQueryPrivileged(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx), Constants: consts,
 	}
 }

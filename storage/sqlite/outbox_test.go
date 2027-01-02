@@ -81,3 +81,95 @@ func TestSQLite_OutboxClaim(t *testing.T) {
 		t.Fatalf("a: %+v %v", m, err)
 	}
 }
+
+// Ötkaziş bekor qilinganda yuborilayotgan xabar ham bekor böladi (O141): aks holda urinişi yiqilgan yoki dasturi töxtagan xabar
+// navbatga qaytib, endi ötkazilmagan hujjat haqida yuborilardi. Yetib borgan bölsa - "sent" deb yoziladi.
+func TestSQLite_OutboxCancelForSending(t *testing.T) {
+	ctx := context.Background()
+	e, err := Open(filepath.Join(testutil.TempDir(t), "o.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if err := e.EnsureOutbox(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	inTx := func(fn func(storage.OutboxTx) error) {
+		t.Helper()
+		tx, err := e.BeginTx(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fn(tx.(storage.OutboxTx)); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inTx(func(tx storage.OutboxTx) error {
+		var msgs []storage.OutboxMessage
+		for _, id := range []string{"retry", "sent", "crash"} {
+			msgs = append(msgs, storage.OutboxMessage{ID: id, Endpoint: "e", Method: "POST", RecorderType: "D", RecorderID: "d1", NextAt: now, CreatedAt: now})
+		}
+		_, err := tx.PutOutbox(ctx, msgs)
+		return err
+	})
+	if got, err := e.ClaimOutbox(ctx, now, 10, time.Minute); err != nil || len(got) != 3 {
+		t.Fatalf("claim: %v %v", got, err)
+	}
+	inTx(func(tx storage.OutboxTx) error {
+		n, err := tx.CancelOutboxFor(ctx, "D", "d1")
+		if n != 3 {
+			t.Errorf("bekor qilindi: %d, kutilgan 3", n)
+		}
+		return err
+	})
+	if err := e.FinishOutbox(ctx, "retry", storage.OutboxResult{Status: storage.OutboxPending, NextAt: now, At: now, Error: "HTTP 500"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.FinishOutbox(ctx, "sent", storage.OutboxResult{Status: storage.OutboxSent, NextAt: now, At: now}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.ClaimOutbox(ctx, now.Add(time.Hour), 10, time.Minute); len(got) != 0 {
+		t.Errorf("bekor qilingan xabar qayta olindi: %v", got)
+	}
+	for id, want := range map[string]string{"retry": storage.OutboxCanceled, "crash": storage.OutboxCanceled, "sent": storage.OutboxSent} {
+		if m, err := e.GetOutbox(ctx, id); err != nil || m.Status != want {
+			t.Errorf("%s: %+v %v, kutilgan %s", id, m, err, want)
+		}
+	}
+
+	// Hujjat xabari yuborilayotganda bekor qilinib, darhol qayta ötkazildi: şu kalitli xabar yölda, ikkinçisi ketmaydi.
+	keyed := func(id string, at time.Time) (n int) {
+		inTx(func(tx storage.OutboxTx) (err error) {
+			n, err = tx.PutOutbox(ctx, []storage.OutboxMessage{{ID: id, Endpoint: "e", Method: "POST", Key: "k", RecorderType: "D", RecorderID: "d2", NextAt: at, CreatedAt: at}})
+			return err
+		})
+		return n
+	}
+	cancel := func() {
+		inTx(func(tx storage.OutboxTx) error { _, err := tx.CancelOutboxFor(ctx, "D", "d2"); return err })
+	}
+	keyed("k1", now)
+	if got, err := e.ClaimOutbox(ctx, now, 10, time.Minute); err != nil || len(got) != 1 {
+		t.Fatalf("claim: %v %v", got, err)
+	}
+	cancel()
+	if n := keyed("k2", now.Add(time.Second)); n != 0 {
+		t.Errorf("yuborilayotgan xabarning ikkinçi nusxasi navbatga tuşdi")
+	}
+	// Yölda qolgani yana oddiy xabar: yiqilsa qayta uriniladi.
+	if err := e.FinishOutbox(ctx, "k1", storage.OutboxResult{Status: storage.OutboxPending, NextAt: now, At: now, Error: "HTTP 500"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.ClaimOutbox(ctx, now.Add(2*time.Second), 10, time.Minute); err != nil || len(got) != 1 || got[0].ID != "k1" {
+		t.Fatalf("qayta uriniş: %v %v", got, err)
+	}
+	// Dastur yuborayotganda öçgan (ijara tugagan): bekor qilingani tirilmaydi, yangi matnli xabar navbatga tuşadi.
+	cancel()
+	if n := keyed("k3", now.Add(time.Hour)); n != 1 {
+		t.Errorf("ijara tugagaç yangi xabar yozilmadi")
+	}
+}

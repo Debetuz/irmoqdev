@@ -70,7 +70,7 @@ func LayerZip(files []storage.ConfigLayerFile) ([]byte, error) {
 func readLayerZip(data []byte) (map[string][]byte, map[string]string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, nil, fmt.Errorf("zip o'qilmadi: %w", err)
+		return nil, nil, cfgFail(fmt.Errorf("zip o'qilmadi: %w", err), "bad_zip")
 	}
 	files := map[string][]byte{}
 	manifest := map[string]string{}
@@ -131,7 +131,7 @@ func LayerFilesFromSet(base fs.FS, locked bool, files map[string][]byte, manifes
 		baseData, baseErr := fs.ReadFile(base, p)
 		if baseErr == nil {
 			if locked {
-				return nil, fmt.Errorf("%w: %s", errLockedBaseFile, p)
+				return nil, cfgFail(fmt.Errorf("%w: %s", errLockedBaseFile, p), "base_locked", "file", p)
 			}
 			if bytes.Equal(baseData, data) {
 				continue
@@ -281,8 +281,7 @@ func (s *Server) layerVersionsRollback(w http.ResponseWriter, r *http.Request, l
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"restored": id, "before": before.ID,
-		"note": "o'zgarishlar tiklandi; kuchga kirishi uchun ▶ (qayta yuklash) bosing"})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"restored": id, "before": before.ID}, noteRestored))
 }
 
 // GET /api/v1/configurator/layer/export — qatlam zip arxivi (yuklab olish).
@@ -338,8 +337,7 @@ func (s *Server) handleLayerImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"files": len(target), "before": before.ID,
-		"note": "o'zgarishlar yuklandi; kuchga kirishi uchun ▶ (qayta yuklash) bosing"})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"files": len(target), "before": before.ID}, noteImported))
 }
 
 // ImportLayer — qatlamni fayllar to'plami (papka yoki arxiv) bilan to'liq almashtiradi (standalone

@@ -134,6 +134,14 @@ build_checks() {
   done
   out=$(go build ./... 2>&1) || { fail "go build"; echo "$out" | head -40; return; }
   out=$(CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./... 2>&1) || { fail "Windows yig'işi (CGO'siz)"; echo "$out" | head -40; }
+  if [ "$mode" = full ]; then # reliz kuni çiqmasin: scripts/release.ps1 şularni ham yig'adi
+    out=$(CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./... 2>&1) || { fail "Linux arm64 yig'işi"; echo "$out" | head -40; }
+    if [ "$(go env GOOS)" != windows ] || ! command -v gcc >/dev/null; then
+      echo "Yurmagani: oynali dastur (-tags webview) - unga Windows va gcc kerak"
+    elif ! out=$(CGO_ENABLED=1 go vet -tags webview ./cmd/irmoq ./launcher ./standalone 2>&1); then
+      fail "oynali dastur (-tags webview)"; echo "$out" | head -40
+    fi
+  fi
   check_vet ./...
 }
 

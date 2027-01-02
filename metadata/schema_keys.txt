@@ -3,6 +3,10 @@ ChartSortRaw.key 0.30.0
 PackageContract.catalogs 0.39.0
 PackageContract.information_registers 0.39.0
 PackageContract.modules 0.39.0
+PhonePrices.audio_in 0.71.0
+PhonePrices.audio_out 0.71.0
+PhonePrices.text_in 0.71.0
+PhonePrices.text_out 0.71.0
 PrintText.footer 0.6.2
 PrintText.heading 0.6.2
 PrintText.title 0.6.2
@@ -52,6 +56,7 @@ rawApp.min_platform 0.8.0
 rawApp.onec_sources 0.18.0
 rawApp.outbox_endpoints 0.24.0
 rawApp.packages 0.39.0
+rawApp.phone_lines 0.71.0
 rawApp.support 0.7.0
 rawApp.synonyms 0.6.2
 rawApp.telegram_bots 0.29.0
@@ -187,6 +192,7 @@ rawConstant.feature 0.40.0
 rawConstants.constants 0.6.2
 rawConstants.kind 0.6.2
 rawDashAction.open 0.6.2
+rawDashAction.open=Users 0.71.0
 rawDashAction.synonyms 0.6.2
 rawDashFilter.field 0.30.0
 rawDashFilter.synonyms 0.30.0
@@ -208,6 +214,7 @@ rawDashWidget.title 0.6.2
 rawDashWidget.trend 0.30.0
 rawDashWidget.value 0.6.2
 rawDashWidget.view 0.6.2
+rawDashWidget.view=setup 0.71.0
 rawDashWidget.warn_at 0.30.0
 rawDashboard.filters 0.30.0
 rawDashboard.folder 0.30.0
@@ -254,6 +261,7 @@ rawDocument.header 0.6.2
 rawDocument.history 0.22.0
 rawDocument.incomplete_drafts 0.60.0
 rawDocument.indexes 0.13.0
+rawDocument.indexes=date 0.71.0
 rawDocument.interactive_create 0.45.0
 rawDocument.kind 0.6.2
 rawDocument.list_form 0.31.0
@@ -484,6 +492,19 @@ rawPackage.name 0.39.0
 rawPackage.requires 0.39.0
 rawPackage.synonyms 0.39.0
 rawPackage.version 0.39.0
+rawPhoneLine.handler 0.71.0
+rawPhoneLine.languages 0.71.0
+rawPhoneLine.name 0.71.0
+rawPhoneLine.prices 0.71.0
+rawPhoneLine.role 0.71.0
+rawPhoneLine.speech_language 0.71.0
+rawPhoneLine.synonyms 0.71.0
+rawPhoneLine.tools 0.71.0
+rawPhoneTool.description 0.71.0
+rawPhoneTool.needs_offer 0.71.0
+rawPhoneTool.offer 0.71.0
+rawPhoneTool.processor 0.71.0
+rawPhoneTool.rows 0.71.0
 rawPick.balance 0.24.0
 rawPick.item 0.24.0
 rawPick.price 0.24.0
@@ -639,6 +660,7 @@ rawRolePerms.reports=run 0.6.2
 rawRolePerms.system 0.6.2
 rawRolePerms.system=ai 0.9.0
 rawRolePerms.system=bi_author 0.30.0
+rawRolePerms.system=phone_calls 0.71.0
 rawRolePerms.system=query 0.6.2
 rawRolePerms.tasks 0.6.2
 rawRolePerms.tasks=read 0.6.2

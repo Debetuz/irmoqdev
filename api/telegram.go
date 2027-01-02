@@ -388,7 +388,7 @@ func (s *Server) tgOutbox(ctx context.Context, sends []businesslogic.TelegramSen
 				if !langs.has(lang) {
 					lang, _ = s.tgChatLang(ctx, def, langs, chat)
 				}
-				m = m.In(lang, langs.main)
+				m = m.In(lang, langs.main, langs.closed...)
 			}
 			p := tgPayload{Chat: chat, Text: m.Text, Buttons: m.Buttons, ContactButton: m.ContactButton, RemoveKeyboard: m.RemoveKeyboard}
 			if m.File != nil {
@@ -735,7 +735,11 @@ func (s *Server) tgRestart(bot string) {
 		delete(st.loops, key)
 	}
 	cfg, err := s.tgConfig(st.root, bot)
-	if err != nil || cfg.Token == "" || cfg.Disabled {
+	if err != nil {
+		slog.Warn("telegram: bot işga tuşmadi", "bot", bot, "err", err)
+		return
+	}
+	if cfg.Token == "" || cfg.Disabled {
 		return
 	}
 	ctx, cancel := context.WithCancel(st.root)
@@ -749,16 +753,26 @@ func (s *Server) tgPoll(ctx context.Context, bot, token string) {
 	if def := s.reg().TelegramBot(bot); def != nil {
 		go s.tgSyncCommands(ctx, def, token) // alohida: Telegram sekin bölsa xabar qabul qiliş kutmaydi
 	}
+	offsetKey := settingTGOffsetPrefix + strings.ToLower(bot)
 	for ctx.Err() == nil {
+		// Raqam öqilmasa 0 bilan söralmaydi: Telegram işlangan, lekin hali tasdiqlanmagan xabarlarni qayta berardi (O170).
 		offset := int64(0)
-		if ss != nil {
-			if v, ok, _ := ss.Setting(ctx, settingTGOffsetPrefix+strings.ToLower(bot)); ok {
+		if ss != nil && !s.tgRetry(ctx, bot, "offset", func(ctx context.Context) error {
+			v, ok, err := ss.Setting(ctx, offsetKey)
+			if ok {
 				offset, _ = strconv.ParseInt(v, 10, 64)
 			}
+			return err
+		}) {
+			return
 		}
+		var updates []tgUpdate
 		res, err := s.tgCall(ctx, token, "getUpdates", map[string]any{"offset": offset, "timeout": tgPollTimeout, "allowed_updates": []string{"message", "callback_query"}})
 		if err == nil && !res.OK {
 			err = fmt.Errorf("Telegram: %s (%d)", res.Description, res.Code)
+		}
+		if err == nil {
+			err = json.Unmarshal(res.Result, &updates)
 		}
 		if err != nil {
 			if ctx.Err() != nil {
@@ -774,13 +788,33 @@ func (s *Server) tgPoll(ctx context.Context, bot, token string) {
 			continue
 		}
 		backoff = 5 * time.Second
-		var updates []tgUpdate
-		_ = json.Unmarshal(res.Result, &updates)
 		for _, u := range updates {
 			s.tgHandle(ctx, bot, token, u)
-			if ss != nil {
-				_ = ss.SetSetting(ctx, settingTGOffsetPrefix+strings.ToLower(bot), strconv.FormatInt(u.UpdateID+1, 10))
+			// Saqlanmaguniça keyingisi işlanmaydi: dastur şu payt yopilsa, qaytadan işlanadigan xabar bittadan oşmaydi.
+			if ss != nil && !s.tgRetry(ctx, bot, "offset", func(ctx context.Context) error {
+				return ss.SetSetting(ctx, offsetKey, strconv.FormatInt(u.UpdateID+1, 10))
+			}) {
+				return
 			}
+		}
+	}
+}
+
+// tgRetry - bazaga murojaat bajarilguniça takrorlaydi (1 soniyadan 1 daqiqagaça kutib). Server töxtatilayotgan bölsa ham birinçi
+// uriniş bajariladi: işlangan xabarning raqami yozilmay qolmasin. false - töxtatildi va bajarilmadi.
+func (s *Server) tgRetry(ctx context.Context, bot, what string, f func(context.Context) error) bool {
+	for wait := time.Second; ; wait = min(wait*2, time.Minute) {
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		err := f(fctx)
+		cancel()
+		if err == nil {
+			return true
+		}
+		slog.Warn("telegram "+what, "bot", bot, "err", err)
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
 		}
 	}
 }
@@ -1028,11 +1062,21 @@ func (s *Server) tgLinkByCode(ctx context.Context, def *metadata.TelegramBotDef,
 		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.code_invalid"), nil)
 		return
 	}
-	_ = ss.SetSetting(ctx, settingTGCodePrefix+code, "") // bir martalik
+	failed := func(err error) {
+		slog.Warn("telegram link", "bot", def.Name, "err", err)
+		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.link_failed"), nil)
+	}
+	if err := ss.SetSetting(ctx, settingTGCodePrefix+code, ""); err != nil { // bir martalik: öçmasa boğlanmaydi
+		failed(err)
+		return
+	}
 	name := strings.TrimSpace(from.FirstName + " " + from.LastName)
 	l := &tgLink{Bot: def.Name, Chat: chat, Target: c.Target, Account: c.Account, Name: name, Username: from.Username, LinkedAt: s.now()}
 	if err := s.tgLinkPut(ctx, l); err != nil {
-		slog.Warn("telegram link", "bot", def.Name, "err", err)
+		if back := ss.SetSetting(ctx, settingTGCodePrefix+code, raw); back != nil { // qayta uriniş uçun kod qaytariladi
+			err = errors.Join(err, back)
+		}
+		failed(err)
 		return
 	}
 	who := c.Target
@@ -1226,7 +1270,7 @@ func (s *Server) tgRunHandler(ctx context.Context, def *metadata.TelegramBotDef,
 		bm.CanLink = true
 	}
 	bctx := context.WithValue(storage.WithAuditUser(ctx, "telegram:"+def.Name), botMsgKey{}, bm)
-	if _, err := s.runProcessor(bctx, p, map[string]any{}, nil); err != nil {
+	if _, err := s.runProcessor(businesslogic.WithLang(bctx, lang, s.mainLang()), p, map[string]any{}, nil); err != nil {
 		slog.Warn("telegram handler", "bot", def.Name, "processor", p.Name, "err", err)
 		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.handler_error"), nil)
 		return
@@ -1310,13 +1354,6 @@ func (s *Server) tgNotify(ns []businesslogic.Notification) {
 }
 
 // ---- matnlar ----
-
-func (s *Server) tgLang() string {
-	if s.DefaultLang != "" {
-		return s.DefaultLang
-	}
-	return "ru"
-}
 
 // tgTL — bot matni şu tilda (ui/i18n katalogidan, zaxira - en).
 func (s *Server) tgTL(lang, key string, kv ...string) string {

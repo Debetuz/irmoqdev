@@ -1,6 +1,8 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -101,6 +103,56 @@ func TestConfigurator_Versions(t *testing.T) {
 		if _, err := os.Stat(moved); !os.IsNotExist(err) {
 			t.Errorf("%s: yangi fayl qoldi", what)
 		}
+	}
+}
+
+// Eski platforma yozgan suratda maxfiy fayl bölişi mumkin: u solişturişda körinmaydi, qaytarişda joriysi almaşmaydi (O203).
+func TestConfigurator_VersionsOldSecret(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	base := ts.URL + "/api/v1/configurator/versions"
+	_, v := doJSON(t, http.MethodPost, base, map[string]any{"note": "eski"})
+	id, _ := v["id"].(string)
+	file := filepath.Join(dir, historyDir, id+".zip")
+	zr, err := zip.OpenReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for _, f := range zr.File {
+		if err := zw.Copy(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = zr.Close()
+	for _, name := range []string{"app.db.auth.json", "sub/app.oidc.json"} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte(`{"eski":"MAXFIY"}`))
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, out.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(dir, "app.db.auth.json")
+	if err := os.WriteFile(live, []byte(`{"joriy":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if resp, diff := doJSONArray(t, http.MethodGet, base+"/"+id+"/diff", nil); resp.StatusCode != http.StatusOK || len(diff) != 0 {
+		t.Errorf("solişturiş: %d, %d ta fayl, farq kutilmagan", resp.StatusCode, len(diff))
+	}
+	if resp, rb := doJSON(t, http.MethodPost, base+"/"+id+"/rollback", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("qaytariş: %d %v", resp.StatusCode, rb)
+	}
+	if now, _ := os.ReadFile(live); string(now) != `{"joriy":1}` {
+		t.Error("qaytariş joriy faylni almaştirdi")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sub")); !os.IsNotExist(err) {
+		t.Error("qaytariş maxfiy faylni papkaga qöydi")
 	}
 }
 

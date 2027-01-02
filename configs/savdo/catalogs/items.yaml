@@ -53,6 +53,7 @@ attributes:
     optional: true
 indexes:
   - {fields: [onec_id], unique: true}
+  - {fields: [sku], unique: true} # dökon API tovarni artikul böyiça topadi (O181)
 onec:
   source: buh
   object: Catalog_Номенклатура

@@ -165,6 +165,8 @@ numbering:
   prefix: "SOT-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [customer, date]}
 post_registers: [Stock, Batches, GrossProfit, Settlements, OrdersToShip, Reserves, Returnable, VatTurnover, CurrencySettlements]
 # Tovar tanlanganda narx "Tovar narxlari"dan (joriy sana bo'yicha oxirgi), bo'lmasa —
 # oxirgi kirim narxi + standart ustama (konstanta). 1C: ПриИзменении.
@@ -316,12 +318,12 @@ script_inline: |
   cur := import("currency")
   ci := cur.info(query, decimal, header.currency, header.rate, period)
   if !is_undefined(ci.err) { reject(ci.err) }
-  if ci.foreign && has_order { reject("Valyutadagi sotuvni buyurtmaga bog'lab bo'lmaydi: buyurtma so'mda yuritiladi") }
+  if ci.foreign && has_order { reject(import("msg").order_currency()) }
   if has_order {
       o := query.run("SELECT o.customer AS c, o.posted AS p, o.org AS org FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
-      if len(o) == 0 || !o[0].p { reject("Buyurtma o'tkazilmagan") }
-      if o[0].c != header.customer { reject("Buyurtma boshqa xaridorga tegishli") }
-      if import("org").of(o[0].org, constants, reject) != org { reject("Buyurtma boşqa taşkilotga tegişli") }
+      if len(o) == 0 || !o[0].p { reject(import("msg").order_not_posted()) }
+      if o[0].c != header.customer { reject(import("msg").order_other_customer()) }
+      if import("org").of(o[0].org, constants, reject) != org { reject(import("msg").order_other_org()) }
   }
   // 1) Har tovar (va xarakteristika) bo'yicha jami kerakli miqdor.
   base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
@@ -347,14 +349,8 @@ script_inline: |
   }
   // Yetmagan tovarlarning hammasi bitta xabarda (Savdo 2.1.1); juda uzun röyxatda birinçi 20 tasi va qolganlar soni.
   if len(short) > 0 {
-      msg := "Omborda yetarli emas: "
-      if len(short) > 1 { msg = "Omborda yetarli emas, " + string(len(short)) + " ta tovar:" }
-      for i, s in short {
-          if i == 20 { msg += "\n... va yana " + string(len(short) - i) + " ta tovar"; break }
-          if len(short) > 1 { msg += "\n" + string(i + 1) + ". " }
-          msg += import("variants").name(query, s.item, s.variant) + " — kerak " + string(s.need) + ", bo'sh " + string(s.free) + " (boshqa buyurtmalar rezervi: " + string(s.others) + ")"
-      }
-      reject(msg)
+      for i, s in short { if i < 20 { s.name = import("variants").name(query, s.item, s.variant) } }
+      reject(import("msg").short(short))
   }
   // 3) Qatorma-qator eng eski partiyadan hisobdan chiqarish.
   // QQS (B42): summa QQS bilan; QQS to'lovchida (umumiy va soddalashtirilgan rejim) tushum QQSsiz,
@@ -367,13 +363,13 @@ script_inline: |
   for i, row in rows {
       qty := base[i]
       revenue := (decimal(row.quantity) * decimal(row.price)).round(2)
-      if decimal(row.amount) != revenue { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(revenue)) }
+      if decimal(row.amount) != revenue { reject(import("msg").line_amount(row.amount, revenue)) }
       vat := zero
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
-      if vat < zero || vat > revenue { reject("QQS summasi noto'g'ri: " + string(vat)) }
-      if !vat_payer && vat > zero { reject("Aylanmadan soliq rejimida QQS bo'lmaydi: \"QQSni qayta hisoblaş\" tugmasini bosing yoki hujjat sanasidagi soliq rejimini tekşiring") }
+      if vat < zero || vat > revenue { reject(import("msg").vat_wrong(vat)) }
+      if !vat_payer && vat > zero { reject(import("msg").vat_turnover()) }
       // Qatorlar eski rejimda (yoki rejim belgilanmasdan) töldirilgan: QQS jimgina tuşib qolmasin.
-      if vat_payer && (is_undefined(row.vat_rate) || row.vat_rate == "") { reject("Hujjat sanasida taşkilot QQS tölovçi, qatorda esa QQS stavkasi yöq: \"QQSni qayta hisoblaş\" tugmasini bosing (QQSsiz tovarga 0 yozing)") }
+      if vat_payer && (is_undefined(row.vat_rate) || row.vat_rate == "") { reject(import("msg").vat_rate_missing()) }
       total_cur = total_cur + revenue
       revenue = cur.uzs(ci, revenue)
       vat = cur.uzs(ci, vat)

@@ -24,8 +24,9 @@ type OrderKey struct {
 
 // IndexDef — e'lon qilingan indeks.
 type IndexDef struct {
-	Fields []string
-	Unique bool
+	Section string // hujjatning jadval qismi ("rows.item"); böş - sarlavha
+	Fields  []string
+	Unique  bool
 }
 
 // stringList — YAML'da bitta qator ham, ro'yxat ham bo'lishi mumkin.
@@ -111,11 +112,17 @@ func parseOrderBy(el errorList, path string, raw stringList, fields []FieldDef, 
 	return out
 }
 
-// parseIndexes — `indexes:` bo'limi.
-func parseIndexes(el errorList, path string, raw []rawIndex, fields []FieldDef) []IndexDef {
+// parseIndexes — `indexes:` bo'limi. sections - hujjatning jadval qismlari: maydoni "rows.item" şaklida yoziladi, bitta
+// indeksda faqat bitta jadvalning maydonlari bölişi mumkin.
+func parseIndexes(el errorList, path string, raw []rawIndex, fields []FieldDef, sections map[string][]FieldDef) []IndexDef {
 	byName := map[string]FieldDef{}
 	for _, f := range fields {
 		byName[f.Name] = f
+	}
+	for name, sec := range sections {
+		for _, f := range sec {
+			byName[name+"."+f.Name] = f
+		}
 	}
 	var out []IndexDef
 	seen := map[string]bool{}
@@ -127,8 +134,17 @@ func parseIndexes(el errorList, path string, raw []rawIndex, fields []FieldDef) 
 		}
 		ok := true
 		used := map[string]bool{}
-		for _, name := range ri.Fields {
+		def := IndexDef{Unique: ri.Unique}
+		for i, name := range ri.Fields {
 			f, found := byName[name]
+			section, col, inSection := strings.Cut(name, ".")
+			if !inSection {
+				section, col = "", name
+			}
+			if i == 0 {
+				def.Section = section
+			}
+			def.Fields = append(def.Fields, col)
 			switch {
 			case !found:
 				el.addf(p, "indexes: noma'lum maydon %q", name)
@@ -138,6 +154,12 @@ func parseIndexes(el errorList, path string, raw []rawIndex, fields []FieldDef) 
 				ok = false
 			case f.Type == TypeBool || strings.HasPrefix(f.RefTarget, "ChartOfCharacteristics."):
 				el.addf(p, "indexes: %q maydonini indekslab bo'lmaydi (%s)", name, f.Type)
+				ok = false
+			case section != def.Section:
+				el.addf(p, "indexes: %v - bitta indeksda faqat bitta jadvalning maydonlari böladi (sarlavha va jadval qismi aralaşmaydi)", ri.Fields)
+				ok = false
+			case ri.Unique && inSection:
+				el.addf(p, "indexes: %q - jadval qismida unique yöq", name)
 				ok = false
 			}
 			used[name] = true
@@ -151,7 +173,7 @@ func parseIndexes(el errorList, path string, raw []rawIndex, fields []FieldDef) 
 			continue
 		}
 		seen[key] = true
-		out = append(out, IndexDef{Fields: append([]string(nil), ri.Fields...), Unique: ri.Unique})
+		out = append(out, def)
 	}
 	return out
 }

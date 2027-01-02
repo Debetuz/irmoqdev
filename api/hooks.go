@@ -56,6 +56,7 @@ func (s *Server) runHook(r *http.Request, run hookRunner, c hookCall) (*business
 		IsNew: c.isNew, ID: c.id, User: principalName(r), Confirmed: c.confirmed, Constants: consts,
 		Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()),
 	}
+	hc.Ctx = context.WithoutCancel(r.Context()) // faqat xabar tili uçun: mijoz uzilsa ham skript oxirigaça yuradi
 	if c.debug != nil {
 		hc.Ctx, hc.Debug = r.Context(), c.debug
 	}
@@ -274,11 +275,11 @@ func storedDocFields(doc *metadata.DocumentDef) []metadata.FieldDef {
 	return out
 }
 
-// hookMessage — import qatori xatosi: reject() bo'lsa skript muallifining matni.
-func hookMessage(err error) string {
+// hookMessage — import qatori xatosi: reject() bo'lsa skript muallifining matni (ctx - til).
+func hookMessage(ctx context.Context, err error) string {
 	var re *businesslogic.RejectError
 	if errors.As(err, &re) {
-		return re.Message
+		return re.In(ctx)
 	}
 	return err.Error()
 }

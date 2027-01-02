@@ -37,11 +37,15 @@ var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 
 var allowedImageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
-// POST /api/v1/images (tana - rasm fayli, X-File-Name sarlavhasi ixtiyoriy) -> {"id": "..."}.
+// POST /api/v1/images (tana - rasm fayli, X-File-Name sarlavhasi ixtiyoriy) -> {"id": "..."}. Huquq - imageUploadAllowed.
 func (s *Server) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 	as, ok := s.Store.(storage.AttachmentStore)
 	if !ok {
 		writeError(w, fmt.Errorf("bu saqlash turi rasmlarni qo'llab-quvvatlamaydi"))
+		return
+	}
+	if !s.imageUploadAllowed(principalOf(r)) {
+		writeError(w, fmt.Errorf("%w: rasm yuklaş uçun rasm maydoni bor obyektni yoziş huquqi kerak", errForbidden))
 		return
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxImageSize))

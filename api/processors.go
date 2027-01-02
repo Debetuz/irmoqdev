@@ -8,7 +8,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -51,6 +50,10 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if b := s.reg().BotOfHandler(p.Name); b != nil {
 		writeError(w, fmt.Errorf("işlov %q - Telegram boti %q ishlovçisi: u botga xabar kelganda özi işga tuşadi, qöl bilan işga tuşirilmaydi (botni sozlaş: Система -> Telegram)", p.Name, b.Name))
+		return
+	}
+	if l := s.reg().PhoneLineOf(p.Name); l != nil {
+		writeError(w, fmt.Errorf("işlov %q telefon liniyasi %q niki: u faqat suhbat paytida bajariladi, qöl bilan işga tuşirilmaydi", p.Name, l.Name))
 		return
 	}
 	// Fayl parametri base64 bilan keladi (8 MB fayl ~ 10.7 MB matn).
@@ -189,7 +192,7 @@ func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef,
 	if err != nil {
 		return nil, err
 	}
-	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx),
+	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Ctx: context.WithoutCancel(ctx), Processor: p, Params: params, Query: s.scriptQuery(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx),
 		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx), Print: s.scriptPrint(ctx), Preview: true})
 	if err != nil {
 		return nil, err
@@ -290,10 +293,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, err
 	}
 	narrowed := "" // qator çeklovi bilan öqilgan birinçi manba
-	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQueryNoting(ctx, &narrowed), QueryPrivileged: s.scriptQueryPrivileged(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx)}
+	pc := businesslogic.ProcessorContext{Ctx: context.WithoutCancel(ctx), Processor: p, Params: params, Query: s.scriptQueryNoting(ctx, &narrowed), QueryPrivileged: s.scriptQueryPrivileged(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx)}
 	if sel, ok := ctx.Value(selectedKey{}).(map[string]bool); ok {
 		pc.Selected = sel
 	}
+	pc.Approved, _ = ctx.Value(approvedExternalKey{}).(string)
 	pc.Telegram = s.scriptTelegram(ctx)
 	pc.Print = s.scriptPrint(ctx)
 	if bm, ok := ctx.Value(botMsgKey{}).(*businesslogic.BotMessage); ok {
@@ -305,6 +309,10 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		pc.Ctx, pc.Timeout = ctx, p.RunTimeout() // reglament ishi (B28) fon ishlovini o'z vaqt chegarasi bilan bajaradi
 	} else if ctx.Value(jobCtxKey{}) != nil {
 		pc.Ctx = ctx // oddiy işlov ham reglament işida töxtatiladi (dastur yopilişi, shutdown.go); vaqt çegarasi odatdagi
+	}
+	phone := phoneRunFrom(ctx)
+	if phone != nil {
+		s.phoneContext(ctx, phone, &pc)
 	}
 	res, err := businesslogic.RunProcessor(s.reg(), pc)
 	if err != nil {
@@ -320,6 +328,17 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	docs, err := s.coerceScriptDocuments(res.Documents)
 	if err != nil {
 		return nil, fmt.Errorf("processor %q: %w", name, err)
+	}
+	if phone != nil {
+		if phone.tool != nil && phone.tool.NeedsOffer && phone.call.Offer != nil {
+			return map[string]any{"items": items}, nil // narx özgardi: yangi taklif aytiladi, heç narsa yozilmaydi
+		}
+		if err := s.phoneWrites(ctx, phone, res, docs); err != nil {
+			return nil, fmt.Errorf("processor %q: %w", name, err)
+		}
+		if err := ctx.Err(); err != nil { // mijoz gapni böldi yoki vaqt tugadi
+			return nil, err
+		}
 	}
 	// Hujjat ötkazadigan işlov: qayta ötkaziş tugaşi yozişdan OLDIN kutiladi (foydalanuvçi işga tuşirgani esa heç narsa
 	// yozmasdan rad etiladi), aks holda hujjatlar yaratilib, ötkazilmay qolardi.
@@ -370,6 +389,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
+	if phone != nil { // baza qulfi uzoq kutilsa suhbat ham, liniya ham yopilmay qolardi
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, phone.limit)
+		defer cancel()
+	}
 	putDatasets := func(store any) (put []string, _ error) { // BI-1: dataset.put
 		for _, dp := range res.Datasets {
 			ds, ok := s.reg().Datasets[dp.Name]
@@ -390,6 +414,12 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		}
 		return put, nil
 	}
+	if len(docs) > 0 {
+		if err := s.prepareEvents(ctx); err != nil {
+			return nil, err
+		}
+	}
+	user := storage.AuditUser(ctx)
 	var put []string // yangilangan nusxalar
 	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 || len(tgMsgs) > 0 || once != nil {
 		recs := make([]storage.Record, len(res.Creates))
@@ -415,6 +445,10 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 					return fmt.Errorf("documents.%s.add: %w", docs[i].doc.Name, err)
 				}
 				docs[i].id = id
+				if err := eventInTx(ctx, tx, storage.ObjectEvent{Kind: "document", Object: docs[i].doc.Name, ObjectID: id, Action: "create", User: user, Detail: "processor " + name,
+					Scope: s.scopeOf(metadata.PermDocuments, docs[i].doc.Name, docs[i].header)}); err != nil {
+					return err
+				}
 			}
 			if len(tgMsgs) > 0 {
 				otx, ok := tx.(storage.OutboxTx)
@@ -430,6 +464,9 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 					return err
 				}
 				return once.commit(ctx, tx, docs)
+			}
+			if phone != nil {
+				phone.wrote = true // şundan oldingi xato aniq yozilmagan, COMMIT niki esa nomaʼlum
 			}
 			return nil
 		})
@@ -451,24 +488,19 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		res.Log = append(res.Log, fmt.Sprintf("Telegram (%s): ommaviy yuboriş %s - %d ta chat navbatda", b.rec.Bot, b.rec.ID, b.rec.Queued))
 	}
 	posted, notPosted := 0, 0
-	el, hasLog := s.Store.(storage.EventLog)
-	user := storage.AuditUser(ctx)
 	postedDocs := map[string]*metadata.DocumentDef{}
 	for _, d := range docs {
 		item := map[string]any{"document": d.doc.Name, "id": d.id}
-		if hasLog {
-			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "create", User: user, Detail: "processor " + name,
-				Scope: s.scopeOf(metadata.PermDocuments, d.doc.Name, d.header)})
-		}
 		if d.post {
 			pctx, past := withPastCheck(ctx)
-			pctx, row := withActedRow(pctx)
-			period, perr := time.Time{}, requirePostable(d.doc)
+			perr := requirePostable(d.doc)
 			if perr == nil {
 				if d.pending != nil {
 					pctx = withPostTx(pctx, d.pending.drop)
 				}
-				period, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
+				if pctx, _, perr = s.trackEvent(pctx, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "post", User: user}); perr == nil {
+					_, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
+				}
 			}
 			if perr != nil {
 				if d.pending != nil && !noReply(perr) { // hujjat rad etildi; baza javob bermagan bölsa yozuv qoladi va hujjat keyin ötadi
@@ -485,10 +517,6 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 				}
 				posted++
 				postedDocs[d.doc.Name] = d.doc
-				if hasLog {
-					s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "post", User: user, Detail: period.Format(time.RFC3339),
-						Scope: s.scopeOf(metadata.PermDocuments, d.doc.Name, row.fields)})
-				}
 			}
 		}
 		items = append(items, item)
@@ -656,6 +684,9 @@ func (s *Server) processorsJSON() []map[string]any {
 		p := s.reg().Processors[n]
 		if s.reg().BotOfHandler(p.Name) != nil {
 			continue // Telegram boti ishlovçisi: menyuda emas, qöl bilan işga tuşirilmaydi (0.35.1)
+		}
+		if s.reg().PhoneLineOf(p.Name) != nil {
+			continue // telefon suhbati işlovi (O148)
 		}
 		pm := map[string]any{"name": p.Name, "synonyms": synJSON(p.Synonyms), "fields": fieldsJSON(p.Params), "background": p.Background}
 		if len(p.Result) > 0 {

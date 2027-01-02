@@ -383,7 +383,7 @@ func (s *Server) onecSyncCatalog(ctx context.Context, cat *metadata.CatalogDef, 
 			for _, f := range cat.Attributes {
 				if v, ok := vals[f.Name]; ok {
 					fields[f.Name] = v
-				} else if f.Optional || f.Name == metadata.HierarchyParent || (isGroup && f.GroupOptional) {
+				} else if f.Optional || f.Type == metadata.TypeBool || f.Name == metadata.HierarchyParent || (isGroup && f.GroupOptional) {
 					fields[f.Name] = emptyValue(f)
 				}
 			}

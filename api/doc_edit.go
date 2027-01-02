@@ -298,6 +298,5 @@ func (s *Server) editIn(ctx context.Context, eng *storage.TxEngine, doc *metadat
 	if err != nil {
 		return fail(err)
 	}
-	document.MarkSequence(ctx, eng, doc, id)
 	return res, period, nil
 }

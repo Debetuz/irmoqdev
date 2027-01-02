@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/sqlgen"
 )
@@ -262,6 +264,9 @@ func (sqliteDialect) Func(name string, a []sqlgen.Operand, res storage.ColType) 
 }
 
 func (sqliteDialect) Cast(x sqlgen.Operand, to storage.ColType) string {
+	if x.SQL == "0" { // virtual jadvallarda har qatorda bor (sqlgen.zero): funksiya çaqirilmasin
+		return sqlgen.QuoteString(decimal.Zero.StringFixed(int32(to.Scale)))
+	}
 	return fmt.Sprintf("irm_dec_cast(%s, %d, %d)", x.SQL, to.Precision, to.Scale)
 }
 

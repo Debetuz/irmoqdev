@@ -28,7 +28,7 @@ post_registers: [OrdersToShip, Reserves]
 script_inline: |
   zero := decimal("0")
   ord := query.run("SELECT o.warehouse AS wh, o.posted AS posted FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
-  if len(ord) == 0 || !ord[0].posted { reject("Buyurtma o'tkazilmagan") }
+  if len(ord) == 0 || !ord[0].posted { reject(import("msg").order_not_posted()) }
   wh := ord[0].wh
   items := query.run("SELECT DISTINCT r.item AS item, r.variant AS variant FROM Document.CustomerOrder.rows AS r WHERE r.doc_id = &Id", {Id: header.customer_order})
   closed := 0
@@ -45,4 +45,4 @@ script_inline: |
           closed = closed + 1
       }
   }
-  if closed == 0 { reject("Buyurtmada yopiladigan qoldiq yo'q (to'liq jo'natilgan yoki allaqachon yopilgan)") }
+  if closed == 0 { reject(import("msg").order_closed()) }

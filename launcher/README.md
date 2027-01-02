@@ -50,8 +50,12 @@ marta `go build ./cmd/irmoqapi` bilan haqiqiy binariy quradi va
 `Manager.Start`/`Stop`ni SHU binariy ustida sinaydi (jumladan mavjud
 bo'lmagan sxema papkasi bilan xato berishini). Server yozilmagan.
 
-## Hali yo'q
+## Qolgan imkoniyatlar
 
-Bazani tahrirlash (hozir faqat qo'shish/o'chirish); jarayon log'ini
-UI'da ko'rsatish; Launcher'ning o'zini avtostart/tray qilib o'rnatish;
-autentifikatsiya.
+- Bazani qöşiş, tahrirlaş (`PUT /api/bases/{id}`), röyxatdan olib taşlaş;
+  jarayon jurnali (`GET /api/bases/{id}/logs`).
+- Kiriş paroli (`auth.go`, `~/.irmoq/launcher_auth.json`): parol qöyilgaç
+  hamma `/api/...` sörovi token talab qiladi, notöğri urinişlar çeklangan
+  (`loginlimit.go`). Fayl buzilgan bölsa kiriş yopiq qoladi.
+- Bazani lokal tarmoqqa oçiş (`lan.go`), Windows bilan birga işga tuşiş
+  (`autostart_windows.go`), platformani yangilaş (`update.go`).

@@ -13,6 +13,7 @@ import (
 // "boshqa hujjat o'qish bilan qulf orasida qoldiqni o'zgartirdi" holatini taqlid qiladi.
 type hookStore struct {
 	storage.Engine
+	storage.EventPreparer
 	hook func()
 }
 
@@ -33,7 +34,10 @@ func TestIntegration_LedgerBalances_SmartRetry(t *testing.T) { runLedgerSmartRet
 
 func runLedgerSmartRetry(t *testing.T, pg bool) {
 	var hs *hookStore
-	mod := func(s *Server) { hs = &hookStore{Engine: s.Store}; s.Store = hs }
+	mod := func(s *Server) {
+		hs = &hookStore{Engine: s.Store, EventPreparer: s.Store.(storage.EventPreparer)}
+		s.Store = hs
+	}
 	var ts *httptest.Server
 	if pg {
 		ts = testServerPostgresDemoWith(t, nil, mod)

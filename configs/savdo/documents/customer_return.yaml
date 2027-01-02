@@ -76,6 +76,8 @@ numbering:
   prefix: "QT-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [customer, date]}
 post_registers: [Stock, Batches, GrossProfit, Settlements, Returnable, VatTurnover]
 # Qaytariş faqat sotuv asosida ("Ввести на основании"), aniq sotuvga bog'lanadi. Qölda (asossiz) yaratiş -
 # administrator yoki rolida `create` ruxsati bor foydalanuvçi (IRMOQ 0.45, interactive_create).
@@ -110,9 +112,9 @@ script_inline: |
   zero := decimal("0")
   // Valyuta (B58): valyutadagi sotuvni qaytariş hozirça qo'llanmaydi.
   fx := query.run("SELECT s.currency AS c FROM Document.Sale AS s WHERE s.id = &Id AND s.currency IS NOT NULL AND s.currency.code <> 'UZS'", {Id: header.sale})
-  if len(fx) > 0 { reject("Valyutadagi sotuvni qaytariş hozirça qo'llanmaydi") }
+  if len(fx) > 0 { reject(import("msg").return_currency()) }
   so := query.run("SELECT s.org AS org FROM Document.Sale AS s WHERE s.id = &Id", {Id: header.sale})
-  if len(so) > 0 && import("org").of(so[0].org, constants, reject) != org { reject("Sotuv boşqa taşkilotga tegişli") }
+  if len(so) > 0 && import("org").of(so[0].org, constants, reject) != org { reject(import("msg").sale_other_org()) }
   total := zero
   used_q := {}
   used_c := {}
@@ -135,10 +137,10 @@ script_inline: |
       avail_q := left.quantity - used_q[k]
       avail_c := left.cost - used_c[k]
       if avail_q.is_zero() {
-          reject("Bu tovar ko'rsatilgan sotuvda yo'q yoki to'liq qaytarilgan")
+          reject(import("msg").return_not_sold())
       }
       if qty > avail_q {
-          reject("Qaytarilayotgan miqdor qaytarish mumkin bo'lganidan ko'p: qolgan " + string(avail_q))
+          reject(import("msg").return_too_many(avail_q))
       }
       // Tannarx qolgan qism bo'yicha mutanosib; oxirgi qaytarish qolgan tannarxni to'liq oladi (yaxlitlash qoldig'i qolmasin).
       cost := avail_c
@@ -149,7 +151,7 @@ script_inline: |
       // QQS (B42): qaytarishda hisoblangan QQS kamayadi (VatTurnover output - chiqim), tushum QQSsiz.
       vat := zero
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
-      if vat < zero || vat > revenue { reject("QQS summasi noto'g'ri: " + string(vat)) }
+      if vat < zero || vat > revenue { reject(import("msg").vat_wrong(vat)) }
       net := revenue - vat
       movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, variant: lines[i].variant, warehouse: header.warehouse,
           batch_date: period, quantity: qty, amount: cost})

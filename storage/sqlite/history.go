@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -21,12 +22,10 @@ const versionsDDL = "CREATE TABLE IF NOT EXISTS " + storage.VersionsTable + " (i
 // ensureVersions — jadval bir marta yaratiladi (tranzaksiyadan TASHQARIDA: SQLite'da ochiq yozuv
 // tranzaksiyasi bor paytda boshqa ulanishdan DDL qulfni kutib qoladi).
 func (e *Engine) ensureVersions(ctx context.Context) error {
-	e.histOnce.Do(func() {
-		if _, err := e.db.ExecContext(ctx, versionsDDL); err != nil {
-			e.histErr = fmt.Errorf("sqlite: %s yaratilmadi: %w", storage.VersionsTable, translateError(err))
-		}
-	})
-	return e.histErr
+	if err := e.createLazy(ctx, &e.versionsTable, versionsDDL); err != nil {
+		return fmt.Errorf("sqlite: %s yaratilmadi: %w", storage.VersionsTable, err)
+	}
+	return nil
 }
 
 // writeVersions — Commit'dan oldin, shu tranzaksiyada: o'zgargan har obyektning to'liq holati oxirgi
@@ -63,12 +62,13 @@ func (e *Engine) writeVersions(ctx context.Context, conn execQuerier, d *storage
 			return err
 		}
 		var last int64
-		var lastData string
-		err = conn.QueryRowContext(ctx, "SELECT version, data FROM "+storage.VersionsTable+" WHERE object_id = ? ORDER BY version DESC LIMIT 1", id).Scan(&last, &lastData)
+		var lastRaw []byte
+		err = conn.QueryRowContext(ctx, "SELECT version, data FROM "+storage.VersionsTable+" WHERE object_id = ? ORDER BY version DESC LIMIT 1", id).Scan(&last, &lastRaw)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("sqlite: versiya o'qilmadi: %w", translateError(err))
 		}
-		if lastData == string(data) {
+		// Oxirgi versiya oçilmasa (buzuq) - farqli deb olinadi: hujjatni saqlaş töxtamasin.
+		if lastData, err := unpackVersion(lastRaw); err == nil && bytes.Equal(lastData, data) {
 			return nil
 		}
 		vid, err := uuid.NewV7()
@@ -76,7 +76,7 @@ func (e *Engine) writeVersions(ctx context.Context, conn execQuerier, d *storage
 			return err
 		}
 		if _, err := conn.ExecContext(ctx, "INSERT INTO "+storage.VersionsTable+" (id, kind, object, object_id, version, at, user_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			vid.String(), sp.Kind, sp.Object, id, last+1, now, user, string(data)); err != nil {
+			vid.String(), sp.Kind, sp.Object, id, last+1, now, user, packVersion(data)); err != nil {
 			return fmt.Errorf("sqlite: versiya yozilmadi (%s %s): %w", sp.Object, id, translateError(err))
 		}
 		return nil
@@ -118,15 +118,19 @@ func (e *Engine) queryVersions(ctx context.Context, q string, args ...any) ([]st
 	var out []storage.ObjectVersion
 	for rows.Next() {
 		var v storage.ObjectVersion
-		var at, data string
-		if err := rows.Scan(&v.ID, &v.Kind, &v.Object, &v.ObjectID, &v.Version, &at, &v.User, &data); err != nil {
+		var at string
+		var raw []byte
+		if err := rows.Scan(&v.ID, &v.Kind, &v.Object, &v.ObjectID, &v.Version, &at, &v.User, &raw); err != nil {
 			return nil, translateError(err)
 		}
 		t, err := time.Parse(time.RFC3339Nano, at)
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: versiya vaqti %q: %w", at, err)
 		}
-		v.At, v.Data = t.UTC(), []byte(data)
+		v.At = t.UTC()
+		if v.Data, err = unpackVersion(raw); err != nil {
+			return nil, err
+		}
 		out = append(out, v)
 	}
 	return out, translateError(rows.Err())
@@ -138,6 +142,6 @@ func (e *Engine) AppendVersion(ctx context.Context, v storage.ObjectVersion) err
 		return err
 	}
 	_, err := e.db.ExecContext(ctx, "INSERT INTO "+storage.VersionsTable+" (id, kind, object, object_id, version, at, user_name, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		v.ID, v.Kind, v.Object, v.ObjectID, v.Version, formatTime(v.At), v.User, string(v.Data))
+		v.ID, v.Kind, v.Object, v.ObjectID, v.Version, formatTime(v.At), v.User, packVersion(v.Data))
 	return translateError(err)
 }

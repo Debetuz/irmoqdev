@@ -368,9 +368,8 @@ attributes:
 `FieldDef.RefChartOfCharacteristics()` — Link'dan keyin shu bog'lanishni
 qaytaradi (`RefCatalog()`/`RefDocument()`ga o'xshab).
 
-**MUHIM:** bu yerda faqat SXEMA bor. Haqiqiy element-xususiyat-qiymat (EAV)
-saqlash va runtime validatsiyasi — StorageEngine/Business Logic qatlamining
-vazifasi (hali qurilmagan, xuddi subconto runtime validatsiyasi kabi).
+**MUHIM:** bu yerda faqat SXEMA bor. Qiymatlarni saqlaş (JSONB/matn ustun) va
+yozişdagi tur tekşiruvi - `storage` va `api` qatlamida (2026-10-02).
 
 ### "EAV yo'q" bilan ziddiyat — HAL QILINDI (2026-09-05): kanonik JSONB, klassik EAV emas
 
@@ -378,7 +377,7 @@ IRMOQ'ning "aniq tiplangan fizik jadvallar, EAV yo'q" performance mandati
 ПВХ'ning o'ziga emas — klassik, TOR EAV'ga (alohida
 `(owner_id, attribute_name, value)` jadvali, har xususiyat = alohida qator)
 tegishli. ПВХ o'zi qoladi (1С'dagi kabi foydali), lekin runtime saqlash
-strategiyasi (StorageEngine, hali QURILMAGAN) `SubcontoTypeDef`dagi
+strategiyasi `SubcontoTypeDef`dagi
 `subconto_dt`/`subconto_ct` bilan BIR XIL naqsh bo'ladi — **kanonik JSONB**:
 
 - Har `ref: ChartOfCharacteristics.X` FieldDef'i uchun owner jadvalida
@@ -481,8 +480,8 @@ header:
 ```
 
 **MUHIM (2026-08-21 qaror):** "kerakli rolli xodimga" (§10.2 matni)
-mos keladigan universal implicit ustun ATAYLAB YO'Q — bu §26 (RBAC/rol
-tizimi) ga bog'liq va hali qurilmagan; har loyihaning o'z Xodim/
+mos keladigan universal implicit ustun ATAYLAB YO'Q: rollar bor
+(`kind: role`), lekin har loyihaning o'z Xodim/
 Foydalanuvchi katalogi boshqacha bo'lishi mumkin. Shuning uchun
 `assignee_role`/`due_date` kabi maydonlar — yuqoridagi misoldagidek,
 foydalanuvchi o'zi oddiy `header` maydoni sifatida e'lon qiladi, implicit
@@ -493,14 +492,9 @@ mexanizmi EMAS, Tengo skripti KONVENSIYASI (§8.1 "umumiy modullar" bilan
 bir xil mantiqda): `DocumentDef.TengoScript` (yoki holat o'tishini nazorat
 qiluvchi skript) kerakli joyda Task yozuvini yaratadi.
 
-**Eslatma (§10.3, Tashqi integratsiyalar):** Tengo ichidan HTTP so'rov
-orqali tashqi task-menejerlarga yo'naltirish — bu Tengo VM ijro qatlamining
-(hali qurilmagan "3-bosqich") ishi, metadata sxemasiga aloqasi yo'q va
-xavfsizlik/sandboxing savolini ko'taradi (qarang: CLAUDE.md, "Qaror
-qilingan dizaynlar" → "ExternalSource" — 2026-09-05'da yo'nalish
-tasdiqlangan: FDW, Tengo'dan erkin/jonli SQL EMAS — bir xil toifadagi
-xavfsizlik tamoyili shu yerga ham tegishli). Hozircha faqat KONVENTsiya
-sifatida qayd etilmoqda; metadata'ga hech narsa qo'shilmadi.
+**Eslatma (Tashqi integratsiyalar):** taşqi tizimga sörov skriptdan `http.*` bilan
+yuboriladi: faqat `app.yaml` `http_allowed_domains` dagi domenlarga yoki nomli
+`http_endpoints` manzillariga (`businesslogic/http_client.go`).
 
 ## Обработка (ProcessorDef) — §8.2
 
@@ -632,8 +626,8 @@ Qat'iy qoidalar va sabablar:
 - **Raqam hujjat YARATILGANDA beriladi** (`document.Create`, foydalanuvchi
   qarori 2026-09-17: 1C bilan bir xil) — qoralama ham raqamli. Tabiiy
   natijasi: o'chirilgan/tashlab ketilgan hujjat raqami bo'sh qoladi, ya'ni
-  uzilish (gap) bo'lishi mumkin. Uzilishsiz (gapless) ketma-ketlik —
-  alohida, o'tkazishga bog'langan mexanizm, hali qurilmagan.
+  uzilish (gap) bo'lishi mumkin. Uzilishsiz (gapless) ketma-ketlik uçun
+  `assign: post`: raqam ötkaziş tranzaksiyasida beriladi, qoralama raqamsiz.
 - **Davr kaliti raqamning O'ZIGA kiritiladi** (faqat hisoblagich kaliti
   emas) — aks holda yil almashganda "SAL-000001" takrorlanib, `number`
   ustunidagi UNIQUE cheklov buzilardi.
@@ -744,8 +738,8 @@ sериализация formati** — mazmuni schemasiz emas:
 
 1. **Sxema (shu paket).** Har hisobga qaysi subconto turlari majburiyligi
    `AccountDef.RequiredSubcontoDefs()` orqali e'lon qilinadi.
-2. **Runtime (hali qurilmagan — Business Logic/Tengo qatlami, "Hali ochiq"ga
-   qarang).** POST vaqtida, hisob qiymati aniq bo'lgach, berilgan subconto
+2. **Runtime (`businesslogic/ledger.go`).** POST vaqtida, hisob qiymati aniq
+   bo'lgach, berilgan subconto
    qiymatlari shu ro'yxatga (son, tartib, tur) solishtiriladi —
    `SubcontoTypeDef.Accepts(target)` orqali. Mos kelmasa, DB'ga yozilmaydi.
 3. **Seriализация Go tomonidan, kanonik.** Tengo JSON'ni qo'lda yig'maydi —
@@ -809,8 +803,8 @@ provodka yozilmaydi, tarjima qilishning ma'nosi yo'q.
 **Ixtiyoriy `script`/`script_inline`** (har yozuv uchun, o'zaro eksklyuziv) —
 `CalculationTypeDef.TengoScript`ga o'xshab shartsiz majburiy EMAS: oddiy N:1
 nusxalash yetarli bo'lmagan holatlar uchun (masalan subconto qiymatiga qarab
-shartli bo'linish). Matn sifatida saqlanadi, HALI BAJARILMAYDI — bajarish
-kelajakdagi PostDocument orkestratsiyasi ishi.
+shartli bo'linish). Skript tarjima paytida bajariladi (`emit`,
+`businesslogic/mapping.go`).
 
 **Bir yo'nalishli.** `source_chart` -> `target_chart`, teskarisi emas;
 ikkala yo'nalish kerak bo'lsa, ikkita alohida mapping e'lon qilinadi.

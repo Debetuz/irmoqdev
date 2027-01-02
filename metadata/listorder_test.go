@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -51,6 +52,41 @@ func TestOrderByAndIndexes_Errors(t *testing.T) {
 	for yml, want := range cases {
 		_, err := loadOne(t, listorderHead+yml)
 		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v (kutilgan: %s)", yml, err, want)
+		}
+	}
+}
+
+const indexDoc = "kind: document\nname: Sale\nheader:\n" +
+	"  - {name: buyer, type: string, length: 50}\n" +
+	"tabular_sections:\n" +
+	"  rows:\n    - {name: item, type: string, length: 50}\n    - {name: price, type: decimal, precision: 18, scale: 2}\n" +
+	"  extra:\n    - {name: item, type: string, length: 50}\n"
+
+// O171: hujjat indeksida sana va jadval qismi maydoni ("rows.item").
+func TestDocumentIndexes_DateAndSection(t *testing.T) {
+	load := func(yml string) (*SchemaRegistry, error) {
+		return LoadFS(fstest.MapFS{"documents/sale.yaml": &fstest.MapFile{Data: []byte(indexDoc + yml)}}, ".")
+	}
+	reg, err := load("indexes:\n  - {fields: [buyer, date]}\n  - {fields: [rows.item, rows.price]}\n  - {fields: [extra.item]}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprintf("%+v", reg.Documents["Sale"].Indexes)
+	want := "[{Section: Fields:[buyer date] Unique:false} {Section:rows Fields:[item price] Unique:false} {Section:extra Fields:[item] Unique:false}]"
+	if got != want {
+		t.Fatalf("indexes:\n%s\nkutilgan:\n%s", got, want)
+	}
+	for yml, want := range map[string]string{
+		"indexes:\n  - {fields: [rows.nope]}\n":                            "noma'lum maydon",
+		"indexes:\n  - {fields: [nope.item]}\n":                            "noma'lum maydon",
+		"indexes:\n  - {fields: [item]}\n":                                 "noma'lum maydon",
+		"indexes:\n  - {fields: [buyer, rows.item]}\n":                     "bitta jadvalning maydonlari",
+		"indexes:\n  - {fields: [rows.item, extra.item]}\n":                "bitta jadvalning maydonlari",
+		"indexes:\n  - {fields: [rows.item], unique: true}\n":              "unique yöq",
+		"indexes:\n  - {fields: [rows.item]}\n  - {fields: [rows.item]}\n": "ikki marta",
+	} {
+		if _, err := load(yml); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v (kutilgan: %s)", yml, err, want)
 		}
 	}

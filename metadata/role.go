@@ -88,6 +88,8 @@ const (
 	SystemAI = "ai"
 	// SystemBIAuthor (0.30 BI-3) — diagramma va dashbordni dasturda yasaş (bazada saqlanadi, egasi tahrirlaydi).
 	SystemBIAuthor = "bi_author"
+	// SystemPhoneCalls (O148) - telefon roboti qönğiroqlari jurnali: mijozlar raqami va suhbat matni.
+	SystemPhoneCalls = "phone_calls"
 
 	// AdminRole — ichki rol nomi.
 	AdminRole = "admin"
@@ -306,8 +308,8 @@ func parseRole(el errorList, rr rawRole) *RoleDef {
 	}
 	sys := map[string]bool{}
 	for _, s := range rr.Permissions.System {
-		if s != SystemQuery && s != SystemAI && s != SystemBIAuthor {
-			el.addf("permissions.system", "Role.%s: system ruxsati %q noma'lum (ruxsat etilgan: %s, %s, %s)", rr.Name, s, SystemQuery, SystemAI, SystemBIAuthor)
+		if s != SystemQuery && s != SystemAI && s != SystemBIAuthor && s != SystemPhoneCalls {
+			el.addf("permissions.system", "Role.%s: system ruxsati %q noma'lum (ruxsat etilgan: %s, %s, %s, %s)", rr.Name, s, SystemQuery, SystemAI, SystemBIAuthor, SystemPhoneCalls)
 			continue
 		}
 		sys[s] = true

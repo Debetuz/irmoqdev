@@ -46,8 +46,10 @@ name: Remind
 script_inline: |
   for c in query.run("SELECT x.id AS id FROM Catalog.Contacts AS x", {}) {
     telegram.send("clients", c.id, {text: {"uz-Cyrl": "Эслатма", ru: "Напоминание"}})
+    telegram.send("clients", c.id, {text: {ru: "yopiq-send", tr: "oçiq-send"}})
   }
   telegram.broadcast("clients", {to: "all", text: {"uz-Cyrl": "Чегирма", ru: "Скидка"}, buttons: [[{"uz-Cyrl": "Кўриш", ru: "Смотреть"}, "s"]]})
+  telegram.broadcast("clients", {to: "all", text: {ru: "yopiq-hammaga", tr: "oçiq-hammaga"}})
 `)},
 }
 
@@ -198,7 +200,9 @@ func TestSQLite_TelegramLanguages(t *testing.T) {
 	fake.waitSent(t, "702", "гап")
 	remind()
 	fake.waitSent(t, "702", "Чегирма")
-	if fake.count("704", "Тилни танланг") != 0 || fake.count("702", "Скидка")+fake.count("702", "речь") != 0 {
+	fake.waitSent(t, "702", "oçiq-send") // matn asosiy tilda yöq: yopilgani emas, qolgani (O206)
+	fake.waitSent(t, "702", "oçiq-hammaga")
+	if fake.count("704", "Тилни танланг") != 0 || fake.count("702", "Скидка")+fake.count("702", "речь")+fake.count("702", "yopiq") != 0 {
 		t.Fatal("yopilgan til işlatildi")
 	}
 	_, got := doJSON(t, http.MethodGet, base+"/telegram/bots", nil)

@@ -35,7 +35,7 @@ func treeLines(tr *placedTotals) string {
 
 func buildTree(t *testing.T, rep *metadata.ReportDef, recs []storage.Record, dims []string, hidden map[string]bool) (string, map[string]any) {
 	t.Helper()
-	res, rows, err := buildReportResult(rep, recs, dims)
+	res, rows, err := buildReportResult(rep, recs, len(recs), dims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestReportTree_ColumnTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 	recs := []storage.Record{{Fields: map[string]any{"item": "non", "period": fixedNow, "quantity": "1.000"}}}
-	_, rows, err := buildReportResult(rep, recs, nil)
+	_, rows, err := buildReportResult(rep, recs, len(recs), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestReportResult_DrillFollowsColumns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, _, err := buildReportResult(r, recs, nil)
+		res, _, err := buildReportResult(r, recs, len(recs), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

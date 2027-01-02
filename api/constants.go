@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -275,6 +276,9 @@ func (s *Server) formScript(r *http.Request, doc *metadata.DocumentDef, script s
 		secs[name] = plain
 	}
 	fc.Target, fc.Header, fc.Sections, fc.Constants = doc, jsonPlain(header), secs, consts
+	if fc.Ctx == nil {
+		fc.Ctx = context.WithoutCancel(r.Context()) // xabar tili
+	}
 	fc.Query = s.scriptQuery(r.Context())
 	fc.QueryPrivileged = s.scriptQueryPrivileged(r.Context())
 	return businesslogic.RunOnChange(s.reg(), script, fc)

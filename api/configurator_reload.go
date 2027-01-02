@@ -116,7 +116,7 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 // Faqat schemaWrite navbatidan çaqiriladi: aks holda sekinroq sörov eski sxemani yangisining ustiga qöyardi.
 func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, allowDestructive bool) (map[string]any, error) {
 	cur := s.reg()
-	backupNote := ""
+	var backup []noteItem
 	// Belgilari bazaga yozilmagan reja (SetChartProblems) sxema özgarmagan bölsa ham qayta qöllanadi: administrator
 	// xalaqit bergan hujjatni bekor qilib yana "▶" bosadi.
 	base := s.reloadFrom.Load() // oldingi "▶" yarmida qolgan: qolgan qadamlar şu sxemaga nisbatan qayta bajariladi
@@ -125,16 +125,14 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		// (baza tuzilishi, skriptlar va boshqa hamma narsa bir xil - xavfsiz).
 		if !reflect.DeepEqual(newReg.Help, cur.Help) || !reflect.DeepEqual(newReg.HelpWarnings, cur.HelpWarnings) {
 			s.regv.Store(newReg)
-			return map[string]any{"version": newReg.Version, "changed": true, "help_only": true,
-				"note": "Qo'llanma yangilandi — foydalanuvchi rejimida yangilang (F5)."}, nil
+			return withNotes(map[string]any{"version": newReg.Version, "changed": true, "help_only": true},
+				mkNote("help_updated", "Qo'llanma yangilandi — foydalanuvchi rejimida yangilang (F5).")), nil
 		}
 		if !metadata.SamePrintFiles(newReg, cur) { // templates/ dagi blank yoki rasm boşqa mazmun bilan almaştirilgan
 			s.regv.Store(newReg)
-			return map[string]any{"version": newReg.Version, "changed": true,
-				"note": "Bosma şakl fayllari yangilandi."}, nil
+			return withNotes(map[string]any{"version": newReg.Version, "changed": true}, mkNote("print_files", "Bosma şakl fayllari yangilandi.")), nil
 		}
-		return map[string]any{"version": newReg.Version, "changed": false,
-			"note": "Sxema o'zgarmagan — qayta yuklash kerak emas."}, nil
+		return withNotes(map[string]any{"version": newReg.Version, "changed": false}, mkNote("unchanged", "Sxema o'zgarmagan — qayta yuklash kerak emas.")), nil
 	}
 	// Register/InformationRegister/ChartOfAccounts/AccountingRegister DDL'i —
 	// migratsiya ATAYLAB qamramaydi (append-only, o'zgarish xavfli). Bu qism
@@ -145,11 +143,11 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	} else if diff != "" && !allowDestructive {
 		// Buzuvçi rejimda nima özgarişini oldindan körsatiş (tekşiruv M1, 2026-12-20): tasdiq oynasi faqat DDL farqini
 		// körsatardi, qaysi ustunlar maʼlumoti bilan öçirilişi esa tasdiqdan keyin bilinardi.
-		plan := ""
+		e := &schemaDBError{text: diff + ". Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi"}
 		if cs, perr := s.migrateCatalogsAndDocuments(r.Context(), newReg, true, true); perr == nil {
-			plan = destructivePlan(cs)
+			e.plan = cs
 		}
-		return nil, fmt.Errorf("%w: %s. Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi%s", errSchemaNeedsDB, diff, plan)
+		return nil, e
 	}
 	if s.reloadUnknown.Load() && !allowDestructive {
 		if err := s.checkUnknownMoves(r.Context(), newReg); err != nil {
@@ -161,7 +159,7 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		if b, err := s.destructiveBackup(r.Context()); err != nil {
 			return nil, fmt.Errorf("%w: buzuvçi migratsiyadan oldin zaxira olinmadi, hech narsa özgarmadi: %v", errSchemaNeedsDB, err)
 		} else if b != "" {
-			backupNote = "Buzuvçi migratsiyadan oldingi zaxira: " + b
+			backup = append(backup, mkNote("backup", "Buzuvçi migratsiyadan oldingi zaxira: "+b, "path", b))
 		}
 	}
 	// Catalog/Document DDL o'zgargan bo'lsa — MIGRATSIYA (qarang fayl boshi izohi).
@@ -269,6 +267,7 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		s.updateDue.Store(true)
 	}
 	s.regv.Store(newReg)
+	s.phoneReload()
 	s.setLayerError("")
 	s.SetChartProblems(nil)
 	if len(failed) > 0 {
@@ -276,29 +275,31 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		return nil, fmt.Errorf("%w: %v", errReloadUnfinished, errors.Join(failed...))
 	}
 	s.reloadFrom.Store(nil)
-	note := "Sxema qayta yuklandi — foydalanuvchi rejimida yangilang (F5)."
+	var notes []noteItem
+	if len(changes) > 0 {
+		notes = append(notes, mkNote("db_changed", fmt.Sprintf("Baza moslashtirildi (%d o'zgarish):", len(changes)), "n", len(changes)))
+		notes = append(notes, changeNotes(changes)...)
+	}
+	notes = append(notes, mkNote("reloaded", "Sxema qayta yuklandi — foydalanuvchi rejimida yangilang (F5)."))
 	if restart { // yangilaş işlovçilari ham kutadi: işga tuşişda ular migratsiyadan keyin keladi
 		s.updateDue.Store(true) // keyingi "▶" ham ogohlantiradi
-		note += "\nDIQQAT: " + ErrRestartNeeded.Error()
+		notes = append(notes, mkNote("restart_needed", "DIQQAT: "+ErrRestartNeeded.Error()))
 	} else if s.updateDue.Load() {
-		if err := s.ApplyAppUpdate(ctx, func(f string, a ...any) { note += "\n" + fmt.Sprintf(f, a...) }); err != nil {
-			note += "\nDIQQAT: " + err.Error()
+		if err := s.ApplyAppUpdate(ctx, func(f string, a ...any) { notes = append(notes, mkNote("", fmt.Sprintf(f, a...))) }); err != nil {
+			notes = append(notes, mkNote("update_failed", "DIQQAT: "+err.Error(), "error", err.Error()))
 		} else {
 			s.updateDue.Store(false)
 		}
 	}
-	if len(changes) > 0 {
-		lines := make([]string, len(changes))
-		for i, c := range changes {
-			lines[i] = c.String()
-		}
-		note = fmt.Sprintf("Baza moslashtirildi (%d o'zgarish):\n%s\n\n%s", len(changes), strings.Join(lines, "\n"), note)
-	}
-	if backupNote != "" {
-		note += "\n" + backupNote
-	}
+	notes = append(notes, backup...)
 	if len(indexWarn) > 0 {
-		note += "\n\nDIQQAT: noyoblik yoqilmadi (takrorlarni tuzating, keyin yana ▶):\n" + strings.Join(indexWarn, "\n")
+		list := strings.Join(indexWarn, "\n")
+		notes = append(notes, mkNote("unique_off", "DIQQAT: noyoblik yoqilmadi (takrorlarni tuzating, keyin yana ▶):\n"+list, "list", list))
+	}
+	snapshot := func(err error) {
+		if err != nil {
+			notes = append(notes, mkNote("no_snapshot", "(versiya surati olinmadi: "+err.Error()+")", "error", err.Error()))
+		}
 	}
 	// Versiyalar tarixi (B54): muvaffaqiyatli "▶" dan keyin surat (o'zgarmagan bo'lsa yangisi yozilmaydi).
 	if l, lerr := s.layerMode(); lerr == nil {
@@ -306,14 +307,12 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		l.mu.Lock()
 		_, err := snapshotLayer(ctx, l, principalName(r), "▶")
 		l.mu.Unlock()
-		if err != nil {
-			note += "\n(versiya surati olinmadi: " + err.Error() + ")"
-		}
-	} else if _, err := s.snapshotSchema(principalName(r), "▶"); err != nil {
-		note += "\n(versiya surati olinmadi: " + err.Error() + ")"
+		snapshot(err)
+	} else {
+		_, err := s.snapshotSchema(principalName(r), "▶")
+		snapshot(err)
 	}
-	return map[string]any{"version": newReg.Version, "changed": true,
-		"migrated": len(changes), "note": note}, nil
+	return withNotes(map[string]any{"version": newReg.Version, "changed": true, "migrated": len(changes)}, notes...), nil
 }
 
 func destructivePlan(cs []migrateChange) string {
@@ -348,7 +347,7 @@ func (s *Server) checkUnknownMoves(ctx context.Context, newReg *metadata.SchemaR
 	}
 	for _, c := range all {
 		if c.RetypesMoves() && !done[c.String()] {
-			return fmt.Errorf("%w: oldingi \"▶\" bazada saqlangan, undagi tuzilma hozirgi sxemaga mos emas%s", errSchemaNeedsDB, destructivePlan(all))
+			return &schemaDBError{text: "oldingi \"▶\" bazada saqlangan, undagi tuzilma hozirgi sxemaga mos emas", plan: all}
 		}
 	}
 	return nil
@@ -395,6 +394,7 @@ func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metada
 // chiqarishi uchun).
 type migrateChange interface {
 	String() string
+	Note() (code string, args map[string]any)
 	RetypesMoves() bool
 }
 

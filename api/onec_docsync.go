@@ -393,37 +393,35 @@ func (s *Server) onecCreateDoc(r *http.Request, doc *metadata.DocumentDef, row m
 		return item, err
 	}
 	ctx = context.WithoutCancel(ctx)
-	err := s.inTx(ctx, func(tx storage.Tx) error {
+	ev := storage.ObjectEvent{Kind: "document", Object: doc.Name, Action: "create", User: storage.AuditUser(ctx), Detail: "1C: " + item.Number}
+	cctx, _, err := s.trackEvent(ctx, ev)
+	if err != nil {
+		return item, err
+	}
+	err = s.inTx(cctx, func(tx storage.Tx) error {
 		if run != nil {
-			if werr := writeAllTx(ctx, tx, run.creates, run.updates); werr != nil {
+			if werr := writeAllTx(cctx, tx, run.creates, run.updates); werr != nil {
 				return fmt.Errorf("1C elementlarini yozishda xato: %w", werr)
 			}
 		}
 		var cerr error
-		item.ID, cerr = document.CreateTx(ctx, tx, doc, header, sections)
-		return cerr
+		if item.ID, cerr = document.CreateTx(cctx, tx, doc, header, sections); cerr != nil {
+			return cerr
+		}
+		return document.LogCreated(cctx, tx, doc, item.ID, header)
 	})
-	if err != nil {
+	if err != nil || !post {
 		return item, err
 	}
-	event := func(action, detail string, row map[string]any) {
-		if el, ok := s.Store.(storage.EventLog); ok {
-			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: item.ID, Action: action, User: storage.AuditUser(ctx), Detail: detail,
-				Scope: s.scopeOf(metadata.PermDocuments, doc.Name, row)})
-		}
+	ev.ObjectID, ev.Action, ev.Detail = item.ID, "post", ""
+	if ctx, _, err = s.trackEvent(ctx, ev); err != nil {
+		return item, err
 	}
-	event("create", "1C: "+item.Number, header)
-	if !post {
-		return item, nil
-	}
-	ctx, acted := withActedRow(ctx)
-	period, err := s.postStored(r.WithContext(ctx), doc, item.ID)
-	if err != nil {
+	if _, err := s.postStored(r.WithContext(ctx), doc, item.ID); err != nil {
 		item.PostError = s.causeText(ctx, err)
 		return item, nil
 	}
 	item.Posted = true
-	event("post", period.Format(time.RFC3339), acted.fields)
 	return item, nil
 }
 
@@ -569,7 +567,7 @@ func (s *Server) postStored(r *http.Request, doc *metadata.DocumentDef, id strin
 }
 
 // postStoredCtx - postStored, so'rovsiz (ishlov, reglament ishi): user - bildirishnomalar yuboruvchisi. Ötkazilgan
-// hujjat maydonlari çaqiruvçiga withActedRow orqali qaytadi.
+// hujjatning tarixdagi hodisasini ctx beradi (trackEvent).
 func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.DocumentDef, id string) (time.Time, error) {
 	ctx, release, err := s.gate.enter(ctx)
 	if err != nil {
@@ -626,8 +624,6 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	if past != nil {
 		*past = append(*past, res.PastShortages...)
 	}
-	noteActedRow(ctx, header.Fields)
-	document.MarkSequence(ctx, s.Store, doc, id)
 	s.publishNotifications(res.Notifications, user)
 	if res.Outbox > 0 {
 		s.wakeOutbox()

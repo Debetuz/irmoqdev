@@ -1,0 +1,6 @@
+// Artikul noyob (O181): dökon API (http_services/shop.yaml) tovarni artikul böyiça topadi, ikkita bölsa boşqasi sotilardi.
+unit := catalogs.Units.create({title: "dona"})
+catalogs.Items.create({title: "Choynak", sku: "D-1", unit: unit})
+post := func(title, sku) { return api.post("/api/v1/catalogs/Items", {title: title, sku: sku, unit: unit}) }
+assert.fails(post("Piyola", "D-1"), "D-1", "takror artikul")
+assert.ok(post("Piyola", "D-2"), "boşqa artikul")

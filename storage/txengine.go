@@ -706,6 +706,16 @@ func (p *partTx) LogUnpost(ctx context.Context, en UnpostEntry) error {
 	return p.e.fail(lt.LogUnpost(p.e.Context(ctx), en))
 }
 
+// AppendEvent - storage.EventTx.
+func (p *partTx) AppendEvent(ctx context.Context, ev ObjectEvent) error {
+	et, ok := p.e.tx.(EventTx)
+	if !ok {
+		return nil
+	}
+	p.writing()
+	return p.e.fail(et.AppendEvent(p.e.Context(ctx), ev))
+}
+
 func (p *partTx) PutOutbox(ctx context.Context, msgs []OutboxMessage) (int, error) {
 	ot, ok := p.e.tx.(OutboxTx)
 	if !ok {

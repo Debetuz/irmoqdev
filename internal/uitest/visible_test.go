@@ -183,6 +183,7 @@ func TestUI_NotNullNamesField(t *testing.T) {
 		if got := p.str(`document.querySelector("main .alert.err").textContent`); strings.Contains(got, "constraint failed") {
 			t.Errorf("%s: drayver matni körindi: %s", lang, got)
 		}
+		p.discard()
 	}
 	p.screenshot("notnull")
 }

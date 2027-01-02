@@ -100,11 +100,13 @@ func (s *Server) tgBroadcastPlan(ctx context.Context, b businesslogic.TelegramBr
 		return nil, nil, nil, err
 	}
 	var langOf func(string) string
+	var langs tgLangSet
 	if b.Message.HasLangs() {
-		if langOf, err = s.tgLangIndex(ctx, def); err != nil {
+		langs = s.tgLangs(ctx, def)
+		if langOf, err = s.tgLangIndex(ctx, def, langs); err != nil {
 			return nil, nil, nil, err
 		}
-		rec.Text = b.Message.In(langOf(""), "").Text // röyxatda asosiy tildagi matn
+		rec.Text = b.Message.In(langOf(""), "", langs.closed...).Text // röyxatda asosiy tildagi matn
 	}
 	want := map[string]bool{}
 	for _, t := range b.To {
@@ -132,7 +134,7 @@ func (s *Server) tgBroadcastPlan(ctx context.Context, b businesslogic.TelegramBr
 		seenChat[l.Chat] = true
 		msg := b.Message
 		if langOf != nil {
-			msg = msg.In(langOf(l.Chat), langOf(""))
+			msg = msg.In(langOf(l.Chat), langOf(""), langs.closed...)
 		}
 		p := tgPayload{Chat: l.Chat, Text: msg.Text, Buttons: msg.Buttons, Ad: b.Kind == businesslogic.BroadcastAd}
 		if file != nil {

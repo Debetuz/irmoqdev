@@ -17,41 +17,40 @@ const eventsDDL = "CREATE TABLE IF NOT EXISTS irmoq_events (id TEXT PRIMARY KEY,
 const eventsScope = "ALTER TABLE irmoq_events ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT ''"
 const eventsIdx = "CREATE INDEX IF NOT EXISTS idx_irmoq_events_object ON irmoq_events (object_id)"
 
-func (e *Engine) ensureEvents(ctx context.Context) error {
-	e.eventsOnce.Do(func() {
-		if _, e.eventsErr = e.db.ExecContext(ctx, eventsDDL); e.eventsErr != nil {
-			return
-		}
-		if _, e.eventsErr = e.db.ExecContext(ctx, eventsIdx); e.eventsErr != nil {
-			return
-		}
-		has := false
-		if e.eventsErr = e.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'irmoq_events' AND column_name = 'scope')").Scan(&has); e.eventsErr == nil && !has {
-			_, e.eventsErr = e.db.ExecContext(ctx, eventsScope)
-		}
-	})
-	return e.eventsErr
+// EnsureEvents - storage.EventPreparer.
+func (e *Engine) EnsureEvents(ctx context.Context) error {
+	return e.createLazy(ctx, &e.eventsTable, "to_regclass('idx_irmoq_events_object') IS NOT NULL AND EXISTS(SELECT 1 FROM information_schema.columns "+
+		"WHERE table_schema = current_schema() AND table_name = 'irmoq_events' AND column_name = 'scope')", eventsDDL, eventsScope, eventsIdx)
 }
 
 // AppendEvent — storage.EventLog.
 func (e *Engine) AppendEvent(ctx context.Context, ev storage.ObjectEvent) error {
-	if err := e.ensureEvents(ctx); err != nil {
+	if err := e.EnsureEvents(ctx); err != nil {
 		return err
 	}
+	return insertEvent(ctx, e.db, ev)
+}
+
+// AppendEvent - storage.EventTx. Jadvalni çaqiruvçi tranzaksiyadan oldin yaratgan (EnsureEvents).
+func (t *pgTx) AppendEvent(ctx context.Context, ev storage.ObjectEvent) error {
+	return insertEvent(ctx, t.tx, ev)
+}
+
+func insertEvent(ctx context.Context, conn execQuerier, ev storage.ObjectEvent) error {
 	if ev.ID == "" {
 		ev.ID = uuid.Must(uuid.NewV7()).String()
 	}
 	if ev.At.IsZero() {
 		ev.At = time.Now()
 	}
-	_, err := e.db.ExecContext(ctx, "INSERT INTO irmoq_events (id, kind, object, object_id, action, user_name, at, detail, scope) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+	_, err := conn.ExecContext(ctx, "INSERT INTO irmoq_events (id, kind, object, object_id, action, user_name, at, detail, scope) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
 		ev.ID, ev.Kind, ev.Object, ev.ObjectID, ev.Action, ev.User, ev.At.UTC(), ev.Detail, ev.ScopeText())
-	return err
+	return translateError(err)
 }
 
 // ListEvents — storage.EventLog.
 func (e *Engine) ListEvents(ctx context.Context, kind, object, objectID string, limit int) ([]storage.ObjectEvent, error) {
-	if err := e.ensureEvents(ctx); err != nil {
+	if err := e.EnsureEvents(ctx); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 1000 {
@@ -79,7 +78,7 @@ func (e *Engine) ListEvents(ctx context.Context, kind, object, objectID string, 
 
 // AllEvents — storage.EventsLister.
 func (e *Engine) AllEvents(ctx context.Context) ([]storage.ObjectEvent, error) {
-	if err := e.ensureEvents(ctx); err != nil {
+	if err := e.EnsureEvents(ctx); err != nil {
 		return nil, err
 	}
 	rows, err := e.db.QueryContext(ctx, "SELECT id, kind, object, object_id, action, user_name, at, detail, scope FROM irmoq_events ORDER BY id")
@@ -104,7 +103,7 @@ func (e *Engine) AllEvents(ctx context.Context) ([]storage.ObjectEvent, error) {
 // LatestStateMarks — storage.StateMarksReader: har hujjatning oxirgi "state"/"state_off" yozuvi (id - UUIDv7, vaqt
 // tartibida; keyingisi oldingisini almashtiradi).
 func (e *Engine) LatestStateMarks(ctx context.Context, object string) (map[string]storage.StateMark, error) {
-	if err := e.ensureEvents(ctx); err != nil {
+	if err := e.EnsureEvents(ctx); err != nil {
 		return nil, err
 	}
 	rows, err := e.db.QueryContext(ctx, "SELECT object_id, action, at FROM irmoq_events WHERE kind = 'document' AND object = $1 "+

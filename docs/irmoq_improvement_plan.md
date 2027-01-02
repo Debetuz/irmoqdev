@@ -445,6 +445,125 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O140 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `&To` li hisobotda davrning oxirgi kuni tuşib qoladi: `lastDayInput` (`api/ui/app.js`), sinov `TestUI_ReportLastDayIncluded`.
 - [x] O147 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Launcher kirişida ham parallel urinişlar çeklovdan ötadi (O136 ning nusxasi): `launcher/loginlimit.go`,
   sinov `launcher/login_parallel_test.go`.
+- [x] O150 (2027-01-02). Muhim. `[Opus 5.6, high]` Ketma-ketlik belgisi va tarix hodisasi amaldan keyin, alohida tranzaksiyada yozilardi: yiqilsa belgi ham,
+  hodisa ham yöqolardi. Endi hujjatning öz tranzaksiyasida: `storage.LockSettings`, `storage.LogAction`, `internal/sequence`. Sinov `api/event_tx_test.go` (M9,
+  T7).
+- [x] O151 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Yozilgani savolsiz yöqoladi: bekor qiliş, belgilaş va asosida kiritiş (`discardOk`), konstantalar
+  sahifasi, kassa savati (`posCart`, `sessionStorage`; yangi çek Idempotency-Key bilan). Sinov `internal/uitest/unsaved_test.go`, `pos_test.go` (Q1, Q4).
+- [x] O152 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Birinçi murojaatda yaratiladigan xizmat jadvallari (fayllar, takroriy sörov kaliti, versiyalar, almaşuv
+  jurnali, tarix): birinçi sörov uzilsa xato dastur qayta oçilguniça eslanardi, ikki server bir vaqtda yaratsa töqnaşardi. `storage.LazyTable`, sinov
+  `storage/postgres/lazytable_test.go` (O150 ning Codex tekşiruvi).
+- [x] O153 (2027-01-02). Konfigurator maydonlar jadvali: «Majburiy» belgisi. Yangi maydon ixtiyoriy oçiladi, `optional` jadvalda özgartiriladi; `onec:` bloki
+  bor maʼlumotnomaga (Savdo mahsulot, ombor, kontragent) maydon qöşiladi, moslanmagan bayroqça 1C'dan yangi elementda `false`. Testlar:
+  `api/configurator_fields_test.go`, `api/onec_sync_test.go` (SQLite, PostgreSQL), `internal/uitest/configfields_test.go`.
+- [x] O156 (2027-01-02). Konfigurator xabarlari interfeys tilida: muvaffaqiyat javobida `notes`, xatoda `info.notes` (kod va qiymatlar, `api/cfgnote.go`), matni
+  `cfg.note_*` da 4 tilda. Sxema xatolarining köp uçraydiganlari kodli (`metadata.SchemaError.Code`), yangi javob kodi `schema_invalid`. Maydonlar jadvalida
+  ustun sarlavhalari, `Nomi` (sinonim) ustuni, turlarning tarjimasi; yangi maydon identifikatori nomidan tuziladi. Testlar: `api/cfgnote_test.go`,
+  `TestUI_ConfigFieldTitles`. Kodsiz sxema xatolari avvalgidek texnik matnda.
+- [x] O157 (2027-01-02). Test bor, lekin yurmaydi: `internal/conftest` faqat uç konfiguratsiyaning testlarini nomma-nom yurgizar edi (bulut_v10, korxona va
+  namunalar qolib ketgan, bulut_v10 yangi yilda yiqilgan edi); `api/bulut_test.go` dagi 7 test repozitoriyda yöq papkalarga qarab doim ötkazib yuborilardi;
+  `-tags webview` va Linux arm64 faqat reliz kuni yig'ilardi; CI'dagi gofmt 6 papkani körmasdi. Endi `TestConfigTests` hamma `configs/*/tests` va
+  `examples/*/tests` ni hozirgi va yangi yil soatida yurgizadi, 7 test örnida bitta işlaydigani bor, CI va `check.sh full` reliz yig'adigan hamma variantni
+  tekşiradi.
+- [x] O159 (2027-01-02). SQLite'da sörov tilining önlik yiğindisi har qatorda shopspring/decimal orqali ötar edi, qoldiq va aylanma virtual jadvali esa sörovga
+  bitta jami kerak bölsa ham hamma resursni hamma ölçov kesimida hisoblar edi. Endi qisqa qiymatlar butun son bilan qöşiladi (uzun yoki boşqa şkaladagi qiymat
+  avvalgi aniq yöldan), `sqlgen.prune` keraksiz resurs va ölçovni taşlaydi (ikkala backend). Ölçov: 300 000 harakatli partiya registrida ombor qiymati 843 ->
+  181-409 ms, davr qoldiği 1744 -> 355 ms.
+- [x] O160 (2027-01-02). SQLite'da obyekt versiyalari siqib yoziladi (loyiha qarori): 5 qatorli hujjatda 523 -> 265 bayt, maydoni köp hujjatda farq kattaroq.
+  Eski yozuvlar öqiladi, heç narsa öçirilmaydi. Saqlaş formati 5: eski dastur yangi bazani oçmaydi.
+- [x] O161 (2027-01-02). Windows xizmati öz hisobida (`NT SERVICE\<nom>`) örnatiladi: yoziş huquqi faqat dastur, baza va sxema papkalarida, foydalanuvçilar
+  fayli boşqa hisoblardan yopiladi (`internal/winsvc`, `internal/secfile`).
+- [x] O162 (2027-01-02). PostgreSQL paroli jarayon va xizmat buyruq satrida körinmaydi: `-db @fayl` / `env:NOM`, launcher va `pg_dump` uçun muhit özgaruvçisi,
+  xizmat uçun yopiq `<nom>-service.dsn` (`internal/secfile`, `internal/winsvc`).
+- [x] O163 (2027-01-02). Proksi yoki tunnel ortida 5 ta xato parol hammani bloklamaydi: `-trusted-proxy` (mijoz manzili X-Forwarded-For dan), bayroqsiz esa
+  `127.0.0.1` uçun hisob böyiça çeklov (`api/clientaddr.go`).
+- [x] O164 (2027-01-02). Xato kodi böyiça tafsilotni faqat xatoni olgan foydalanuvçi va administrator köradi; boşqalar uçun kod topilmagandek
+  (`api/support.go`). Kod qisqaligiça qoldi: u telefonda aytiladi, taxmin qilişdan esa endi foyda yöq.
+- [x] O165 (2027-01-02). SSO kirişi uni boşlagan brauzerga cookie bilan bog'langan, token manzilda uzatilmaydi: begona havola boşqa hisobga kiritib qöymaydi
+  (`api/oidc.go`, `POST /auth/oidc/session`).
+- [x] O166 (2027-01-02). Asosiy sahifa, Konfigurator va Launcher boşqa sayt içiga joylaştirilmaydi (`frame-ancestors 'self'`, `api/ui.go`,
+  `launcher/server.go`).
+- [x] O167 (2027-01-02). Rasm yuklaş uçun yoziş huquqi talab qilinadi; işlatilmagan rasmlarni administrator «Belgilanganlarni öçiriş» sahifasida körib öçiradi
+  (`storage/attachments_unused.go`, `api/images_unused.go`). Testlar: `TestSQLite_ImageAccess`, `TestSQLite_UnusedImages`, `TestIntegration_UnusedImages`,
+  `TestUI_UnusedImages`.
+- [x] O168 (2027-01-02). Skript xabarlari foydalanuvçi tilida: `reject`, `user_message`, `ask` {til: matn} jadvalini oladi; Savdo (modules/msg.tengo) va kassa
+  paketi (modules/kassa_msg.tengo) 4 tilda. Korxona va boşqa namunalar hozirça bitta tilda. Relizda (0.71) Savdo va kassa `min_platform` i köpariladi
+  (configs/messages_test.go eslatadi).
+- [x] O169 (2027-01-02). Interfeys fayllari va tarjima katalogi gzip va ETag bilan beriladi: Savdo birinçi oçilişda 1,17 MB örniga 333 KB, keyin 304
+  (api/assets.go).
+- [x] O170 (2027-01-02). Telegram: yangilaniş raqami saqlanmaguniça keyingi xabar işlanmaydi, öqilmasa 0 bilan söralmaydi; bir martalik kod öçmasa chat
+  boğlanmaydi (api/telegram.go tgRetry).
+- [x] O171 (2027-01-02). Hujjat indekslari: `indexes:` da sana (`[customer, date]`) va jadval qismi maydoni (`[rows.item]`); Savdo'da sotuv, buyurtma, qaytariş,
+  kirim va tölovlarda kontragent + sana, kirim qatorida tovar. 57 000 sotuvda xaridor böyiça röyxat 18,5 -> 2,1 ms, sanagiçlari 45 -> 1,1 ms (T8).
+- [x] O172 (2027-01-02). SQLite'da hujjatlar röyxati sana indeksidan öqiladi: `deleted = ?` şartida baza butun jadvalni öqib saralardi. 57 000 sotuvda
+  röyxatning birinçi sahifasi 128 -> 2 ms.
+- [x] O173 (2027-01-02). Hujjat sanagiçlari (ötkazilgan, qoralama, belgilangan) uç sörov örniga bittada sanaladi: 57 000 sotuvda 44 -> 18 ms, sonlar bir
+  paytning özidan (T9).
+- [x] O174 (2027-01-02). Skript xabarlari (`user_message`): bir xil matn takrorlanmaydi, boşqa formaga ötilganda yopiladi, sahifa pastida öz joyida turadi -
+  amallar paneli va summa ustuni oçiq qoladi (Қ6).
+- [x] O175 (2027-01-02). Birinçi qadamlar: dashbord vidjeti `view: setup` (hujjat, maʼlumotnoma, maʼlumotlar registri, `Users`), bajarilgani yozuv borligidan
+  aniqlanadi, faqat administratorga körinadi va yaşiriladi; Savdo boş sahifasida 5 qadam
+- [x] O176 (2027-01-02). Hujjat röyxati: hamma qatorda böş ixtiyoriy ustunlar (şartnoma, buyurtma) körsatilmaydi, hujjat summasi ixtiyoriy havolalardan oldin
+  turadi; foydalanuvçi sozlagan röyxatga tegmaydi
+- [x] O177 (2027-01-02). Bosma şakl va qog'ozga çiqariladigan sahifalar (hisobot ham) mavzudan qat'i nazar yorug' ranglarda
+- [x] O178 (2027-01-02). Kassir ekrani bölim menyusida birinçi band: `pos:` li hujjat turgan har bölimda, yozuv yaratiş huquqi bölsa
+- [x] O181 (2027-01-02). Savdo: tovar artikuli noyob (`indexes: [sku] unique`); eski bazada takror bölsa indeks yaratilmaydi, administratorga körsatiladi
+- [x] O182 (2027-01-02). Excel importi: "1904 sana tizimi" belgilangan kitobda sanalar 4 yilga surilmaydi
+- [x] O183 (2027-01-02). Import: eksponentali son (`1.2E-2`) xom qiymatda aniq yoyiladi (matnda, float'siz); ekran matnidagi yaxlitlangan "1,23E+05" avvalgidek
+  rad etiladi
+- [x] O184 (2027-01-02). `build-app.cmd -Overlay`: testlar naşr qatlami bilan yuradi, qatlamning öz testlari ham
+- [x] O185 (2027-01-02). `new-app.cmd`: sarlavhadagi `\` va `$1` app.yaml'ga aynan tuşadi; xatoda yarimta papka qolmaydi, `-Force` eskisini yangisi tayyor
+  bölgaç almaştiradi
+- [x] O186 (2027-01-02). `-Refresh` BUILD_APP.md da; keşdagi platforma işlatilganda skript uni qanday yangilaşni aytadi
+- [x] O179 (2027-01-02). Tor ekranda avval mazmun: hujjat paneli bitta qator (holat, ötkaziş, saqlaş; qolgani «Yana» ostida), röyxat otbori telefonda tugma
+  ostida, harakatlar hujjatdan keyin. Test: internal/uitest/narrow_test.go.
+- [x] O180 (2027-01-02). Sahifa 300 ms da tayyor bölmasa tepada yuklaniş çizig'i (aria-busy bilan); tez sahifada va jonli yangilaşda çiqmaydi. Test:
+  internal/uitest/loadbar_test.go.
+- [x] O187 (2027-01-02). AGENTS.md 15-qoida qayta yozildi: migratsiya nimani özi qöllaydi, nimani tasdiq bilan, nimani rad etadi. Eski matn DROP/RETYPE yöq,
+  registr özgarsa yangi baza kerak derdi.
+- [x] O188 (2027-01-02). README va doc.go fayllari kodga moslandi (api, standalone, launcher, storage, sqlite, posting, businesslogic, metadata, AGENTS.md):
+  «hali qurilmagan» deb qolib ketgan, aslida bor mexanizmlar olib taşlandi. api/README.md dagi har kind: uçun endpoint jadvali TestReadme_KindTable bilan
+  yuklagiç va server.go ga bog'langan.
+- [x] O189 (2027-01-02). `.gitattributes`: Go fayllari Windows nusxasida ham LF, `gofmt -l .` ortiqça röyxat bermaydi. Test: TestGitAttributes_GoFilesStayLF.
+- [x] O190 (2027-01-02). Ildizdagi architecture_analysis.md va irmoq-architecture-decisions.md docs/arxiv/ ga köçirildi va tarixiy deb belgilandi: ular amaldagi
+  qarorlarga zid takliflarni (WebAssembly, Vue, float64) körsatma kabi berardi.
+- [x] O191 (2027-01-02). Majburiy maydonlar: yorlig'ida "*" (maʼlumotnoma, hujjat, vazifa, maʼlumot registri, tez yaratiş oynasi), saqlaşda böş maydonlarning
+  hammasi bitta xatoda aytiladi va belgilanadi. Ilgari xato bittalab çiqardi. Guruh yozuvida `group_optional` maydonlar belgilanmaydi. Test:
+  `TestUI_RequiredFields`.
+- [x] O192 (2027-01-02). Tez yaratiş oynasi (havola maydonidagi "+"): Tab fokusi oynadan çiqmaydi (hamma oyna uçun bitta joyda), Escape va "Bekor qiliş"
+  yozilgan maʼlumot bölsa avval söraydi, oçiq röyxatda Escape faqat röyxatni yopadi, yopilgaç fokus maydonga qaytadi. Test: `TestUI_QuickCreateKeyboard`.
+- [x] O193 (2027-01-02). Ekran öqigiç uçun har maydonning nomi bor: `input()` maydonga `aria-label` (sinonimi) va majburiysiga `aria-required` qöyadi, tabel
+  qismi kataklari ham. Ilgari sotuv hujjatida 8 ta, kontragentda 7 ta maydon nomsiz edi. Test: `TestUI_FieldNames`.
+- [x] O194 (2027-01-02). Kassa: "Tozalaş" tugmasidan "(Esc)" olindi - Esc faqat qidiruvga ötkazadi, çek tasodifan tozalanmasligi uçun amal emas, matn tuzatildi.
+  Test: `TestUI_PosEscapeKeepsReceipt`.
+- [x] O195 (2027-01-02). Yopiq davrdagi hujjat: `GET /documents/{nom}/{id}` javobida `period_lock` (`date`, `role` - foydalanuvçi rolining öz sanasi), formada
+  "davr yopilgan" belgisi. Ötkazilgan hujjat faqat köriladi (saqlaş, bekor qiliş, belgilaş tugmalari yöq), qoralamada nima mumkinligi aytiladi; davrni yopgan
+  hujjatning özida belgi yöq. Testlar: `TestDocumentView_PeriodLock`, `TestUI_PeriodLockMark`.
+- [x] O196 (2027-01-02). 1C tugmalari ("Из 1С", sinxronlaş) ulaniş manzili kiritilmaguniça yaşirin: metadata `onec_sources[].configured`, sozlama saqlangaç
+  tugmalar darhol çiqadi. Bitta manba bölsa tugmada 1C obyektining ruscha nomi yozilmaydi (maslahat matnida bor). Testlar:
+  `TestUI_OneCButtonsHiddenUntilConnected`, `TestSQLite_OneCSettingsAndCheck`.
+- [x] O197 (2027-01-02). Mayda matnlar: ruscha "у 1 элементов" kabi yozuvlar "элементов: {n}" körinişiga ötdi (`TestI18n_RussianCounts` yangisini qaytaradi);
+  yangi element va topşiriq sarlavhasida maʼlumotnoma nomi bor; til almaşganda oçiq sahifalar yorliqlari yangi tilda, töliq matni maslahatda
+  (`TestUI_TabLabels`).
+- [x] O198 (2027-01-02). Sahifalaş: jami qatorlar va sahifalar soni, birinçi/oxirgi sahifa tugmalari. Yangi `GET /api/v1/catalogs/{nom}/count?<röyxat
+  filtrlari>` (qator çegarasi va yaşirin maydon qoidasi röyxatdagidek), faqat sahifalaş kerak bölsa va röyxat çizilgandan keyin söraladi; hujjatda son tayyor
+  sanagiçlardan. Testlar: `TestCatalogCount`, `TestUI_PagerTotal`.
+- [x] O199 (2027-01-02). Barmoq bilan işlaydigan ekranda (`pointer: coarse`) tugma, belgi va belgilaş kataklarining bosiladigan joyi kamida 40x40 piksel;
+  siçqonçali kompyuterda köriniş özgarmaydi. Test: `TestUI_TouchTargets` bosilgan nuqtani tekşiradi.
+- [x] O146 (2027-01-02). `http.post` va `http.call` tanasi: lug'at va röyxat JSON böladi (decimal - matn, `outbox.send` dagidek), JSON bölmaydigan qiymat -
+  xato. Ilgari `http.post` lug'atning Tengo yozuvini (`{to: "Karimov"}`) JSON deb yuborardi, `http.call` esa decimal örniga `{"Value":"500"}` yozardi. Test:
+  `TestHTTPClient_BodyJSON`.
+- [x] O200 (2027-01-02). Havola maydonining röyxati oçiq payt Tab bosilsa, fokus röyxat içidagi «Hammasini körsatiş» ga tuşar, röyxat yopilgaç yöqolardi:
+  keyingi maydonga Tab ikki marta bosilardi. Endi bu tugmalar Tab tartibida yöq. Test: `TestUI_RefListTab`.
+- [x] O201 (2027-01-02). Muhim. `[Opus 5.6, high]` 0.70.0 dasturga yangilaş fayli oynadan yuklanmaydi (413), O137 çegarasi: `bodyLimitFor` (`api/bodylimit.go`).
+- [x] O202 (2027-01-02). Muhim. `[Opus 5.6, high]` Jamlanma keyin yoqilgan registr bilan server eski bazada oçilmaydi: `EnsureTotals` (`storage/*/totals.go`),
+  sinov `internal/apicmd/totals_missing_test.go` (ikkala baza).
+- [x] O203 (2027-01-02). Muhim. `[Opus 5.6, medium]` Eski versiya suratidagi foydalanuvçilar fayli (O133 dan keyin): filtr öqişda ham bor, `versionFiles`.
+- [x] O204 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Yopilgan davrdagi belgilangan hujjat savatdan butunlay öçadi: `trashDeleteGroup`, sinov `api/trash_period_test.go`.
+- [x] O205 (2027-01-02). Örtaça. `[Opus 5.6, high]` Almaşuv: aylana böş bazaga tuşmaydi (O138 dan keyin): `lateRefs` (`api/exchange_cycle.go`), sinov `ExchangeCycleToEmpty`.
+- [x] O206 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Bot yopilgan tildagi matnni yuboradi (O124 dan keyin): `TelegramSend.In`, sinov `TestTelegramSend_ClosedLang`.
+- [ ] O207. Örtaça. `[Sonnet 5.6, medium]` `app.yaml` da ilova nomi (`synonyms`) joriy tilda ham, inglizça ham yozilmagan bölsa, oyna «Yuklanmoqda» da
+  xatosiz qoladi: `appShortName` (`api/ui/app.js`) undefined ustida `split` çaqiradi. 2027-01-02 da amalda tasdiqlandi. Yeçim varianti: bor tildagi nom.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
@@ -461,19 +580,31 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   - Işlov yozuvida kataloglar hujjatlardan oldin yoziladi, şuning uçun katalog şu işlovda tuzilgan hujjatga havola qila olmaydi
     ("bunday yozuv yo'q"). Namunada havola hujjat tomonga qöyildi. Yoziş tartibi havolalarga qarab bölsin yoki xato matni sababni aytsin.
   - Keyin, alohida qaror bilan: bot içida jonli suhbat (Mini App mikrofoni tekşirilmagan) va telefon raqamiga qönğiroq (ATS).
-- [ ] O148. Katta. `[Opus 5.6, xhigh]` Telefon roboti platforma içida (loyiha qarori, 2027-01-02: rejaga yozildi, boşlaş alohida ruxsat bilan): mijoz
+- [ ] O148. Katta. `[Opus 5.6, xhigh]` Telefon roboti platforma içida (loyiha qarori, 2027-01-02: 5 bosqiçning hammasi ketma-ket bajarilsin): mijoz
   qönğiroq qiladi, robot özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, qoralama buyurtma tuzadi. Namuna alohida dastur bölib
   işlaydi (`RobotSotuvchi`, Go): mikrofon bilan haqiqiy Gemini da, SIP operator qismi faqat soxta operatorda sinalgan. OneBase'da ovozli robot
   yöq: faqat qönğiroq kartoçkasi, jurnal va bir bosişda qönğiroq (75-reja).
   - Boşlaş şartlari: (a) namuna haqiqiy SIP raqamda 1-2 hafta qönğiroq qabul qilgan; (b) O124 dagi ovozli buyurtma `configs/savdo` ga köçgan.
   - Çegara: Go'da faqat SIP, ovoz va SI bilan jonli aloqa. Robot nima sotişi, nimani söraşi va buyurtmani qanday yozişi YAML va Tengo'da,
     Telegram boti kabi. Eʼlon qilinmasa port oçilmaydi, jadval va xarajat yöq. Yangi `kind:` kerakmi yoki mavjudiga bölim yetadimi - 1-bosqiçda.
-  - 1-bosqiç `[Opus 5.6, xhigh]`: loyiha va tahdidlar röyxati (begona qönğiroq, soxta raqam, SI xatosi, robot yiqilsa dastur işlayveradi). Kod yöq.
-  - 2-bosqiç `[Opus 5.6, high]`: SIP, ovoz va SI aloqasini namunadan `internal/` ga testlari bilan köçiriş; CGO va yangi majburiy kutubxona yöq.
-  - 3-bosqiç `[Opus 5.6, xhigh]`: YAML eʼloni, Tengo vositalari, huquqlar; buyurtma faqat qoralama va mijoz summani eşitib rozi bölgaç.
-  - 4-bosqiç `[Opus 5.6, high]`: sozlama oynasi, bazadagi qönğiroqlar jurnali, şifrlangan kalit va parol, sarf hisobi, 4 til.
-  - 5-bosqiç `[Sonnet 5.6, high]`: `configs/savdo` da tayyor robot, yöriqnoma va dars.
+  - [x] 1-bosqiç `[Opus 5.6, xhigh]`: loyiha va tahdidlar röyxati (begona qönğiroq, soxta raqam, SI xatosi, robot yiqilsa dastur işlayveradi). Kod yöq.
+  - [x] 2-bosqiç `[Opus 5.6, high]`: SIP, ovoz va SI aloqasini namunadan `internal/` ga testlari bilan köçiriş; CGO va yangi majburiy kutubxona yöq.
+  - [x] 3-bosqiç `[Opus 5.6, xhigh]`: YAML eʼloni, Tengo vositalari, huquqlar; buyurtma faqat qoralama va mijoz summani eşitib rozi bölgaç.
+  - [x] 4-bosqiç `[Opus 5.6, high]`: sozlama oynasi, bazadagi qönğiroqlar jurnali, şifrlangan kalit va parol, sarf hisobi, 4 til.
+  - [x] 5-bosqiç `[Sonnet 5.6, high]`: `configs/savdo` da tayyor robot, yöriqnoma va dars.
   - Tayyor belgisi: foydalanuvçi faqat SIP login va SI kalitini kiritadi, haqiqiy qönğiroqda qoralama buyurtma yoziladi, alohida .exe kerak emas.
+  - Holat (2027-01-02): 5 bosqiç ham `telefon-roboti` şoxçasida bajarildi, boşlaş şartlari (a) va (b) kutilmadi. Yöriqnoma `docs/phone.md` va
+    `docs/savdo_telefon_roboti.md`, qaror va sabablar `docs/qarorlar_tarixi.md`, qoida AGENTS 89. Testlar: `TestPhone*`, `TestSavdoPhone_*`,
+    `internal/sip`, `internal/vault`, `TestUI_Phone*`.
+  - Qolgani (band şular uçun oçiq): (a) haqiqiy SIP operatorda bir neça kun sinov - hamma test soxta operatorda; (b) yangi kod bilan haqiqiy
+    Gemini da özbekça va rusça suhbat (mikrofon oynasi); (c) bajarildi (2027-01-02): qönğiroqlar jurnali PostgreSQL'ga köçadi, liniya ijarasi
+    köçmaydi (`transfer/runtime.go`, `TestTransfer_RuntimeTables`); (d) bajarildi (0.71.0): `configs/savdo/app.yaml` da
+    `min_platform` kötarildi.
+- [ ] O154. Örtaça. `[Opus 5.6, high]` Telegram tokeni, poçta paroli, almaşuv va SI kalitlari bazada oçiq matnda turadi: baza nusxasini olgan odam
+  ularni öqiydi. Telefon roboti sirlari kabi `internal/vault` orqali şifrlansin. Eski oçiq qiymat birinçi saqlaşda yoki işga tuşişda şifrlanadi,
+  kalit yöqolsa oyna "qayta kiriting" deydi. Zaxiradan boşqa kompyuterga tiklaş va xizmat hisobi ostida işlaş alohida sinalsin.
+- [ ] O155. Past. `[Sonnet 5.6, medium]` `internal/llm/gemini.go` sarfga faqat `candidatesTokenCount` ni qöşadi, Gemini öylaş tokenlarini
+  (`thoughtsTokenCount`) alohida beradi va ular ham pullik: körsatilgan sarf haqiqiysidan kam. `internal/llm/live.go` da töğri hisoblangan.
 
 Hisobot konstruktori (2027-01-01):
 - [x] O120. (2027-01-01) Örtaça. `[Opus 5.6, high]` Saqlamasdan köriş va sörov ustunlarini röyxatdan tanlaş: hozir natijani köriş uçun saqlab, ▶ bosiş va dasturni oçiş kerak,
@@ -503,6 +634,32 @@ Global tahlil topilmalari (2027-01-01):
   Endi `externalResultInput` (`api/external.go`): yaratiş, `PUT`, `/repost`, DML, 1C standart qiymatlari, SI qoralamasi. Testlar:
   `TestExternalResult_NotByHand`, `TestExternalResult_NotByOneCDefaults`, `TestUI_ExternalResultField`. Çegara: `client` transportida javobni brauzer
   yetkazadi, uni yasab yuboriş mumkin (`docs/kassa.md`).
+- [x] O128 (2027-01-01). Muhim. `[Opus 5.6, high]` Zaxiradan tiklangan baza bilan almaşuv maʼlumotni jimgina yöqotardi (global tahlil, M2). Endi jurnal davri va töliq
+  xabar (`api/exchange_restored.go`), hisoblagiç (`storage.NumberRaiser`), `sqlite.RestoreMarked`. Testlar: `TestExchange_Restored*`, `TestRestoreMarked`.
+  Qolgani: 256 MB dan katta töliq xabar qabul qilinmaydi (O86 j) - şunday baza tiklansa almaşuv töxtab turadi; PostgreSQL `pg_restore` belgi
+  qöymaydi, yangi raqamlar eskisiga aynan teng kelsa sezilmaydi; filialning özi sezgan uçraşuv yozuvi markazdan qaytmaydi.
+- [x] O129 (2027-01-01). Muhim. `[Opus 5.6, medium]` `-restore`: `.db` bölmasa qolib ketgan `-wal` tiklangan nusxa ustiga yozilardi (global tahlil, M1). Endi yöldoş
+  fayllar har doim çetga suriladi (`moveAside`, `storage/sqlite/backup.go`), nusxaning öz `-wal` i esa hisobga olinadi (`settle`). Testlar:
+  `TestRestore_StaleWAL`, `TestRestore_BackupWithWAL`.
+- [x] O130 (2027-01-01). Muhim. `[Opus 5.6, medium]` Importga berilgan kiçik fayl server xotirasini töldirardi (global tahlil, X2). Endi fayl element-element öqiladi,
+  kataklar, satrlar va matn hajmi çegaralangan (`grid`, `TooLargeError`, `internal/xlsx/limits.go`), 413 `file_too_large`. Testlar: `TestRead_TooLarge`,
+  `TestRead_LargeButFine`, `TestSQLite_ImportParse_TooLarge`.
+- [x] O131 (2027-01-01). Muhim. `[Opus 5.6, high]` SQLite'dan PostgreSQL'ga köçiriş (global tahlil, M4, M7, M11): `irmoq_outbox`, `irmoq_changes`, `irmoq_idempotency`
+  köçmasdi, uzilsa nişonda jadvallar qolardi, katta yiğindida tekşiruv yiqilardi. Yeçim: `transfer/runtime.go`. Testlar: `TestTransfer_RuntimeTables`,
+  `TestTransfer_InterruptedLeavesNothing`, `TestTransfer_TargetHasRuntimeTables`, `TestTransfer_HugeSum`, `TestIntegration_TransferKeepsQueues`.
+- [x] O141 (2027-01-02). Muhim. `[Opus 5.6, high]` Outbox (global tahlil, M3, M13): javob matni UTF-8 çegarasidan kesilar, NUL yoki buzuq bayt PostgreSQL'da
+  saqlanmas, xabar "sending" da qolib 3 marta yuborilardi; `CancelFor` yuborilayotganini bekor qilmasdi. Yeçim: `storable`, `Finish`
+  (`storage/outboxsql`). Testlar: `TestSQLite_OutboxAnyResponse`, `TestIntegration_OutboxAnyResponse`, `TestSQLite_OutboxCancelForSending`.
+- [x] O142 (2027-01-02). Muhim. `[Opus 5.6, high]` Launcher boşqa saytdan kelgan sörovni qabul qilardi, DSN paroli javobda çiqardi (global tahlil, X3). Yeçim:
+  `internal/webguard` (asosiy server bilan umumiy), `launcher/guard.go`. Testlar: `TestLauncher_RefusesOtherSites`, `TestLauncher_HidesDSNPassword`.
+  Çegara: `-addr 0.0.0.0` bilan oçilgan Launcher tarmoqdagi odamdan hamon parol söramaydi.
+- [x] O143 (2027-01-02). Muhim. `[Opus 5.6, high]` `ai_tool` taşqi sörovni tasdiqdan oldin yuborardi (global tahlil, X4). Yeçim:
+  `businesslogic/aitool_external.go` (`ExternalRequestError`), `heldTool` (`api/ai_actions.go`). Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`,
+  `TestCheck_AIToolReadExternal`.
+- [x] O144 (2027-01-02). Muhim. `[Opus 5.6, high]` Zaxira (global tahlil, M5, M6, T5): foydalanuvçilar fayli, tekşiruvdan keyin öçiriş, böş joy. Yeçim: `autobackup`
+  (`Auth`, `Need`, `rotate`, `Command`), `internal/diskfree`. Testlar: `autobackup/keep_test.go`, `TestUI_BackupProblem`.
+- [x] O145 (2027-01-02). Muhim. `[Opus 5.6, high]` Guruhlangan registr hisoboti 100 000 harakatdan oşsa oçilmasdi (global tahlil, T1). Yeçim:
+  `groupedInDB` (`api/reports_group.go`), sabab `docs/qarorlar_tarixi.md` da. Testlar: `TestSQLite_ReportGroupedInDB`, `TestIntegration_ReportGroupedInDB`.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [x] O84. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham 5 daqiqagaça kutib qolardi: `exchangeMu` narigi baza javobini

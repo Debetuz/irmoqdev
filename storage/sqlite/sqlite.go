@@ -65,16 +65,13 @@ type Engine struct {
 	// conf — ConfigureTotals sozlamalari (jamlanma, audit, tarix): bitta atomik körsatkiç (tekşiruv M11, 2026-12-20) -
 	// Konfigurator "▶" ularni işlayotgan server ustida almaştiradi; tranzaksiya oçilganda surat olinadi.
 	conf atomic.Pointer[totalsConfig]
-	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
-	attachOnce sync.Once
-	attachErr  error
-	// idemOnce — irmoq_idempotency jadvali bir marta yaratiladi (idempotency.go, B59).
-	idemOnce sync.Once
-	idemErr  error
 	// docLinksMu, docLinksOK — irmoq_doc_links jadvali bir marta yaratiladi (doclinks.go).
 	docLinksMu sync.Mutex
 	docLinksOK bool
 	// outboxMu/outboxOK — irmoq_outbox jadvali (outbox.go, 2026-12-07).
+	// callsMu/callsOK - telefon roboti jadvallari (calls.go, O148).
+	callsMu  sync.Mutex
+	callsOK  bool
 	outboxMu sync.Mutex
 	outboxOK bool
 	// unpostLogMu/unpostLogOK — sys_unpost_log jadvali (unpostlog.go).
@@ -83,13 +80,8 @@ type Engine struct {
 	// settingsMu/settingsOK — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsMu sync.Mutex
 	settingsOK atomic.Bool
-	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
-	eventsOnce sync.Once
-	eventsErr  error
-	histOnce   sync.Once
-	histErr    error
-	chgOnce    sync.Once
-	chgErr     error
+	// Birinçi murojaatda yaratiladigan xizmat jadvallari.
+	attachTable, idemTable, eventsTable, versionsTable, changesTable storage.LazyTable
 }
 
 // Open — SQLite faylini ochadi (yo'q bo'lsa yaratiladi). Har bir ulanishda
@@ -748,6 +740,16 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 		if err != nil {
 			return "", nil, fmt.Errorf("%s.%s: %w", table, name, err)
 		}
+		if col.kind == kindBool {
+			// `?` bölsa SQLite qiymatni bilmaydi, oz qator qoladi deb öylaydi va röyxatni sana indeksidan emas, butun jadvalni
+			// öqib saralab beradi. Köp qatorda bajariladigan şart (belgilanmagan, ötkazilgan) likely() bilan aytiladi (O172).
+			cond := fmt.Sprintf("%s %s %d", name, op, dv)
+			if cond == "deleted = 0" || cond == "posted = 1" {
+				cond = "likely(" + cond + ")"
+			}
+			where = append(where, cond)
+			continue
+		}
 		where = append(where, fmt.Sprintf("%s %s ?", name, op))
 		args = append(args, dv)
 	}
@@ -795,6 +797,20 @@ func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) 
 		return nil, err
 	}
 
+	query, err := findSQL(cols, q, whereClause)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+	return scanRecords(rows, q.Table)
+}
+
+// findSQL - Find sörovining matni (whereClause - buildWhere natijasi).
+func findSQL(cols map[string]column, q storage.Query, whereClause string) (string, error) {
 	query := "SELECT * FROM " + q.Table
 	if whereClause != "" {
 		query += " WHERE " + whereClause
@@ -802,16 +818,16 @@ func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) 
 	if len(q.OrderBy)+len(q.OrderKeys) > 0 {
 		keys, err := orderKeySQL(cols, q)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		order := make([]string, len(q.OrderBy))
 		for i, c := range q.OrderBy {
 			col, err := lookupColumn(cols, q.Table, c)
 			if err != nil {
-				return nil, err
+				return "", err
 			}
 			if col.kind == kindDecimal {
-				return nil, fmt.Errorf("sqlite: Find: %s.%s: decimal ustun bo'yicha ORDER BY qo'llab-quvvatlanmaydi (matn tartibi sonli emas)", q.Table, c)
+				return "", fmt.Errorf("sqlite: Find: %s.%s: decimal ustun bo'yicha ORDER BY qo'llab-quvvatlanmaydi (matn tartibi sonli emas)", q.Table, c)
 			}
 			dir := ""
 			if q.OrderDesc {
@@ -836,13 +852,7 @@ func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) 
 	if q.Offset > 0 {
 		query += fmt.Sprintf(" OFFSET %d", q.Offset)
 	}
-
-	rows, err := conn.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, translateError(err)
-	}
-	defer rows.Close()
-	return scanRecords(rows, q.Table)
+	return query, nil
 }
 
 // Count - q.Where shartiga mos qatorlar soni (B38). Limit/Offset/OrderBy e'tiborga olinmaydi.
@@ -868,6 +878,35 @@ func (e *Engine) countOn(ctx context.Context, conn execQuerier, q storage.Query)
 		return 0, translateError(err)
 	}
 	return n, nil
+}
+
+// CountFlags - storage.FlagCounter.
+func (e *Engine) CountFlags(ctx context.Context, q storage.Query, sets ...map[string]bool) ([]int64, error) {
+	cols, err := e.tableColumns(ctx, e.db, q.Table)
+	if err != nil {
+		return nil, err
+	}
+	whereClause, args, err := buildWhere(q.Table, cols, q.Where)
+	if err != nil {
+		return nil, err
+	}
+	list, err := storage.CountFlagsSQL("1", "0", sets)
+	if err != nil {
+		return nil, err
+	}
+	query := "SELECT " + list + " FROM " + q.Table
+	if whereClause != "" {
+		query += " WHERE " + whereClause
+	}
+	out := make([]int64, len(sets))
+	dest := make([]any, len(sets))
+	for i := range out {
+		dest[i] = &out[i]
+	}
+	if err := e.db.QueryRowContext(ctx, query, args...).Scan(dest...); err != nil {
+		return nil, translateError(err)
+	}
+	return out, nil
 }
 
 func scanRecords(rows *sql.Rows, table string) ([]storage.Record, error) {
@@ -1632,6 +1671,16 @@ RETURNING last_no`
 		return 0, fmt.Errorf("sqlite: NextNumber (%s/%s): %w", docType, periodKey, translateError(err))
 	}
 	return n, nil
+}
+
+// RaiseNumber - storage.NumberRaiser.
+func (t *sqliteTx) RaiseNumber(ctx context.Context, docType, periodKey string, last int64) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO `+docNumberTable+` (doc_type, period_key, last_no) VALUES (?, ?, ?)
+ON CONFLICT (doc_type, period_key) DO UPDATE SET last_no = max(last_no, excluded.last_no)`, docType, periodKey, last)
+	if err != nil {
+		return fmt.Errorf("sqlite: RaiseNumber (%s/%s): %w", docType, periodKey, translateError(err))
+	}
+	return nil
 }
 
 func (t *sqliteTx) Commit(ctx context.Context) error {

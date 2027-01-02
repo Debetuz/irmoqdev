@@ -26,9 +26,7 @@ SQLite'i kerak.
 ## Drayver — `modernc.org/sqlite` v1.46.1
 
 Pure Go, CGo yo'q (AGENTS.md rule 2 — `CGO_ENABLED=0 GOOS=windows go build
-./...` toza). Aynan **v1.46.1** — `go.mod`dagi `go 1.24.7` bilan mos eng
-yangi versiya (v1.46.2+ Go 1.25 talab qiladi; minimal Go versiyasini jim
-ko'tarmaslik uchun tanlandi). Ichidagi SQLite — 3.51.2.
+./...` toza). Versiyasi `go.mod` da (v1.46.1, içidagi SQLite - 3.51.2).
 
 ## Prototip bilan TASDIQLANGAN faktlar (taxmin emas)
 
@@ -37,7 +35,7 @@ Kod yozishdan oldin alohida, bir martalik dastur bilan tekshirildi:
 | Fakt | Natija | Dizaynga ta'siri |
 |---|---|---|
 | `SUM(TEXT ustun)` | **float64** qaytaradi (`10.6`) | Yig'indi aniq int64 bilan (pastda) |
-| `decimal_sum`/`decimal_add` kengaytmasi | **yo'q** ("no such function") | SQL darajasida aniq decimal yo'q |
+| `decimal_sum`/`decimal_add` kengaytmasi | **yo'q** ("no such function") | Öz funksiyalarimiz: `irm_dec_*` (`decfuncs.go`) |
 | `BOOLEAN` ustun scan | `int64` 0/1 | O'qishda `bool`ga qaytariladi |
 | `time.Time` parametr | `"2026-09-14 10:30:00.0000005 +0000 UTC"` (Go `String()`) | Vaqt Go tomonida qat'iy formatlanadi |
 | E'lon qilingan tur `DECIMAL_TEXT(18,3)` | `ColumnTypes`/`PRAGMA table_info`da qavslari bilan saqlanadi, `typeof()` = text | Ustun o'zini tasvirlaydi |
@@ -72,8 +70,9 @@ To'liq izoh — `ddl.go` fayl boshida (7 band):
   xato. `Find` natijasi shuning uchun Postgres'dagidek (`"-2.000"`).
 - **Decimal ustunda faqat tenglik** (`=`, `<>`, `IN`) va **ORDER BY yo'q** —
   matn solishtirishi sonli tartib bermaydi (`"10.00" < "9.00"`); jim
-  noto'g'ri natija o'rniga aniq xato. (API hozir decimal ustunda faqat
-  tenglik filtri ishlatadi.)
+  noto'g'ri natija o'rniga aniq xato. Bu `Find` ga tegişli; sörov tili va
+  hisobotlarda önlik son `IRM_DEC` kollatsiyasi bilan sonli soliştiriladi va
+  tartiblanadi (`decfuncs.go`).
 - **Yig'indilar aniq**: kanonik shkala tufayli nuqtani olib tashlash qiymatni
   10^scale marta katta butun songa aylantiradi —
   `SUM(CAST(REPLACE(col, '.', '') AS INTEGER))`. SQLite int64 SUM'i aniq,
@@ -150,12 +149,11 @@ va device bridge orqali sinab ko'rilgan). Kompilyatsiya qilinmaydigan kodni
 yozilgan edi. 2026-09-14'da ish foydalanuvchining o'z mashinasida (tarmoq
 ochiq) davom ettirildi.
 
-## Hali qilinmagan
+## Migratsiya va jamlanmalar
 
-- Migratsiya (mavjud faylga sxema o'zgarishini qo'llash) — `ApplyDDL`
-  idempotent emas, Postgres'dagi bilan bir xil holat.
-- Katta registrlar uchun jamlanmalar (`_totals`, CLAUDE.md §6.1) — ikkala
-  backend'da ham yo'q; SQLite'da `BatchGetBalances` barcha harakatlar
-  ustida `SUM` qiladi.
-- `go test -race` Windows'da tekshirilmadi (race detector cgo + C
-  kompilyator talab qiladi, mashinada yo'q).
+- Sxema özgarişi mavjud faylga `MigrateSchemaOpts` bilan qöllanadi
+  (`migrate*.go`): nima özi, nima tasdiq bilan, nima rad etiladi -
+  `AGENTS.md`, 15-qoida. Ustun turi yoki çeklovi özgarsa jadval qayta
+  quriladi (SQLite `ALTER` buni bilmaydi). `ApplyDDL` faqat yangi fayl uçun.
+- `totals: {enabled: true}` registrda qoldiq `totals_<Nom>` jadvalidan
+  olinadi (`storage/README.md`, `totals.go`).

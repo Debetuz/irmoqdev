@@ -73,7 +73,7 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 | `chart.series` | Diagrammada bir neçta qator |
 | `filter_form:` | «Отбор» formasi: `columns`, `order`, `hidden` |
 | `dataset.http.endpoint` | Nomli taşqi HTTP manzili (`path`, `rows` bilan) |
-| `actions` | `view: actions` vidjetidagi tezkor tugmalar (`open`, `synonyms`) |
+| `actions` | `view: actions` vidjetidagi tezkor tugmalar (`open`, `synonyms`). `view: setup` da (0.71 dan) - birinçi qadamlar: hujjat, maʼlumotnoma, maʼlumotlar registri yoki `Users` (foydalanuvçi va parol). Yozuv paydo bölsa (hujjat ötkazilsa) qadam bajarilgan bölib belgilanadi, hammasi bajarilgaç vidjet yöqoladi. Faqat administratorga körinadi |
 | `layout` | Vidjetning 12 ustunli tördagi joyi (`x`, `y`) va ölçami (`w`, `h`) |
 
 ## Jurnal
@@ -97,7 +97,8 @@ yöli yoki `format: image` maydoni örinbosari (`"{const.logo}"`); `text` bilan 
 
 `handlers`: `method` (`GET`, `POST`, `PUT`, `DELETE`), `path`, `script` yoki `script_inline`.
 `scheduled_job`: `schedule` (cron, 5 maydon), `processor` yoki `action: repost`, `params`, `enabled`.
-`processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`.
+`processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`. Taşqi tizimga yozadigan sörov (`http.post`, `http.call` POST) faqat `write` da
+mumkin va foydalanuvçi tasdiqlagandan keyin yuboriladi.
 
 ## Hisoblar rejasi
 

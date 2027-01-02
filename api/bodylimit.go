@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"strings"
+
+	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 )
 
 // Sörov tanasi çegarasi (2027-01-02): har yöl tanani töliq xotiraga oladi, çegarasiz bitta 100 MB li JSON (parolsiz
@@ -29,6 +31,8 @@ func bodyLimitFor(path string) int64 {
 		return bodyLimit
 	}
 	switch {
+	case rest == "update/upload": // yangilaş fayli - butun dastur, 50 MB dan katta (O201)
+		return selfupdate.MaxUpload + 1<<20
 	case strings.HasPrefix(rest, "exchange/"):
 		return exchangeBodyLimit + 1<<20
 	case strings.HasPrefix(rest, "configurator/"):

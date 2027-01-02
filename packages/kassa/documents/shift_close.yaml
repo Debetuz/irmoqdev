@@ -9,7 +9,7 @@ header:
     type: ref
     ref: Catalog.PosTerminals
   - name: amount
-    synonyms: {ru: "Инкассация", uz-Cyrl: "Инкассация", uz-Latn: "Inkassatsiya", en: "Cash collection"}
+    synonyms: {ru: "Инкассация", uz-Cyrl: "Инкассация", uz-Latn: "Inkassasiya", en: "Cash collection"}
     type: decimal
     precision: 18
     scale: 2
@@ -39,9 +39,9 @@ post_registers: [PosCash]
 script_inline: |
   zero := decimal("0")
   amount := decimal(header.amount)
-  if amount < zero { reject("Inkassatsiya summasi manfiy") }
+  if amount < zero { reject(import("kassa_msg").collection_negative()) }
   if amount > zero {
       have := balances.PosCash.get({terminal: header.terminal})
-      if amount > have.amount { reject("Kassada pul yetarli emas: bor " + string(have.amount)) }
+      if amount > have.amount { reject(import("kassa_msg").no_cash(have.amount, amount)) }
       movements.PosCash.add({movement_kind: "expense", terminal: header.terminal, amount: amount})
   }

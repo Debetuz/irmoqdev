@@ -246,16 +246,16 @@ func linkOneCSync(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				}
 			}
 		}
-		// Yangi element yaratiladi - majburiy rekvizitlar moslangan bo'lishi kerak.
+		// Yangi element yaratiladi - majburiy rekvizitlar moslangan bo'lishi kerak. Moslanmagan bool - false (optional unda yöq).
 		for _, f := range c.Attributes {
-			if f.Optional || f.Name == d.Key || f.Name == HierarchyIsGroup || f.Name == HierarchyParent {
+			if f.Optional || f.Type == TypeBool || f.Name == d.Key || f.Name == HierarchyIsGroup || f.Name == HierarchyParent {
 				continue
 			}
 			if _, isChars := f.RefChartOfCharacteristics(); isChars {
 				continue
 			}
 			if _, ok := d.OneCField(f.Name); !ok {
-				fel.addf("onec.fields", "%s: majburiy rekvizit %q onec.fields da yo'q (1C'dan yangi element yaratib bo'lmaydi)", obj, f.Name)
+				fel.addc("onec.fields", "onec_required", []any{"name", f.Name}, "%s: majburiy rekvizit %q onec.fields da yo'q (1C'dan yangi element yaratib bo'lmaydi)", obj, f.Name)
 			}
 		}
 		for i, mname := range d.Match {

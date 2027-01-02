@@ -123,7 +123,7 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, kind 
 		globals = append(globals, global{"is_new", ctx.IsNew}, global{"confirmed", ctx.Confirmed})
 	}
 	if kind != hookQuestion {
-		globals = append(globals, global{"user_message", newUserMessageFunction(&res.Messages)})
+		globals = append(globals, global{"user_message", newUserMessageFunction(ctx.Ctx, &res.Messages)})
 	}
 	known := map[string]metadata.FieldDef{}
 	for _, f := range ctx.Fields {
@@ -156,8 +156,15 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, kind 
 			if len(args) != 1 {
 				return nil, fmt.Errorf("ask(matn) 1 ta argument talab qiladi")
 			}
-			q, ok := tengo.ToString(args[0])
-			if !ok || q == "" {
+			q, langs, err := langText(args[0])
+			if err != nil {
+				return nil, fmt.Errorf("ask: %w", err)
+			}
+			if langs != nil {
+				l := langOf(ctx.Ctx)
+				q = pickLang(langs, l.lang, l.main)
+			}
+			if q == "" {
 				return nil, fmt.Errorf("ask: savol matni bo'sh")
 			}
 			if !ctx.Confirmed && res.Question == "" {

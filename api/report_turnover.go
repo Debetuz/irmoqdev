@@ -119,7 +119,7 @@ func (s *Server) runTurnoverReport(w http.ResponseWriter, r *http.Request, rep *
 		}
 		recs[i] = storage.Record{Fields: fields}
 	}
-	s.writeReportResult(w, r, rep, recs, q.Dimensions)
+	s.writeReportResult(w, r, rep, recs, len(recs), q.Dimensions)
 }
 
 // reportResourceValue — storage'dan kelgan aniq decimal matnni resurs shkalasiga keltiradi

@@ -16,9 +16,8 @@ const idemDDL = "CREATE TABLE IF NOT EXISTS irmoq_idempotency (scope TEXT NOT NU
 
 // GetIdempotency — storage.IdempotencyStore.
 func (e *Engine) GetIdempotency(ctx context.Context, scope, key string) (*storage.IdemRecord, error) {
-	e.idemOnce.Do(func() { _, e.idemErr = e.db.ExecContext(ctx, idemDDL) })
-	if e.idemErr != nil {
-		return nil, e.idemErr
+	if err := e.createLazy(ctx, &e.idemTable, idemDDL); err != nil {
+		return nil, err
 	}
 	var rec storage.IdemRecord
 	var created int64

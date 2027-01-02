@@ -125,6 +125,7 @@ var scriptNames = []struct {
 	name, version string
 	re            *regexp.Regexp
 }{
+	{"reject({til: matn})", "0.71.0", regexp.MustCompile(`\b(reject|user_message|ask)\s*\(\s*\{`)},
 	{"message.lang", "0.70.0", regexp.MustCompile(`\bmessage\s*\.\s*lang(uages|_buttons)?\b`)},
 	{"stop_timer", "0.67.0", regexp.MustCompile(`\bstop_timer\b`)},
 	{"query.privileged", "0.61.0", regexp.MustCompile(`\bquery\s*\.\s*privileged\b`)},
@@ -220,8 +221,22 @@ func (n *PlatformNeed) walk(file, path string, node *yaml.Node, t reflect.Type) 
 				ft = s
 			}
 			n.need(file, full, key)
+			if full == "rawDocument.indexes" {
+				n.needIndexFields(file, v)
+			}
 			n.walk(file, full, v, ft)
 		})
+	}
+}
+
+// needIndexFields - hujjat indeksidagi sana va jadval qismi maydoni ("rows.item") kalitdan yangiroq (O171). Maʼlumotnomada `date`
+// oddiy rekvizit nomi bölişi mumkin, şuning uçun faqat hujjatda tekşiriladi.
+func (n *PlatformNeed) needIndexFields(file string, node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && (node.Value == DocumentDateColumn || strings.Contains(node.Value, ".")) {
+		n.need(file, "rawDocument.indexes=date", "indexes: "+node.Value)
+	}
+	for _, c := range node.Content {
+		n.needIndexFields(file, c)
 	}
 }
 

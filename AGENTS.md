@@ -21,13 +21,13 @@ This file is the short version: what you need to know before you touch code.
 IRMOQ is a Go + Tengo + PostgreSQL/SQLite platform that reimplements
 1C:Enterprise's business logic (Metadata, Totals, Sequence numbering,
 Document Posting, dependency trees) as an open, AI-agent-friendly
-framework. Current state: eight Go libraries (`metadata`, `storage/postgres`,
-`storage/sqlite` — serverless single-file backend, see its README —
-`businesslogic`, `posting`, `document`, `api` — HTTP/JSON API, covers 6 of
-13 `kind:` types, see its README — and `standalone`, the embedded-schema
-single-file app that `cmd/irmoq-build` produces), plus a minimal built-in
+framework. Main Go packages: `metadata`, `storage/postgres`,
+`storage/sqlite` (serverless single-file backend), `businesslogic`,
+`posting`, `document`, `api` (HTTP/JSON API; which `kind:` has which
+endpoint is the table in `api/README.md`, checked by a test) and
+`standalone` (the embedded-schema single-file app), plus a built-in
 web UI (`api/ui/`, served at `/`, built at runtime from `GET /api/v1/metadata`
-— no build step, no JS framework, no npm; keep it that way).
+- no build step, no JS framework, no npm; keep it that way).
 `cmd/irmoqdemo/` is a small CLI proving the metadata+storage libraries
 work end to end and cross-compiles cleanly to Windows. `cmd/irmoqapi/` runs
 the HTTP API against PostgreSQL or a single SQLite file.
@@ -45,7 +45,7 @@ several of the rules in this file: they exist to make the repository
 ```
 go build ./...
 go vet ./...
-gofmt -l .              # must print nothing
+gofmt -l .              # must print nothing; Go files are LF on Windows too (.gitattributes)
 go test -race -timeout 25m ./...
 ```
 
@@ -100,8 +100,8 @@ suite without `-race` there and say so in your report.
 
 `-timeout 25m` is not optional with `-race`: Go kills a package after 10
 minutes by default and `api` alone needs more than that. CI
-(`tools/citest.sh`) runs four parallel jobs, each with its own PostgreSQL: `api`
-in two halves (odd and even lines of the sorted test list, so a new test lands in
+(`tools/citest.sh`) runs five parallel jobs, each with its own PostgreSQL: `api`
+in three parts (every third line of the sorted test list, so a new test lands in
 one of them by itself), the other packages, and the browser tests with the build
 and vet steps. Failed tests are printed as annotations on the run page.
 
@@ -251,23 +251,36 @@ and vet steps. Failed tests are printed as annotations on the run page.
    never float. A script query runs BEFORE the transaction and takes no
    locks — use `balances.<Register>.get(...)` for stock control, not
    `query.run`.
-15. **Schema migration is scoped to Catalog/Document only (2026-09-26,
-   `storage/{postgres,sqlite}/migrate.go`).** Adding an optional `id:` (a
-   stable identifier, separate from `name`, validated by a looser
-   `[A-Za-z0-9_-]+` pattern) to a catalog attribute or a document
-   header/tabular-section field lets a later rename be applied as a real
-   `RENAME COLUMN` (data preserved) via `MigrateSchema`, called from
-   Konfigurator's "Play" (`POST /api/v1/configurator/reload`). Without
-   `id:`, a renamed field is treated as add-only and the old column is
-   orphaned (unchanged prior behavior). New tables and new columns (always
-   added `NULLABLE`, since existing rows have no value) work with or
-   without `id:`. Column DROP and type/RETYPE detection are NOT built —
-   if a field's type changes alongside a rename, the column keeps its OLD
-   type (surfaces as a DB error on the next incompatible write, not silent
-   corruption). Register/InformationRegister/ChartOfAccounts/
-   AccountingRegister DDL is explicitly OUT of migration's scope
-   (append-only, higher risk) — any change there still requires a new
-   database and Play still refuses it with 409.
+15. **Schema migration: what is applied, what asks, what is refused
+   (rewritten 2027-01-02; `storage/{postgres,sqlite}/migrate*.go`,
+   `MigrateSchemaOpts`).** An existing database follows the schema in one
+   transaction: when a program opens a database written by another schema
+   version (`standalone`, after an automatic backup) and on Konfigurator
+   "Play" (`POST /api/v1/configurator/reload`). `irmoqapi` changes nothing
+   at start: it logs what is missing. Do not tell the user that a new
+   database is needed before checking this list.
+   - **Applied without asking:** a table for a new object of any `kind:`; a
+     new column in any existing table, registers included (always
+     `NULLABLE`, since existing rows have no value); a changed list of enum
+     values or document states (an error if a removed value is still
+     stored). In catalogs and documents also: a renamed field that carries a
+     stable `id:` (separate from `name`, pattern `[A-Za-z0-9_-]+`) becomes a
+     real `RENAME COLUMN` with its data, required -> optional, a changed
+     decimal precision (an error if a stored value does not fit). Without
+     `id:` a renamed field is a new empty column and the old one stays.
+   - **Removed from the schema:** the column stays with its data and accepts
+     NULL; the table of a removed catalog or document stays too.
+   - **Only with explicit consent** (`{"allow_destructive": true}`,
+     `standalone -allow-destructive`): dropping columns that are not in the
+     schema and changing the type of a column. SQLite takes a full backup
+     before the Konfigurator run; for PostgreSQL that is the administrator's
+     `pg_dump`. A column of a primary key is never dropped.
+   - **Refused, database unchanged** (409 in the Konfigurator,
+     `ErrSchemaIncompatible` at start): without that consent, a changed type,
+     precision or key of an existing register, information register,
+     accounting register or chart table. At start a new register dimension
+     is refused too until `app.yaml` has a data migration that fills it in
+     the old movements (`migrations:`, `migrate.fill_null`).
 
 16. **HTTP services write through a buffer, never directly (2026-12-01,
    `kind: http_service`, `/hs/<Service>/<path>`).** A handler script gets
@@ -371,7 +384,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    Uniqueness is a database constraint (partial index: empty strings are
    not unique-checked), never a script check. `order_by:` applies only when
    the user has not chosen a column (`?sort=`); the UI sends `order=desc`
-   ("newest first") only for lists without `order_by`.
+   ("newest first") only for lists without `order_by`. Reference columns get
+   no automatic index: a document that grows declares `[customer, date]` or
+   `[rows.item]` itself (2027-01-02), because each index slows down writing.
 23. **`before_write` runs on every user write, `post_question` only in the
    UI (2026-12-01, B67).** `before_write` (catalog, document) runs in the
    API for create, update and catalog Excel import - forms and REST alike -
@@ -587,6 +602,15 @@ and vet steps. Failed tests are printed as annotations on the run page.
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change
    writers with an advisory lock so sequence order equals commit order.
+   A base restored from a backup (2027-01-01, `api/exchange_restored.go`)
+   starts a new journal generation (`exNode.Log`), takes a FULL message from
+   the other base first and sends no objects until then: its old content would
+   overwrite the newer one. If both were restored, one sends first, but its
+   content wins only where it is not the older one (`exNode.compare`,
+   2027-01-02). Sequence numbers mean something only together with
+   their generation: a new check or acknowledgement goes through `meet`,
+   `knows`, `ackSince`. A restore command a user runs calls
+   `sqlite.RestoreMarked`.
    A temporary draft never leaves the base (2026-12-28): the export waits
    for a running edit and sends a document held by the stopped repost queue
    as posted (`exchangeOutgoing`), unless its approval no longer matches.
@@ -685,7 +709,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     Automatic backups run this check after each copy; only a copy that
     passed goes to S3 (internal/s3put, SigV4 without an SDK). The S3 secret
     lives in `irmoq_settings` (or `${env:NAME}`) and is never returned by
-    the API.
+    the API. Old copies are deleted only after the new one passed, and the
+    users file travels with every copy (`autobackup.AuthFile`): a base
+    restored without it opens without a password (2027-01-02).
 45. **Configuration tests run against the real API on a fresh database
     (2026-12-07).** `irmoq test` (internal/conftest) runs every
     `<schema>/tests/*.tengo` in its own temporary SQLite database with an
@@ -729,7 +755,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     writes on its own: `ai_tool: {mode: read}` processors run, but their
     result is rejected if they try to write; `mode: write` processors and
     `create_draft` only store an action (`irmoq_settings ai_action/<id>`,
-    24 h). The action runs when the same user presses Confirm, through the
+    24 h). Requests to other systems wait for Confirm too
+    (`ProcessorContext.Preparing`, `externalGate`): a new script function that
+    sends something outside must call it (2027-01-02). The AI service is told
+    only the method and endpoint name, never the path; after Confirm the
+    first request must be the one the user saw, or nothing is sent. The action runs when the same user presses Confirm, through the
     normal HTTP route (`internalCall` with a short-lived session), so roles,
     row limits, `before_write` and history apply exactly as in the browser.
     Figures the AI quotes come from processors (exact decimal), not from the
@@ -1025,7 +1055,7 @@ and vet steps. Failed tests are printed as annotations on the run page.
 62. **Only order-dependent registers break the sequence (2026-12-26).** A
     back-dated document sets `sequence_from` only through a register whose
     result depends on document order (`RegisterDef.SequenceRule`,
-    `document/sequence.go`): by default one with `lock_by` (FIFO batches)
+    `internal/sequence`): by default one with `lock_by` (FIFO batches)
     that has a later expense in the same `lock_by` group, or whose expense
     took a batch received later. Plain balances (cash, bank, settlements,
     ledgers) are sums and never set it. `sequence: true` in the register
@@ -1056,7 +1086,13 @@ and vet steps. Failed tests are printed as annotations on the run page.
     general sentence with the code. A result that carries only a text (a
     processor item, a sync row) uses `Server.causeText`, never `err.Error()`
     or `hookMessage`. `reject("...")` is the configuration author's text and
-    is shown unchanged.
+    is shown unchanged; `reject({ru: "...", en: "..."})`, `user_message` and
+    `ask` pick the language of the request (`api/reqlang.go`), so read the
+    text with `RejectError.In(ctx)`, not `.Message`. The Configurator has its own pair (`api/cfgnote.go`):
+    success messages go through `withNotes` (`notes: [{code, args, text}]`),
+    errors through `cfgFail` or a coded `metadata.SchemaError` (`info.notes`),
+    the text is `cfg.note_<code>` in all four catalogs; never add a bare
+    `"note": "..."` to a response.
 
 64. **A past-dated shortage warns, it does not refuse (2026-12-26).**
     `non_negative` refuses only on the CURRENT balance (rule 57). When a
@@ -1158,7 +1194,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     document's result depends only on movements in the groups it writes to
     itself. The mark is then a date plus the broken groups
     (`storage.SequenceMark`, settings `sequence_from` and `sequence_keys`);
-    always write both through `storage.SetSequence` or `AddSequence`, never
+    always write both through `storage.LockSettings` (inside the document's
+    transaction) or `storage.SetSequence` (the queue), never
     `sequence_from` alone. The queue (`api/repostscope.go`) walks documents in
     date order: a document touching a broken group joins, and every group it
     touches is broken from then on, so a transfer pulls in the other warehouse.
@@ -1376,6 +1413,19 @@ and vet steps. Failed tests are printed as annotations on the run page.
     under the settings lock (`lastClosing`). When several documents closed
     the same day, only the last of them puts it back (`storage.LastCloser`);
     when the order is unknown (closed before 0.63.5), none does.
+    The sequence mark and the history event belong to the operation itself
+    (2027-01-02): `storage.LockSettings` writes the mark between the settings
+    lock and `Commit`, `storage.LogAction` writes the event to
+    `irmoq_events` after the document row, both through the same `Tx`. If
+    either fails, the operation is rolled back; never write them afterwards
+    with a warning in the log. The events table is created before the
+    transaction (`storage.EventPreparer`); every table created on first use
+    goes through `storage.LazyTable`, not `sync.Once`, which remembers the
+    error of a cancelled request until restart. When the mark moved while a
+    transaction held the shared lock, `LockSettings` answers
+    `ErrTxRestart` and the next attempt takes the exclusive one. Code that
+    changes an object row calls `LogAction`; who and why comes from the
+    caller (`storage.WithEvent`, in handlers `Server.logged`).
     Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
@@ -1397,7 +1447,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestUnpostClosing_LockDateMovedMeanwhile`,
     `TestUnpost_ClosingLockDateMeanwhile`, `TestUnpost_DayClosedTwice`,
     `TestUnpost_ClosedTwiceByOldVersion`,
-    `TestTxEngine_SettingsLockLast` and
+    `TestTxEngine_SettingsLockLast`,
+    `TestSequence_MarkInDocumentTx`, `TestHistory_EventInObjectTx`,
+    `TestLockSettings_MarkMovedMeanwhile` and
     `TestEdit_ClosingDoesNotBlockPosting` show it.
 
 87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**
@@ -1413,6 +1465,49 @@ and vet steps. Failed tests are printed as annotations on the run page.
     upgraded, `TestGuarded_KeepsDriverFeatures` tells whether the wrapper
     hides something new. `TestEdit_NetworkSilent` and `TestSilentNetwork`
     show it.
+
+88. **A table created at run time is moved to PostgreSQL too (2027-01-01).**
+    `irmoq_*` and `sys_*` tables are not in the schema DDL, so
+    `transfer/runtime.go` lists them: `copiedByEngine`, `rawTables` or
+    `notCopied` with the reason. A new one that is missing there is lost when a
+    customer moves from SQLite; `TestTransfer_RuntimeTables` creates the known
+    ones, add yours to `runtimeRows`.
+
+89. **A phone robot trusts neither the caller nor the model (2027-01-02).**
+    `phone_lines:` lets a stranger talk to the base through a voice model, so
+    the promise lives in Go, not in the prompt (`docs/phone.md`):
+    - A tool that writes runs only after an offer was made by a script, spoken
+      to the end and answered by the caller (`phoneOffer` in
+      `api/phone_tools.go`), one at a time; the result of an older calculation
+      never replaces a newer offer. A write has a time limit, and a result that
+      comes late still reaches the model. When the answer to COMMIT is lost,
+      the robot says neither "saved" nor "not saved" and the staff are told.
+      The script gets that offer back from `call.offered`; what the model
+      remembers about prices is never used.
+    - Scripts of a line read and write with its role (`phoneScopes`,
+      `phoneWrites`): an object the role cannot read is an error,
+      `query.privileged` included. Records are only added, documents only as
+      drafts. Telegram and outgoing HTTP calls are refused.
+    - The model gets what the script passed to `call.reply` and nothing else:
+      no database id (short numbers from `call.ref`), no error text.
+    - Every new tool, event or transport keeps the limits that end a call and
+      a day (minutes, calls of one number, hidden numbers, money), and a
+      failure of the robot never stops the program: a panic ends one call,
+      three in a row stop the line.
+    - One server answers a line (`irmoq_phone_lease`, the clock of the
+      database). A server that cannot renew its lease in time hangs up and closes
+      the line.
+    - Passwords and keys are stored through `internal/vault`, never as plain
+      text, and no API answer, log or error returns them.
+    - A program without `phone_lines:` has no port, no table and no goroutine.
+      SIP, audio and WebSocket code stays pure Go in `internal/` and knows
+      nothing about goods, orders or a country.
+    `TestPhone_Order`, `TestPhone_PriceChanged`, `TestPhone_WhileSaving`,
+    `TestPhone_TwoQuotes`, `TestPhone_SlowSave`, `TestPhone_WriteLocked`,
+    `TestPhone_Unsure`, `TestPhone_NotSaved`, `TestPhone_Rights`,
+    `TestPhone_RowAccess`, `TestPhone_Limits`, `TestPhone_Panic`,
+    `TestPhone_ToolPanic`, `TestPhoneLine_Lease`, `TestPhoneLine_LeaseLost`
+    and `TestPhoneAPI_Rights` show it.
 
 ## Workflow discipline
 
@@ -1462,16 +1557,20 @@ and vet steps. Failed tests are printed as annotations on the run page.
 |---|---|
 | `metadata/` | Schema loader/registry — YAML → validated, linked object model. Read `metadata/README.md`. |
 | `storage/`, `storage/postgres/` | Neutral storage contract + PostgreSQL DDL/CRUD backend. Read `storage/README.md`. |
-| `storage/sqlite/` | Second backend (serverless, single file — the standalone `.exe` path), `modernc.org/sqlite` (pure Go). Same `storage.Engine` contract, with deliberate differences forced by SQLite's type system (decimal columns: equality filters only, no ORDER BY; `Tx.Lock` is a no-op under `BEGIN IMMEDIATE`) — read `storage/sqlite/README.md` before relying on it. |
+| `storage/sqlite/` | Second backend (serverless, single file - the standalone `.exe` path), `modernc.org/sqlite` (pure Go). Same `storage.Engine` contract, with deliberate differences forced by SQLite's type system (decimal columns in `Engine.Find`: equality filters only, no ORDER BY - the query language does both; `Tx.Lock` is a no-op under `BEGIN IMMEDIATE`) - read `storage/sqlite/README.md` before relying on it. |
 | `businesslogic/` | Tengo script execution: decimal arithmetic, register movements. Read `businesslogic/README.md`. |
 | `posting/` | PostDocument orchestration (prefetch → Tengo → lock → commit, Smart Retry) — ties `businesslogic` and `storage` together. Read `posting/README.md`. |
 | `document/` | Document Lifecycle: Create/Update/Unpost — storage-only, no Tengo. Peer to `posting`, not a layer on top of it. Read `document/README.md`. |
-| `api/` | HTTP/JSON API — thin layer on top of `metadata`+`storage/postgres`+`businesslogic`+`posting`+`document`. Covers 12 of 13 `kind:` types (2026-10-02: also Task, Processor, ChartOfCharacteristics as a field type, ChartOfCalculations + CalculationRegister, ChartOfAccountsMapping runtime; only `subconto_type` is a dictionary) — the ones with real storage backing (Catalog, Register, Document, ChartOfAccounts, AccountingRegister, InformationRegister — the last without `audit_trail`) — read `api/README.md` and its `doc.go` before assuming an endpoint exists. Also serves `/configurator` (2026-09-18): a schema-editing dev tool, separate from the runtime UI, that reads/writes the same YAML files (not a runtime metadata store) and works only with `Server.SchemaDir` set (`cmd/irmoqapi -schema`, not `standalone`). Catalog/Document YAML may carry an optional presentation-only `form:` section (header field groups, tabular column order — `metadata/form.go`), edited from the configurator's form designer; it never affects storage. Reports (`kind: report`, 2026-09-18, `metadata/report.go`, `api/reports.go`) are read-only definitions over one source (Register/Catalog/Document/InformationRegister) with `group_by`/`totals`/`sort`/`format`; grouping and decimal sums run server-side in Go with exact decimals — no tables, no storage contract change. Documents may also declare `print_forms:` (structured, no HTML templates — printing/PDF goes through the browser). UI text is translated via key catalogs (`api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json`, English is the source; `api/i18n_test.go` enforces identical keys/placeholders); extra languages are packs `<schema>/i18n/<tag>.json`; default language `-lang` (ru). Business names (documents, fields, reports, dashboards) carry `synonyms: {ru: .., uz-Cyrl: .., uz-Latn: .., en: ..}` (1C "Synonym"; documents also `section_synonyms:` and `state_synonyms:`, enum fields `value_synonyms:`) — display-only, chain language -> en -> title -> identifier; identifiers are never translated (`metadata/synonyms.go`, `lbl()` in `api/ui/app.js`). API errors carry a stable `code` (`classify` in `api/response.go`); the UI shows the translated `err.<code>` headline — add new codes to `errorCodes` and all 4 catalogs. `kind: dashboard` (2026-09-18) is a list of widgets that each call an existing report (table / chart / single total) — no logic of its own. |
+| `api/` | HTTP/JSON API - thin layer on top of `metadata`+`storage/postgres`+`businesslogic`+`posting`+`document`. Which `kind:` has which endpoint: the table in `api/README.md` (`TestReadme_KindTable` checks it against the loader and the routes) - read it before assuming an endpoint exists. Also serves `/configurator` (2026-09-18): a schema-editing dev tool, separate from the runtime UI, that reads/writes the same YAML files (not a runtime metadata store) and works only with `Server.SchemaDir` set (`cmd/irmoqapi -schema`, not `standalone`). Catalog/Document YAML may carry an optional presentation-only `form:` section (header field groups, tabular column order - `metadata/form.go`), edited from the configurator's form designer; it never affects storage. Reports (`kind: report`, 2026-09-18, `metadata/report.go`, `api/reports.go`) are read-only definitions over one source (Register/Catalog/Document/InformationRegister) with `group_by`/`totals`/`sort`/`format`; grouping and decimal sums run server-side in Go with exact decimals - no tables, no storage contract change. Documents may also declare `print_forms:` (structured, no HTML templates - printing/PDF goes through the browser). UI text is translated via key catalogs (`api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json`, English is the source; `api/i18n_test.go` enforces identical keys/placeholders); extra languages are packs `<schema>/i18n/<tag>.json`; default language `-lang` (ru). Business names (documents, fields, reports, dashboards) carry `synonyms: {ru: .., uz-Cyrl: .., uz-Latn: .., en: ..}` (1C "Synonym"; documents also `section_synonyms:` and `state_synonyms:`, enum fields `value_synonyms:`) - display-only, chain language -> en -> title -> identifier; identifiers are never translated (`metadata/synonyms.go`, `lbl()` in `api/ui/app.js`). API errors carry a stable `code` (`classify` in `api/response.go`); the UI shows the translated `err.<code>` headline - add new codes to `errorCodes` and all 4 catalogs. `kind: dashboard` (2026-09-18) is a list of widgets that each call an existing report (table / chart / single total) - no logic of its own. |
 | `internal/llm/` (2026-12-01) | LLM client with a tool-use loop: `anthropic` protocol (official Go SDK, default model `claude-opus-5-5`, server-side refusal fallbacks on Anthropic's own endpoint) and `openai` protocol (stdlib HTTP `/chat/completions` - DeepSeek, OpenAI, local Ollama / LM Studio). Knows nothing about IRMOQ; tools are supplied by the caller. Read `docs/ai_assistant.md`. |
 | `internal/mcpserver/` (2026-12-01) | `irmoq mcp -schema <dir> [-overlay <dir>] [-db <file.db>]`: MCP server over stdio for external AI agents - `check`, `describe`, `query`, `langref`, `check_script`. Read-only; the schema is reloaded from disk on every call. |
+| `internal/sip/`, `internal/voice/` (2027-01-02) | Phone line: registration at a SIP operator, incoming calls over UDP, RTP, SDP (`sip`); G.711 and resampling between 8, 16 and 24 kHz (`voice`). Pure Go, no TLS/SRTP. Used only by `api/phone*.go`. |
+| `internal/ws/` (2027-01-02) | Small WebSocket client and server (RFC 6455) for the live voice model (`internal/llm/live.go`) and the microphone test (`api/phone_mic.go`). |
+| `internal/vault/` (2027-01-02) | Encrypts secrets kept in the database (AES-256-GCM); the key lives outside it: a per-user file protected by Windows, or `IRMOQ_SECRET_KEY`. |
+| `storage/callsql/` (2027-01-02) | `irmoq_calls`: journal of phone calls, minutes and cost, shared by both backends. |
 | `cmd/irmoqdemo/` | Small demo binary proving `metadata`+`storage` work end to end. Its `schema/` subfolder doubles as a real, working example of a *user* schema repository — including `schema/AGENTS.md`, the accountant-facing rules template (narrower than this file, no Go). |
 | `cmd/irmoqapi/` | Runs the `api` package's HTTP server against PostgreSQL or a SQLite file (`-schema`, `-backend postgres\|sqlite`, `-db`, `-addr`, `-apply-ddl` flags). |
-| `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run, refuses a file created with a different schema version) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |
+| `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run; a file of another schema version is backed up and migrated, rule 15) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |
 | `cmd/irmoq-build/` | `irmoq-build -schema <dir> [-check] [-out X.exe]`: validates a user schema folder and compiles it into a standalone binary (temp module with `go:embed` + `replace` to this repo, `CGO_ENABLED=0 go build`). The generated `main.go` is five lines on purpose — keep logic in `standalone`. |
 | `launcher/`, `cmd/irmoq-launcher/` (2026-09-18) | Multi-base manager, the 1C "list of infobases" equivalent — lists bases (schema dir + backend + address) in `~/.irmoq/launcher.json`, starts/stops each as a child `irmoqapi` process via `os/exec`, status via HTTP health-check (`GET /api/v1`) not PID tracking. Standalone tool — imports neither `api` nor `standalone`. Read the Launcher section in `docs/qarorlar_tarixi.md`. |
 | `CLAUDE.md` | Short project memory, loaded into every session: frozen decisions, workflow, pointers. |
@@ -1492,9 +1591,8 @@ For an accountant-facing binary with the schema baked in, use
 validates). The result needs no database server — see
 `standalone/README.md`.
 
-The HTTP/JSON API (`api/`, `cmd/irmoqapi/`) now exists — see `api/README.md`.
-It covers 12 of 13 `kind:` types (all except the `subconto_type` dictionary) . There is still no web/
-Telegram-bot integration — if you are asked to add one, the intended shape
-(per the decision log's deferred items) is a website, a Telegram bot, or
-anything else as a thin client calling this one API — not bespoke
-per-channel logic inside this repository.
+The HTTP/JSON API (`api/`, `cmd/irmoqapi/`) - see `api/README.md`. Channels
+are generic too: a website talks to `kind: http_service` handlers
+(`/hs/<Service>/...`), a Telegram bot is declared in `app.yaml` and answered
+by the same handlers (rule 50). A new channel stays a thin client of these -
+no per-channel business logic in Go.

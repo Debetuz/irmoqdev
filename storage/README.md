@@ -70,8 +70,8 @@ ham ikkinchi himoya qatlami bor: `Engine.Update()` bu jadvallar uchun
 
 **Buxgalteriya yadrosi:** `ledger_*` jadvalida `subconto_dt`/`subconto_ct`
 — JSONB, GIN index (`jsonb_path_ops`) bilan. Bu FAQAT sериализация
-formati — mazmuni runtime'da (POST vaqtida, hali qurilmagan Business Logic
-qatlamida) Chart of Accounts'dagi majburiy subconto turlariga solishtiriladi
+formati - mazmuni POST vaqtida (`businesslogic/ledger.go`) Chart of
+Accounts'dagi majburiy subconto turlariga solishtiriladi
 (qarang: `metadata/README.md`, "Cheklanmagan JSON emas").
 
 ## `storage.Engine` kontrakti
@@ -253,7 +253,7 @@ Batafsil: `posting/README.md`.
   o'sha harakatni yozgan hujjatning `recorder_id`sini ham qaytaradi
   (`LaterMovement.BlockingRecorderID`) — chaqiruvchi "avval ANIQ QAYSI
   hujjatni bekor qiling" deb aniq xato bera olishi uchun. To'liq
-  Sequence Tracker (hali qurilmagan) EMAS — faqat `period` ustuni
+  ketma-ketlik nazorati EMAS (u `internal/sequence` da) - faqat `period` ustuni
   bo'yicha tor tekshiruv (bir xil davrda ikki hujjat degan chekka holat
   hisobga OLINMAYDI — ataylab qabul qilingan cheklov).
 
@@ -372,18 +372,6 @@ sarflanmaydi — o'sha raqam keyingi hujjatga beriladi.
 
 Engine darajasida sibling ATAYLAB yo'q: raqam DOIM hujjat yozuvi bilan bir
 xil tranzaksiyada ajratilishi kerak.
-
-## Hali qilinmagan
-
-- Runtime subconto validatsiyasi `entries.X.add()` skript darajasida
-  ALLAQACHON bor (`businesslogic/ledger.go`, "hammasi majburiy" qoidasi);
-  bu yerda (storage darajasida) qolgan yagona ochiq band — POSTING
-  vaqtidagi ledger-balans asosidagi (Debit/Kredit yig'indisi)
-  prefetch/micro-check — hozircha FAQAT Deterministic Lock Ordering bor,
-  haqiqiy balans tekshiruvi yo'q (qarang: `posting/README.md`, "Ko'lam —
-  ATAYLAB QURILMAGAN"). DIQQAT: bu 2026-09-09'da qo'shilgan
-  `BatchGetLedgerBalances` (tranzaksiyasiz, HISOBOT uchun o'qish) bilan
-  ARALASHTIRILMASIN — ular boshqa-boshqa muammoni yechadi.
 
 ## Qilingan (2026-09-19): registr jamlanmalari (`totals_<Nom>`)
 

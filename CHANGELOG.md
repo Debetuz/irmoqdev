@@ -9,19 +9,198 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
-- **Özini öz içiga olgan qiymat dasturni yopmaydi (O149).** Skriptda `a.x = a` kabi qiymatni matnga ögirsangiz, nusxalasangiz, JSON'ga yozsangiz yoki
-  platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
-  havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
-  ikki yozuv: `s + a` (`s` - matnli özgaruvçi) va xarita kaliti `m[a]`.
-- **Narigi baza özgarişlarni qabul qilmasa, sinxronlaş buni aytadi.** Bazalardan biri eski nusxadan tiklangan bölsa, avval
-  sinxronlaş muvaffaqiyatli körinardi, özgarişlar esa navbatda qolardi. Endi sababi va nima qiliş kerakligi çiqadi (API'da
+- **Narigi baza özgarişlarni qabul qilmasa, sinxronlaş buni aytadi.** Masalan, narigi baza şu payt özi ham sinxronlab, har safar bizning xabarimizdan
+  oldin ulgursa: avval sinxronlaş muvaffaqiyatli körinardi, özgarişlar esa navbatda qolardi. Endi sababi va nima qiliş kerakligi çiqadi (API'da
   `busy.code` = `exchange_undelivered`), narigi bazaning özgarişlari baribir olinadi.
 - Yuborilgan xabar qabul qilinmagan, keyin oliş ham yiqilgan bölsa, ikkalasi ham aytiladi (API'da `busy` va `receive_error`).
 - Almaşuv jadvalida yuboriş va oliş xatosi alohida, tanlangan tilda körinadi, texnik matn esa «Batafsil» ostida (API'da `send_error` va
   `receive_error`). Aloqa yöqligi va konfiguratsiya versiyasi farqi öz matniga ega (`exchange_unreachable`, `exchange_version`).
   Yuboriş xatosi özgarişlar yetib borgunça turadi: narigi bazaning boşqa xabari uni öçirmaydi.
-- **Nusxadan tiklangan baza özgarişlari sinxronlaşda jim yöqolmaydi.** Uning yangi raqamlari narigi baza allaqaçon olgan raqamlar bilan
-  aynan tenglaşib qolsa, qabul qilinmagan özgarişlar tasdiqlangan deb jurnaldan öçib ketardi. Endi ular navbatda qoladi va bu aytiladi.
+- **Baza fayli `-restore` siz, qölda eski nusxasi bilan almaştirilgan bölsa ham özgarişlar sinxronlaşda yöqolmaydi.** Uning yangi raqamlari narigi
+  baza allaqaçon olgan raqamlar bilan aynan tenglaşib qolsa (masalan, yöqolgan hujjat qaytadan kiritilsa), qabul qilinmagan özgarişlar tasdiqlangan
+  deb jurnaldan öçib ketardi. Endi sinxronlaş tiklanganini şundan ham biladi va ikkala bazaning özgarişlarini yetkazadi.
+
+## 0.71.0 (2027-01-02)
+
+**Yangi**
+
+- **Telefon roboti (O148).** Mijoz qönğiroq qiladi, ovozli SI özbekça yoki rusça gaplaşadi, narx va qoldiqni bazadan aytadi, mijoz summani eşitib rozi
+  bölsa buyurtma **qoralamasini** yozadi. Konfiguratsiyada `phone_lines:` bilan eʼlon qilinadi, robotning gapi va qoidalari Tengo'da (`call`), yöriqnoma
+  `docs/phone.md` da. Alohida dastur, port oçiş yoki kutubxona kerak emas; eʼlon qilinmasa heç narsa özgarmaydi.
+- **«Настройки -> Телефонный робот»**: operator va SI maʼlumoti, kunlik çeklovlar (daqiqa, bitta raqam, yaşirin raqamlar, summa), operator raqamisiz
+  **mikrofon bilan sinaş**. **«Журнал звонков»** da suhbat matni, yozilgan buyurtma, vaqti va sarfi; körişga alohida `phone_calls` huquqi.
+- SIP paroli va SI kaliti bazada şifrlangan, şifr kaliti bazadan taşqarida: baza nusxasi ular bilan birga ketmaydi.
+- **Savdo:** tayyor robot - tovar qidiradi, butun buyurtma narxini hisoblaydi, mijoz buyurtmasi qoralamasini yozadi (`docs/savdo_telefon_roboti.md`).
+- Haqiqiy telefon operatorida hali sinalmagan: birinçi kunlari operatorda sotuvçiga yönaltirişni yoqib qöying.
+
+**Tuzatildi**
+
+- **Ötkaziş bilan birga yoziladigan belgi va tarix yöqolmaydi (O150).** Orqa sanali hujjat ketma-ketlikni buzgani va kim nima qilgani (obyekt tarixi)
+  hujjatning öz tranzaksiyasida yoziladi. Ilgari bular ötkazişdan keyin alohida yozilardi: aloqa şu payt uzilsa, belgi qöyilmay qolib, oyni yopiş
+  tekşiruvi buzilgan tartibni körmasdi.
+- **Yozilgani savolsiz yöqolmaydi (O151).** Ötkazilgan hujjatda miqdor özgartirilib, saqlamasdan «Отменить проведение», «Пометить на удаление» yoki
+  «Ввести на основании» bosilsa, dastur avval söraydi. Ilgari forma bazadagi holatiga jimgina qaytardi.
+- **Kassa savati yöqolmaydi (O151).** Kassir boşqa sahifaga ötib qaytsa yoki sahifani yangilasa, savat va tanlangan kassa joyida turadi; oyna
+  yopilayotganda dastur söraydi. Tölov paytida aloqa uzilsa, qayta uriniş ikkinçi çek yaratmaydi. Konstantalar sahifasi ham saqlanmagan qiymatni
+  savolsiz öçirmaydi.
+- **Uzilgan birinçi sörov fayl, tarix va takroriy sörovni buzmaydi (O152).** Yangi bazada birinçi fayl yoki Idempotency-Key li sörov öşa payt uzilsa,
+  şu imkoniyat dastur qayta oçilguniça xato berardi. Bitta PostgreSQL bazaga ulangan ikki server jadvalni bir vaqtda yaratsa ham xato bölardi.
+- **Konfigurator: maydon majburiyligi jadvalda belgilanadi (O153).** Yangi maydon doim majburiy bölib yozilardi, şuning uçun 1C bilan sinxronlanadigan
+  maʼlumotnomaga (mahsulot, ombor, kontragent) Konfiguratordan maydon qöşib bölmasdi. Endi har qatorda «Majburiy» belgisi bor va u yangi maydonda
+  öçiq. 1C'ga moslanmagan bayroqça (bool) maydon ham qöşiladi: 1C'dan kelgan yangi elementda u `false`.
+- **Konfigurator foydalanuvçi tilida gapiradi (O156).** Saqlaş, ▶ va xato xabarlari interfeys tilidan qatʼi nazar özbekça texnik matnda edi. Endi ular
+  4 tilda: server kod va qiymatlarni beradi (`notes`, xatoda `info.notes`), baza özgarişlari ham şunday. Sxema xatosining javob kodi -
+  `schema_invalid` (avval `invalid_request`). Maydonlar jadvalida ustun sarlavhalari, «Nomi» ustuni va turlarning oddiy nomlari bor, yangi maydonning
+  identifikatori nomidan özi tuziladi («Цвет товара» - `tsvet_tovara`).
+- Hisobotlar va boş sahifa körsatkiçlari tezroq: SQLite bazasida pul va miqdor yiğindisi bir neça marta tez hisoblanadi, qoldiq va aylanma
+  jadvallarida faqat sörovga kerakli ustunlar hisoblanadi. Natija özgarmaydi (O159).
+- SQLite bazasi sekinroq kattalaşadi: özgarişlar tarixidagi nusxalar siqib yoziladi. Tarix töliq qoladi, eski yozuvlar avvalgidek öqiladi. Baza
+  birinçi oçilişda 5-formatga ötadi (oldin özi nusxa oladi), şundan keyin uni oldingi versiyadagi dastur oçmaydi (O160).
+- **Windows xizmati öz hisobida işlaydi (O161).** `service install` xizmatni LocalSystem örniga `NT SERVICE\<nom>` hisobida örnatadi: u faqat dastur,
+  baza va sxema papkalariga yozadi. Ilgari `.exe` ni almaştira olgan har kim tizim huquqini olardi. Foydalanuvçilar fayli (`<baza>.auth.json`) endi
+  faqat xizmat va administratorlarga oçiq. Dastur disk ildizida yoki iş stolida tursa, uni alohida papkaga köçiring. Boşqa papkaga yoziladigan zaxira
+  uçun ruxsatni qölda bering. Örnatilgan xizmatlar özgarmaydi, eski tartib - `-account system`.
+- **PostgreSQL paroli buyruq satrida körinmaydi (O162).** Uni şu kompyuterdagi har kim jarayonlar röyxatida körardi. Launcher va zaxira (`pg_dump`)
+  endi parolni muhit özgaruvçisida beradi, `service install` esa ulaniş satrini faqat xizmat va administratorlarga oçiq `<nom>-service.dsn` fayliga
+  yozadi. Qölda işga tuşirganda `-db @fayl` yoki `-db env:NOM` yozsa böladi. Örnatilgan xizmatda parolni yaşiriş uçun uni öçirib, qayta örnating.
+- **Proksi yoki tunnel ortida bitta odam hammani taşqarida qoldira olmaydi (O163).** Cloudflare Tunnel, ngrok yoki nginx orqali oçilgan bazada hamma
+  bitta manzildan kelardi va 5 ta xato parol butun ofisni bir daqiqaga bloklardi. Endi urinişlar har hisob uçun alohida sanaladi. `-trusted-proxy
+  127.0.0.1` yozilsa, çeklov har mijozning öz manzili böyiça işlaydi - internetga oçilgan baza uçun şu tavsiya etiladi.
+- **Boşqa odamning xato matni oçilmaydi (O164).** Xato kodini (`E-3F7A2C`) bilgan yoki taxmin qilgan har qanday foydalanuvçi «Xato haqida xabar beriş»
+  orqali boşqa xodimning xato matnini öqiy olardi. Endi uni faqat xatoni olgan foydalanuvçi va administrator köradi.
+- **Havola orqali begona hisobga kiritib qöyiş yopildi (O165).** `#oidc_token=...` li havolani oçgan odam sezdirmay boşqa hisobga ötib qolardi, SSO
+  sozlanmagan bölsa ham. Endi SSO kirişi faqat uni boşlagan brauzerda tugaydi, token manzilda körinmaydi. `oidc.json` ni özgartiriş kerak emas.
+- **Dastur sahifasi boşqa sayt içiga joylaştirilmaydi (O166).** Begona sayt dasturni körinmaydigan oynada oçib, kirgan foydalanuvçiga bilmagan
+  tugmasini bostira olardi. Konfiguratordagi jonli köriniş avvalgidek işlaydi.
+- **Faqat öqiydigan foydalanuvçi bazaga rasm yuklay olmaydi (O167).** Rasm maydoni bor obyektni yoziş huquqi kerak. Ilgari bunday hisob bazani
+  çeklovsiz kattalaştira olardi.
+- **Işlatilmagan rasmlarni öçiriş.** «Belgilanganlarni öçiriş» sahifasida administrator heç bir yozuvda va saqlangan versiyada turmagan, bir kundan
+  oldin yuklangan rasmlar sonini va hajmini körib, öçira oladi. Dastur ularni özi öçirmaydi.
+- **Skript xabari foydalanuvçi tilida (O168).** `reject`, `user_message` va `ask` matn örniga `{ru: "...", "uz-Cyrl": "...", en: "..."}` jadvalini ham
+  oladi: har kim xabarni interfeys tilida köradi. Oddiy matnli eski konfiguratsiyalar avvalgidek işlaydi. `irmoq check` bitta tilda qolgan xabarlarni
+  aytadi.
+- **Savdo 2.1.4: hamma xabar 4 tilda.** Hujjat rad etilganda va formada çiqadigan 75 ta xabar, kassa paketi (1.3.0) xabarlari ham foydalanuvçi tilida:
+  rusça, özbekça (kirill, lotin) va inglizça. Kassada qoldiq yetmasa tovar nomi ham aytiladi. Xabardagi bölim, hujjat va tugma nomlari ekrandagidek.
+  `irmoq test` da `lang("uz-Latn")` xabar tilini tanlaydi. Bular IRMOQ 0.71 ni talab qiladi: relizda Savdo va kassa `min_platform` i 0.71 ga
+  köpariladi, buni test eslatadi
+- **Sahifa tarmoqda tezroq oçiladi (O169).** Interfeys fayllari siqilgan holda keladi: Savdo'ning birinçi oçilişida 1,17 MB örniga 333 KB. Keyingi
+  oçilişlarda özgarmagan fayl qayta yuklanmaydi. Wi-Fi va uzoq serverda seziladi
+- **Telegram bot bir xabarni ikki marta işlamaydi (O170).** Baza bir lahza javob bermasa yoki dastur öşa payt yopilsa, mijozning oxirgi xabari
+  (masalan buyurtmasi) qayta işlaniş mumkin edi. Endi bot saqlanguniça kutadi va sababini jurnalga yozadi. Bir martalik boğlaş kodi öçmasa, chat
+  boğlanmaydi va mijozga qayta uriniş aytiladi
+- **Xaridor yoki tovar böyiça ajratilgan röyxat katta bazada tez (O171).** Hujjatning `indexes:` bölimi endi sanani (`[customer, date]`) va jadval
+  qismi maydonini (`[rows.item]`) ham qabul qiladi. Savdo'da sotuv, buyurtma, qaytariş, kirim va tölovlar kontragent böyiça indekslangan: 57 000
+  sotuvda xaridor böyiça röyxat 18,5 ms örniga 2,1 ms, sanagiçlari 45 ms örniga 1,1 ms.
+- **Katta SQLite bazasida hujjatlar röyxati darhol oçiladi (O172).** Röyxatning birinçi sahifasi uçun baza hamma hujjatni öqib saralardi: 57 000
+  sotuvda 128 ms. Endi sana indeksi işlaydi - 2 ms.
+- Hujjatlar röyxati tepasidagi sanagiçlar bitta sörovda hisoblanadi: 57 000 sotuvda 44 ms örniga 18 ms (O173).
+- **Skript xabarlari tugmalarni yopmaydi (O174).** Ogohlantiriş ekran burçagida qalqib, amallar paneli va summa ustunini tösardi, bir xil gap ikki
+  marta çiqardi va boşqa hujjatga ötilganda ham turardi. Endi xabar sahifa pastida öz joyida turadi, takrorlanmaydi va hujjatdan çiqilganda
+  yopiladi.
+- **Yangi bazada boş sahifa birinçi qadamlarni körsatadi (O175).** Savdo'da: soliq rejimi, ombor, tovarlar, boşlanğiç qoldiq va parolli foydalanuvçi.
+  Bajarilgan qadam belgilanadi, hammasi bajarilgaç röyxat yöqoladi; u faqat administratorga körinadi va yaşirsa böladi. Oldin soliq rejimisiz kirim va
+  sotuv ötkazilmasligi faqat xato çiqqanda bilinardi. Öz konfiguratsiyangizda - dashbordda `view: setup`.
+- **Hujjatlar röyxatida summa kiçik ekranda ham körinadi (O176).** Sahifadagi hamma qatorda böş ixtiyoriy ustunlar (Savdo'da şartnoma, buyurtma) endi
+  joy olmaydi, hujjat summasi esa ular oldida turadi. Ilgari 1366 pikselli ekranda summani köriş uçun jadvalni yonga suriş kerak edi. Ustunlarni
+  özingiz sozlagan bölsangiz, hammasi siz tanlagandek qoladi; "Röyxat sozlamasi" oynasida böş ustun yonida şunday deb yoziladi.
+- **Qorong'i mavzuda bosma şakl öqiladi (O177).** Jadval sarlavhasi va jami qatori qora fonda qora edi, hisobot esa qog'ozga oq matn bilan çiqardi.
+  Endi bosma varaq ham, çop etiladigan har sahifa ham yorug' ranglarda; Windows qorong'i rejimda bölsa ham.
+- **Kassir ekrani menyuda (O178).** "Kassa (çakana)" bölimida birinçi band - "Kassir ekrani". Oldin unga faqat çeklar röyxatidagi tugmadan ötilardi,
+  "+ Çek" esa oddiy hujjat formasini oçardi. `pos:` li hujjat turgan har bölimda şunday, çek yaratiş huquqi yöq foydalanuvçiga körinmaydi.
+- **Savdo'da bir xil artikulli ikkinçi tovar qabul qilinmaydi (O181).** Dökon API tovarni artikul böyiça topadi: ikkita bölsa boşqasi sotilib ketişi
+  mumkin edi. Bazada takror artikul bölsa dastur işlayveradi, administratorga qaysilari takrorlangani körsatiladi, tuzatib qayta işga tuşirilgaç
+  noyoblik yoqiladi. 1C'dan sinxronlaşda takror artikulli tovar ötkazib yuboriladi va hisobotda sababi yoziladi.
+- **"1904 sana tizimi" belgilangan Excel faylida sanalar töğri öqiladi (O182).** Bunday fayl odatda eski Mac Excel'da saqlanadi; import undagi
+  sanalarni 4 yil va 1 kun oldinga yozardi.
+- **Import `1.2E-2` körinişidagi sonni qabul qiladi (O183).** Excel juda kiçik va juda katta sonni faylda şunday saqlaydi, import esa "son emas" der
+  edi. Son aniq yoyiladi, yaxlitlanmaydi. Buferdan nusxalangan "1,23E+05" avvalgidek olinmaydi: u ekrandagi yaxlitlangan körinişi, asl son undan
+  bilinmaydi.
+- **`build-app.cmd -Overlay` naşr qatlamining testlarini ham yuritadi (O184).** Ilgari testlar qatlamsiz yurar, qatlamning öz testlari esa umuman işga
+  tuşmasdi: pullik naşr sinovsiz "READY" der edi. 0.58 dan eski platformada ogohlantiriş çiqadi.
+- **`new-app.cmd` sarlavhada `\` va `$1` belgilarini töğri yozadi (O185).** Ilgari `-Title "A\new"` app.yaml faylini buzar va yarimta papka qolar
+  edi. Endi xato bölsa papka öçiriladi, `-Force` bilan eski konfiguratsiya yangisi tayyor bölgunça turadi.
+- **Yuklab olingan platformani yangilaş yöli aytiladi (O186).** `new-app.cmd` va `build-app.cmd` platformani bir marta yuklaydi va keyin özi
+  yangilamaydi. Endi buni skript har gal aytadi: eng yangi reliz bilan yiğiş uçun `-Refresh`; `docs/BUILD_APP.md` ga ham yozildi.
+- **Telefon va tor oynada hujjat va röyxat darhol körinadi (O179).** Hujjat paneli bitta qatorga yiğiladi (holat, ötkaziş, saqlaş), qolgan amallar va
+  tarix «Yana» tugmasida; röyxat otbori telefonda «Otbor» tugmasi ostida. Ilgari birinçi ekranni tugma va otbor egallab, hujjatning özi pastda
+  qolardi.
+- **Sekin sahifada yuklaniş çizig'i çiqadi (O180).** Bölim bosilganda yangi sahifa 300 ms da tayyor bölmasa, ekran tepasida harakatlanuvçi çiziq
+  körinadi. Ilgari eski sahifa qimirlamay turar, odam bosiş ötmadi deb qayta bosardi.
+- Majburiy maydon yorlig'ida "*" turadi; saqlaşda böş qolgan majburiy maydonlarning hammasi birdan aytiladi va belgilanadi (ilgari xato bittalab
+  çiqardi) (O191)
+- Havola maydonidagi "+" oynasi: Tab orqadagi sahifaga çiqib ketmaydi, Escape yozilgan maʼlumotni sörovsiz yöqotmaydi, yopilgaç kursor maydonga
+  qaytadi (O192)
+- Forma va jadval maydonlarida ekran öqigiç uçun nom bor: ilgari yorliq yonidagi katakda turgani uçun öqilmas edi (O193)
+- Kassada "Tozalaş" tugmasidan "(Esc)" olindi: Esc çekni tozalamaydi, faqat qidiruvga ötkazadi (O194)
+- Yopiq davrdagi hujjat oçilganda "davr yopilgan" deb aytiladi, ötkazilgani faqat köriladi; ilgari u tahrirlanadigan körinib, rad etiş saqlaşda
+  çiqardi. API: hujjat javobida `period_lock` (O195)
+- "Из 1С" va "Синхронизировать с 1С" tugmalari 1C ulanişi sozlanmagan bazada körsatilmaydi; bitta manbali hujjatda tugma matni tanlangan tilda (O196)
+- Til almaşganda oçiq sahifalar yorliqlari ham yangi tilga ötadi; yangi element yorlig'ida maʼlumotnoma nomi bor; ruscha "у 1 элементов" kabi matnlar
+  tuzatildi (O197)
+- Maʼlumotnoma va hujjat röyxatida sahifalaş yonida jami sahifa va qator soni, birinçi va oxirgi sahifa tugmalari. API: `GET /catalogs/{nom}/count`
+  (O198)
+- Telefon va planşetda tugmalar, yorliqni yopiş belgisi va belgilaş kataklarining bosiladigan joyi kamida 40x40 piksel (O199)
+- **`http.post` lug'atni JSON qilib yuboradi (O146).** Ilgari `http.post(url, {...})` JSON emas, skript yozuvini yuborardi, `http.call` esa summani
+  `{"Value":"500"}` qilib buzardi. Endi ikkalasida lug'at va röyxat - JSON, summa va miqdor - matn; JSON bölmaydigan qiymat xato beradi.
+- **Havola maydonidan Tab bir bosişda ötadi (O200).** Mijoz yoki tovar maydonining röyxati oçiq turganda Tab bosilsa, kursor yöqolib, keyingi
+  maydonga ötiş uçun yana bir marta bosiş kerak edi.
+- **Savdo hisobotlari katta bazada ham oçiladi (O145).** «Tovar qoldiqlari», «Oylar böyiça sotuv», «Xaridorlar böyiça rentabellik» va registrga
+  tayangan boşqa guruhlangan hisobotlar 100 000 dan ortiq harakatda «filtr bering» deb rad etilardi. Endi yiğindi bazaning özida hisoblanadi: 122 000
+  harakat fayl bazada 0,3 soniya, PostgreSQL'da 0,05 soniya. Natija, filtrlar va qator çeklovi avvalgidek.
+- **Avtomatik zaxira butun nusxalarni saqlab qoladi (O144).** Eski nusxa endi faqat yangisi tekşiruvdan ötgaç öçiriladi: ilgari bir neça kunlik buzuq nusxa
+  hamma butunini siqib çiqarardi. Foydalanuvçilar fayli ham nusxa bilan birga olinadi va S3 ga yuklanadi (`irmoq run` va PostgreSQL'da ham):
+  usiz tiklangan baza parolsiz oçilardi. Diskda nusxaga, uning tiklaş sinoviga va bazaning işlaşiga joy bölmasa nusxa boşlanmaydi; böş joy
+  «Zaxira» sahifasida, xato esa administratorning har sahifasi tepasida körinadi. Tekşiruvdan ötmagan nusxa yonida `<nusxa>.bad` fayli turadi
+  (içida sababi): dastur qayta yoqilgandan keyin ham birinçi bölib şular öçiriladi.
+- **SI asbobi taşqi tizimga sörovni tasdiqdan oldin yubormaydi (O143).** Yozadigan asbobni tayyorlaş paytidayoq `http.post` ketib qolardi, masalan bankka
+  tölov. Endi sörov faqat «Tasdiqlaş» bosilgaç yuboriladi; faqat öqiydigan asbobda `http.get` dan boşqasi rad etiladi, `irmoq check` buni oldindan aytadi.
+  Tasdiq oynasida sörov qayerga ketişi körinadi; tasdiqdan keyin skript boşqa manzilga murojaat qilsa, heç narsa yuborilmaydi.
+- **Launcher'ni boşqa sayt boşqara olmaydi (O142).** Brauzerda oçilgan begona sahifa Launcher'ga yaşirinça sörov yuborib, baza qöşişi yoki parol qöyişi
+  mumkin edi. Endi bunday sörov rad etiladi, PostgreSQL manzilidagi parol esa sahifaga çiqmaydi (`***`, `password=...` körinişida ham).
+- **Taşqi tizimga xabar ikki marta ketmaydi (O141).** Javobida notöğri belgi bölsa, PostgreSQL uni saqlay olmas va yetkazilgan xabar qayta yuborilardi.
+  Ötkazişi bekor qilingan hujjatning yuborilayotgan xabari ham endi qayta uriniş navbatidan çiqadi.
+- **SQLite'dan PostgreSQL'ga köçiriş hamma narsani olib ötadi (O131).** Yuborilmagan xabarlar (taşqi tizim, poçta, Telegram) va baza almaşinuvi jurnali
+  köçmasdi: xabarlar yöqolar, filiallarga esa köçirişdan keyingi birinçi özgarişlar yetmasdi, dastur «köçiriş tugadi» derdi. Endi ular ham, takroriy sörov
+  kalitlari va telefon qönğiroqlari jurnali ham köçadi, qatorlari soni tekşiriladi. Dastur bilmaydigan xizmat jadvali qolsa, «DIQQAT» deb aytiladi. Yuborilmagan xabar matnida
+  PostgreSQL saqlay olmaydigan belgi bölsa köçiriş töxtaydi va qaysi xabar ekanini aytadi.
+- Uzilgan köçiriş nişonda heç narsa qoldirmaydi va uni qayta boşlaş mumkin; ilgari sozlamalar va ilova fayllar qolib, qayta uriniş yiqilardi. Nişonda boşqa
+  bazaning xizmat jadvallari bölsa, köçiriş boşlanmaydi.
+- Ustun yiğindisi juda katta bölsa ham köçiriş tekşiruvi yiqilmaydi.
+- **Kiçik fayl serverni töxtatmaydi (O130).** Excel yoki CSV fayl importga tayyorlanganda har qator eng kengi bilan tenglaştirilardi: bir neça KB li fayl
+  gigabaytlab xotira olib, serverni hamma uçun öçirişi mumkin edi. Endi jadval 2 mln katakdan (qator x ustun) oşsa fayl rad etiladi va sababi aytiladi;
+  qator oxiridagi böş (faqat formatlangan) kataklar hisobga olinmaydi. BI dataset uçun çegara 10 mln katak.
+- **Zaxiradan tiklangan baza almaşuvda maʼlumot yöqotmaydi (O128).** Filial yoki markaz eski nusxadan tiklansa, orada almaşilgan hujjatlar unga heç qaçon
+  qaytmasdi, yangi hujjatlari esa narigi bazada «eski xabar» deb taşlanardi: ikkala tomonda ham «yuborilmagan: 0», xato yöq, kassa va qoldiq har xil.
+  Endi baza buni özi sezadi (`-restore` belgisi yoki narigi bazaning xabaridan), avval töliq xabar oladi, keyin öz yangi hujjatlarini yuboradi. Almaşuv
+  sahifasida «baza nusxadan tiklangan» belgisi turadi. HTTP orqali bitta «Sinxronlaş» yetarli; faylda ikki tomonga bittadan ortiqça fayl kerak.
+- Ikkala baza ham har xil vaqtdagi nusxadan tiklansa, eskiroq nusxa narigi bazada saqlanib qolgan yangi mazmunni almaştirmaydi; qaysi biri yangiligi
+  nomaʼlum bölsa, almaştirilgani uçraşgan tahrirlar röyxatida qoladi.
+- Hujjat raqami hisoblagiçi ham tiklanadi: ilgari keyingi hujjat band raqam olib, saqlanmay qolardi. Tiklangandan keyin band raqam bilan yozib
+  ulgurilgan hujjatga yangi raqam beriladi (tarixda va almaşuv natijasida, sinxronlaşni qaysi baza boşlasa ham körinadi), şuning uçun tiklagaç avval sinxronlang.
+- **Zaxiradan tiklaş eski maʼlumotni qaytarib qöymaydi (O129).** Buzilgan `.db` fayli qölda öçirilgan yoki nomi almaştirilgan, yonidagi `-wal` esa
+  qolgan bölsa, SQLite uni tiklangan nusxa ustiga yozardi: dastur «baza tiklandi» derdi, baza esa yomon holatda oçilardi. Endi `-wal`, `-shm` va
+  `-journal` har doim `.before-restore-...` nomiga suriladi; surib bölmasa tiklaş xato beradi va joriy baza joyida qoladi.
+- Tiklanayotgan nusxaning öz yonida `-wal` bölsa (masalan `.before-restore-...` dan qaytiş), undagi oxirgi yozuvlar ham tiklanadi.
+- `-restore` nusxani avval yonidagi vaqtinça papkada tayyorlaydi: disk tölsa joriy bazaga tegilmaydi.
+- Ikkala bazada ham yangi platforma bölişi kerak: eskisi bilan tiklangan baza almaşmaydi va buni aytadi.
+- **Özini öz içiga olgan qiymat dasturni yopmaydi (O149).** Skriptda `a.x = a` kabi qiymatni matnga ögirsangiz, nusxalasangiz, JSON'ga yozsangiz yoki
+  platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
+  havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
+  ikki yozuv: `s + a` (`s` - matnli özgaruvçi) va xarita kaliti `m[a]`.
+- **Yangilaş fayli dastur oynasidan yana yuklanadi (O201).** 0.70.0 da «Файлдан ўрнатиш» 413 xatosi bilan tugardi: 16 MB li umumiy çegara dastur
+  fayliga ham tuşgan edi. Endi çegara ilgarigidek 512 MB. 0.70.0 ning özida bu tugma işlamaydi, undan çiqiş uçun dastur faylini qölda almaştiring yoki
+  `Dastur.exe -update <yangi.exe>` dan foydalaning.
+- **Server (`irmoqapi`) jamlanma keyin yoqilgan registr bilan ham oçiladi (O202).** 0.70.0 dagi Savdo konfiguratsiyasini eski bazada işga tuşirganda
+  `totals_batches` jadvali yöqligi sababli server töxtardi. Endi jadval özi qöşiladi va harakatlardan töldiriladi; `-totals check` va `-totals rebuild`
+  ham işlaydi. Yiğilgan dasturda (`.exe`) bu xato bölmagan.
+- **Eski konfiguratsiya versiyasi foydalanuvçilar fayliga tegmaydi (O203).** 0.69 gaça saqlangan versiyada bunday fayl bölsa, u solişturişda körinmaydi va
+  versiyaga qaytilganda joriy foydalanuvçilar almaşib qolmaydi.
+- **Yopilgan davrdagi hujjat butunlay öçmaydi (O204).** Öçirişga belgilangan qoralama davr yopilgaç ham savatdan fayllari bilan öçib ketardi. Endi u
+  sababi bilan qoladi, davr oçilgaç öçadi. Oçiq davrdagi hujjatlar avvalgidek öçadi.
+- **Bir-biriga havola qilgan elementlar yangi bazaga ham ötadi (O205).** Manbada guruhlar aylanasi yoki özaro havola (A tovarning analogi B, B niki A)
+  bölsa, böş bazaga almaşuv «notöğri havola» xatosi bilan töxtardi. Endi ular yoziladi, guruhlar aylanasi esa 0.70.0 dagidek oçiladi.
+- **Telegram boti yopilgan tilda yozmaydi (O206).** Xabarda mijozning tili ham, asosiy til ham bölmasa, yopilgan tildagi matn ketişi mumkin edi. Endi u
+  faqat boşqa tildagi matn umuman bölmaganda yuboriladi.
 
 ## 0.70.0 (2027-01-02)
 

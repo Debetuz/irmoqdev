@@ -9,8 +9,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
+	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // fake1CData - sun'iy 1C OData: obyekt -> elementlar (test o'zgartiradi). $filter faqat "IsFolder eq false"
@@ -326,4 +330,38 @@ func decEq(v any, want string) bool {
 	a, err1 := decimal.NewFromString(s)
 	b, err2 := decimal.NewFromString(want)
 	return err1 == nil && err2 == nil && a.Equal(b)
+}
+
+// Moslanmagan bayroqça (bool) 1C'dan kelgan yangi elementda false (Қ3, O153): optional bool uçun yöq, ustun esa NOT NULL.
+func TestOneCSync_BoolField(t *testing.T) {
+	reg, err := metadata.LoadFS(fstest.MapFS{
+		"app.yaml": {Data: []byte("kind: app\nonec_sources: [{name: buh}]\n")},
+		"catalogs/units.yaml": {Data: []byte(`kind: catalog
+name: Units
+attributes:
+  - {name: title, type: string, length: 50}
+  - {name: whole, type: bool}
+  - {name: onec_id, type: string, length: 36, optional: true}
+indexes: [{fields: [onec_id], unique: true}]
+onec: {source: buh, object: Catalog_Units, key: onec_id, fields: {title: Description}}
+`)}}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, start := range map[string]func(*testing.T, *metadata.SchemaRegistry, func() time.Time, func(*Server)) *httptest.Server{
+		"sqlite": testServerSQLiteReg, "postgres": testServerPostgresReg} {
+		t.Run(name, func(t *testing.T) {
+			ts := start(t, reg, nil, nil)
+			data := &fake1CData{rows: map[string][]map[string]any{}}
+			data.set("Catalog_Units", el1C(1, "dona", nil))
+			rbacCall(t, "PUT", ts.URL+"/api/v1/onec/sources/buh", "", map[string]any{"url": fake1CSync(t, data).URL + "/Buh"})
+			if code, b := rbacCall(t, "POST", ts.URL+"/api/v1/catalogs/Units/onec-sync", "", nil); code != http.StatusOK {
+				t.Fatalf("sync: %d %v", code, b)
+			}
+			_, rows := rbacCallArr(t, ts.URL+"/api/v1/catalogs/Units", "")
+			if len(rows) != 1 || rows[0].(map[string]any)["whole"] != false {
+				t.Errorf("element: %v", rows)
+			}
+		})
+	}
 }

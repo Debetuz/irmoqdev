@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,7 +69,7 @@ func TestRunner_IgnoresOtherBases(t *testing.T) {
 	put("savdo-20261220-100000.db", 2*time.Minute)
 	put("savdo-filial-20261220-100000.db", time.Minute)
 	put("savdo-filial-20261221-100000.db", 0)
-	if err := r.rotate(); err != nil {
+	if _, err := r.rotate(""); err != nil {
 		t.Fatal(err)
 	}
 	files, err := r.Files()
@@ -94,8 +96,34 @@ func TestForPostgres_PrefixPerDatabase(t *testing.T) {
 		"postgres://u@h/?dbname=ombor":                          "irmoq-pg-ombor-",
 		"postgres://ali@h/":                                     "irmoq-pg-ali-",
 	} {
-		if got := ForPostgres(dsn, &metadata.BackupDef{}).Prefix; got != want {
+		if got := ForPostgres(dsn, &metadata.BackupDef{}, nil).Prefix; got != want {
 			t.Errorf("%s: %q, kutilgan %q", dsn, got, want)
+		}
+	}
+}
+
+// O162: pg_dump buyruq satrida parol yöq - u muhit özgaruvçisida ketadi.
+func TestPGDump_PasswordNotInArgs(t *testing.T) {
+	for dsn, want := range map[string]struct{ rest, password string }{
+		"host=h user=u password=sirli dbname=d":              {"host=h user=u  dbname=d", "sirli"},
+		`host=h password='ikki so\'z' dbname=d`:              {"host=h  dbname=d", "ikki so'z"},
+		`application_name='a password=b' password = a\ b`:    {"application_name='a password=b'", "a b"},
+		"host=h dbname=d":                                    {"host=h dbname=d", ""},
+		"postgres://u:p%40r%20x%27@h:5433/d?sslmode=disable": {"", "p@r x'"},
+	} {
+		cmd := pgDump(context.Background(), "pg_dump", "f", dsn)
+		args := strings.Join(cmd.Args, "\n")
+		if want.password != "" && (strings.Contains(args, want.password) || !slices.Contains(cmd.Env, "PGPASSWORD="+want.password)) {
+			t.Errorf("%s: parol: %s", dsn, args)
+		}
+		if got := cmd.Args[len(cmd.Args)-1]; want.rest != "" && got != want.rest {
+			t.Errorf("%s: %q, kerak %q", dsn, got, want.rest)
+		}
+	}
+	rest, _ := splitPassword("postgres://u:p@h:5433/d?sslmode=disable")
+	for _, part := range []string{"user=", "host=", "port=", "5433", "dbname=", "sslmode="} {
+		if !strings.Contains(rest, part) {
+			t.Errorf("manzil buzildi: %q", rest)
 		}
 	}
 }

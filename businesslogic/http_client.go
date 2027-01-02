@@ -20,7 +20,8 @@ const (
 
 // newHTTPGlobal — P1 (2026-12-02): ishlov (processor) skriptlari uchun tashqi HTTP mijoz.
 // Faqat `app.yaml` dagi `http_allowed_domains` ro'yxatidagi domenlarga so'rov yuboradi.
-func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo.ImmutableMap {
+// gate - SI asbobining tasdiqlaş nazorati (aitool_external.go).
+func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller, gate *externalGate) *tengo.ImmutableMap {
 	// Yo'naltirish (redirect) ham ruxsat ro'yxati bo'yicha tekshiriladi (2026-12-06, ko'rib chiqishda topilgan):
 	// aks holda ruxsat etilgan domendagi yo'naltirish so'rovni istalgan (ichki tarmoqdagi ham) manzilga olib borardi.
 	client := &http.Client{Timeout: httpClientTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -44,6 +45,9 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 		host := strings.ToLower(u.Hostname())
 		if !isDomainAllowed(host, allowedDomains) {
 			return nil, fmt.Errorf("http: domen %q app.yaml http_allowed_domains ro'yxatida ruxsat etilmagan", host)
+		}
+		if err := gate.check(method, host, ""); err != nil {
+			return nil, err
 		}
 		var bodyReader io.Reader
 		if bodyStr != "" {
@@ -100,13 +104,9 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 					if !ok {
 						return nil, tengo.ErrInvalidArgumentType{Name: "url", Expected: "string", Found: args[0].TypeName()}
 					}
-					var bodyStr string
-					if s, ok := tengo.ToString(args[1]); ok {
-						bodyStr = s
-					} else if m := tengo.ToInterface(args[1]); m != nil {
-						if b, err := json.Marshal(m); err == nil {
-							bodyStr = string(b)
-						}
+					bodyStr, err := httpPostBody(args[1])
+					if err != nil {
+						return nil, fmt.Errorf("http.post: %w", err)
 					}
 					hdrs := map[string]string{"Content-Type": "application/json"}
 					if len(args) == 3 {
@@ -117,15 +117,75 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 					return doReq(http.MethodPost, u, bodyStr, hdrs)
 				},
 			},
-			"call": newHTTPCallFunction(endpoints),
+			"call": newHTTPCallFunction(endpoints, gate),
 		},
 	}
+}
+
+// httpPostBody (O146) - http.post tanasi: lug'at va röyxat JSON böladi, matn va oddiy qiymat matn bölib ketadi. JSON bölmaydigan
+// qiymat (funksiya, obyekt) - xato: ilgari uning Tengo yozuvi yuborilardi.
+func httpPostBody(o tengo.Object) (string, error) {
+	switch o.(type) {
+	case *tengo.Undefined:
+		return "", nil
+	case *tengo.String, *tengo.Bytes, *tengo.Int, *tengo.Float, *tengo.Bool, *tengo.Char, *tengo.Time, *Decimal:
+		s, _ := tengo.ToString(o)
+		return s, nil
+	}
+	return httpJSON(o)
+}
+
+// httpJSON - qiymat JSON matni: decimal - matn, qolgan turlar json.Marshal qoidasida (bayt - base64, sana - RFC 3339).
+func httpJSON(o tengo.Object) (string, error) {
+	v, err := decimalsToText(tengo.ToInterface(o))
+	if err != nil {
+		return "", fmt.Errorf("body JSON qilinmadi: %w", err)
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", fmt.Errorf("body JSON qilinmadi: %w", err)
+	}
+	return string(b), nil
+}
+
+func decimalsToText(v any) (any, error) {
+	switch x := v.(type) {
+	case *Decimal:
+		return x.Value.String(), nil
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			n, err := decimalsToText(e)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = n
+		}
+		return out, nil
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			n, err := decimalsToText(e)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", k, err)
+			}
+			out[k] = n
+		}
+		return out, nil
+	case tengo.Object:
+		return nil, fmt.Errorf("%s qiymati JSON bölmaydi", x.TypeName())
+	case error:
+		return nil, fmt.Errorf("xato qiymati: %w", x)
+	}
+	return v, nil
 }
 
 // HTTPEndpointCaller — nomli tashqi manzilga so'rov (2026-12-08, app.yaml http_endpoints). businesslogic tarmoqni va
 // sozlamani bilmaydi: manzil, kalit va sarlavhalarni chaqiruvchi (api) qo'shadi. path - "/" bilan boshlanadi
 // (so'rov qatori bilan bo'lishi mumkin); headers - skript bergan qo'shimcha sarlavhalar (sozlamadagilar ustun).
 type HTTPEndpointCaller interface {
+	// Check - manzil eʼlon qilingan va sozlanganmi (tarmoqsiz).
+	Check(name string) error
 	Call(name, method, path, body string, headers map[string]string) (status int, respBody []byte, err error)
 }
 
@@ -150,7 +210,7 @@ func httpResponseObject(status int, raw []byte) tengo.Object {
 }
 
 // newHTTPCallFunction — `http.call(nom, method, path[, body[, headers]])`: body - matn yoki xarita (JSON qilinadi).
-func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
+func newHTTPCallFunction(endpoints HTTPEndpointCaller, gate *externalGate) *tengo.UserFunction {
 	return &tengo.UserFunction{Name: "call", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) < 3 || len(args) > 5 {
 			return nil, fmt.Errorf("http.call(nom, method, path[, body[, headers]]) 3-5 ta argument talab qiladi, %d ta berildi", len(args))
@@ -177,12 +237,11 @@ func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
 		if len(args) >= 4 && args[3] != tengo.UndefinedValue {
 			if s, ok := args[3].(*tengo.String); ok {
 				body = s.Value
-			} else if m := tengo.ToInterface(args[3]); m != nil {
-				b, err := json.Marshal(m)
-				if err != nil {
-					return nil, fmt.Errorf("http.call: body JSON qilinmadi: %w", err)
+			} else {
+				var err error
+				if body, err = httpJSON(args[3]); err != nil {
+					return nil, fmt.Errorf("http.call: %w", err)
 				}
-				body = string(b)
 				hdrs["Content-Type"] = "application/json"
 			}
 		}
@@ -193,6 +252,14 @@ func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
 		}
 		if endpoints == nil {
 			return nil, fmt.Errorf("http.call: bu kontekstda nomli manzillar mavjud emas")
+		}
+		if gate.preparing { // yuborib bölmaydigan sörov tasdiqqa taklif qilinmaydi
+			if err := endpoints.Check(name); err != nil {
+				return nil, fmt.Errorf("http.call(%q): %w", name, err)
+			}
+		}
+		if err := gate.check(method, name, path); err != nil {
+			return nil, err
 		}
 		status, raw, err := endpoints.Call(name, method, path, body, hdrs)
 		if err != nil {

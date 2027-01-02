@@ -73,6 +73,22 @@ func TestCheck_ScriptKindBot(t *testing.T) {
 	}
 }
 
+// Telefon liniyasi işlovlarida call bor: handler va asboblarda; boşqa işlovda yöq.
+func TestCheck_ScriptKindPhone(t *testing.T) {
+	files := map[string]string{
+		"catalogs/items.yaml": itemsYAML,
+		"roles/r.yaml":        "kind: role\nname: R\npermissions:\n  catalogs: {Items: [read]}\n",
+		"app.yaml":            "kind: app\nphone_lines:\n  - name: sales\n    role: R\n    languages: [ru]\n    handler: Processor.P\n    tools:\n      - {processor: T, description: d}\n",
+		"p.yaml":              "kind: processor\nname: P\nscript_inline: |\n  if call.event == \"start\" { call.start({instructions: \"x\"}) }\n",
+		"t.yaml":              "kind: processor\nname: T\nscript_inline: |\n  call.reply({a: call.phone})\n",
+	}
+	if ps := Check(fsOf(files)); len(ps) != 0 {
+		t.Fatalf("muammo yöq bölişi kerak: %+v", ps)
+	}
+	files["q.yaml"] = "kind: processor\nname: Q\nscript_inline: |\n  x := call.phone\n"
+	one(t, Check(fsOf(files)), "q.yaml", 4, 0, "error", "phone_lines")
+}
+
 // Alohida `.tengo` faylga yozilgan skript uni ulagan joy turi böyiça tekşiriladi.
 func TestCheck_ScriptKindFile(t *testing.T) {
 	files := map[string]string{

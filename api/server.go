@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -52,6 +53,8 @@ type Server struct {
 	editTest editTuning
 	// unsureEdits - COMMIT javobi yöqolgan tahrirlar: hujjat ID -> tahrirgaça versiyasi (editLanded).
 	unsureEdits sync.Map
+	// catalogs - til -> siqilgan tarjima katalogi (*asset, i18n.go).
+	catalogs sync.Map
 	// loginPause - faqat test uçun: parol tekşirilgan, sessiya hali berilmagan payt.
 	loginPause func()
 	Reg        *metadata.SchemaRegistry
@@ -98,6 +101,11 @@ type Server struct {
 	TelegramHTTP *http.Client
 	tgInit       sync.Once
 	tgSt         *tgState
+	// SecretFile - bazadagi sirlar şifrlanadigan kalit fayli (O148, internal/vault); böş - foydalanuvçi papkasidagisi.
+	SecretFile string
+	PhoneAI    string // ovozli SI manzili; böş - odatdagi (testlar soxta server beradi)
+	phoneInit  sync.Once
+	phoneSt    *phoneState // telefon roboti (phone.go)
 	// aiActionMu - SI amallarini tasdiqlash ketma-ketligi (2026-12-08, ai_actions.go): bitta amal ikki marta bajarilmasin.
 	aiActionMu sync.Mutex
 
@@ -167,6 +175,8 @@ type Server struct {
 	// ham bo'lmasa autentifikatsiya yo'q (ochiq rejim). standalone .exe uni baza fayli yoniga qo'yadi.
 	AuthPath string
 
+	// TrustedProxies - `-trusted-proxy`: şu manzillardan kelgan X-Forwarded-For ga işoniladi (clientIP).
+	TrustedProxies []netip.Prefix
 	// DefaultLang — interfeysning standart tili (`-lang` bayrog'i); bo'sh
 	// bo'lsa ru (qarang i18n.go). PackFS — qo'shimcha til paketlari (`i18n/
 	// <til>.json`) joylashgan FS (sxema papkasi); nil bo'lsa faqat yadro tillari.
@@ -330,6 +340,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/telegram/link-code", s.withAuth(s.handleTGLinkCode))
 	mux.HandleFunc("GET /api/v1/telegram/me", s.withAuth(s.handleTGMe))
 	mux.HandleFunc("POST /api/v1/telegram/me/link-code", s.withAuth(s.handleTGMeLinkCode))
+	mux.HandleFunc("GET /api/v1/phone/lines", s.withAuth(s.handlePhoneLines)) // O148: telefon roboti (phone_api.go)
+	mux.HandleFunc("PUT /api/v1/phone/lines/{name}", s.withAuth(s.handlePhoneLinePut))
+	mux.HandleFunc("POST /api/v1/phone/lines/{name}/test", s.withAuth(s.handlePhoneTest))
+	mux.HandleFunc("GET /api/v1/phone/lines/{name}/talk", s.withAuth(s.handlePhoneTalk))
+	mux.HandleFunc("GET /api/v1/phone/calls", s.withAuth(s.handlePhoneCalls))
+	mux.HandleFunc("GET /api/v1/phone/calls/{id}", s.withAuth(s.handlePhoneCall))
 	mux.HandleFunc("GET /api/v1/bi/datasets", s.withAuth(s.handleBIDatasets)) // 0.30 BI-0 (bi.go)
 	mux.HandleFunc("GET /api/v1/bi/datasets/{name}", s.withAuth(s.handleBIDataset))
 	mux.HandleFunc("POST /api/v1/bi/datasets/{name}/query", s.withAuth(s.handleBIQuery))
@@ -414,6 +430,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/auth/oidc/status", s.handleOIDCStatus)
 	mux.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
 	mux.HandleFunc("GET /api/v1/auth/oidc/callback", s.handleOIDCCallback)
+	mux.HandleFunc("POST /api/v1/auth/oidc/session", s.handleOIDCSession)
 	mux.HandleFunc("POST /api/v1/auth/totp/setup", s.withAuth(s.handleTOTPSetup))
 	mux.HandleFunc("POST /api/v1/auth/totp/enable", s.withAuth(s.handleTOTPEnable))
 	mux.HandleFunc("POST /api/v1/auth/totp/disable", s.withAuth(s.handleTOTPDisable))
@@ -446,6 +463,8 @@ func (s *Server) Routes() http.Handler {
 	// Savat va belgilanganlarni o'chirish (B39) - faqat admin (authz ro'yxatida yo'q marshrut).
 	mux.HandleFunc("GET /api/v1/trash", s.withAuth(s.handleTrashList))
 	mux.HandleFunc("POST /api/v1/trash/delete", s.withAuth(s.handleTrashDelete))
+	mux.HandleFunc("GET /api/v1/trash/images", s.withAuth(s.handleUnusedImages)) // O167: heç bir yozuvda turmagan rasmlar
+	mux.HandleFunc("POST /api/v1/trash/images/delete", s.withAuth(s.handleUnusedImagesDelete))
 	mux.HandleFunc("POST /api/v1/import/parse", s.withAuth(s.handleImportParse))
 	mux.HandleFunc("POST /api/v1/import/bank-statement", s.withAuth(s.handleBankStatementImport))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}/import", s.withAuth(s.handleCatalogImport))
@@ -465,6 +484,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/tasks/{name}/{id}/deletion-mark", s.withAuth(s.livePub("task", "mark", s.handleTaskDeletionMark)))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}", s.withAuth(s.logged("catalog", "create", s.handleCatalogCreate)))
 	mux.HandleFunc("GET /api/v1/catalogs/{name}", s.withAuth(s.handleCatalogList))
+	mux.HandleFunc("GET /api/v1/catalogs/{name}/count", s.withAuth(s.handleCatalogCount))
 	mux.HandleFunc("GET /api/v1/catalogs/{name}/{id}", s.withAuth(s.handleCatalogGet))
 	mux.HandleFunc("PUT /api/v1/catalogs/{name}/{id}", s.withAuth(s.logged("catalog", "update", s.handleCatalogUpdate)))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}/{id}/deletion-mark", s.withAuth(s.logged("catalog", "mark", s.handleCatalogDeletionMark)))
@@ -620,6 +640,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/tasks/{name}/{id}/deletion-mark",
 	"POST /api/v1/catalogs/{name}",
 	"GET  /api/v1/catalogs/{name}?<maydon>=<qiymat>&include_deleted=true&limit=N&offset=M",
+	"GET  /api/v1/catalogs/{name}/count?<ro'yxat filtrlari>",
 	"GET  /api/v1/catalogs/{name}/{id}",
 	"PUT  /api/v1/catalogs/{name}/{id}",
 	"POST /api/v1/catalogs/{name}/{id}/deletion-mark",

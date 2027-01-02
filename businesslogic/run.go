@@ -298,7 +298,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	}
 
 	var msgs []string
-	if err := s.Add("user_message", newUserMessageFunction(&msgs)); err != nil {
+	if err := s.Add("user_message", newUserMessageFunction(ctx.Ctx, &msgs)); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: user_message global'ini qo'shib bo'lmadi: %w", err)
 	}
 
@@ -448,7 +448,12 @@ func runScript(ctx context.Context, s *script, limit time.Duration) (*tengo.Comp
 	if err != nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
 		return nil, fmt.Errorf("skript %s ichida tugamadi (cheksiz tsikl bo'lishi mumkin): %w", limit, err)
 	}
-	return c, s.explain(err)
+	err = s.explain(err)
+	var re *RejectError
+	if errors.As(err, &re) {
+		err = re.relabel(ctx, err)
+	}
+	return c, err
 }
 
 // addConstantsGlobal — `constants` global'i (2026-12-01): o'zgarmas map, decimal

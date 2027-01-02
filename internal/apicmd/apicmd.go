@@ -21,6 +21,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -33,6 +34,7 @@ import (
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/internal/appmigrate"
 	"github.com/Debetuz/irmoqdev/internal/conftest"
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -54,12 +56,13 @@ func MainContext(ctx context.Context, args []string) int {
 	schemaDir := flag.String("schema", "", "Sxema papkasi (majburiy — masalan cmd/irmoqdemo/schema)")
 	overlay := flag.String("overlay", "", "Sxema ustidagi qo'shimcha papkalar, vergul bilan (B40; masalan configs/savdo-boshqaruv): bir xil yo'ldagi fayl almashtiriladi, qolganlari qo'shiladi. Bu rejimda Konfigurator o'chiriladi")
 	backend := flag.String("backend", "postgres", "Saqlash backend'i: \"postgres\" yoki \"sqlite\" (serversiz, bitta fayl)")
-	dsn := flag.String("db", "", "Majburiy. postgres: DSN (masalan \"host=localhost user=irmoq password=irmoq dbname=irmoq sslmode=disable\"); sqlite: fayl yo'li (masalan irmoq.db — yo'q bo'lsa yaratiladi)")
+	dsn := flag.String("db", "", "Majburiy. postgres: DSN (masalan \"host=localhost user=irmoq password=irmoq dbname=irmoq sslmode=disable\"; parol jarayonlar röyxatida körinmasligi uçun: @fayl yoki env:NOM); sqlite: fayl yo'li (masalan irmoq.db — yo'q bo'lsa yaratiladi)")
 	addr := flag.String("addr", ":8080", "HTTP server tinglaydigan manzil")
 	applyDDL := flag.Bool("apply-ddl", false, "Ishga tushishdan OLDIN sxemadan DDL generatsiya qilib, bazaga qo'llaydi (Hisoblar rejasi bo'lsa — seed ham qiladi). Faqat DASTLABKI o'rnatishda ishlating — mavjud jadvalga qayta qo'llash idempotent EMAS (CREATE TABLE, IF NOT EXISTS'siz).")
 	lang := flag.String("lang", os.Getenv("IRMOQ_LANG"), "Interfeys tili: ru (standart) | uz-Latn | uz-Cyrl | en | sxema papkasidagi i18n/<til>.json paketi")
+	trustedProxy := flag.String("trusted-proxy", os.Getenv("IRMOQ_TRUSTED_PROXY"), "Dastur oldidagi işonçli proksi yoki tunnel manzili, vergul bilan (masalan 127.0.0.1): kiriş çeklovi mijozning özi manzilini X-Forwarded-For dan oladi")
 	totalsCmd := flag.String("totals", "", "Registr jamlanmalari (totals) xizmat buyrug'i: \"check\" — jamlanma harakatlarga mosligini tekshiradi, \"rebuild\" — harakatlardan qayta quradi; buyruq bajarilgach dastur to'xtaydi (server ishga tushmaydi)")
-	transferTo := flag.String("transfer-to", "", "SQLite -> PostgreSQL ko'chirish: nishon PostgreSQL DSN (BO'SH baza). Faqat -backend sqlite (-db — manba fayl) bilan; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
+	transferTo := flag.String("transfer-to", "", "SQLite -> PostgreSQL ko'chirish: nishon PostgreSQL DSN (BO'SH baza; @fayl yoki env:NOM ham böladi). Faqat -backend sqlite (-db — manba fayl) bilan; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
 	backupTo := flag.String("backup", "", "SQLite zaxira nusxa: fayl yoki papka yo'li (papka bo'lsa nom vaqtdan hosil bo'ladi); faqat -backend sqlite; bajarilgach dastur to'xtaydi. PostgreSQL uchun pg_dump ishlating")
 	backupKeep := flag.Int("backup-keep", 0, "-backup papkasida eng yangi N nusxani qoldirish (0 — hech narsa o'chirilmaydi)")
 	restoreFrom := flag.String("restore", "", "SQLite zaxira fayldan tiklash (joriy baza .before-restore-... nomiga suriladi); faqat -backend sqlite; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
@@ -90,14 +93,30 @@ func MainContext(ctx context.Context, args []string) int {
 		}
 		return 0
 	}
+	for _, v := range []*string{dsn, transferTo} { // PostgreSQL paroli buyruq satrida körinmasin: @fayl yoki env:NOM (O162)
+		if v == dsn && *backend == "sqlite" {
+			continue
+		}
+		s, err := secfile.Arg(*v)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			return 1
+		}
+		*v = s
+	}
 	if *backupTo != "" || *restoreFrom != "" {
-		if err := backupCommand(*backend, *dsn, *backupTo, *backupKeep, *restoreFrom); err != nil {
+		if err := backupCommand(ctx, *backend, *dsn, *schemaDir, *backupTo, *backupKeep, *restoreFrom); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 	overlayDirs = splitOverlay(*overlay)
+	var err error
+	if trustedProxies, err = api.ParseTrustedProxies(*trustedProxy); err != nil {
+		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+		return 2
+	}
 	if err := run(ctx, *schemaDir, *backend, *dsn, *addr, *lang, *applyDDL, *totalsCmd, *transferTo); err != nil {
 		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 		return 1
@@ -107,6 +126,7 @@ func MainContext(ctx context.Context, args []string) int {
 
 // totalsAdmin — ikkala backend'ning jamlanma xizmat metodlari.
 type totalsAdmin interface {
+	EnsureTotals(ctx context.Context, reg *metadata.SchemaRegistry) error
 	SyncTotals(ctx context.Context) error
 	RebuildTotals(ctx context.Context, register string) error
 	RebuildLedgerTotals(ctx context.Context, ledger string) error
@@ -240,6 +260,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		log.Printf("baza: %s", c)
 	}
 
+	// Jamlanma keyin yoqilgan registr: jadvali eski bazada yöq, server esa tuzilmani özi moslaştirmaydi (O202).
+	if err := admin.EnsureTotals(ctx, reg); err != nil {
+		return fmt.Errorf("jamlanma jadvalini tayyorlashda xato: %w", err)
+	}
+
 	if totalsCmd != "" {
 		return runTotalsCmd(ctx, reg, admin, totalsCmd)
 	}
@@ -268,10 +293,14 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	srv.PackBase = PackBase
 	srv.RunConfigTest = RunConfigTest
 	srv.DefaultLang = lang
+	srv.TrustedProxies = trustedProxies
 	srv.Backend = backend
 	if backend == "sqlite" {
 		srv.DBPath = dsn
 		srv.AuthPath = sqliteAuthPath(dsn, schemaDir)
+		if err := secfile.Check(srv.AuthPath); err != nil {
+			return err
+		}
 	}
 	srv.PackFS = os.DirFS(schemaDir)
 	if all, _, err := metadata.ExpandLayers([]string{schemaDir}); err == nil && len(all) > 1 && len(overlayDirs) == 0 {
@@ -302,9 +331,9 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup.
 	if reg.App != nil && reg.App.Backup != nil {
 		if backend == "sqlite" {
-			srv.Backups = autobackup.ForSQLite(dsn, reg.App.Backup, nil)
+			srv.Backups = autobackup.ForSQLite(dsn, reg.App.Backup, srv.AuthFile)
 		} else {
-			srv.Backups = autobackup.ForPostgres(dsn, reg.App.Backup)
+			srv.Backups = autobackup.ForPostgres(dsn, reg.App.Backup, srv.AuthFile)
 		}
 		srv.WireBackupChecks() // B77: tiklash tekshiruvi va S3
 		srv.Backups.Start(ctx, time.Minute)
@@ -329,6 +358,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	if n := len(reg.TelegramBots()); n > 0 {
 		srv.StartTelegram(ctx)
 		log.Printf("telegram: %d ta bot", n)
+	}
+	// Telefon roboti (O148): sxemada phone_lines bölsa - administrator yoqqan liniyalar.
+	if n := len(reg.PhoneLines()); n > 0 {
+		srv.StartPhone(ctx)
+		log.Printf("telefon: %d ta liniya", n)
 	}
 	log.Printf("IRMOQ API (%s): %s manzilida tinglanmoqda (konfigurator: http://%s/configurator)", backend, addr, addr)
 	hs := &http.Server{Addr: addr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
@@ -393,38 +427,19 @@ func runTotalsCmd(ctx context.Context, reg *metadata.SchemaRegistry, admin total
 	}
 }
 
-// backupCommand — `-backup` / `-restore` (faqat SQLite; storage/sqlite/backup.go).
-func backupCommand(backend, dbPath, backupTo string, keep int, restoreFrom string) error {
+// backupCommand - `-backup` / `-restore` (faqat SQLite; autobackup.Command). schemaDir - eski joydagi auth.json uçun, böş bölişi mumkin.
+func backupCommand(ctx context.Context, backend, dbPath, schemaDir, backupTo string, keep int, restoreFrom string) error {
 	if backend != "sqlite" {
 		return fmt.Errorf("-backup/-restore faqat -backend sqlite uchun (PostgreSQL: pg_dump/pg_restore)")
 	}
 	if dbPath == "" {
 		return fmt.Errorf("-db majburiy (SQLite fayl yo'li)")
 	}
-	if backupTo != "" && restoreFrom != "" {
-		return fmt.Errorf("-backup va -restore birga berilmaydi")
+	auth := sqliteAuthPath(dbPath, schemaDir)
+	if auth == "" {
+		auth = filepath.Join(schemaDir, "auth.json")
 	}
-	ctx := context.Background()
-	if restoreFrom != "" {
-		moved, err := sqlite.Restore(ctx, restoreFrom, dbPath, time.Now())
-		if err != nil {
-			return err
-		}
-		if moved != "" {
-			log.Printf("eski baza saqlandi: %s", moved)
-		}
-		log.Printf("baza tiklandi: %s <- %s", dbPath, restoreFrom)
-		return nil
-	}
-	path, removed, err := sqlite.BackupAndRotate(ctx, dbPath, backupTo, keep, time.Now())
-	if err != nil {
-		return err
-	}
-	log.Printf("zaxira nusxa tayyor: %s", path)
-	for _, r := range removed {
-		log.Printf("eski nusxa o'chirildi: %s", r)
-	}
-	return nil
+	return autobackup.Command(ctx, dbPath, auth, backupTo, keep, restoreFrom)
 }
 
 // RunConfigTest - Konfiguratordagi "Testlar": bitta `tests/<name>.tengo` vaqtinçalik SQLite bazada (`irmoq test` bilan bir xil).
@@ -455,6 +470,9 @@ func marksAdvice(backend string, overlay bool) string {
 // overlayDirs — `-overlay` qatlamlari (B40).
 var overlayDirs []string
 
+// trustedProxies - `-trusted-proxy` (api.Server.TrustedProxies).
+var trustedProxies []netip.Prefix
+
 func splitOverlay(v string) []string {
 	var out []string
 	for _, p := range strings.Split(v, ",") {
@@ -474,7 +492,7 @@ func sqliteAuthPath(dbPath, schemaDir string) string {
 	if _, err := os.Stat(dbAuth); err == nil {
 		return dbAuth
 	}
-	if _, err := os.Stat(filepath.Join(schemaDir, "auth.json")); err == nil {
+	if _, err := os.Stat(filepath.Join(schemaDir, "auth.json")); schemaDir != "" && err == nil {
 		return ""
 	}
 	return dbAuth

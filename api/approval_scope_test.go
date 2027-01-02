@@ -31,7 +31,7 @@ func TestApproval_EventScope(t *testing.T) {
 			ms, moved := movingStore{boundStore: &boundStore{}}, 0
 			table := postgres.DocumentTable("Purchase")
 			e := boundEnv{t: t, base: b.open(t, reg, func(s *Server) {
-				ms.Engine, ms.SettingsStore, ms.EventLog = s.Store, s.Store.(storage.SettingsStore), s.Store.(storage.EventLog)
+				ms.Engine, ms.SettingsStore, ms.EventPreparer, ms.EventLog = s.Store, s.Store.(storage.SettingsStore), s.Store.(storage.EventPreparer), s.Store.(storage.EventLog)
 				s.Store = ms
 			}).URL}
 			decide := func(d string) func(string) {

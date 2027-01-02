@@ -1,5 +1,6 @@
 // Savdo 2.0: tovar xarakteristikalari - qoldiq, tannarx, rezerv va buyurtma har variant böyiça alohida.
 // Işga tuşiriş: irmoq test -schema configs/savdo -run variants
+lang("uz-Latn")
 form := func(doc, field, header, row, rows) {
 	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
 }
@@ -95,12 +96,12 @@ assert.equal(len(query("SELECT b.item AS i FROM Register.Reserves.Balance(NULL) 
 f = based("CustomerReturn", "Sale", s1)
 assert.equal(f[0].variant, blue, "qaytarişda rang")
 ret := func(sale, variant, qty) { return documents.CustomerReturn.create({customer: cp, warehouse: wh, sale: sale}, {rows: [{item: shirt, variant: variant, quantity: qty, price: "300"}]}) }
-assert.fails(documents.CustomerReturn.post(ret(s1, red, "1"), "2026-03-08T09:00:00Z"), "yo'q", "bu sotuvda qizil yöq")
+assert.fails(documents.CustomerReturn.post(ret(s1, red, "1"), "2026-03-08T09:00:00Z"), "yöq", "bu sotuvda qizil yöq")
 assert.ok(documents.CustomerReturn.post(ret(s1, blue, "3"), "2026-03-08T10:00:00Z"), "3 kök qaytdi")
 assert.equal(stock(shirt, blue, wh), "10", "7 + 3")
 assert.ok(documents.CustomerReturn.post(ret(s0, red, "1"), "2026-03-08T11:00:00Z"), "eski sotuv qaytdi")
 assert.equal(stock(shirt, red, wh), "9", "8 + 1")
-assert.fails(documents.CustomerReturn.post(ret(s0, blue, "1"), "2026-03-08T12:00:00Z"), "to'liq qaytarilgan", "eski sotuv ikki marta qaytmaydi")
+assert.fails(documents.CustomerReturn.post(ret(s0, blue, "1"), "2026-03-08T12:00:00Z"), "töliq qaytarilgan", "eski sotuv ikki marta qaytmaydi")
 
 // 8. Köçiriş, hisobdan çiqariş, taʼminotçi buyurtmasi.
 t := documents.Transfer.create({from_warehouse: wh, to_warehouse: wh2}, {rows: [{item: shirt, variant: red, quantity: "4"}]})

@@ -36,7 +36,7 @@ func (s *Server) handleConfiguratorPack(w http.ResponseWriter, r *http.Request) 
 		body.Out += ".exe"
 	}
 	if !packNameRe.MatchString(body.Out) {
-		writeError(w, fmt.Errorf("fayl nomi %q noto'g'ri: harf, raqam, bo'sh joy, '.', '_' yoki '-' va .exe (papka yo'lisiz)", body.Out))
+		writeError(w, cfgFail(fmt.Errorf("fayl nomi %q noto'g'ri: harf, raqam, bo'sh joy, '.', '_' yoki '-' va .exe (papka yo'lisiz)", body.Out), "pack_name", "name", body.Out))
 		return
 	}
 	dir := s.PackDir

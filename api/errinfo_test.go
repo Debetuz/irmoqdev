@@ -209,7 +209,32 @@ func runErrorInfo(t *testing.T, ts *httptest.Server) {
 		t.Errorf("yaşirin maydon nomi oçildi: %v", f)
 	}
 
+	// O164: xato matnini uni olgan foydalanuvçi va administrator köradi, boşqa foydalanuvçi uçun kod yöqdek.
+	_, b = call("GET", "documents/Sale/00000000-0000-0000-0000-00000000000a", nil)
+	own, _ := b["incident"].(string)
+	lost := incidents.add(incident{Status: 500, Message: "sirli", Stack: "goroutine 1"}) // kimniki ekani nomaʼlum (panic)
+	incidentText := func(code string) any {
+		_, sup := call("GET", "support/info?incident="+code, nil)
+		in, _ := sup["incident"].(map[string]any)
+		return in["message"]
+	}
+	if got := incidentText(own); got == nil || got == "" {
+		t.Errorf("öz xatosi matni berilmadi: %v (%v)", got, b)
+	}
+	if got := incidentText(lost); got != "" {
+		t.Errorf("egasi nomaʼlum xato matni: %v", got)
+	}
+
 	login("Half", nil)
+	if got := incidentText(own); got != nil {
+		t.Errorf("boşqa foydalanuvçining xatosi oçildi: %v", got)
+	}
+	half := token
+	token = admin
+	if incidentText(own) == nil || incidentText(lost) != "sirli" {
+		t.Error("administrator hamma xatoni körişi kerak")
+	}
+	token = half
 	_, b = overPost()
 	if ds := part(b, "shortage")["dims"].([]any); len(ds) != 1 || ds[0].(map[string]any)["name"] != "item" {
 		t.Errorf("körinmaydigan maʼlumotnoma ölçovi tuşib qolişi kerak: %v", ds)

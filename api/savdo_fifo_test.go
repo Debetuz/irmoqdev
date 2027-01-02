@@ -254,7 +254,7 @@ func runSavdoFIFO(t *testing.T, ts *httptest.Server) {
 	if code != http.StatusUnprocessableEntity {
 		t.Fatalf("yetmaslik: 422 kutilgandi, %d %v", code, body)
 	}
-	if msg, _ := body["error"].(string); !strings.Contains(msg, "Daftar") || !strings.Contains(msg, "kerak 5") {
+	if msg, _ := body["error"].(string); !strings.Contains(msg, "Daftar") || !strings.Contains(msg, "нужно 5") {
 		t.Errorf("xabar: %v", body)
 	}
 	if got := e.profit(s2); len(got) != 0 {

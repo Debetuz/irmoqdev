@@ -134,7 +134,7 @@ func (s *Server) saveAsset(sf schemaFiles, raw string, data []byte) (string, err
 			return "", fmt.Errorf("%s: Excel fayli öqilmadi: %w", file, err)
 		}
 	default:
-		return "", fmt.Errorf("%q: faqat .xlsx, .png va .jpg fayl yuklanadi", raw)
+		return "", cfgFail(fmt.Errorf("%q: faqat .xlsx, .png va .jpg fayl yuklanadi", raw), "asset_type", "file", raw)
 	}
 	clean := func(name string) string {
 		name = strings.Trim(assetNameRe.ReplaceAllString(name, "_"), "_")

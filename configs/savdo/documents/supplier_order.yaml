@@ -79,6 +79,8 @@ numbering:
   prefix: "BZ-"
   length: 6
   period: year
+indexes:   # röyxatni kontragent böyiça ajratiş: katta bazada tez, yangisi tepada
+  - {fields: [supplier, date]}
 post_registers: [OrdersToReceive]
 on_change:
   rows.item: |
@@ -119,6 +121,6 @@ script_inline: |
   for i, row in rows {
       qty := base[i]
       amount := (decimal(row.quantity) * decimal(row.price)).round(2)
-      if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
+      if decimal(row.amount) != amount { reject(import("msg").line_amount(row.amount, amount)) }
       movements.OrdersToReceive.add({movement_kind: "receipt", supplier_order: document_id, item: row.item, variant: lines[i].variant, quantity: qty, amount: amount})
   }

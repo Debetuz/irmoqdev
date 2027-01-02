@@ -8,14 +8,14 @@ script_inline: |
   pricing := import("pricing")
   zero := decimal("0")
   customer := constants.retail_customer
-  if is_undefined(customer) || customer == "" { reject("Konstanta \"Chakana xaridor (kassa)\" to'ldirilmagan") }
+  if is_undefined(customer) || customer == "" { reject(import("msg").retail_customer_empty()) }
   t := query.run("SELECT t.warehouse AS w, t.warehouse.org AS org FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: header.terminal})
-  if len(t) == 0 { reject("Kassa topilmadi") }
+  if len(t) == 0 { reject(import("msg").pos_not_found()) }
   wh := t[0].w
   org := import("org").of(t[0].org, constants, reject)
   // QQS asl çek sanasidagi rejimda qaytadi: rejim almaşgandan keyin qaytarilgan tovar QQSni notöğri kamaytirmasin.
   src := query.run("SELECT d.date AS d FROM Document.PosReceipt AS d WHERE d.id = &Id", {Id: header.receipt})
-  if len(src) == 0 { reject("Sotuv çeki topilmadi") }
+  if len(src) == 0 { reject(import("msg").pos_receipt_not_found()) }
   import("org").must_regime(query, constants, reject, org, src[0].d)
   for row in rows {
       qty := decimal(row.quantity)

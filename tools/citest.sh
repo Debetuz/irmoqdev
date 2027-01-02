@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# citest.sh <api1|api2|rest|ui> - CI testlarining bir qismi (.github/workflows/ci.yml). api alohida: u eng uzun paket va
-# PostgreSQL bazasini boşqalar bilan ulaşmasligi kerak. Uning testlari ikkiga bölinadi: nomi böyiça tartiblangan röyxatning
-# toq va juft qatorlari - yangi test özi biriga tuşadi, röyxat qölda yuritilmaydi. Yiqilgan testning nomi va sababi iş
+# citest.sh <api1|api2|api3|rest|ui> - CI testlarining bir qismi (.github/workflows/ci.yml). api alohida: u eng uzun paket va
+# PostgreSQL bazasini boşqalar bilan ulaşmasligi kerak. Uning testlari uçga bölinadi: nomi böyiça tartiblangan röyxatning
+# har uçinçi qatori - yangi test özi biriga tuşadi, röyxat qölda yuritilmaydi. Yiqilgan testning nomi va sababi iş
 # sahifasiga annotatsiya bölib çiqadi - jurnalni oçiş (GitHub'ga kiriş) şart emas.
 set -uo pipefail
-part=${1:?api1, api2, rest yoki ui}
+part=${1:?api1, api2, api3, rest yoki ui}
 log=$(mktemp)
 # Go standarti - paketga 10 daqiqa; -race bilan api sekin runner'da undan oşadi.
 limit=${CITEST_TIMEOUT:-25m}
-api_half() { # $1 - 1 yoki 2
+api_part() { # $1 - 1, 2 yoki 3
   local bin names total run
   bin=$(mktemp -d)/api.test
   go test -race -c -o "$bin" ./api || return 1
@@ -19,12 +19,12 @@ api_half() { # $1 - 1 yoki 2
     echo "FAIL: api testlari röyxati olinmadi ($total ta) [setup failed]"
     return 1
   fi
-  run=$(awk -v n="$1" 'NR % 2 == n % 2' <<<"$names")
+  run=$(awk -v n="$1" 'NR % 3 == n % 3' <<<"$names")
   echo "api, $1-qism: $(wc -l <<<"$run") ta test, jami $total"
   "$bin" -test.count=1 -test.timeout "$limit" -test.run "^($(paste -sd'|' <<<"$run"))\$"
 }
 case "$part" in
-  api1 | api2) ;;
+  api1 | api2 | api3) ;;
   rest)
     pkgs=$(go list ./...) || exit 1
     mapfile -t list < <(grep -v '/irmoqdev/api$' <<<"$pkgs")
@@ -34,7 +34,7 @@ case "$part" in
   *) echo "nomaʼlum qism: $part" >&2; exit 2 ;;
 esac
 if [[ $part == api? ]]; then
-  api_half "${part#api}" 2>&1 | tee "$log"
+  api_part "${part#api}" 2>&1 | tee "$log"
 else
   go test -count=1 -timeout "$limit" "${args[@]}" 2>&1 | tee "$log"
 fi

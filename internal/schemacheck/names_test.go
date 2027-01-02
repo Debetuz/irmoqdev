@@ -11,3 +11,18 @@ func TestCheck_UnknownConstantName(t *testing.T) {
 	}))
 	one(t, ps, "processors/p.yaml", 5, 0, "warning", "constants.rato")
 }
+
+// SI asbobi `mode: read` bilan taşqi tizimga yozolmaydi (O143): rad etilişi bajarilganda emas, tekşiruvda körinadi.
+func TestCheck_AIToolReadExternal(t *testing.T) {
+	proc := func(mode string) map[string]string {
+		return map[string]string{
+			"app.yaml": "kind: app\nhttp_endpoints:\n  - {name: bank}\n",
+			"processors/p.yaml": "kind: processor\nname: P\nai_tool: {description: d, mode: " + mode + "}\nscript_inline: |\n  http.call(\"bank\", \"get\", \"/a\")\n" +
+				"  http.get(\"https://a\")\n  http.call(\"bank\", \"PUT\", \"/a\", {})\n",
+		}
+	}
+	one(t, Check(fsOf(proc("read"))), "processors/p.yaml", 7, 3, "warning", "mode: read")
+	if ps := Check(fsOf(proc("write"))); len(ps) != 0 {
+		t.Errorf("write: %+v", ps)
+	}
+}

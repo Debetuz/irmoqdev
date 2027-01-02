@@ -23,7 +23,7 @@ func TestUI_ConfiguratorFieldTypeChange(t *testing.T) {
 	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5`)
 	p.do(`(() => {
 		window.alert = (s) => { window.shown = s; };
-		window.setLast = (sel, v, ev) => { const e = [...document.querySelectorAll("#form-designer .rd-row " + sel)].filter((x) => x.offsetParent).pop(); e.value = v; e.dispatchEvent(new Event(ev)); };
+		window.setLast = (sel, v, ev) => { const e = [...document.querySelectorAll("#form-designer .fe-row " + sel)].filter((x) => x.offsetParent).pop(); e.value = v; e.dispatchEvent(new Event(ev)); };
 		return openFieldsEditor("catalog", "ZzField", null, true);
 	})()`)
 	save := func(what string, want ...string) {
@@ -43,19 +43,19 @@ func TestUI_ConfiguratorFieldTypeChange(t *testing.T) {
 	}
 	p.click("+ Add field", `[...document.querySelectorAll("#form-designer button")].find((e) => e.offsetParent && e.textContent === "+ Add field")`)
 	p.do(`setLast("input[placeholder=name]", "price", "input"), setLast("select", "decimal", "change")`)
-	p.do(`setLast("input[title=precision]", "15", "input"), setLast("input[title=scale]", "2", "input")`)
-	save("string -> decimal", "type: decimal", "precision: 15", "scale: 2")
+	p.do(`setLast("[data-k=precision]", "15", "input"), setLast("[data-k=scale]", "2", "input")`)
+	save("string -> decimal", "type: decimal", "precision: 15", "scale: 2", "optional: true")
 
 	p.do(`setLast("select", "enum", "change"), setLast("input[placeholder='a, b, c']", "a1, b1", "input")`)
-	save("decimal -> enum", "type: enum", "values: - a1 - b1")
+	save("decimal -> enum", "type: enum", "optional: true", "values: - a1 - b1")
 
 	p.do(`setLast("select", "bool", "change")`)
 	save("enum -> bool", "type: bool")
 
 	// Saqlangunça adaşib almaştirib qaytarilgan tur oldingi uzunligini yöqotmaydi.
 	p.do(`setLast("select", "string", "change")`)
-	if v := p.str(`[...document.querySelectorAll("#form-designer input[title=length]")].pop().value`); v != "100" {
+	if v := p.str(`[...document.querySelectorAll("#form-designer [data-k=length]")].pop().value`); v != "100" {
 		t.Errorf("qaytarilgan string uzunligi %q, kutilgan 100", v)
 	}
-	save("bool -> string", "type: string", "length: 100")
+	save("bool -> string", "type: string", "length: 100", "optional: true")
 }

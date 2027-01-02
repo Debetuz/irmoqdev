@@ -41,6 +41,9 @@ var formatUpgrades = map[int]formatUpgrade{
 		_, err := sqlite.EnsureDocumentDates(ctx, tx, reg)
 		return err
 	},
+	// 5 (2027-01-02): yangi versiya maʼlumoti siqib yoziladi (storage/sqlite/versiondata.go). Eski yozuvlar özgarmaydi va avvalgidek
+	// öqiladi; raqam faqat eski dastur siqilgan versiyani buzuq deb körsatmasligi uçun oşgan.
+	5: func(context.Context, *sql.Tx, *metadata.SchemaRegistry) error { return nil },
 }
 
 // upgradeStorageFormat - bazani have formatdan cur formatga keltiradi (have < cur). steps - qadamlar

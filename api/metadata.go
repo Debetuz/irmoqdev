@@ -493,6 +493,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	// SI yordamchi (B33): chat tugmasi - yoqilgan va foydalanuvchida `ai` ruxsati bo'lsa.
 	me["ai"] = p.canSystem(metadata.SystemAI) && s.aiEnabled(r.Context())
+	me["phone_calls"] = p.canSystem(metadata.SystemPhoneCalls) // O148: qönğiroqlar jurnali
 
 	constFields := make([]metadata.FieldDef, 0, len(s.reg().Constants))
 	for _, c := range s.reg().Constants {
@@ -531,17 +532,18 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"number_groups": metadata.AppNumberGroups, "number_decimals": metadata.AppNumberDecimals, "number_zeros_values": metadata.AppNumberZeros,
 			"nav_style": s.reg().UI().NavStyle, "nav_styles": metadata.AppNavStyles, // 2026-12-07: sidebar | popover
 			"density": s.reg().UI().Density, "densities": metadata.AppDensities, "form_gap": s.reg().UI().FormGap, "form_gaps": metadata.AppFormGaps}, // 2026-12-08: normal | compact
-		"about":            s.aboutJSON(r, p),                              // B44: "Dastur haqida"
-		"constants":        fieldsJSON(constFields),                        // 2026-12-01
-		"features":         fst.features,                                   // 2026-12-12: "Еще больше возможностей" (opsiyalar va qiymati)
-		"feature_hidden":   hiddenRefs,                                     // öçiq opsiya yaşirgan, öqişga ruxsat bor havola nişonlari
-		"feature_sections": s.featureSectionsJSON(),                        // opsiya bölimlari sarlavhalari
-		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()),         // 2026-12-06: 1C ulanishlari (nomlari)
-		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()), // 2026-12-07: tashqi tizim manzillari (nomlari)
-		"mailboxes":        mailboxesMeta(s.reg().Mailboxes()),             // 2026-12-18: kiruvchi pochta qutilari (nomlari)
-		"http_endpoints":   httpEndpointsMeta(s.reg().HTTPEndpoints()),     // 2026-12-08: nomli tashqi HTTP manzillar
-		"telegram_bots":    telegramBotsMeta(s.reg().TelegramBots()),       // 2026-12-08: Telegram botlari (nom va vazifa)
-		"exchange_plans":   exchangePlansMeta(s.reg()),                     // 2026-12-07: almashuv rejalari (nomlari)
+		"about":            s.aboutJSON(r, p),                                     // B44: "Dastur haqida"
+		"constants":        fieldsJSON(constFields),                               // 2026-12-01
+		"features":         fst.features,                                          // 2026-12-12: "Еще больше возможностей" (opsiyalar va qiymati)
+		"feature_hidden":   hiddenRefs,                                            // öçiq opsiya yaşirgan, öqişga ruxsat bor havola nişonlari
+		"feature_sections": s.featureSectionsJSON(),                               // opsiya bölimlari sarlavhalari
+		"onec_sources":     s.oneCSourcesMeta(r.Context(), s.reg().OneCSources()), // 2026-12-06: 1C ulanishlari (nomlari)
+		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()),        // 2026-12-07: tashqi tizim manzillari (nomlari)
+		"mailboxes":        mailboxesMeta(s.reg().Mailboxes()),                    // 2026-12-18: kiruvchi pochta qutilari (nomlari)
+		"http_endpoints":   httpEndpointsMeta(s.reg().HTTPEndpoints()),            // 2026-12-08: nomli tashqi HTTP manzillar
+		"telegram_bots":    telegramBotsMeta(s.reg().TelegramBots()),              // 2026-12-08: Telegram botlari (nom va vazifa)
+		"phone_lines":      phoneLinesMeta(s.reg().PhoneLines()),                  // O148: telefon liniyalari (nomlari)
+		"exchange_plans":   exchangePlansMeta(s.reg()),                            // 2026-12-07: almashuv rejalari (nomlari)
 		"me":               me,
 		"help":             s.helpKeys(p), // B80: yordam matni bor obyektlar ("documents/Sale")
 		"help_index":       s.reg().Help[metadata.HelpIndexKey] != nil,
@@ -553,6 +555,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"configurator":   s.configuratorEnabled(),
 		"index_problems": s.indexProblems(p),                          // B66
 		"chart_problems": s.chartProblems(p),                          // bazaga yozilmagan balansdan taşqari belgilar
+		"backup_errors":  s.backupProblems(p),                         // O144: oxirgi zaxira nusxa xatosi
 		"nav_problems":   s.navProblems(p),                            // 2026-12-06: menyuda bir xil nomli elementlar
 		"config_layer":   s.configLayerJSON(r.Context(), p),           // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
 		"can_test":       s.SchemaDir != "" && s.RunConfigTest != nil, // 2026-12-26: Konfiguratorda "Testlar"

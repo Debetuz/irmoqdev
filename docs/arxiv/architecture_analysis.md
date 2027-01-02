@@ -1,3 +1,6 @@
+> **TARIXIY HUJJAT, KÖRSATMA EMAS.** Kod yozilişidan oldingi muhokama; WebAssembly, Vue va float64 haqidagi takliflar amaldagi qarorlarga
+> zid. Hozirgi qarorlar: `CLAUDE.md` (muzlatilgan qarorlar), `AGENTS.md` (qoidalar), `docs/qarorlar_tarixi.md` (sabablari).
+
 # IRMOQ: Техник Архитектура ва AI Қоидалари Таҳлили
 
 Ушбу таҳлилий ҳужжат **IRMOQ** платформасининг тақдим этилган техник архитекторувий конституциясини чуқур ўрганиш, ундаги эҳтимолий техник муаммоларни (bottlenecks) аниқлаш ва уларни бартараф этиш бўйича тизимли таклифларни ўз ичига олади.

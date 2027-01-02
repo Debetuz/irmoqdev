@@ -183,6 +183,7 @@ func startChrome(bin string) (*chrome, error) {
 		"--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir,
 		"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
 		"--disable-gpu", "--window-size=1400,1000", "--lang=en-US",
+		"--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", // mikrofon örniga signal (phone_test.go)
 		// Internet yöq: testlar taşqi manbaga bog'liq bölmasin.
 		"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
 	}
@@ -540,6 +541,12 @@ func (p *page) open(path string) {
 		}
 	}
 	p.until(path+" yuklandi", "location.href !== 'about:blank' && document.readyState === 'complete'")
+}
+
+// discard - formada yozilgani ataylab taşlab ketiladi: busiz sahifadan çiqiş (open) saqlanmagan özgariş uçun töxtatiladi.
+func (p *page) discard() {
+	p.t.Helper()
+	p.until("yozilgani taşlandi", `(dirtyGuard = null, true)`)
 }
 
 func (p *page) mouse(kind string, x, y float64) {

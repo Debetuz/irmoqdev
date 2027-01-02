@@ -346,6 +346,46 @@ func (e *Engine) deleteWithTotals(ctx context.Context, conn execQuerier, tt *sql
 	return e.deleteWhere(ctx, conn, table, where)
 }
 
+// EnsureTotals - yoqilgan, lekin bazada hali yöq jamlanma jadvallarini yaratadi: `totals` eski bazada keyin yoqilgan (O202).
+// Ular böş qoladi, harakatlardan SyncTotals töldiradi. Sxema migratsiyasidan ötadigan dasturda (.exe) bunga hojat yöq, serverda
+// (irmoqapi) esa migratsiya yurmaydi. Harakatlar jadvali ham yöq bölsa tegilmaydi.
+func (e *Engine) EnsureTotals(ctx context.Context, reg *metadata.SchemaRegistry) error {
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return translateError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	ensure := func(moves, table string, ddl func() (string, error)) error {
+		if ok, err := tableExists(ctx, tx, moves); err != nil || !ok {
+			return err
+		}
+		if ok, err := tableExists(ctx, tx, table); err != nil || ok {
+			return err
+		}
+		stmt, err := ddl()
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, stmt)
+		return translateError(err)
+	}
+	for _, name := range sortedKeys2(reg.Registers) {
+		if r := reg.Registers[name]; r.Totals {
+			if err := ensure(RegisterTable(name), RegisterTotalsTable(name), func() (string, error) { return registerTotalsDDL(r) }); err != nil {
+				return err
+			}
+		}
+	}
+	for _, name := range sortedKeys2(reg.AccountingRegisters) {
+		if r := reg.AccountingRegisters[name]; r.Totals {
+			if err := ensure(LedgerTable(name), LedgerTotalsTable(name), func() (string, error) { return ledgerTotalsDDL(r) }); err != nil {
+				return err
+			}
+		}
+	}
+	return translateError(tx.Commit())
+}
+
 // SyncTotals — jamlanma bo'sh, lekin harakatlar bor bo'lsa (masalan totals keyin
 // yoqilgan) yoki eskirgan deb belgilangan bölsa (totals_stale.go) — qayta qurish. DDL'dan keyin chaqiriladi.
 func (e *Engine) SyncTotals(ctx context.Context) error {

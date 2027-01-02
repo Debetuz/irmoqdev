@@ -122,20 +122,20 @@ script_inline: |
   zero := decimal("0")
   total := zero
   used := {}
-  for r in rows {
+  for i, r in rows {
       q := decimal(r.quantity)
-      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if q <= zero { reject(import("kassa_msg").qty_row(i + 1)) }
       left := balances.PosReturnable.get({receipt: header.receipt, item: r.item})
       if is_undefined(used[r.item]) { used[r.item] = zero }
-      if q > left.quantity - used[r.item] { reject("Qaytarilayotgan miqdor chekdagidan ko'p") }
+      if q > left.quantity - used[r.item] { reject(import("kassa_msg").refund_too_many(left.quantity - used[r.item])) }
       used[r.item] = used[r.item] + q
       movements.PosReturnable.add({movement_kind: "expense", receipt: header.receipt, item: r.item, quantity: q})
       total = total + decimal(r.amount)
   }
   cash := decimal(header.cash)
   card := decimal(header.card)
-  if cash < zero || card < zero { reject("To'lov summasi manfiy bo'lishi mumkin emas") }
-  if cash + card != total { reject("Qaytarish summasi to'lovlar yig'indisiga teng emas") }
+  if cash < zero || card < zero { reject(import("kassa_msg").payment_negative()) }
+  if cash + card != total { reject(import("kassa_msg").payment_sum(cash + card, total)) }
   if cash > zero {
       movements.PosCash.add({movement_kind: "expense", terminal: header.terminal, amount: cash})
   }

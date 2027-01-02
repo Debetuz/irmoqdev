@@ -84,6 +84,10 @@ func TestScriptPlaceMatchesRunners(t *testing.T) {
 		{ScriptPlace{Context: CtxProcessor, When: []string{WhenBot}}, func(src string) error {
 			return processor(src, metadata.ProcessorDef{}, &BotMessage{Fields: map[string]interface{}{}})
 		}},
+		{ScriptPlace{Context: CtxProcessor, When: []string{WhenPhone}}, func(src string) error {
+			_, err := RunProcessor(reg, ProcessorContext{Processor: &metadata.ProcessorDef{Name: "P", TengoScript: src}, Call: &PhoneCall{Event: "tool"}})
+			return err
+		}},
 		{ScriptPlace{Context: CtxProcessor, When: []string{WhenResult}}, func(src string) error {
 			return processor(src, metadata.ProcessorDef{Result: doc.HeaderFields}, nil)
 		}},

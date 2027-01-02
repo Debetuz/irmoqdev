@@ -7383,10 +7383,6 @@ qabul qiliş uçun öşa qulfni kutardi. Ikkalasi ham sörov muddati (5 daqiqa) 
   qoladi, bölmasa farq keyingi uçraşmagan almaşuvda yöqoladi («Uç baza almaşuvi», «Almaşuvda markaz baza»).
 - **Eskirgan xabar öşa sinxronlaşning özida qayta tuziladi** (`exchangeLateRetries`, 3 marta): aks holda narigi baza uni ötkazib yuborar,
   sinxronlaş esa muvaffaqiyatli körinardi. Özgarişlar yöqolmasdi, lekin faqat keyingi safar yetib borardi.
-- **Urinişlar tugasa yuboriş töxtaydi va sabab aytiladi** (`exchange_undelivered`, Codex tekşiruvi), oliş esa davom etadi. Ikki holat bor,
-  ikkalasi ham baza eski nusxadan tiklanganda: qabul raqami orqada (narigi bazaning xabari olingaç, keyingi sinxronlaş yetkazadi) va
-  jurnal orqada (narigi baza `SentUpto` dan köprog'ini olgan: qayta yuboriş foydasiz, darhol aytiladi). Avtomatik qayta boşlaş
-  qilinmadi: töliq yuboriş narigi bazadagi yangiroq tahrirni bosib ketişi mumkin, buni odam hal qiladi.
 - **Rad etilgan**: bandda darhol rad etiş (409) - jadval böyiça bir vaqtda boşlanadigan ikki baza har safar bir-birini rad etardi.
 - Test: `api/exchange_sync_both_test.go`.
 
@@ -7698,6 +7694,158 @@ O132-O140.
   qiymatda Tengo'niki töxtamay, Go stekini töldirib dasturni yopardi. Literal bilan tenglik (`x == []`) avvalgidek Tengo'da.
 - Test: `TestScript_DecimalEqualityInside`.
 
+## Ketma-ketlik belgisi va tarix hodisasi hujjatning öz tranzaksiyasida (2027-01-02)
+
+- **Nima bor edi.** Ötkazişda avval harakatlar Commit bölardi, keyin alohida tranzaksiyalarda ketma-ketlik belgisi (`sequence_from`) va tarix
+  hodisasi yozilardi. Ikkinçi qadam yiqilsa (aloqa uzilişi, disk, jarayonning töxtaşi), jurnalda bitta ogohlantiriş qolardi: orqa sanali hujjat
+  FIFO tartibini buzgan, lekin oyni yopişda tekşiruv buni körmaydi; kim ötkazgani ham nomaʼlum.
+- **Yeçim.** Belgi sozlama qulfi bilan Commit orasida yoziladi (`storage.LockSettings`), hodisa esa hujjat qatoridan keyin (`storage.LogAction`),
+  ikkalasi şu tranzaksiyaning özida. Yozilmasa amal ham bekor bölib, xato foydalanuvçiga çiqadi.
+- **Qulf.** Hamma ötkaziş sozlama qulfini umumiy oladi, belgi özgaradigani esa töliq (exclusive) - aks holda parallel ikki hujjat bir-birining
+  belgisini öçirib yuborardi. Qiymat orada surilib qolsa, tranzaksiya töliq qulf bilan qayta boşlanadi; kutib öqiş örniga qayta boşlaş -
+  qulfni kuçaytiriş ikki tomonda qotişga olib keladi (AGENTS 86). Belgi özgarmasa qöşimça qulf yöq, parallel sotuvlar avvalgidek.
+- **Hodisa kimga tegişli.** Yozuvçi kod (hujjat, ötkaziş) amalni biladi, foydalanuvçini va sababini çaqiruvçi beradi (`storage.WithEvent`).
+  Şuning uçun hodisa bosqiçning amaldagi ötişidan, hududi esa yozilgan qatordan olinadi; HTTP javobini qayta öqiş kerak emas.
+- **Obyekt qatoriga tegmaydigan hodisalar** (kelişuv, fayl, taşqi tizim javobi) avvalgidek amaldan keyin yoziladi.
+- Farqi: ötkaziş hodisasining izohida endi doim hujjat davri turadi; özgariş bölmagan belgilaş hodisa yozmaydi.
+
+## Versiya maʼlumoti siqib saqlanadi (2027-01-02)
+
+Savol (loyiha qarori söraldi): `history: true` obyektining har saqlanişi töliq nusxa yozadi, 1,09 GB Savdo bazasida
+`sys_object_versions` faylning 22 foizi edi. Variantlar: siqiş, faqat özgargan qismini yoziş, saqlaş muddati qöyib eskisini öçiriş.
+
+Qaror: SIQIŞ. Maʼlumot yöqolmaydi, tarix töliq qoladi, heç narsa öçirilmaydi, saqlaş muddati yöq.
+
+- Faqat SQLite: PostgreSQL uzun matnni özi siqadi (TOAST). Har yozuv alohida deflate oqimi, oldida `1` bayti; JSON `{` bilan
+  boşlangani uçun ikki şakl adaşmaydi. Siqilgani kiçik bölmasa matn qoladi (`storage/sqlite/versiondata.go`).
+- Oldingi versiyaga nisbatan farq (delta) yozilmadi: bitta yozuv buzilsa, undan keyingi hammasi öqilmay qolardi.
+- Eski yozuvlar qayta yozilmaydi va avvalgidek öqiladi. Saqlaş formati baribir 5 ga oşdi: eski dastur siqilgan yozuvni buzuq deb
+  körsatardi, endi u yangi bazani oçmaydi (format qoidasi, AGENTS 18).
+- Oxirgi versiya oçilmasa, hujjatni saqlaş töxtamaydi - yangi versiya yoziladi.
+
+## Windows xizmati öz hisobida işlaydi (2027-01-02)
+
+Xizmat LocalSystem hisobida örnatilardi, `.exe` esa odatda oddiy papkada turadi: uni almaştira olgan har bir foydalanuvçi SYSTEM huquqini
+olardi. Parol xeşlari fayli (`<baza>.auth.json`) ham papka ruxsatlari bilan turardi: Windows'da 0o600 heç narsani yopmaydi.
+
+Qaror: yangi örnatişda xizmat virtual hisobda (`NT SERVICE\<nom>`) işlaydi. Parol yöq, Windows uni xizmat bilan birga yaratadi va yöqotadi.
+
+- Yoziş huquqi faqat dastur, SQLite baza, `-schema` va `-overlay` papkalarida (içidagi fayllarga ötadi). Umumiy papka (disk ildizi, Windows,
+  Program Files ildizi, iş stoli, yuklanmalar) rad etiladi: uni oçiş begona fayllarni ham oçardi.
+- Foydalanuvçilar va SSO fayllari, ularning zaxira nusxalari faqat tizim, administratorlar va xizmatga oçiq; fayl almaştirilganda
+  ruxsati saqlanadi (`internal/secfile`). Zaxirani boşqa joyga nusxalaş uçun administrator huquqi kerak.
+- Xizmat öçirilsa ruxsatlar avvalgi holiga qaytadi va dastur oddiy foydalanuvçida yana işlaydi.
+- Tarmoqdagi zaxira papkasiga ruxsat qölda beriladi: u yerga xizmat kompyuter hisobi bilan kiradi.
+- Avval örnatilgan xizmatlar özgarmaydi; eski tartib kerak bölsa `service install -account system`.
+- **Stol dasturida (xizmatsiz) fayl papka ruxsatlari bilan qoladi.** Uni faqat yaratgan hisobga yopsak, şu kompyuterga boşqa hisob bilan
+  kirgan kassir bazani oça olmasdi. Kompyuterda begona hisoblar bölsa - papkaga ruxsatni çeklaş yoki xizmat qilib örnatiş kerak.
+
+## PostgreSQL paroli buyruq satrida körinmaydi (2027-01-02)
+
+Jarayon va xizmatning buyruq satrini şu kompyuterdagi har bir foydalanuvçi köradi. Launcher, `service install` va zaxira (`pg_dump`) esa
+ulaniş satrini paroli bilan şu yerga yozardi.
+
+- `-db` va `-transfer-to`: `@fayl` - satr fayldan, `env:NOM` - muhit özgaruvçisidan. Töğridan-töğri yozilgan satr ham işlaydi.
+- Launcher parolni muhit özgaruvçisida beradi (`IRMOQ_DB_DSN`), `pg_dump` ga esa `PGPASSWORD` da.
+- `service install` ulaniş satrini dastur yonidagi `<nom>-service.dsn` ga köçiradi: fayl faqat tizim, administratorlar va xizmatga
+  oçiq. Parol özgarsa, şu faylni tahrirlaş yetarli, xizmatni qayta örnatiş kerak emas. Xizmat öçirilsa fayl ham öçadi.
+- Avval örnatilgan xizmatlar özgarmaydi: parolni yaşiriş uçun xizmatni öçirib, qayta örnating.
+
+## Proksi ortida kiriş çeklovi (2027-01-02)
+
+5 ta xato paroldan keyin manzil bir daqiqa bloklanadi. Tunnel yoki proksi ortida esa hamma `127.0.0.1` dan keladi: begona odam 5 ta
+xato bilan butun ofisni taşqarida qoldirardi. Loyiha qarori - ikkala yöl ham:
+
+- **Işonçli proksi** (`-trusted-proxy`, `IRMOQ_TRUSTED_PROXY`). Mijoz manzili X-Forwarded-For ning oxiridan, işonçli bölmagan birinçi
+  yozuvdan olinadi: boşidagilarni mijozning özi yozib yubora oladi. Hammaga işoniş (`0.0.0.0/0`) rad etiladi. Standart qiymat yöq:
+  sarlavhaga sözsiz işonilsa, lokal tarmoqdagi odam har safar yangi manzil yozib çeklovdan qutulardi.
+- **Bayroq bölmasa** `127.0.0.1` dan kelgan urinişlar hisob böyiça sanaladi. Hisob nomi 1024 guruhdan biriga aylantiriladi: soxta nomlar
+  xotirani töldirmaydi, bloklaniş esa bunday hisob borligini bildirmaydi. Bir vaqtda 5 tadan ortiq parol tekşirilmaydi.
+- Bayroqsiz holatda hujumçi bitta hisobni nomi böyiça töxtatib turişi va köp hisobga bittadan parol sinaşi mumkin. Internetga oçilgan
+  baza uçun bayroqni yozing va ikki bosqiçli kirişni yoqing.
+- Foydalanuvçi yaratilmagan bazaga proksi orqali kiriş avvalgidek rad etiladi (`lanGuard`): bayroq bunga taʼsir qilmaydi.
+
+## SSO kirişi uni boşlagan brauzerga bog'langan (2027-01-02)
+
+Sessiya tokeni manzilda (`#oidc_token=...`) qaytardi va sahifa uni sözsiz qabul qilardi: begona odam öz tokeni bilan havola yuborsa, oçgan
+kişi sezdirmay uning hisobiga ötib qolardi va yozganlari öşa hisobga tuşardi. Boşlangan, lekin tugallanmagan kiriş havolasi bilan ham şunday.
+
+- Kiriş boşlanganda brauzerga faqat SSO yöllariga yuboriladigan, skriptga körinmaydigan cookie beriladi; IdP'dan qaytiş şu cookie bilan
+  kelişi şart. Token manzilga yozilmaydi: sahifa uni `POST /api/v1/auth/oidc/session` bilan bir marta oladi.
+- Sahifa boşqa nom bilan oçilgan bölsa (`localhost`, IdP esa domenga qaytaradi), kiriş avval `redirect_url` dagi manzilga ötadi: cookie
+  öşa yerda kerak. Proksi `Host` ni almaştirsa aylanib qolmasligi uçun bu bir marta qilinadi.
+- Sahifa xotirasidagi belgi (sessionStorage) tanlanmadi: IdP portalidagi tugma kirişni töğridan-töğri boşlaydi, sahifa bundan bexabar.
+
+## Rasm yuklaş huquqi va işlatilmagan rasmlar (2027-01-02)
+
+Faqat öqiydigan foydalanuvçi ham rasm yuklay olardi, yuklangani esa heç qaçon öçmasdi: sinovda 6 ta fayl bazaga 31,8 MB qöşdi.
+
+- Yuklaş uçun rasmni qöyadigan joy kerak: rasm maydoni bor obyektni yoziş huquqi (maydon yaşirin bölmasin) yoki rasm parametrli işlov.
+- **Dastur rasmni özi öçirmaydi.** Tahlil "24 soatdan keyin avtomatik öçiriş" ni taklif qilgan edi. Rasm idʼsi maydon qiymatida turadi,
+  havola (FK) yöq: qidiruvdagi bitta xato mijoz rasmlarini sezdirmay yöq qilardi. Şuning uçun administrator sonini va hajmini körib,
+  tugmani özi bosadi («Belgilanganlarni öçiriş» sahifasi).
+- Qidiruv sxemadagi rasm maydonlariga emas, bazaning hamma jadvaliga qaraydi: sxemadan olib taşlangan maydon, tarix versiyasi, almaşuv
+  navbati ham hisobga olinadi. Bitta jadval öqilmasa, heç narsa öçirilmaydi. 500 000 qatorli jadval SQLite'da 1 soniyada öqiladi.
+- Qolgan xavf: bir kundan ortiq oçiq turgan forma aynan qidiruv paytida saqlansa, rasmi öçişi mumkin.
+
+## Skript xabarlari foydalanuvçi tilida (2027-01-02)
+
+Savdo va boşqa konfiguratsiyalarda `reject` matni faqat özbek lotinida edi: rus interfeysida eng köp uçraydigan xatolar tuşunarsiz çiqardi.
+Loyiha qarori: `reject`, `user_message` va `ask` matn örniga `{til: matn}` jadvalini ham oladi, Savdo matnlari 4 tilga tarjima qilinadi.
+Oddiy matnli eski konfiguratsiyalar özgarmaydi.
+
+- **Til sörov bilan keladi** (`Accept-Language`, interfeys uni öz tiliga qöyadi), server bitta matnni tanlaydi (`api/reqlang.go`,
+  `businesslogic/msglang.go`). Hamma tildagi matnni brauzerga yuboriş tanlanmadi: xabarlar sarlavhada ketadi va u 64 KB bilan çeklangan,
+  REST mijoz ham bitta tayyor matn kutadi.
+- Kerakli til jadvalda bölmasa: şu tilning boşqa yozuvi, dastur tili (`-lang`), alifbo böyiça birinçisi. Fon işida dastur tili, botda
+  çat tili işlatiladi.
+- `RejectError` jadvalni saqlab qoladi: xatoni boşqa kişi (masalan administrator) körsa, uning tilida çiqadi.
+- `irmoq check` nomlari bir neça tilda, xabari esa bitta tilda bölgan konfiguratsiyaga maslahat beradi (xato emas). `packages/kassa`,
+  `configs/korxona` va boşqa namunalar hali tarjima qilinmagan.
+
+## Interfeys fayllari siqilgan va ETag bilan (2027-01-02)
+
+Savdo sahifasi birinçi oçilişda 1,17 MB fayl yuklardi (`app.js` 879 KB) va har yangilaşda hammasini qaytadan: `no-cache` bor, ETag yöq
+edi, brauzer "özgardimi" deb söray olmasdi. Endi har fayl bir marta siqiladi (gzip) va mazmunidan ETag oladi: birinçi oçiliş 333 KB,
+keyingilari 304 - fayl matnisiz (`api/assets.go`). Tarjima katalogi ham şunday; sxema paketi Konfiguratorda özgarsa ETag ham özgaradi.
+
+- **`no-cache` qoldi**: brauzer har safar söraydi. Muddatli keş (`max-age`) dastur yangilangandan keyin eski skript bilan yangi serverni
+  uçraştirardi.
+- **API javoblari siqilmaydi.** Ular kiçik, sahifalangan, huquqqa qarab har kimda boşqa. Jonli xabarlar oqimi (`/api/v1/events`) heç qaçon
+  siqilmaydi: xabar siqiş buferida kutib qolardi.
+
+## Hujjat indekslari: sana va jadval qismi maydoni (2027-01-02)
+
+Xaridor yoki tovar böyiça ajratilgan röyxat bazadagi hamma hujjatni öqirdi. 57 000 sotuvda ölçandi (SQLite): xaridor böyiça röyxat 18,5 ms,
+uning sanagiçlari 45 ms; `indexes: [{fields: [customer, date]}]` bilan 2,1 va 1,1 ms. Tovar böyiça qatorlar: 18 ms örniga 0,1 ms.
+
+- **Havola ustunlariga indeks özi qöyilmaydi.** Har indeks yozişni sekinlaştiradi va bazani kattalaştiradi (57 000 sotuvda 4,4 MB, 171 000
+  qatorda 7,7 MB), hujjatda esa 5-10 ta havola bor. Muallif qaysi maydon böyiça ajratilişini biladi, şuning uçun indeks sxemada yoziladi.
+- `indexes:` hujjatda tizim maydoni `date` ni ham qabul qiladi: `[customer, date]` bilan ajratilgan röyxat saralaşsiz çiqadi.
+- Jadval qismi maydoni `rows.item` körinişida yoziladi. Bitta indeksda bitta jadval; unique yöq (bitta hujjatda tovar ikki qatorda turişi mumkin).
+- Savdo: sotuv, buyurtma, qaytariş, kirim va tölovlarda kontragent + sana, kirimda `rows.item` (oxirgi kirim narxi). Sotuv qatorlarida tovar
+  indeksi yöq: Savdo skriptlari u yerdan tovar böyiça qidirmaydi.
+
+## SQLite: hujjatlar röyxati va `likely()` (2027-01-02)
+
+Röyxat (`deleted = ?`, sana böyiça kamayiş, 50 qator) sana indeksi bölsa ham butun jadvalni öqib saralardi: SQLite `?` qiymatini bilmaydi
+va tenglik şarti oz qator qoldiradi deb hisoblaydi. 57 000 sotuvda 128 ms, har oçilişda. Endi bool şart matnga 0/1 bölib yoziladi, köp
+qatorda bajariladigan ikkitasi (`deleted = 0`, `posted = 1`) esa `likely()` içiga olinadi - 2 ms (`storage/sqlite/sqlite.go` buildWhere).
+
+- `ANALYZE` / `PRAGMA optimize` tanlanmadi: statistika boşqa sörovlarning rejasini ham özgartiradi, natija bazadagi maʼlumotga va
+  buyruq qaçon yurganiga bog'liq bölib qoladi.
+- Kam uçraydigan qiymat (`deleted = 1`, `posted = 0`) `likely()` siz qoldi: u yerda indeks böylab yuriş butun jadvalni öqişdan sekinroq.
+- PostgreSQL statistikani özi yig'adi, u yerda özgariş yöq.
+
+## Go fayllari hamma nusxada LF (2027-01-02)
+
+- **Nega.** `core.autocrlf=true` bölgan Windows nusxasida hamma Go fayli CRLF edi: `gofmt -l .` 1396 faylni körsatar, `gofmt -w .` esa butun
+  daraxtni qayta yozardi. AGENTS.md shu buyruqni "heç narsa çiqmasligi kerak" deb beradi, agent esa çiqişga işonadi.
+- **Yeçim.** `.gitattributes` da `*.go text eol=lf` (avval faqat qobiq skriptlari edi). Bazadagi matn özgarmaydi, commit'da farq yöq.
+- **Eski nusxalar.** Papkadagi fayllar keyingi marta almaştirilganda LF böladi. Darhol kerak bölsa: `git ls-files '*.go' | xargs sed -i 's/\r$//'`,
+  keyin `git add -u -- '*.go'` (farq çiqmaydi). YAML, Markdown va UI fayllari avvalgidek har kimning öz sozlamasi bilan.
+- Test: `internal/devtools` `TestGitAttributes_GoFilesStayLF`.
+
 ## Özini öz içiga olgan qiymat: xato işlatilganda çiqadi (2027-01-02)
 
 - **Savol (O149).** `a.x = a` dan keyin `string(a)`, `copy(a)`, `json.encode(a)` Go stekini töldiradi. Buni `recover` ushlamaydi: dastur
@@ -7712,7 +7860,120 @@ O132-O140.
   aylana qiymat hali ham dasturni yopadi.
 - Test: `TestScript_SelfReference*`, `TestRun_SelfReference`, `TestDebug_CyclicError`.
 
-## Almaşuvda yuboriş va oliş xatolari alohida (2027-01-01)
+## Telefon roboti platforma içida (O148, 2027-01-02)
+
+Loyiha qarori: bosqiçlar kutilmasdan ketma-ket bajariladi. Rejadagi ikki şart (namuna haqiqiy raqamda 1-2 hafta işlaşi va O124) bajarilmagan
+edi: haqiqiy operator bilan sinov hali oldinda.
+
+- **Yangi `kind:` emas, `app.yaml` bölimi** (`phone_lines:`), `telegram_bots` kabi: liniya - obyekt emas, sozlama. Robotning gapi, qoidasi va
+  yozadigan hujjati Tengo'da, Go tovar va buyurtma nimaligini bilmaydi.
+- **Rozilik körsatmada emas, kodda.** Namunada "avval narxni ayt, keyin söra" degan gap faqat SI körsatmasida edi, model esa uni ötkazib yuborişi
+  mumkin. Endi yozadigan asbob uç holat ketma-ketligisiz bajarilmaydi: taklif hisoblandi, ovozi mijozga töliq yetib bordi, mijoz keyin gapirdi.
+  Ovoz yetgani jönatilgan paketlar böyiça hisoblanadi, mijoz gapni bölsa taklif eşitilmagan deb qoladi.
+- **Rozilikning özini platforma "ha" sözi böyiça tekşirmaydi.** Til köp, javob erkin. Örniga mijozning gapi `call.answer` da skriptga beriladi,
+  qoralama izohiga tuşadi va xodim köradi. Şuning uçun hujjat faqat qoralama, `post: true` rad etiladi.
+- **Skript yopiq rejimda.** Odatda Tengo işonçli kod va rol çeklovini `query.privileged` bilan çetlab öta oladi (AGENTS 31). Bu yerda asbobni
+  notaniş odamning gapi boşqaradi, şuning uçun imtiyozli sörov ham rol bilan işlaydi, rol öqiy olmaydigan jadval esa jim böş emas, xato beradi.
+- **SI bazadagi id ni körmaydi** (`call.ref`, 101 dan): uzun id ovozli modelda buziladi, boşqa suhbatdagi id ni esa taxmin qilib bölmasin.
+  Nega 101 dan: "2 ta" va "2-tovar" adaşmasin.
+- **Raqam kimligini isbotlamaydi.** Uni qönğiroq qilgan tomon soxtalaştira oladi. Skript `call.phone_trust` ni oladi, lekin "ishonçli" degan qiymat yöq:
+  faqat `network` (operator berdi) va `none`.
+- **Çeklovlar bazadagi jurnaldan hisoblanadi**, xotiradan emas: dastur qayta oçilsa nolga tuşmaydi.
+- **Sirlar şifrlandi, kalit bazadan taşqarida** (`internal/vault`). Baza nusxasi köp joyga boradi: zaxira, flesh, yordam uçun yuborilgan fayl.
+  SIP paroli oğirlansa, birov mijoz hisobidan qönğiroq qiladi. Kalit yöqolsa sir tiklanmaydi, qayta kiritiladi. Telegram, pochta va SI kalitlari hali
+  oçiq matnda turadi: ularni köçiriş alohida band.
+- **Baza nusxasi mijozga javob bermaydi** (`BasePlace`): oçilgan nusxa operatorga ulansa, mijoz eski narxni eşitadi va buyurtma keraksiz bazaga
+  tuşadi. Joyi özgargan bazada liniya administrator qayta yoqmagunça jim turadi.
+- **Liniya ijarasi bazada** (`irmoq_phone_lease`): bitta PostgreSQL bazaga ikki server ulansa, telefonni bittasi yuritadi, u yiqilsa ikkinçisi oladi.
+  Muddat baza soati bilan ölçanadi: serverlarning soati farq qilsa, ikkalasi ham özini ega deb hisoblardi. Ijarasini yangilay olmagan server
+  muddat (bir daqiqa) tugaşi bilan liniyani yopadi, ketayotgan suhbat ham tugaydi: baza javob bermasa robot baribir hisob qila olmaydi.
+- **COMMIT javobi yöqolsa, robot taxmin qilmaydi.** Hujjat yozilgan ham, yozilmagan ham bölişi mumkin. «Saqlandi» desa buyurtma yöqoladi, «saqlanmadi»
+  desa mijoz ikkinçi marta buyuradi. Şuning uçun robot «sotuvçi tekşirib, qayta qönğiroq qiladi» deydi, şu suhbatda boşqa yozmaydi, xodimga xabar
+  ketadi. COMMIT dan oldingi xato esa aniq: hujjat yöq, qayta urinsa böladi.
+- **Robot «qayta qönğiroq qilamiz» degan bölsa, xodim biladi.** Asbob javob bermay, buyurtma yozilmay tugagan suhbatda ham xabar ketadi: vaʼda
+  faqat mijozning qulog'ida qolmasin.
+- **Gaplaşa olmasa göşak kötarilmaydi.** Avval SI ulanadi va skript ruxsat beradi, keyin javob beriladi. SI ulanmasa yoki çeklov tugasa
+  operatorga "hozir imkoni yöq" (480) ketadi: yönaltiriş yoqilgan bölsa mijoz sotuvçiga tuşadi. Jim suhbatdan köra şu yaxşi.
+- **Taşqi kutubxona olinmadi.** SIP, RTP va WebSocket ning kerakli qismi ~1800 qator; tayyor kutubxonalar server, TLS va kodeklar bilan birga keladi.
+  TLS va SRTP yöq: operator talab qilsa yangi qaror kerak.
+- **Mikrofon bilan sinov öşa yoldan ötadi** (`phoneTalk`), faqat ovoz SIP'dan emas, brauzerdan keladi: sinovda işlagan robot telefonda boşqaça
+  gapirmaydi. Şuning uçun sinov buyurtmasi ham haqiqiy qoralama, belgisi bilan.
+- **Mijoz raqami: avval operator tasdiqlagani** (`P-Asserted-Identity`, `Remote-Party-ID`), keyin `From`: uni qönğiroq qilgan odam özi yozadi.
+  Savdo raqamni davlat kodi bilan soliştiradi, oxirgi 9 xona bilan emas.
+- **Yozişning muddati bor (15 s).** Odatda yoziş boşlangaç sörov uzilsa ham oxirigaça boradi, telefonda esa baza qulfini çeksiz kutiş liniyani
+  yopib qöyardi. SI 7 soniyadan keyin kutmaydi, natija unga alohida matn bilan boradi: bilmasa, saqlangan buyurtmaga yana rozilik olardi.
+- **PostgreSQL klasterining tirik nusxasi aniqlanmaydi.** Server manzilini `BasePlace` ga qöşiş mumkin edi, lekin bitta bazaga ikki server
+  har xil manzildan ulanadi va zaxira server asosiysining örniga ötganda robot jim qolardi. Istisno `docs/phone.md` da yozilgan.
+- **Ikki serverda bir vaqtda saqlangan sozlama: oxirgisi qoladi.** Bir necha millisekundlik tuynuk uçun sozlamaga versiya ustuni qöşilmadi.
+- **Sinalmagan:** haqiqiy operator. SIP qismi soxta operatorda (`internal/sip/trunk_test.go`), ovozli SI soxta serverda tekşirilgan.
+
+## Zaxiradan tiklangan baza va almaşuv (O128, 2027-01-01)
+
+Tiklangan baza ikki narsani unutadi: nusxadan keyin olganini (narigi baza tasdiqlangan deb biladi) va öz jurnalining keyingi raqamlarini.
+
+- **Sezişi xabarning özidan** (`exPeer.After`): narigi baza «sen şunça olgansan» deydi, biz esa kamroq olganmiz. Fayl qölda almaştirilsa yoki PostgreSQL
+  tiklansa ham işlaydi. `-restore` qöşimça belgi qöyadi: raqamlar aynan teng kelgan hol xabardan bilinmaydi.
+- **Raqam davr bilan birga maʼno beradi** (`Log`). Davrsiz narigi baza qabul raqamini pasaytirsa, tiklaşdan oldin faylda qolgan xabarlar yana ötib ketardi.
+- **Avval oladi, keyin yuboradi.** Teskarisi markazning yangi mazmunini nusxadagi eskisi bilan bosardi: narigi baza öz tahririni tasdiqlangan deb
+  biladi va uçraşuv sezmasdi. Ikkala baza tiklangan bölsa markaz, markazsiz - kodi kiçigi birinçi yuboradi.
+- **Birinçi yuborgan haq degani emas** (2027-01-02, `exNode.compare`). Nusxalar har xil vaqtniki: eskiroq baza birinçi yuborsa, yagona qolgan yangi
+  mazmunni jim almaştirardi. Kim eskiroqligini jurnal raqamlari aytadi (`Drift`): soat bazalarda har xil, jurnal yozuvlari esa tasdiqlangaç öçirilgan.
+  Bitta baza tiklanganda bu solişturuv işlatilmaydi: qoldirilgan mazmun narigi bazaga qayta ketmaydi, `-restore` siz nusxada bazalar ajralib qolardi.
+- **Töliq xabar, oraliq emas:** narigi bazaning jurnali tasdiqlangan qismni allaqaçon öçirgan.
+- **Tiklangandan keyingi mahalliy tahrir** narigi bazaniki bilan uçraşsa odatdagi qoida işlaydi va yozuvi qoladi. Narigi baza yozuvni nusxadan keyin
+  özgartirganini bilib bölmaydi, şuning uçun uçraşuv ortiqça yozilişi mumkin - jim yöqotişdan yaxşi.
+- **Band raqam:** qaytgan hujjat öz raqamini saqlaydi (narigi bazada, çop etilgan qoğozda şu), yangisiga keyingi böş raqam beriladi. Rad etiş almaşuvni butunlay
+  töxtatardi, foydalanuvçi esa raqamni qölda özgartira olmaydi.
+- **Eski platforma bilan** tiklangan baza almaşmaydi: u davrni bilmaydi, yangi yozuvlarni olmay turib tasdiqlardi.
+
+## SQLite'dan PostgreSQL'ga köçirişda xizmat jadvallari (O131, 2027-01-01)
+
+- **Almaşuv jurnali raqamlari bilan köçadi**, hisoblagiç ham manbadagi oxirgi raqamdan davom etadi. Muqobili - hamma tugunga töliq xabar: sodda, lekin katta
+  bazada 256 MB çegarasiga uriladi va kutilmagan uçraşuvlar beradi.
+- **Xizmat jadvallari röyxati bitta joyda** (`transfer/runtime.go`), notanişi haqida ogohlantiriladi. Xato emas: eski versiyadan qolgan jadval mijozni
+  köçirişdan töxtatib qöymasin.
+- **Bitta umumiy tranzaksiya qilinmadi:** jadvallar va indekslar undan taşqarida yaratiladi. Örniga yiqilganda köçirişdan oldin yöq bölgan öz jadvallari
+  öçiriladi, begona jadvalga tegilmaydi.
+- **Matndagi notöğri bayt faqat tarixda almaştiriladi** (taşqi tizim javobi, yuborib bölingan xabar): PostgreSQL uni qabul qilmaydi. Hali yuborilmagan
+  xabarning tanasida yoki kalitida bölsa köçiriş töxtaydi va id ni aytadi: özgartirilgan tölov jim ketib qolmasin (2027-01-02).
+
+## Zaxira: avval tekşiruv, keyin öçiriş (O144, 2027-01-02)
+
+- **Eski nusxa faqat yangisi tekşiruvdan ötgaç öçadi**, öçirişda birinçi bölib tekşiruvdan ötmaganlari ketadi, hozirgina olingani esa heç qaçon (kompyuter
+  soati orqaga surilgan bölişi mumkin). Buzuq nusxa darhol öçirilmaydi: boşqasi bölmasa undan ham nimadir tiklanadi.
+- **Uç narsaga joy kerak** (`diskfree.WithRoom`): nusxa, uning yonidagi tiklaş sinovi va bazaning özi yozişda davom etişi (köpi bilan 1 GB). Böş joyni
+  bilib bölmasa nusxa olinaveradi.
+- **Yaroqsizlik belgisi faylda** (`<nusxa>.bad`), xotirada emas: dastur har kuni qayta yoqiladigan kompyuterda buzuq nusxalar butunini siqib çiqarardi.
+- **Foydalanuvçilar fayli nusxa yonida turadi** (`<nusxa>.auth.json`), içida emas: nusxa oddiy SQLite yoki pg_dump fayli bölib qoladi.
+
+## Registr hisoboti yiğindisi bazada (O145, 2027-01-02)
+
+- **Savdo hisobotlari `query:` ga ötkazilmadi**, platforma tuzatildi. `query:` hisoboti qator çeklovi bor foydalanuvçiga oçilmaydi, unda foydalanuvçi
+  guruhlaşi, pivot va hisoblanadigan körsatkiçlar (marja) yöq: ötkaziş mavjud imkoniyatlarni olib qöyardi. Mijoz özi yozgan hisobotlar ham tuzalmay qolardi.
+- **Sörov tili orqali** (`Register.X` böyiça `SUM ... GROUP BY`), alohida SQL emas: ikkala baza, aniq decimal va davr boşi u yerda bor. Yönaliş
+  (`movement_kind`) ham guruhga kiradi, işora avvalgi `signRegisterResources` da qöyiladi.
+- **Sig'magan hol eski yölda** (harakatlarni öqib yiğiş, 100 000 çegarasi bilan): aniq vaqt böyiça guruh, qidiruv filtri, boşqa manbalar.
+  Otbordagi murakkab şartlar (O127) ham: resursga son şarti guruh yiğindisiga emas, har bir harakatga tegişli; «teng emas», «böş», guruh içi va
+  matn qidiruvi esa sörov tiliga köçirilmagan.
+
+## Codex tekşiruvidan keyin tuzatilmagan ikki taklif (2027-01-02)
+
+O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani ataylab:
+
+- **`http.get` tasdiq kutmaydi (O143).** Baʼzi tizimlarda GET ham maʼlumotni özgartiradi, lekin HTTP uni xavfsiz öqiş deb belgilaydi va narx yoki qoldiqni
+  söragan har bir asbob tasdiq kutib qolardi. Kerak bölsa `http_endpoints` ga «bu manzil özgartiradi» belgisi qöşiladi: bu sxema tilini kengaytiriş,
+  alohida loyiha qarori.
+- **Katta-kiçik harfi har xil yozilgan UUID hisobotda bitta guruh (O145).** Bu xato emas: PostgreSQL'da ham bitta qiymat, jami esa töğri.
+
+## 0.70.0 tekşiruvi: server jamlanma jadvalini özi yaratadi, almaşuvda havola ikkinçi qadamda (2027-01-02)
+
+- **Server tuzilmani özi moslaştirmaydi** degan qoidadan jamlanma istisno (O202): u hosila maʼlumot, harakatlardan istalgan payt qayta quriladi va heç
+  narsani yöqotmaydi. Harakatlar jadvalining özi yöq bölsa tegilmaydi - bu boşqa konfiguratsiya belgisi.
+- **Almaşuvda aylana xabar içida oçilmaydi** (O205): qaysi havola uzilişini faqat bazadagi yakuniy daraxt biladi (`breakGroupCycles`). Şuning uçun
+  ixtiyoriy havola avval böş, hamma element yozilgaç töliq yoziladi. Guruh bölmagan özaro havola (ikki tovar bir-biriga analog) - xato emas, u qoladi.
+- **Yaşirin maydonning «asosida kiritiş» skriptiga oçiq berilişi** tekşiruvda yana kamçilik deb körsatildi. Bu O119 qarori, özgartirilmadi.
+
+## Almaşuvda yuboriş va oliş xatolari alohida (2027-01-02)
 
 - **Yuboriş ogohlantirişi oliş xatosi bilan bosilmaydi.** Ogohlantiriş bölsa, oliş qanday yiqilsa ham javob 200: `busy` - faqat yuboriş,
   `receive_error` - faqat oliş (narigi bazadagi band hujjat ham). Ogohlantiriş bölmasa, xato avvalgidek HTTP xatosi bölib qaytadi.
@@ -7722,10 +7983,15 @@ O132-O140.
   bilan tarjima qiladi, texnik matn «Batafsil» ostida (AGENTS 63). Aloqa yöqligi va versiya farqi umumiy kod ostida sababini yöqotardi,
   şuning uçun ularga öz kodi berildi: `exchange_unreachable`, `exchange_version`.
 - **Qayta işlatilgan raqam tasdiqlanmaydi.** Nusxadan tiklangan baza raqamlarni qaytadan beradi. Uning xabari narigi baza allaqaçon olgan
-  raqamda aynan tugasa, javob oddiy «takroriy xabar» ga öxşaydi, aslida esa özgarişlar heç kimga yetmagan. Belgisi: xabar ötkazib
-  yuborilgan, biz esa bu raqamlarni ilgari yubormagan edik. Unda `SentUpto` orqaga qaytariladi va `exchange_undelivered` aytiladi.
-  Xabar yölda ekan narigi baza öz xabarini yuborsa, undagi tasdiq ham şu raqamdan oşmaydi (`exSending.Before`): javob hal qiladi.
-  Uçraşuv esa xabardagi raqam böyiça aniqlanadi, aks holda oddiy tahrir ham uçraşuv bölib körinardi.
+  raqamda aynan tugasa, javob oddiy «takroriy xabar» ga öxşaydi, aslida esa özgarişlar heç kimga yetmagan. Xabardagi raqamlar
+  (O128, `meet`) buni körsatmaydi. Belgisi: xabar ötkazib yuborilgan, biz esa bu raqamlarni ilgari yubormagan edik. Unda `SentUpto` orqaga
+  qaytariladi, `meet` bazani tiklangan deb biladi va yangi jurnal davrini oçadi: şu sinxronlaşning özida töliq xabar olinadi, keyin
+  özgarişlar ketadi (`exchangeAnswer`). Xabar yölda ekan narigi baza öz xabarini yuborsa, undagi tasdiq ham şu raqamdan oşmaydi
+  (`exSending.Before`): javob hal qiladi. Uçraşuv esa xabardagi raqam böyiça aniqlanadi, aks holda oddiy tahrir ham uçraşuv bölib körinardi.
+- **Javob bitta tranzaksiyada qayta işlanadi** (belgini oliş, `SentUpto`, davr, tasdiq): orada boşqa server xabar tuzsa `SentUpto` kötarilib,
+  narigi bazaning raqami kattaligi bilinmay qolardi.
+- **Ogohlantiriş faqat yetkazib bölmaganda.** Tiklangan baza şu sinxronlaşda tuzalsa aytilmaydi. U qoladigan hollar: har urinişda xabarimiz
+  eskirsa, tiklangan baza narigi bazadan töliq xabarni ololmasa, yoki narigi baza davrni bilmaydigan eski platformada bölsa.
 - **Tugunga yöldagi sinxronlaş xabari bitta (2027-01-02).** Bitta bazadagi ikki server birga yuborsa, narigi baza ikkinçi xabarni
   takroriy deb ötkazib yuborar, biz buni qayta işlatilgan raqamdan ajratolmasdik: filialning öşa paytdagi tahriri uçraşuv bölib
   yöqolardi. Endi xabar belgisi tugunda turadi (`exNode.Sending`), ikkinçi server javobni kutadi, javob va yakunni faqat belgi
@@ -7736,6 +8002,6 @@ O132-O140.
   qaraladi: PostgreSQL'da bekor bölgan tranzaksiya raqamni olib ketadi va uni heç kim tasdiqlamasdi.
 - **Har yönaliş xatosini faqat uni bajarib körgan sinxronlaş almaştiradi.** Yuboriş yiqilsa olişning oldingi xatosi turadi, navbatni
   kutmagan sinxronlaş esa tugunga heç narsa yozmaydi.
-- **Çegarasi:** fayl orqali almaşuv, narigi baza özi boşlagan sinxronlaş va javobi yölda yöqolgan xabar takrorlanganda bu belgi işlamaydi.
-  Töliq yeçim - jurnal avlodi (O128).
+- **Çegarasi:** aynan tenglaşgan raqamni fayl orqali almaşuv va narigi baza özi boşlagan sinxronlaş bildirmaydi: u yerda javob kutilmaydi.
+  Bunday bazada tiklaş `-restore` bilan qilinsin, u belgini özi qöyadi.
 - Test: `api/exchange_sync_warn_test.go`.

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/diskfree"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -54,25 +55,27 @@ func VerifyRestore(ctx context.Context, backupPath string, reg *metadata.SchemaR
 		rep.DurationMS = time.Since(start).Milliseconds()
 		return rep, err
 	}
-	st, err := os.Stat(backupPath)
-	if err != nil {
+	if _, err := os.Stat(backupPath); err != nil {
 		return fail(fmt.Errorf("zaxira fayli topilmadi: %w", err))
 	}
-	rep.Size = st.Size()
-	if err := verifyDB(ctx, backupPath); err != nil {
-		return fail(err)
+	rep.Size = FileSize(backupPath)
+	// Sinov nusxasi vaqtinça papkaga yoziladi. Unda joy yetmasa (sistema diski tölgan) - zaxira yoniga, u yerda ham bölmasa - xato:
+	// heç qaysi disk oxirigaça töldirilmaydi, işlayotgan baza ham öşa yerda bölişi mumkin.
+	root := ""
+	if diskfree.Require(os.TempDir(), 2*rep.Size) != nil {
+		root = filepath.Dir(backupPath)
+		if err := diskfree.Require(root, diskfree.WithRoom(rep.Size)); err != nil {
+			return fail(err)
+		}
 	}
-	if err := requireIRMOQ(ctx, backupPath); err != nil {
-		return fail(err)
-	}
-	dir, err := os.MkdirTemp("", "irmoq-restore-check-*")
+	dir, err := os.MkdirTemp(root, "irmoq-restore-check-*")
 	if err != nil {
 		return fail(err)
 	}
 	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "restored.db")
-	if err := copyFile(backupPath, target); err != nil {
-		return fail(fmt.Errorf("tiklash (nusxalash): %w", err))
+	if err := stage(ctx, backupPath, target); err != nil { // tiklaş ham aynan şuni qöyadi
+		return fail(err)
 	}
 	eng, err := Open(target)
 	if err != nil {

@@ -143,7 +143,7 @@ func runSavdoStockOps(t *testing.T, ts *httptest.Server) {
 	// Yana 2 dona qaytarish — sotilgan 2, qaytarilgan 1 -> rad.
 	ret2 := create("CustomerReturn", map[string]any{"customer": customer, "warehouse": whB, "sale": sale}, r("quantity", "2", "price", "200.00"))
 	code, body := post("CustomerReturn", ret2, "2026-01-14T10:00:00Z")
-	if code != http.StatusUnprocessableEntity || !strings.Contains(body["error"].(string), "qaytarish mumkin bo'lganidan ko'p") {
+	if code != http.StatusUnprocessableEntity || !strings.Contains(body["error"].(string), "больше, чем можно вернуть") {
 		t.Errorf("ortiqcha qaytarish: 422 kutilgandi, %d %v", code, body)
 	}
 	// S2: bir hujjatda bir tovar ikki qatorda (1 + 1) — qolgan 1 dan oshadi -> rad.

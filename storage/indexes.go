@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -61,9 +62,25 @@ func (d DeclaredIndex) SQL() string {
 	return s + ";"
 }
 
+// IndexedTables - sxemadagi, `indexes:` eʼlon qilişi mumkin bölgan jadvallar: ulardagi ortiqça indeks öçiriladi.
+func IndexedTables(reg *metadata.SchemaRegistry, n IndexNaming) map[string]bool {
+	out := map[string]bool{}
+	for name := range reg.Catalogs {
+		out[n.CatalogTable(name)] = true
+	}
+	for name, d := range reg.Documents {
+		out[n.DocumentTable(name)] = true
+		for _, sec := range d.TabularOrder {
+			out[n.SectionTable(name, sec)] = true
+		}
+	}
+	return out
+}
+
 // IndexNaming — backend'ning jadval, ustun va indeks nomlash qoidalari.
 type IndexNaming struct {
 	CatalogTable, DocumentTable func(name string) string
+	SectionTable                func(doc, section string) string
 	Column                      func(field string) string
 	Ident                       func(parts ...string) string
 }
@@ -97,7 +114,20 @@ func DeclaredIndexes(reg *metadata.SchemaRegistry, n IndexNaming) []DeclaredInde
 	}
 	for _, name := range sortedNames(reg.Documents) {
 		d := reg.Documents[name]
-		add("Document."+name, n.DocumentTable(name), d.HeaderFields, d.Indexes)
+		var header []metadata.IndexDef
+		sections := map[string][]metadata.IndexDef{}
+		for _, ix := range d.Indexes {
+			if ix.Section == "" {
+				header = append(header, ix)
+			} else {
+				sections[ix.Section] = append(sections[ix.Section], ix)
+			}
+		}
+		date := metadata.FieldDef{Name: metadata.DocumentDateColumn, Type: metadata.TypeTimestamp}
+		add("Document."+name, n.DocumentTable(name), append(slices.Clip(d.HeaderFields), date), header)
+		for _, sec := range d.TabularOrder {
+			add("Document."+name+"."+sec, n.SectionTable(name, sec), d.TabularSections[sec], sections[sec])
+		}
 	}
 	return out
 }

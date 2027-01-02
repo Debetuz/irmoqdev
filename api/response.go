@@ -11,6 +11,7 @@ import (
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/internal/onec"
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -73,7 +74,7 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	body := errorBody{Error: info.visibleText(publicText(err, code), code), Code: code}
 	var rejected *businesslogic.RejectError
 	if errors.As(err, &rejected) {
-		body = errorBody{Error: rejected.Message, Code: code, Detail: body.Error}
+		body = errorBody{Error: rejected.In(viewerOf(w).context()), Code: code, Detail: rejected.Translate(viewerOf(w).context(), body.Error)}
 	}
 	var ee *editError
 	if errors.As(err, &ee) {
@@ -98,7 +99,7 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 			detail = raw // javobda yöq qismi (drayver matni, yopiq nomlar): administrator uni kod böyiça xatolar jurnalida köradi
 		}
 		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: detail, Stack: stack,
-			Restricted: info != nil && (info.Restricted || info.shortHidden)})
+			Restricted: info != nil && (info.Restricted || info.shortHidden), Owner: viewerOf(w).account()})
 	}
 	writeJSON(w, status, body)
 }
@@ -135,9 +136,9 @@ var errorCodes = []string{
 	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "schema_not_applied", "reload_unfinished", "chart_marks", "debug_state", "sequence_broken", "unposted_in_period", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
-	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "request_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_undelivered", "exchange_version", "exchange_unreachable", "exchange_no_center", "exchange_two_centers",
-	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_result", "external_locked", "external_done", "external_failed",
+	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "schema_invalid", "cross_origin",
+	"query_error", "result_too_large", "request_too_large", "file_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_undelivered", "exchange_version", "exchange_unreachable", "exchange_no_center", "exchange_two_centers",
+	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_result", "external_locked", "external_done", "external_failed", "phone_busy",
 }
 
 // classify — Go xatosini (HTTP status, barqaror kod) juftiga aylantiradi;
@@ -200,6 +201,8 @@ func classify(err error) (int, string) {
 		return http.StatusRequestEntityTooLarge, "request_too_large"
 	case errors.Is(err, storage.ErrResultTooLarge):
 		return http.StatusRequestEntityTooLarge, "result_too_large"
+	case errors.As(err, new(*xlsx.TooLargeError)):
+		return http.StatusRequestEntityTooLarge, "file_too_large"
 	case errors.As(err, new(*xlsx.CellTextError)):
 		return http.StatusUnprocessableEntity, "cell_too_long"
 	case isQueryError(err):
@@ -207,6 +210,8 @@ func classify(err error) (int, string) {
 	case errors.Is(err, errBaseFileDelete), errors.Is(err, errLockedBaseFile):
 		// B64: qatlam rejimida asos konfiguratsiya himoyalangan.
 		return http.StatusConflict, "config_protected"
+	case errors.As(err, new(metadata.SchemaErrors)):
+		return http.StatusBadRequest, "schema_invalid"
 	case errors.Is(err, errRenameHasData):
 		return http.StatusConflict, "has_data"
 	case errors.Is(err, errApprovalRequired):
@@ -287,6 +292,8 @@ func classify(err error) (int, string) {
 	case errors.As(err, new(*onec.Error)):
 		// 1C/OData xatosi (2026-12-06): ulanish, huquq, OData tarkibi - matnda maslahat bor.
 		return http.StatusBadGateway, "onec_error"
+	case errors.Is(err, errPhoneBusy):
+		return http.StatusConflict, "phone_busy"
 	case errors.Is(err, errAIDisabled):
 		return http.StatusConflict, "ai_disabled"
 	case errors.Is(err, errAIProvider):

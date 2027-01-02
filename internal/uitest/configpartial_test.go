@@ -84,7 +84,7 @@ func TestUI_ConfigPartialSave(t *testing.T) {
 		t.Errorf("qism:\n%s", got)
 	}
 	// Ikki bir xil maydonning nomi ham, joyi ham almaşdi: röyxat körinişi avvalgidek, lekin sozlamalar boşqa nomga ötdi.
-	save("nusxa", `fe.fields.push({...fe.fields[0], name: "qty2"}), fe.dirty = true, saveFieldsEditor()`, false)
+	save("nusxa", `fe.fields.push({...fe.fields[0], name: "qty2", synonyms: undefined}), fe.dirty = true, saveFieldsEditor()`, false)
 	save("nomlar almaşdi", `(() => { const [a, x, b] = fe.fields; a.name = "qty2"; b.name = "quantity"; fe.fields = [b, x, a]; fe.dirty = true; return saveFieldsEditor(); })()`, false)
 	for _, line := range strings.Split(read(doc), "\n") {
 		if strings.Contains(line, "Количество") && !strings.Contains(line, "name: qty2") {

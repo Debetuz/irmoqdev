@@ -13,13 +13,13 @@ info_of := func(query, decimal, currency, code, rate_text, at) {
 	if !is_undefined(rate_text) && rate_text != "" {
 		r := decimal(rate_text)
 		if r <= decimal("0") {
-			return {err: "Kurs musbat bo'lişi kerak"}
+			return {err: import("msg").rate_positive()}
 		}
 		return {foreign: true, currency: currency, code: code, rate: r}
 	}
 	rows := query.run("SELECT r.rate AS rate FROM InfoRegister.ExchangeRates.SliceLast(&D, currency = &C) AS r", {D: at, C: currency})
 	if len(rows) == 0 {
-		return {err: code + " kursi " + string(at) + " sanasiga kiritilmagan (Valyuta kurslari)"}
+		return {err: import("msg").rate_missing(code, import("irmoq").fmt_date(at))}
 	}
 	return {foreign: true, currency: currency, code: code, rate: rows[0].rate}
 }
@@ -31,7 +31,7 @@ info := func(query, decimal, currency, rate_text, at) {
 	}
 	c := query.run("SELECT c.code AS code FROM Catalog.Currencies AS c WHERE c.id = &Id", {Id: currency})
 	if len(c) == 0 {
-		return {err: "Valyuta topilmadi"}
+		return {err: import("msg").currency_not_found()}
 	}
 	return info_of(query, decimal, currency, c[0].code, rate_text, at)
 }

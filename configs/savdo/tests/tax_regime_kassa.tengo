@@ -1,5 +1,6 @@
 // Savdo 2.1, kassa: çekdagi QQS kassa taşkilotining (ombordagi) çek sanasidagi rejimida, qaytarişda - asl çek sanasidagi
 // rejimda; rejimsiz çek fiskal çekdan oldin rad etiladi. Işga tuşiriş: irmoq test -schema configs/savdo -run tax_regime_kassa
+lang("uz-Latn")
 second := catalogs.Organizations.create({title: "Ikkinçi MChJ"})
 unit := catalogs.Units.create({title: "dona"})
 wh := catalogs.Warehouses.create({title: "Dökon", org: second})

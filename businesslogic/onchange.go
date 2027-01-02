@@ -267,7 +267,7 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 	globals := []global{
 		{"set_header", setHeader},
 		{"section_rows", sectionRows},
-		{"user_message", newUserMessageFunction(&res.Messages)},
+		{"user_message", newUserMessageFunction(ctx.Ctx, &res.Messages)},
 		{"set_rows", setRows},
 		{"add_row", addRow},
 		{"clear_rows", clearRows},

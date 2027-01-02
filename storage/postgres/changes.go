@@ -19,12 +19,10 @@ const changesDDL = "CREATE TABLE IF NOT EXISTS " + storage.ChangesTable + " (seq
 const changesLockKey = 7262871001
 
 func (e *Engine) ensureChanges(ctx context.Context) error {
-	e.chgOnce.Do(func() {
-		if _, err := e.db.ExecContext(ctx, changesDDL); err != nil {
-			e.chgErr = fmt.Errorf("postgres: %s yaratilmadi: %w", storage.ChangesTable, translateError(err))
-		}
-	})
-	return e.chgErr
+	if err := e.createLazy(ctx, &e.changesTable, "to_regclass('"+storage.ChangesTable+"') IS NOT NULL", changesDDL); err != nil {
+		return fmt.Errorf("postgres: %s yaratilmadi: %w", storage.ChangesTable, err)
+	}
+	return nil
 }
 
 func (e *Engine) logChange(ctx context.Context, conn execQuerier, sp *storage.HistorySpec, id, origin string) error {

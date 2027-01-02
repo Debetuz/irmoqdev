@@ -1,0 +1,301 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// Baza zaxira nusxadan tiklangandan keyingi almaşuv (M2, 2027-01-01).
+//
+// Tiklangan baza ikki narsani unutadi: narigi bazadan nusxadan keyin olganini (narigi baza uni tasdiqlangan deb biladi va qayta
+// yubormaydi) va öz jurnalining nusxadan keyingi raqamlarini (yangi özgarişlar eski raqamlarni qayta oladi, narigi baza ularni
+// "eski xabar" deb taşlaydi). Ikkalasi ham xatosiz bölardi: bazalar jimgina ajralib qolardi.
+//
+//   - Sezişi: har xabar va javobda After - yuboruvçi tasdiq olgan raqam - boradi. U biz olgan raqamdan katta bölsa yoki narigi
+//     baza biz yubormagan raqamni olganini aytsa, biz tiklanganmiz. `-restore` buni bazaga özi yozib qöyadi (SettingRestored).
+//     Qayta işlatilgan raqam narigi baza olganiga aynan teng kelsa, buni faqat sinxronlaş javobi bildiradi (exchangeAnswer).
+//   - Jurnal davri (Log): tiklangan baza yangi davr oçadi. Narigi baza yangi davrni körib eski raqamni unutadi; eski davrda
+//     tuzilib faylda qolgan xabar endi qabul qilinmaydi.
+//   - Tartib: tiklangan baza (Restored) avval narigi bazadan TÖLIQ xabar oladi va şungaça obyekt yubormaydi: nusxadagi eski
+//     mazmun narigi bazaning yangisini bosib ketardi. Nusxadan keyin şu yerda kiritilgani jurnalda, u keyingi xabarda ketadi;
+//     narigi bazaniki bilan uçraşsa odatdagi qoida işlaydi va yozuvi qoladi (exchange_center.go).
+//   - Ikkala baza ham tiklangan: bittasi birinçi yuboradi, lekin nusxasi eskiroq bölsa narigisidagi yangi mazmun qoladi (compare).
+
+// exPeer - yuboruvçining qabul qiluvçi haqidagi holati: xabarda (exMessage) va javobda (exResult) boradi.
+type exPeer struct {
+	After    *int64 `json:"after,omitempty"`    // qabul qiluvçi tasdiqlagan raqam: xabar şundan keyingisi; nil - eski platforma
+	Log      int64  `json:"log,omitempty"`      // yuboruvçi jurnalining davri
+	PeerLog  int64  `json:"peer_log,omitempty"` // yuboruvçi biladigan qabul qiluvçi davri: tasdiqlari şu davr raqamlari
+	Restored bool   `json:"restored,omitempty"` // yuboruvçi tiklangan, töliq xabar kutyapti
+}
+
+func (n *exNode) peer() exPeer {
+	after := n.AckedUpto
+	return exPeer{After: &after, Log: n.Log, PeerLog: n.PeerLog, Restored: n.Restored}
+}
+
+// restored - şu baza eski nusxadan tiklangan: yangi jurnal davri, narigi bazadan töliq xabar kutiladi.
+func (n *exNode) restored(known int64) {
+	// Tasodifiy qism: bitta nusxadan ikki marta tiklansa, soat esa undagi davrdan orqada bölsa ham davrlar har xil bölsin.
+	n.Log = max(time.Now().UnixMicro(), n.Log+1, known+1) + rand.Int64N(1_000_000)
+	n.Restored, n.GotFull, n.SentUpto = true, false, n.AckedUpto
+}
+
+// meet - narigi bazaning holati bizdagisi bilan solişturiladi. part - After dan keyingi özgarişlar xabari (töliq emas). first -
+// ikkala baza ham tiklangan bölsa biz birinçi yuboramiz, aks holda ikkalasi bir-birini kutardi. old - x bizga maʼlum davrdan oldin
+// tuzilgan: undagi heç narsa qabul qilinmaydi.
+func (n *exNode) meet(x exPeer, received int64, part, first bool) (old bool) {
+	if x.After == nil {
+		return false
+	}
+	if x.Log < n.PeerLog {
+		return true
+	}
+	behind := false
+	if x.Log > n.PeerLog { // narigi baza tiklangan: biz olganimiz endi uning After raqamigaça
+		had := n.ReceivedUpto + n.Drift
+		behind = had > 0 && had < *x.After // u yuborib tasdiq olgani bizda yöq: biz ham eskiroq nusxadan
+		n.PeerLog, n.ReceivedUpto, n.Drift, n.FullPending = x.Log, *x.After, had-*x.After, true
+		// Uçraşuv yozuvlari ham ikki tomonga qaytadan: nusxada yöq bölişi mumkin, borini qabul qiluvçi id böyiça taşlaydi.
+		n.MetAcked, n.MetReceived = 0, 0
+	}
+	// Narigi baza bizning keyingiroq davrimizni biladi: ikkinçi marta tiklanganmiz (tiklaş tugamagan bölsa ham yangi davr kerak,
+	// aks holda u sörovimizni eskirgan deb taşlayveradi).
+	lost := behind || x.PeerLog == n.Log && received > n.SentUpto || part && *x.After > n.ReceivedUpto
+	if x.PeerLog > n.Log || lost && !n.Restored {
+		n.restored(x.PeerLog)
+	}
+	if first && n.Restored && x.Restored && x.PeerLog == n.Log { // PeerLog: x bizning tiklanganimizdan keyin tuzilgan, oldingisidan qolgani emas
+		n.Restored, n.FullPending = false, true
+	}
+	return false
+}
+
+// compare - both: ikkala baza ham tiklangan, msg - birinçi yuboruvçining töliq xabari. Nusxalar har xil vaqtniki bölişi mumkin, qaysi
+// biri eskiroqligini raqamlar aytadi: yuboruvçi bizning jurnalimizdan haqiqatan olgani (Received+Drift) va biz uning tasdig'i deb bilgan
+// raqam (AckedUpto). Yozuvlarning özi aytolmaydi: tasdiqlangani jurnaldan öçirilgan (purgeExchangeChanges).
+//
+//   - older - unda After dan keyingi öz tahrirlaridan boşqa bizda yöq narsa yöq: boşqa farqlarda yangisi bizdagisi.
+//   - lost - u bizning tasdiqlangan özgarişlarimizni yöqotgan: qaysilari ekani maʼlum emas, almaştirilgan mazmun yozuvda qoladi.
+//
+// Bitta baza tiklangan bölsa solişturilmaydi: unda qoldirilgan mazmun narigi bazaga qayta ketmaydi (töliq xabar faqat bir tomonlama), `-restore`
+// belgisiz nusxada raqamlar tasodifan mos kelsa bazalar jimgina ajralib qolardi.
+func (n *exNode) compare(msg *exMessage) (both, older, lost bool) {
+	if !msg.Full || msg.ReceivedFull || msg.Log == 0 || msg.After == nil || !n.FullPending {
+		return false, false, false
+	}
+	has := msg.Received + msg.Drift
+	return true, has <= n.AckedUpto && n.ReceivedUpto+n.Drift >= *msg.After, has < n.AckedUpto
+}
+
+// knows - x ni tuzgan baza bizning hozirgi jurnal davrimizni biladi: tasdig'i şu davrniki, töliq xabari tiklangandan keyingi.
+func (n *exNode) knows(x exPeer) bool { return x.After == nil || x.PeerLog == n.Log }
+
+// ackSince - checked tugun holatida tekşirilgan tasdiqni qabul qiladi. Orada boşqa server yangi davrni yozgan bölsa tasdiq eskisiniki:
+// u narigi bazaga töliq yuborişni bekor qilib qöyardi.
+func (n *exNode) ackSince(checked *exNode, received int64, full bool, met int64) {
+	if n.Log != checked.Log || n.PeerLog != checked.PeerLog {
+		return
+	}
+	n.ack(received, full)
+	n.ackMet(met)
+}
+
+// sendsFirst - ikkala baza ham tiklangan va markaz yöq: self birinçi yuboradimi. Kodning yozilişi (B1, b1) ikki bazada har xil
+// bölişi mumkin, javob esa bitta bölsin.
+func sendsFirst(self, peer string) bool { return strings.ToLower(self) < strings.ToLower(peer) }
+
+// meetNode - meet, özgargan holat bazaga yoziladi. Yozişda tugunning bazadagi hozirgi holati solişturiladi: orada boşqa server
+// xabar qabul qilgan bölişi mumkin.
+func (s *Server) meetNode(ctx context.Context, plan string, self exSelf, n *exNode, x exPeer, received int64, part bool) (_ *exNode, old bool, err error) {
+	if err := n.checkPeer(x); err != nil {
+		return nil, false, err
+	}
+	first := self.first(n)
+	now := *n
+	if old = now.meet(x, received, part, first); now == *n {
+		return n, old, nil
+	}
+	was := *n
+	n, err = s.updateNode(ctx, plan, n.Code, func(n *exNode) { old = n.meet(x, received, part, first) })
+	if err != nil {
+		return nil, false, err
+	}
+	n.logMeet(plan, &was)
+	return n, old, nil
+}
+
+// checkPeer - eski platforma davrni bilmaydi: qayta işlatilgan raqamlarni «eski» deb taşlab, tasdiqlangan derdi. Yoki fayl eski.
+func (n *exNode) checkPeer(x exPeer) error {
+	if x.After == nil && (n.Log > 0 || n.PeerLog > 0) {
+		return fmt.Errorf("%w: bazalardan biri zaxiradan tiklangan, %s bazasining xabari esa IRMOQ'ning eski versiyasida tuzilgan - uni yangilang va xabarni qayta oling", errExchangeConfig, n.Code)
+	}
+	return nil
+}
+
+// first - ikkala baza ham tiklangan bölsa n tugunga avval şu baza yuboradi.
+func (self exSelf) first(n *exNode) bool {
+	return self.Center || !n.Center && sendsFirst(self.Code, n.Code)
+}
+
+// logMeet - meet tiklanganini aniqladi: was - undan oldingi holat.
+func (n *exNode) logMeet(plan string, was *exNode) {
+	if n.Restored && !was.Restored {
+		slog.Warn("almaşuv: baza eski nusxadan tiklangan, narigi bazadan töliq xabar kutiladi", "plan", plan, "node", n.Code)
+	}
+	if n.PeerLog > was.PeerLog {
+		slog.Warn("almaşuv: narigi baza eski nusxadan tiklangan, unga töliq xabar yuboriladi", "plan", plan, "node", n.Code)
+	}
+}
+
+// noteRestored - `-restore` qöygan belgi bölsa, hamma tugun uçun yangi davr oçiladi (nusxada hali almaşmagani uçun ham: keyin almaşgan
+// bölişi mumkin). Fayldan va narigi baza boşlagan almaşuvdan sezib bölmaydigan hol ham bor: yangi raqamlar eskisiga aynan teng kelib qolsa.
+func (s *Server) noteRestored(ctx context.Context) error {
+	ss, err := s.settingsStore()
+	if err != nil {
+		return err
+	}
+	if v, _, err := ss.Setting(ctx, storage.SettingRestored); err != nil || v == "" {
+		return err
+	}
+	return s.inTx(ctx, func(tx storage.Tx) error {
+		ts, err := lockNodes(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if v, _, err := ts.Setting(ctx, storage.SettingRestored); err != nil || v == "" {
+			return err // boşqa server ulgurdi
+		}
+		nodes, err := nodesIn(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for plan, list := range nodes {
+			for _, n := range list {
+				n.restored(n.Log)
+				if err := writeSetting(ctx, ts, nodeKey(plan, n.Code), n); err != nil {
+					return err
+				}
+			}
+		}
+		return storage.DropSetting(ctx, tx, storage.SettingRestored)
+	})
+}
+
+// exchangeEmpty - tiklangan bazaning xabari: obyektsiz, faqat holati (töliq xabar sörovi).
+func (s *Server) exchangeEmpty(ctx context.Context, plan *metadata.ExchangePlanDef, n *exNode, msg *exMessage, sync string) (*exMessage, error) {
+	msg.Full, msg.Upto = false, n.AckedUpto
+	if err := s.noteSent(ctx, plan.Name, n.Code, sync, msg); err != nil {
+		return nil, err
+	}
+	return msg, nil
+}
+
+// exRenumbered - tiklangandan keyin yozilgan hujjat: raqami band çiqdi va yangisi berildi.
+type exRenumbered struct {
+	Document string `json:"document"`
+	ID       string `json:"id"`
+	Old      string `json:"old"`
+	New      string `json:"new"`
+}
+
+// returnNumbers - tiklangan bazaga narigi bazadan öz hujjatlari qaytyapti (docs). Nusxadagi hisoblagiç ulardan orqada: kötarilmasa keyingi
+// hujjat band raqam olib, heç qaçon saqlanmasdi. Tiklangandan keyin şu raqam bilan yozib ulgurilgan hujjatga keyingi böş raqam
+// beriladi: qaytayotganini narigi baza şu raqam bilan biladi, ikkalasi bir xil raqamda tursa almaşuv töxtab qolardi. Band raqamning egasi
+// şu xabarda boşqa raqam bilan kelayotgan bölsa (freed), raqamini vaqtinça böşatadi: aks holda natija hujjatlar tartibiga bog'liq bölardi.
+func (s *Server) returnNumbers(ctx context.Context, rd storage.TxReader, tx storage.Tx, docs []exObject) (out []exRenumbered, freed map[string]bool, err error) {
+	up, ok := tx.(storage.NumberRaiser)
+	if !ok {
+		return nil, nil, nil
+	}
+	freed = map[string]bool{}
+	reg := s.reg()
+	type series struct{ doc, key string }
+	last, coming := map[series]int64{}, map[string]string{} // coming: hujjat -> kelayotgan raqami
+	for _, o := range docs {
+		num, _ := o.Fields["number"].(string)
+		coming[o.ID] = num
+		if def := reg.Documents[o.Object].Numbering; def != nil && num != "" {
+			if key, seq, ok := def.Parse(ctx, num); ok {
+				k := series{o.Object, key}
+				last[k] = max(last[k], seq)
+			}
+		}
+	}
+	keys := make([]series, 0, len(last))
+	for k := range last {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { // hisoblagiç qatorlari doim bir xil tartibda qulflanadi
+		return keys[i].doc < keys[j].doc || keys[i].doc == keys[j].doc && keys[i].key < keys[j].key
+	})
+	for _, k := range keys {
+		if err := up.RaiseNumber(ctx, k.doc, k.key, last[k]); err != nil {
+			return nil, nil, err
+		}
+	}
+	for _, o := range docs {
+		num, _ := o.Fields["number"].(string)
+		def := reg.Documents[o.Object].Numbering
+		if def == nil || num == "" {
+			continue
+		}
+		key, _, ok := def.Parse(ctx, num)
+		if !ok {
+			continue
+		}
+		table := postgres.DocumentTable(o.Object)
+		recs, err := rd.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "number", Op: storage.OpEq, Value: num}}})
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, r := range recs {
+			if own, in := coming[r.ID]; in {
+				if own != num {
+					freed[r.ID] = true
+					if err := tx.Update(ctx, table, r.ID, map[string]any{"number": "~" + r.ID}, recordVersion(r)); err != nil {
+						return nil, nil, err
+					}
+				}
+				continue
+			}
+			seq, err := tx.NextNumber(ctx, o.Object, key)
+			if err != nil {
+				return nil, nil, err
+			}
+			at, err := def.PeriodStart(key)
+			if err != nil {
+				return nil, nil, err
+			}
+			fresh, err := def.FormatCtx(ctx, seq, at)
+			if err != nil {
+				return nil, nil, err
+			}
+			if err := tx.Update(ctx, table, r.ID, map[string]any{"number": fresh}, recordVersion(r)); err != nil {
+				return nil, nil, err
+			}
+			out = append(out, exRenumbered{Document: o.Object, ID: r.ID, Old: num, New: fresh})
+		}
+	}
+	return out, freed, nil
+}
+
+// noteRenumbered - almaşgan raqamlar hujjat tarixiga va javobga (almaşuv sahifasi administratorga körsatadi).
+func (s *Server) noteRenumbered(ctx context.Context, user string, list []exRenumbered) {
+	el, ok := s.Store.(storage.EventLog)
+	if !ok {
+		return
+	}
+	for _, x := range list {
+		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: x.Document, ObjectID: x.ID, Action: "renumbered", User: user, Detail: x.Old + " → " + x.New})
+	}
+}

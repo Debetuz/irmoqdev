@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -249,8 +250,8 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			if idem == nil {
-				return nil
+			if lerr := document.LogCreated(r.Context(), tx, doc, id, header); lerr != nil || idem == nil {
+				return lerr
 			}
 			return idem.put(r.Context(), tx, http.StatusCreated, map[string]any{"id": id})
 		})
@@ -271,7 +272,6 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	noteActedRow(r.Context(), header)
 	s.externalManual(r, doc, id, manual, nil, header)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
@@ -399,37 +399,20 @@ func (s *Server) handleDocumentCounts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
-	base.OrderBy, base.OrderKeys = nil, nil
-	base.Where = append(base.Where, conds...)
+	// deleted şarti tuşadi: belgilanganlar ham şu sörovda sanaladi.
+	base.Where = append(slices.DeleteFunc(base.Where, func(c storage.Condition) bool { return c.Column == "deleted" && c.Op == storage.OpEq }), conds...)
 
-	// with - base shartlariga qo'shimcha shartlar bilan nusxa (deleted=false o'rniga ixtiyoriy qiymat).
-	with := func(deleted bool, extra ...storage.Condition) storage.Query {
-		q := base
-		q.Where = make([]storage.Condition, 0, len(base.Where)+len(extra))
-		for _, c := range base.Where {
-			if c.Column == "deleted" && c.Op == storage.OpEq {
-				c.Value = deleted
-			}
-			q.Where = append(q.Where, c)
-		}
-		q.Where = append(q.Where, extra...)
-		return q
+	fc, ok := s.Store.(storage.FlagCounter)
+	if !ok {
+		writeError(w, fmt.Errorf("bu ombor CountFlags ni qöllamaydi: %T", s.Store))
+		return
 	}
-	posted := func(v bool) storage.Condition {
-		return storage.Condition{Column: "posted", Op: storage.OpEq, Value: v}
+	n, err := fc.CountFlags(r.Context(), base, map[string]bool{"deleted": false, "posted": true}, map[string]bool{"deleted": false, "posted": false}, map[string]bool{"deleted": true})
+	if err != nil {
+		writeError(w, fmt.Errorf("document %q: sanashda xato: %w", doc.Name, err))
+		return
 	}
-	for key, q := range map[string]storage.Query{
-		"posted":  with(false, posted(true)),
-		"draft":   with(false, posted(false)),
-		"deleted": with(true),
-	} {
-		n, err := s.Store.Count(r.Context(), q)
-		if err != nil {
-			writeError(w, fmt.Errorf("document %q: sanashda xato: %w", doc.Name, err))
-			return
-		}
-		res[key] = n
-	}
+	res["posted"], res["draft"], res["deleted"] = n[0], n[1], n[2]
 	res["total"] = res["posted"] + res["draft"]
 	writeJSON(w, http.StatusOK, res)
 }
@@ -643,6 +626,12 @@ func (s *Server) documentView(r *http.Request, doc *metadata.DocumentDef, id str
 	}
 	if info := s.draftInfo(principalOf(r), draftBlanks(doc, header.Fields, sections), incompleteInfoMax); info != nil {
 		out["blanks"] = info // yarimta qoralama: nimalar töldirilmagan
+	}
+	// Hujjat sanasi şu foydalanuvçi uçun yopilgan davrda (O195): {date - qaysi kungaça yopiq, role - rolining öz sanasimi}. Forma uni
+	// oçilişda aytadi, rad etiş esa avvalgidek yozuvda. Sozlama öqilmasa hujjat baribir köriladi: xatoni yozuv aytadi.
+	var pe *storage.PeriodLockedError
+	if errors.As(document.PeriodLock(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id, header), &pe) {
+		out["period_lock"] = map[string]any{"date": pe.Lock.Format("2006-01-02"), "role": pe.Role != ""}
 	}
 	return out, nil
 }
@@ -921,7 +910,6 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	document.MarkSequence(r.Context(), s.Store, doc, id)           // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
 	s.publishNotifications(result.Notifications, principalName(r)) // B72: notify(...) - Commit'dan keyin
 	addUserMessages(r.Context(), result.Messages)                  // user_message(...) - Commit'dan keyin
 	if result.Outbox > 0 {

@@ -104,7 +104,10 @@ function Get-IrmoqPlatform([string]$Root, [string]$Irmoq = "", [version]$MinVers
     }
     $cache = Join-Path $Root ".irmoq\platform"
     $cached = Get-ChildItem -Path $cache -Filter irmoq.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cached -and -not $Refresh -and (Get-IrmoqVersion $cached.FullName) -ge $MinVersion) { return $cached.FullName }
+    if ($cached -and -not $Refresh -and (Get-IrmoqVersion $cached.FullName) -ge $MinVersion) {
+        Write-Host "Using the IRMOQ platform downloaded earlier (.irmoq\platform). To get the latest release add -Refresh."
+        return $cached.FullName
+    }
     # Platform built from this repository earlier: reuse while the sources have the same version.
     $srcDir = Join-Path $Root ".irmoq\platform-src"
     $srcExe = Join-Path $srcDir "irmoq.exe"
@@ -165,8 +168,15 @@ function Invoke-IrmoqBuild([string]$Exe, [string]$Schema, [string]$Out, [string]
         & $Exe check -schema $Schema @ov
         if ($LASTEXITCODE -ne 0) { throw "Configuration has errors (see above). Fix the YAML files and run build-app again." }
     }
-    if (Test-Path (Join-Path $Schema "tests")) {
-        & $Exe test -schema $Schema
+    # The layer is a part of the program: its own tests and the base tests run together with it.
+    $layers = @($Overlay -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $testOv = $ov
+    if ($Overlay -and (Get-IrmoqVersion $Exe) -lt [version]"0.58.0") {
+        Write-Warning "This platform is older than 0.58: the tests run without the layer. Update it: build-app.cmd <Name> -Refresh"
+        $testOv = @(); $layers = @()
+    }
+    if (@(@($Schema) + $layers | Where-Object { Test-Path (Join-Path $_ "tests") }).Count) {
+        & $Exe test -schema $Schema @testOv
         if ($LASTEXITCODE -ne 0) { throw "Configuration tests failed (see above)." }
     }
     New-Item -ItemType Directory -Force (Split-Path $Out -Parent) | Out-Null

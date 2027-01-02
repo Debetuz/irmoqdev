@@ -16,12 +16,10 @@ const changesDDL = "CREATE TABLE IF NOT EXISTS " + storage.ChangesTable + " (seq
 
 // ensureChanges — jadval bir marta, tranzaksiyadan tashqarida (ensureVersions sababi bilan).
 func (e *Engine) ensureChanges(ctx context.Context) error {
-	e.chgOnce.Do(func() {
-		if _, err := e.db.ExecContext(ctx, changesDDL); err != nil {
-			e.chgErr = fmt.Errorf("sqlite: %s yaratilmadi: %w", storage.ChangesTable, translateError(err))
-		}
-	})
-	return e.chgErr
+	if err := e.createLazy(ctx, &e.changesTable, changesDDL); err != nil {
+		return fmt.Errorf("sqlite: %s yaratilmadi: %w", storage.ChangesTable, err)
+	}
+	return nil
 }
 
 // logChange — Commit'dan oldin shu tranzaksiyada (SQLite'da yozuvchi bitta - seq tartibi Commit tartibi).

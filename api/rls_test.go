@@ -364,6 +364,9 @@ func TestSQLite_HiddenFields(t *testing.T) {
 	if _, b := rbacCall(t, "GET", base+"/api/v1/catalogs/Items/"+item["id"].(string), admin, nil); b["price"] != "10.00" {
 		t.Errorf("admin price: %v", b["price"])
 	}
+	if code, _ := rbacCall(t, "GET", base+"/api/v1/catalogs/Items/count?price=10.00", clerk, nil); code != http.StatusForbidden {
+		t.Errorf("yaşirin narx böyiça sanaş: %d, kutilgan 403", code)
+	}
 	req, _ := http.NewRequest("GET", base+"/api/v1/catalogs/Items", nil)
 	req.Header.Set("Authorization", "Bearer "+clerk)
 	resp, _ := http.DefaultClient.Do(req)

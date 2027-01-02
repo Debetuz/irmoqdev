@@ -113,6 +113,11 @@ type exNode struct {
 	SendErrorUpto int64     `json:"send_error_upto,omitempty"`
 	Center        bool      `json:"center,omitempty"` // eng yangi xabarida özini markaz degan
 	CenterAt      time.Time `json:"center_at"`        // öşa xabar tuzilgan payt (tugunning soati)
+	// Tiklangan baza (exchange_restored.go).
+	Log      int64 `json:"log,omitempty"`      // jurnalimizning şu tugun biladigan davri
+	PeerLog  int64 `json:"peer_log,omitempty"` // tugun jurnalining davri, ReceivedUpto şu davrniki
+	Restored bool  `json:"restored,omitempty"` // şu baza eski nusxadan tiklangan: tugundan töliq xabar kutiladi
+	Drift    int64 `json:"drift,omitempty"`    // davr almaşganda: haqiqatan olganimiz ReceivedUpto dan qança farq qiladi (compare)
 	// Uçraşgan tahrirlar yozuvlari obyektlardan alohida tasdiqlanadi (exMet.Seq).
 	MetSeq      int64 `json:"met_seq,omitempty"`      // bizda tugunga atalgan oxirgi yozuv
 	MetAcked    int64 `json:"met_acked,omitempty"`    // tugun şu raqamgaça oldi
@@ -172,6 +177,7 @@ type exMessage struct {
 	Schema   string `json:"schema"`
 	Upto     int64  `json:"upto"`
 	Received int64  `json:"received"`
+	Drift    int64  `json:"drift,omitempty"` // exNode.Drift: yuboruvçi haqiqatan Received+Drift gaça olgan
 	// ReceivedFull — yuboruvchi qabul qiluvchidan to'liq xabarni allaqachon olgan.
 	ReceivedFull bool       `json:"received_full,omitempty"`
 	Full         bool       `json:"full,omitempty"`
@@ -182,6 +188,7 @@ type exMessage struct {
 	Met          []exMet    `json:"met,omitempty"`    // yuboruvçi sezgan uçraşgan tahrirlar
 	MetUpto      int64      `json:"met_upto,omitempty"`
 	MetReceived  int64      `json:"met_received,omitempty"`
+	exPeer
 }
 
 type exResult struct {
@@ -192,10 +199,12 @@ type exResult struct {
 	Met        int              `json:"met"` // uçraşgan tahrirlar röyxatiga tuşgani
 	PostErrors []map[string]any `json:"post_errors"`
 	Errors     []map[string]any `json:"errors"`
+	Renumbered []exRenumbered   `json:"renumbered,omitempty"` // tiklangan bazada raqami band çiqqan hujjatlar
 	// Received / ReceivedFull — qabul qiluvchi yuboruvchidan shu raqamgacha oldi (yuboruvchi uchun tasdiq).
 	Received     int64 `json:"received"`
 	ReceivedFull bool  `json:"received_full"`
 	MetReceived  int64 `json:"met_received"`
+	exPeer
 }
 
 // ack — tugun bizdan `received`gacha olganini tasdiqladi (yuborilganidan katta raqam e'tiborsiz).
@@ -551,7 +560,7 @@ func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
 		for _, n := range nodes[name] {
 			pending, _ := s.exchangePending(ctx, p, n)
 			m := map[string]any{"code": n.Code, "title": n.Title, "url": n.URL, "user": n.User, "has_password": n.Password != "",
-				"acked_upto": n.AckedUpto, "received_upto": n.ReceivedUpto, "sent_upto": n.SentUpto, "full_pending": n.FullPending,
+				"acked_upto": n.AckedUpto, "received_upto": n.ReceivedUpto, "sent_upto": n.SentUpto, "full_pending": n.FullPending, "restored": n.Restored,
 				"pending": pending, "last_error": n.LastError, "send_error": n.SendError, "receive_error": n.ReceiveError, "center": n.Center}
 			for k, t := range map[string]*time.Time{"last_export": n.LastExport, "last_import": n.LastImport, "last_sync": n.LastSync} {
 				if t != nil {
@@ -829,6 +838,9 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	if err := s.checkExchangeTopology(ctx, plan.Name, self); err != nil {
 		return nil, err
 	}
+	if err := s.noteRestored(ctx); err != nil {
+		return nil, err
+	}
 	n, err := s.exchangeNode(ctx, plan.Name, code)
 	if err != nil {
 		return nil, err
@@ -843,12 +855,15 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	queued := &queueReader{s: s}
 	full = full || n.FullPending
 	msg := &exMessage{Format: exchangeFormat, Plan: plan.Name, From: self.Code, To: n.Code, Schema: s.reg().Version,
-		Received: n.ReceivedUpto, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}, Center: self.Center, MetReceived: n.MetReceived}
+		Received: n.ReceivedUpto, Drift: n.Drift, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}, Center: self.Center, MetReceived: n.MetReceived, exPeer: n.peer()}
 	if self.Center || n.Center {
 		msg.Format = exchangeFormat2
 	}
 	if msg.Met, msg.MetUpto, err = s.outgoingMets(ctx, plan, n); err != nil {
 		return nil, err
+	}
+	if n.Restored {
+		return s.exchangeEmpty(ctx, plan, n, msg, sync)
 	}
 	reg := s.reg()
 	last := map[string]int64{} // obyekt (id) -> Seq
@@ -971,9 +986,17 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	if err := s.exchangeLinks(ctx, plan, msg.Objects); err != nil {
 		return nil, err
 	}
+	if err := s.noteSent(ctx, plan.Name, code, sync, msg); err != nil {
+		return nil, err
+	}
+	return msg, nil
+}
+
+// noteSent - tuzilgan xabar tugun holatiga yoziladi. sync - exchangeBuild dagidek.
+func (s *Server) noteSent(ctx context.Context, plan, code, sync string, msg *exMessage) error {
 	now := time.Now().UTC()
 	blocked := false
-	_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
+	_, err := s.updateNode(ctx, plan, code, func(n *exNode) {
 		if sync != "" {
 			if blocked = n.inFlight() != nil; blocked { // xabar tuzilayotganda boşqa server öziniki bilan ulgurdi
 				return
@@ -983,17 +1006,14 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			n.Sending.Before = max(n.Sending.Before, msg.Upto)
 		}
 		n.SentUpto, n.LastExport = max(n.SentUpto, msg.Upto), &now // töliqdan keyingi birinçi sahifa kiçikroq bölişi mumkin
-		if full {
+		if msg.Full {
 			n.FullUpto = msg.Upto
 		}
 	})
 	if blocked && err == nil {
 		err = errExchangeSending
 	}
-	if err != nil {
-		return nil, err
-	}
-	return msg, nil
+	return err
 }
 
 // exchangeLinks - hujjatlarga asosini yozadi. Rejaga kirmagan ota qabul qiluvçida heç qaçon bölmaydi, u yuborilmaydi.
@@ -1217,6 +1237,9 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	if err != nil {
 		return nil, err
 	}
+	if err := s.noteRestored(ctx); err != nil {
+		return nil, err
+	}
 	n, err := s.exchangeNode(ctx, plan.Name, code)
 	if err != nil {
 		return nil, err
@@ -1254,13 +1277,22 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 
 	saved := context.WithoutCancel(ctx) // xabar qöllangan bölsa holati ham yozilsin
 	for try := 1; ; try++ {
-		if msg.Received > n.SentUpto { // biz bunça yubormaganmiz (baza eski nusxadan tiklangan): tasdiqqa işonilmaydi
+		var old bool
+		if n, old, err = s.meetNode(saved, plan.Name, self, n, msg.exPeer, msg.Received, !msg.Full); err != nil {
+			return nil, err
+		}
+		if old || !n.knows(msg.exPeer) || msg.Received > n.SentUpto { // jurnalimizning boşqa davri yoki biz bunça yubormaganmiz: tasdiqqa işonilmaydi
 			msg.Received, msg.ReceivedFull = n.AckedUpto, !n.FullPending
+		}
+		if old || !n.knows(msg.exPeer) { // uçraşuv yozuvlari ham: olindi desak, nusxada yöqlari qayta kelmasdi
+			msg.Met, msg.MetUpto, msg.MetReceived = nil, 0, n.MetAcked
 		}
 		// Yuboruvçi keyinroq bizdan köprog'ini olganini tasdiqlagan - demak bu xabar öşandan oldin tuzilgan (faylda qolib ketgan).
 		// Undagi özgarişlar tasdiqlanmagan, yuboruvçi ularni hozirgi mazmuni bilan qayta yuboradi.
 		late := !n.FullPending && msg.Received < n.AckedUpto
-		if late || msg.Upto < n.ReceivedUpto || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full) {
+		// Bizning oldingi davrimizni aytgan xabar tiklaşdan oldin tuzilgan yoki narigi baza hali bilmaydi: qabul qilinmaydi, u buni
+		// bizning xabarimizdan biladi va qayta yuboradi.
+		if old || !n.knows(msg.exPeer) || n.Restored && !msg.Full || late || msg.Upto < n.ReceivedUpto || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full) {
 			res.Skipped = true
 			break
 		}
@@ -1283,15 +1315,15 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 		})
 		return nil, err
 	}
+	checked := n
 	err = s.inTx(saved, func(tx storage.Tx) (err error) {
 		n, err = changeNode(saved, tx, plan.Name, code, func(n *exNode) error {
-			n.ack(msg.Received, msg.ReceivedFull) // tasdiq: tugun bizdan şu raqamgaça olgan
+			n.ackSince(checked, msg.Received, msg.ReceivedFull, msg.MetReceived) // tasdiq: tugun bizdan şu raqamgaça olgan
 			n.noteErrors(n.SendError, nil)
-			n.ackMet(msg.MetReceived)
 			now := time.Now().UTC()
 			n.LastImport = &now
 			n.hear(msg)
-			if !res.Skipped {
+			if !res.Skipped || n.Log != checked.Log || n.PeerLog != checked.PeerLog { // davr almaşgan: yozuvlar yangi davrda qayta keladi
 				return nil
 			}
 			res.Met, err = saveMets(saved, tx, plan.Name, n, nil, msg) // obyektlari eski xabarda ham yozuvlar yangi bölişi mumkin
@@ -1302,11 +1334,12 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	if err != nil {
 		return nil, err
 	}
+	s.noteRenumbered(saved, user, res.Renumbered)
 	if res.Met > 0 || len(msg.Met) > 0 {
 		s.trimMets(saved, plan.Name)
 	}
 	s.dropDelivered(saved, plan.Name, n)
-	res.Received, res.ReceivedFull, res.MetReceived = n.ReceivedUpto, n.GotFull, n.MetReceived
+	res.Received, res.ReceivedFull, res.MetReceived, res.exPeer = n.ReceivedUpto, n.GotFull, n.MetReceived, n.peer()
 	s.purgeExchangeChanges(ctx)
 	return res, nil
 }
@@ -1436,7 +1469,7 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 				out = append(out, r)
 			}
 		}
-		if !progress { // halqa - qolganlari o'z tartibida (FK xatosi aniq xabar beradi)
+		if !progress { // halqa - qolganlari öz tartibida, ixtiyoriy havolasi keyin yoziladi (lateRefs)
 			for _, r := range rows {
 				if !placed[r.ID] {
 					placed[r.ID] = true
@@ -1597,7 +1630,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	compensate := func(cause error) error {
 		var failed []string
 		for _, x := range finish(nothing, always) {
-			failed = append(failed, fmt.Sprintf("Document.%s %s: %s", x.doc.Name, x.u.ID, hookMessage(x.err)))
+			failed = append(failed, fmt.Sprintf("Document.%s %s: %s", x.doc.Name, x.u.ID, hookMessage(ctx, x.err)))
 		}
 		if len(failed) > 0 {
 			return fmt.Errorf("%w; xabar qabul qilinmadi, quyidagi hujjatlar qayta ötmadi va qayta ötkaziş navbatiga tuşdi: %s", cause, strings.Join(failed, "; "))
@@ -1700,6 +1733,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 			return tx.BulkInsert(ctx, table, []storage.Record{{Table: table, ID: id, Fields: fields}})
 		}
+		late := newLateRefs(catalogs, local)
 		for _, o := range catalogs {
 			table := postgres.CatalogTable(o.Object)
 			recs, err := rd.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
@@ -1707,7 +1741,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				err = errExchangeMoved
 			}
 			if err == nil {
-				err = put(table, o.ID, exchangeFields(o.Fields, "id", "version", "updated_at"), len(recs) > 0, compared[o.ID])
+				fields := exchangeFields(o.Fields, "id", "version", "updated_at")
+				late.hold(reg.Catalogs[o.Object], table, o.ID, fields, compared[o.ID]+1) // yangi yozuvda 1
+				err = put(table, o.ID, fields, len(recs) > 0, compared[o.ID])
 				if errors.Is(err, storage.ErrStaleState) {
 					err = errExchangeMoved
 				}
@@ -1716,6 +1752,15 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				return fmt.Errorf("Catalog.%s %s: %w", o.Object, o.ID, err)
 			}
 			res.Applied++
+		}
+		if err := late.write(ctx, tx); err != nil {
+			return err
+		}
+		var freed map[string]bool
+		if node.Restored {
+			if res.Renumbered, freed, err = s.returnNumbers(ctx, rd, tx, docs); err != nil {
+				return fmt.Errorf("hujjat raqamlari: %w", err)
+			}
 		}
 		cut, err := s.breakGroupCycles(ctx, tx, reg, plan, self, node, msg, changed)
 		if err != nil {
@@ -1727,6 +1772,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			fields := exchangeFields(o.Fields, "id", "version", "updated_at")
 			fields["posted"] = false
 			version, ok := versions[o.ID] // yöq - yangi hujjat
+			if freed[o.ID] {
+				version++
+			}
 			if err := put(postgres.DocumentTable(doc.Name), o.ID, fields, ok, version); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", doc.Name, o.ID, err)
 			}
@@ -1745,6 +1793,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 		}
 		for _, x := range accepted {
+			if freed[x.u.ID] {
+				x.u.Version++
+			}
 			if err := x.u.save(ctx, tx); err != nil {
 				return err
 			}
@@ -1752,10 +1803,10 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		// Qabul raqami maʼlumot bilan birga yoziladi. Xabar solişturilgandan keyin boşqa server şu tugundan boşqasini qabul qilgan
 		// bölsa bunisi rad etiladi: eski xabar yangi mazmunni almaştirardi yoki yangisi «özgarişsiz» deb ötkazib yuborilardi.
 		_, err = changeNode(ctx, tx, plan.Name, node.Code, func(n *exNode) error {
-			if n.ReceivedUpto != node.ReceivedUpto {
+			if n.ReceivedUpto != node.ReceivedUpto || n.PeerLog != node.PeerLog || n.Log != node.Log {
 				return fmt.Errorf("%s tugunidan şu payt boşqa xabar qabul qilindi: %w", n.Code, storage.ErrStaleState)
 			}
-			n.ReceivedUpto, n.GotFull = msg.Upto, n.GotFull || msg.Full
+			n.ReceivedUpto, n.Drift, n.GotFull, n.Restored = msg.Upto, 0, n.GotFull || msg.Full, n.Restored && !msg.Full
 			res.Met, err = saveMets(ctx, tx, plan.Name, n, mets, msg)
 			return err
 		})
@@ -1800,7 +1851,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		numbers[o.ID] = o.Fields["number"]
 	}
 	for _, x := range left {
-		res.PostErrors = append(res.PostErrors, map[string]any{"document": x.doc.Name, "id": x.u.ID, "number": numbers[x.u.ID], "error": hookMessage(x.err)})
+		res.PostErrors = append(res.PostErrors, map[string]any{"document": x.doc.Name, "id": x.u.ID, "number": numbers[x.u.ID], "error": hookMessage(ctx, x.err)})
 	}
 	for _, kind := range []string{"catalog", "document"} {
 		objs := map[string]bool{}
@@ -2015,9 +2066,19 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		token = lr.Token
 	}
 	out = map[string]any{}
+	sent, received := []any{}, []any{}
+	// fail - oliş yiqildi: yuboriş ogohlantirişi bölsa, u yöqolmaydi.
+	fail := func(err error) (map[string]any, error, error, error) {
+		if send == nil {
+			return nil, nil, err, err
+		}
+		out["received"] = received
+		return out, send, err, nil
+	}
+	tries, round := 0, 0
+again:
+	send = nil
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
-	sent := []any{}
-	tries := 0
 	for i := 0; i < exchangeSendLimit; i++ {
 		msg, err := build()
 		if errors.Is(err, errExchangeBusy) {
@@ -2037,45 +2098,21 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		}
 		sent = append(sent, res)
 		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
-		// Xabar narigi baza allaqaçon olgan raqamlar içida, biz esa bu raqamlarni hali heç kimga yubormagan edik: bu baza eski
-		// nusxadan tiklangan va raqamlar qayta işlatilgan. Tasdiqlansa özgarişlar jurnaldan öçib, heç qaçon yetib bormasdi.
-		reused := res.Skipped && !msg.Full && len(msg.Objects) > 0 && res.Received >= msg.Upto
-		lost := false
-		node, err := s.updateNode(ctx, plan.Name, code, func(n *exNode) {
-			n.ackMet(res.MetReceived)
-			if lost = n.Sending == nil || n.Sending.Sync != sync; lost {
-				return
-			}
-			before := n.Sending.Before
-			n.Sending = nil
-			if reused = reused && msg.Upto > before; reused {
-				n.SentUpto = before // oliş ham (msg.Received) ularni tasdiqlab qöymasin
-				return
-			}
-			if !res.Skipped {
-				n.SentUpto = max(n.SentUpto, msg.Upto) // yetib borgani aniq
-			}
-			n.ack(res.Received, res.ReceivedFull)
-		})
-		if lost && err == nil { // javob muddatidan keyin keldi va boşqa server öz xabarini yubordi: natijani uniki hal qiladi
-			err = fmt.Errorf("%s: şu tugun bilan boşqa server sinxronladi: %w", n.Code, storage.ErrStaleState)
-		}
-		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		if n, err = s.exchangeAnswer(ctx, plan.Name, self, code, sync, msg, &res); err != nil {
 			return failed(err)
 		}
-		// Xabar yölda ekan narigi baza bizga öz xabarini yetkazdi va bizniki eskirdi: yangisi tuziladi.
-		late := res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull)
+		// Narigi baza tiklangan ekan (endi töliq xabar) yoki xabar yölda ekan bizga öz xabarini yetkazdi va bizniki eskirdi: yangisi tuziladi.
+		late := n.FullPending && !msg.Full && !n.Restored || res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull)
 		if late && tries < exchangeLateRetries && i+1 < exchangeSendLimit {
 			tries++
 			continue
 		}
-		// Narigi baza biz yuborganimizdan köprog'ini olgan: bu baza eski nusxadan tiklangan, yangi raqamlar u yerda "eski".
-		ahead := res.Skipped && node != nil && res.Received > node.SentUpto
-		reused = reused && node != nil
-		if late || ahead || reused {
-			queued := len(msg.Objects) > 0
-			if !queued && msg.More { // sahifa töla bölişi yuboradigan narsa borligini bildirmaydi
-				if queued, err = s.exchangeQueuedAfter(ctx, plan, n.Code, msg.Upto); err != nil {
+		// Özgarişlar yetib bormadi: urinişlar tugadi yoki şu baza eski nusxadan tiklangan (avval narigi bazadan töliq xabar oladi). Narigi
+		// baza davrni bilmaydigan eski platformada bölsa, buni faqat u olgan raqam biz yuborganimizdan kattaligi bildiradi.
+		if late || n.Restored || res.Skipped && res.Received > n.SentUpto {
+			queued := len(msg.Objects) > 0 || n.FullPending
+			if !queued && (msg.More || n.Restored) { // sahifa töla bölişi yuboradigan narsa borligini bildirmaydi
+				if queued, err = s.exchangeQueuedAfter(ctx, plan, code, msg.Upto); err != nil {
 					return failed(err)
 				}
 			}
@@ -2090,15 +2127,6 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	}
 	out["sent"] = sent
 	// 2) Olish.
-	received := []any{}
-	// fail - oliş yiqildi: yuboriş ogohlantirişi bölsa, u yöqolmaydi.
-	fail := func(err error) (map[string]any, error, error, error) {
-		if send == nil {
-			return nil, nil, err, err
-		}
-		out["received"] = received
-		return out, send, err, nil
-	}
 	for i := 0; i < exchangeSendLimit; i++ {
 		var msg exMessage
 		err := call(http.MethodGet, base+"/export", token, nil, &msg)
@@ -2118,9 +2146,57 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 			break
 		}
 	}
+	// Şu baza tiklangan ekan: yana bir aylanişda narigi baza buni biladi va töliq xabar beradi, keyingisida öz özgarişlarimiz ketadi.
+	wait := n.Restored
+	if n, err = s.exchangeNode(ctx, plan.Name, code); err != nil {
+		return fail(err)
+	}
+	if (n.Restored || wait) && !errors.Is(send, errExchangeBusy) && receive == nil && round < 2 {
+		round++
+		goto again
+	}
 	out["received"] = received
 	s.purgeExchangeChanges(ctx)
 	return out, send, receive, nil
+}
+
+// exchangeAnswer - narigi bazaning şu sinxronlaş (sync) xabariga javobi: tasdiqlar va davrlar tugunga yoziladi. Hammasi bitta
+// tranzaksiyada: orada boşqa server xabar tuzsa SentUpto kötarilar, narigi bazaning raqami kattaligi bilinmay qolardi.
+func (s *Server) exchangeAnswer(ctx context.Context, plan string, self exSelf, code, sync string, msg *exMessage, res *exResult) (n *exNode, err error) {
+	var was exNode
+	err = s.inTx(ctx, func(tx storage.Tx) (err error) {
+		n, err = changeNode(ctx, tx, plan, code, func(n *exNode) error {
+			was = *n
+			if n.Sending == nil || n.Sending.Sync != sync { // javob muddatidan keyin keldi va boşqa server öz xabarini yubordi: natijani uniki hal qiladi
+				return fmt.Errorf("%s: şu tugun bilan boşqa server sinxronladi: %w", n.Code, storage.ErrStaleState)
+			}
+			if err := n.checkPeer(res.exPeer); err != nil {
+				return err
+			}
+			before := n.Sending.Before
+			n.Sending = nil
+			switch {
+			case n.Log != msg.Log || n.PeerLog != msg.PeerLog: // xabar yölda ekan davr almaşdi: uning raqamlari endi heç narsani bildirmaydi
+			case !res.Skipped:
+				n.SentUpto = max(n.SentUpto, msg.Upto) // yetib borgani aniq
+			case !msg.Full && len(msg.Objects) > 0 && res.Received >= msg.Upto && msg.Upto > before:
+				// Narigi baza bu raqamlarni allaqaçon olgan, biz esa ularni hali heç kimga yubormagan edik: şu baza eski nusxadan tiklangan
+				// va raqamlar qayta işlatilgan. Tasdiqlansa özgarişlar jurnaldan öçib, heç qaçon yetib bormasdi. Davrni meet almaştiradi.
+				n.SentUpto = before
+			}
+			if old := n.meet(res.exPeer, res.Received, false, self.first(n)); !old && n.knows(res.exPeer) {
+				n.ack(res.Received, res.ReceivedFull)
+				n.ackMet(res.MetReceived)
+			}
+			return nil
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	n.logMeet(plan, &was)
+	return n, nil
 }
 
 // exchangeQueuedAfter - jurnalning seq'dan keyingi qismida tugunga yuboriladigan obyekt bormi. Tugunning öziniki qaytarilmaydi,

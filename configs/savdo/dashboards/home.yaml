@@ -3,6 +3,14 @@ name: Home
 synonyms: {ru: "Главная — торговля", uz-Cyrl: "Бош саҳифа — савдо", uz-Latn: "Boş sahifa — savdo", en: "Home — trade"}
 refresh: 300 # 5 daqiqada bir yangilanadi (2026-12-01)
 widgets:
+  # Birinçi qadamlar (O175): boş bazada nima qiliş kerakligi; hammasi bajarilgaç yöqoladi. Faqat administratorga.
+  - view: setup
+    actions:
+      - {open: Document.TaxRegimeSetup, synonyms: {ru: "Укажите налоговый режим: без него поступление и продажа не проводятся", uz-Cyrl: "Солиқ режимини белгиланг: усиз кирим ва сотув ўтказилмайди", uz-Latn: "Soliq rejimini belgilang: usiz kirim va sotuv ötkazilmaydi", en: "Set the tax regime: purchases and sales cannot be posted without it"}}
+      - {open: Catalog.Warehouses, synonyms: {ru: "Создайте склад", uz-Cyrl: "Омбор яратинг", uz-Latn: "Ombor yarating", en: "Create a warehouse"}}
+      - {open: Catalog.Items, synonyms: {ru: "Введите товары или загрузите их из Excel", uz-Cyrl: "Товарларни киритинг ёки Excelдан юкланг", uz-Latn: "Tovarlarni kiriting yoki Exceldan yuklang", en: "Enter items or import them from Excel"}}
+      - {open: Document.Purchase, synonyms: {ru: "Введите начальные остатки документом поступления", uz-Cyrl: "Бошланғич қолдиқни кирим ҳужжати билан киритинг", uz-Latn: "Boşlanğiç qoldiqni kirim hujjati bilan kiriting", en: "Enter opening stock with a purchase document"}}
+      - {open: Users, synonyms: {ru: "Создайте пользователя с паролем: сейчас программу может открыть любой", uz-Cyrl: "Паролли фойдаланувчи яратинг: ҳозир дастурни ҳар ким оча олади", uz-Latn: "Parolli foydalanuvçi yarating: hozir dasturni har kim oça oladi", en: "Create a user with a password: right now anyone can open the program"}}
   # Tez amallar (2026-12-01, view: actions): ruxsat etilmagan obyekt tugmasi ko'rinmaydi.
   - view: actions
     actions:

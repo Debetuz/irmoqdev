@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/auth"
+	"github.com/Debetuz/irmoqdev/internal/secfile"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -70,6 +71,9 @@ func (s *Server) authFile() string {
 	return ""
 }
 
+// AuthFile - işlayotgan foydalanuvçilar fayli ("" - autentifikatsiya yöq): zaxira uni baza bilan birga oladi.
+func (s *Server) AuthFile() string { return s.authFile() }
+
 // loadAuthConfig auth faylini o'qiydi. Agar yo'q bo'lsa nil qaytaradi.
 func loadAuthConfig(path string) (*AuthConfig, error) {
 	if path == "" {
@@ -102,12 +106,8 @@ func saveAuthConfig(path string, cfg *AuthConfig) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
 	defer authSaves.Add(1)
-	return os.Rename(tmp, path)
+	return secfile.WriteFile(path, data)
 }
 
 // decodeCredentials — login/setup tanasini o'qiydi: hajm va uzunlik chegaralari bilan.
@@ -136,7 +136,7 @@ func decodeLogin(w http.ResponseWriter, r *http.Request) (username, password, co
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	if wait, blocked := s.login.blocked(ip, s.loginNow()); blocked {
 		rateLimited(w, wait)
 		return
@@ -160,8 +160,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slot, wait := s.login.begin(r.Context(), ip, username, s.loginNow) // tana öqilgandan keyin: sekin mijoz joyni band qilmaydi
-	if slot == nil {
+	slot, wait, ok := s.beginLogin(r.Context(), ip, username) // tana öqilgandan keyin: sekin mijoz joyni band qilmaydi
+	if !ok {
 		rateLimited(w, wait)
 		return
 	}
@@ -388,7 +388,7 @@ func (s *Server) withPrincipal(ctx context.Context, p *principal, audit string) 
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		canonicalID(r)
-		w, r = withUserMessages(w, r) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
+		w, r = withUserMessages(w, s.withLang(r)) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
 		cfg, err := loadAuthConfig(s.authFile())
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

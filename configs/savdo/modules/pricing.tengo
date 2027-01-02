@@ -153,7 +153,7 @@ reprice := func(query, constants, decimal, rows, header, extra) {
 		out = append(out, line)
 	}
 	note := ""
-	if missing > 0 { note = "Tanlangan narx turida narxi yöq tovarlar: " + string(missing) + " ta, ularning narxi özgarmadi" }
+	if missing > 0 { note = import("msg").prices_kept(missing) }
 	return {type: header.price_type, rows: out, note: note}
 }
 

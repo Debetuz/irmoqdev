@@ -78,14 +78,14 @@ func TestLauncherI18n_Endpoint(t *testing.T) {
 	h := (&Server{}).Routes()
 	for _, tag := range launcherLangs {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ui/i18n/"+tag+".json", nil))
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/ui/i18n/"+tag+".json", nil))
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
 			t.Errorf("%s: status=%d ct=%q", tag, rec.Code, rec.Header().Get("Content-Type"))
 		}
 	}
 	for _, bad := range []string{"xx.json", "..%2Fapp.js", "ru.txt", "ru"} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ui/i18n/"+bad, nil))
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/ui/i18n/"+bad, nil))
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%q: status=%d (404 kutilgan)", bad, rec.Code)
 		}

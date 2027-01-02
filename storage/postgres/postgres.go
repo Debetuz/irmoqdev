@@ -32,16 +32,13 @@ type Engine struct {
 	// conf — ConfigureTotals sozlamalari (jamlanma, audit, tarix): bitta atomik körsatkiç (tekşiruv M11, 2026-12-20) -
 	// Konfigurator "▶" ularni işlayotgan server ustida almaştiradi; tranzaksiya oçilganda surat olinadi.
 	conf atomic.Pointer[totalsConfig]
-	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
-	attachOnce sync.Once
-	attachErr  error
-	// idemOnce — irmoq_idempotency jadvali bir marta yaratiladi (idempotency.go, B59).
-	idemOnce sync.Once
-	idemErr  error
 	// docLinksMu, docLinksOK — irmoq_doc_links jadvali bir marta yaratiladi (doclinks.go).
 	docLinksMu sync.Mutex
 	docLinksOK bool
 	// outboxMu/outboxOK — irmoq_outbox jadvali (outbox.go, 2026-12-07).
+	// callsMu/callsOK - telefon roboti jadvallari (calls.go, O148).
+	callsMu  sync.Mutex
+	callsOK  bool
 	outboxMu sync.Mutex
 	outboxOK bool
 	// unpostLogMu/unpostLogOK — sys_unpost_log jadvali (unpostlog.go).
@@ -50,13 +47,8 @@ type Engine struct {
 	// settingsMu/settingsOK — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsMu sync.Mutex
 	settingsOK atomic.Bool
-	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
-	eventsOnce sync.Once
-	eventsErr  error
-	histOnce   sync.Once
-	histErr    error
-	chgOnce    sync.Once
-	chgErr     error
+	// Birinçi murojaatda yaratiladigan xizmat jadvallari.
+	attachTable, idemTable, eventsTable, versionsTable, changesTable storage.LazyTable
 }
 
 // Open — dsn bo'yicha ulanadi va tayyor Engine qaytaradi (Ping bilan
@@ -529,6 +521,34 @@ func (e *Engine) countOn(ctx context.Context, conn execQuerier, q storage.Query)
 		return 0, err
 	}
 	return n, nil
+}
+
+// CountFlags - storage.FlagCounter.
+func (e *Engine) CountFlags(ctx context.Context, q storage.Query, sets ...map[string]bool) ([]int64, error) {
+	whereClause, args, err := buildWhere(q.Where)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: CountFlags: %w", err)
+	}
+	list, err := storage.CountFlagsSQL("TRUE", "FALSE", sets)
+	if err != nil {
+		return nil, err
+	}
+	query := "SELECT " + list + " FROM " + q.Table
+	if whereClause != "" {
+		query += " WHERE " + whereClause
+	}
+	out := make([]int64, len(sets))
+	dest := make([]any, len(sets))
+	for i := range out {
+		dest[i] = &out[i]
+	}
+	if err := e.db.QueryRowContext(ctx, query, args...).Scan(dest...); err != nil {
+		if err = translateError(err); nothingMatches(q.Where, err) {
+			return make([]int64, len(sets)), nil
+		}
+		return nil, err
+	}
+	return out, nil
 }
 
 // noSuchDim - o'lchov filtri (tenglik) qiymati UUID emas: bunday kalit bo'lishi mumkin emas, natija bo'sh (SQLite kabi).
@@ -1439,6 +1459,16 @@ RETURNING last_no`
 		return 0, fmt.Errorf("postgres: NextNumber (%s/%s): %w", docType, periodKey, translateError(err))
 	}
 	return n, nil
+}
+
+// RaiseNumber - storage.NumberRaiser.
+func (t *pgTx) RaiseNumber(ctx context.Context, docType, periodKey string, last int64) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO `+docNumberTable+` (doc_type, period_key, last_no) VALUES ($1, $2, $3)
+ON CONFLICT (doc_type, period_key) DO UPDATE SET last_no = GREATEST(`+docNumberTable+`.last_no, excluded.last_no)`, docType, periodKey, last)
+	if err != nil {
+		return fmt.Errorf("postgres: RaiseNumber (%s/%s): %w", docType, periodKey, translateError(err))
+	}
+	return nil
 }
 
 func (t *pgTx) Commit(ctx context.Context) error {

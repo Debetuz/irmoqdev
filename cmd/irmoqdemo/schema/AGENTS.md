@@ -73,6 +73,10 @@ yozing (5-qoidaga qarang).
    `error(...)`/`panic(...)` bilan EMAS. `reject(...)` butun hujjatni
    o'tkazishni (Post) bekor qiladi va foydalanuvchiga aynan shu xabarni
    ko'rsatadi; boshqa har qanday xato texnik nosozlik sifatida ko'riladi.
+   Dastur bir neça tilda işlasa, matn örniga til -> matn jadvali (IRMOQ 0.71): har kim xabarni öz tilida köradi -
+   `reject({ru: "Недостаточно товара", "uz-Cyrl": "Товар етарли эмас", "uz-Latn": "Tovar yetarli emas", en: "Not enough stock"})`.
+   `user_message(...)` va `ask(...)` ham şunday. Köp işlatiladigan xabarlarni bitta modulga yig'ing:
+   `reject(import("msg").no_stock(nom, kerak))`. Tarjima qilinmaganini `irmoq check` aytadi.
    **Qoldiqni tekshirish** (1C'dagidek): `balances.<RegistrNomi>.get({...})`
    — registrning barcha o'lchovlari bilan, har bir resurs uchun joriy
    qoldiqni `decimal` qilib qaytaradi. `operative` — hujjat sanasi bugun
@@ -265,6 +269,15 @@ yozing (5-qoidaga qarang).
      - {fields: [title]}                   # oddiy indeks: qidiruv tezlashadi (har indeks yozishni sekinlashtiradi)
    ```
 
+   Hujjatda yana ikkitasi bor (0.71): tizim maydoni `date` va jadval qismi maydoni. Kattalaşadigan hujjatda röyxat köp ajratiladigan
+   maydonni sana bilan birga yozing - ajratilgan röyxat ham yangisidan boşlab darhol çiqadi:
+
+   ```yaml
+   indexes:
+     - {fields: [customer, date]}          # xaridor böyiça röyxat, yangisi tepada
+     - {fields: [rows.item]}               # skript "şu tovar qaysi hujjatlarda" deb sörasa (bitta indeksda bitta jadval, unique yöq)
+   ```
+
    Havola (`ref`) maydoni bo'yicha tartib yo'q. Noyoblikni skriptda tekshirish himoya
    emas (ikki foydalanuvchi bir vaqtda yozishi mumkin) - faqat `unique: true`. Bazada
    allaqachon takror bo'lsa dastur ochiladi, lekin noyoblik yoqilmaydi va
@@ -425,6 +438,8 @@ yozing (5-qoidaga qarang).
    Savdo.exe service start
    ```
 
+   Dastur va bazani alohida papkaga qöying (masalan `C:\Savdo`): xizmat öz hisobida işlaydi va faqat şu papkaga yozadi.
+   Zaxira boşqa papkaga yozilsa, u yerga ruxsatni qölda bering (`NT SERVICE\<nom>`; tarmoqdagi papkaga - kompyuter hisobi).
    Kompyuter yoqilganda baza o'zi ishga tushadi, boshqa kompyuterlar brauzerda
    `http://<server IP>:8080/` ochadi (Launcher'da "Локальная сеть" belgisi ham shu).
    Tarmoqdan kirish uchun foydalanuvchilar SHART: ular yaratilmaguncha baza faqat

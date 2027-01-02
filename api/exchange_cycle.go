@@ -95,3 +95,53 @@ func groupCycles(parent map[string]string) []string {
 	slices.Sort(out)
 	return out
 }
+
+// lateRefs - xabardagi hali yozilmagan elementga havola: FK darrov tekşiriladi, şuning uçun aylana (A -> B -> A) hech qaysi
+// tartibda bir yurişda yozilmaydi (O205). Ixtiyoriy havola avval böş yoziladi, hamma element yozilgaç töldiriladi. Majburiysi
+// qoladi: uni baza xatosi aytadi.
+type lateRefs struct {
+	missing map[string]bool // xabarda bor, bazada hali yöq
+	writes  []lateRef
+}
+
+type lateRef struct {
+	catalog, table, id string
+	fields             map[string]any
+	version            int64
+}
+
+func newLateRefs(catalogs []exObject, local map[string]*exObject) *lateRefs {
+	l := &lateRefs{missing: map[string]bool{}}
+	for _, o := range catalogs {
+		if local[o.ID] == nil {
+			l.missing[o.ID] = true
+		}
+	}
+	return l
+}
+
+// hold - fields dagi kutadigan havolalarni böşatadi; version - şu yozişdan keyingi versiya.
+func (l *lateRefs) hold(c *metadata.CatalogDef, table, id string, fields map[string]any, version int64) {
+	delete(l.missing, id) // şu yozişda paydo böladi: öziga havolasi kutmaydi
+	refs := map[string]any{}
+	for _, f := range c.Attributes {
+		if _, ok := f.RefCatalog(); !ok || !f.Optional && !f.GroupOptional {
+			continue
+		}
+		if to, _ := fields[f.Name].(string); l.missing[to] {
+			refs[f.Name], fields[f.Name] = to, nil
+		}
+	}
+	if len(refs) > 0 {
+		l.writes = append(l.writes, lateRef{c.Name, table, id, refs, version})
+	}
+}
+
+func (l *lateRefs) write(ctx context.Context, tx storage.Tx) error {
+	for _, w := range l.writes {
+		if err := tx.Update(ctx, w.table, w.id, w.fields, w.version); err != nil {
+			return fmt.Errorf("Catalog.%s %s: %w", w.catalog, w.id, err)
+		}
+	}
+	return nil
+}

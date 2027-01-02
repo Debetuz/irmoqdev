@@ -58,10 +58,10 @@ script_inline: |
   lines := import("variants").lines(query, constants, reject, rows, func(r) { return decimal(r.quantity).is_zero() })
   for i, row in rows {
       variant := lines[i].variant
-      if !is_undefined(seen[lines[i].key]) { reject("Bitta tovar (xarakteristika) ikki marta kiritilgan — bitta qatorga jamlang") }
+      if !is_undefined(seen[lines[i].key]) { reject(import("msg").counted_twice()) }
       seen[lines[i].key] = true
       fact := decimal(row.quantity)
-      if fact < zero { reject("Miqdor manfiy bo'lishi mumkin emas") }
+      if fact < zero { reject(import("msg").qty_negative()) }
       list := fifo.lots(balances.Batches.list({item: row.item, warehouse: header.warehouse}), org, variant)
       book := balances.Stock.get({org: org, item: row.item, variant: variant, warehouse: header.warehouse}, period).quantity
       diff := fact - book

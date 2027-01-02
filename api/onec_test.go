@@ -66,10 +66,16 @@ func TestSQLite_OneCSettingsAndCheck(t *testing.T) {
 	rbacCall(t, "POST", base+"/api/v1/users", admin, map[string]any{"name": "seller", "password": pw, "roles": []string{"Seller"}})
 	seller := rbacLogin(t, base, "seller", pw)
 
-	// /metadata - ulanish nomi (manzilsiz).
-	if _, b := rbacCall(t, "GET", base+"/api/v1/metadata", admin, nil); fmt.Sprint(b["onec_sources"]) != "[map[name:buh synonyms:map[ru:1С:Бухгалтерия]]]" {
-		t.Errorf("metadata onec_sources = %v", b["onec_sources"])
+	// /metadata - ulanish nomi (manzilsiz) va sozlangani: ulanmagan bölsa UI 1C tugmalarini körsatmaydi (O196).
+	meta := func(user string, ready bool) {
+		t.Helper()
+		want := fmt.Sprintf("[map[configured:%v name:buh synonyms:map[ru:1С:Бухгалтерия]]]", ready)
+		if _, b := rbacCall(t, "GET", base+"/api/v1/metadata", user, nil); fmt.Sprint(b["onec_sources"]) != want {
+			t.Errorf("metadata onec_sources = %v, kutilgan %s", b["onec_sources"], want)
+		}
 	}
+	meta(admin, false)
+	meta(seller, false)
 	// Sozlanmagan ulanish: tekshiruv 409 onec_not_configured.
 	if code, b := rbacCall(t, "POST", base+"/api/v1/onec/sources/buh/check", admin, nil); code != http.StatusConflict || b["code"] != "onec_not_configured" {
 		t.Errorf("sozlanmagan: %d %v", code, b)
@@ -88,6 +94,7 @@ func TestSQLite_OneCSettingsAndCheck(t *testing.T) {
 	if code != http.StatusOK || b["has_password"] != true || b["password"] != nil {
 		t.Fatalf("sozlash: %d %v", code, b)
 	}
+	meta(seller, true)
 	_, b = rbacCall(t, "GET", base+"/api/v1/onec/sources", admin, nil)
 	if s := fmt.Sprint(b); strings.Contains(s, "1c-parol") || !strings.Contains(s, "has_password:true") {
 		t.Errorf("ro'yxatda parol: %v", b)

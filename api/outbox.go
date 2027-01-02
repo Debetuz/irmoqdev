@@ -36,6 +36,7 @@ const (
 	outboxBatch           = 20
 	outboxPoll            = 5 * time.Second
 	outboxMaxBackoff      = time.Hour
+	outboxRespRead        = 4096 // saqlanadigani - 4000 baytgaça, harf çegarasida (storage/outboxsql)
 )
 
 type outboxConfig struct {
@@ -136,10 +137,32 @@ func (s *Server) deliverOutbox(ctx context.Context) (int, error) {
 		if len(batch) == 0 {
 			return total, nil
 		}
-		for _, m := range batch {
-			r := s.sendOutbox(ctx, m)
-			if err := ob.FinishOutbox(ctx, m.ID, r); err != nil {
+		for _, c := range batch {
+			// Navbat uzoq: oldingilari yuborilguniça bu xabar bekor qilingan yoki matni almaşgan (qayta ötkazilgan) bölişi mumkin.
+			now, err := ob.GetOutbox(ctx, c.ID)
+			if errors.Is(err, storage.ErrNotFound) {
+				continue
+			}
+			if err != nil {
 				return total, err
+			}
+			m := *now
+			if m.Status != storage.OutboxSending {
+				if err := ob.FinishOutbox(ctx, m.ID, storage.OutboxResult{Status: storage.OutboxCanceled, NextAt: s.now()}); err != nil { // yuborilmaydi
+					return total, err
+				}
+				continue
+			}
+			r := s.sendOutbox(ctx, m)
+			r.Path, r.Body = m.Path, m.Body
+			if err := ob.FinishOutbox(ctx, m.ID, r); err != nil {
+				// Natija yozilmasa xabar ijara tugagaç qayta yuborilardi: taşqi matnsiz yana bir uriniladi. Bu ham yozilmasa baza işlamayapti -
+				// navbatdagilar yuborilmaydi.
+				slog.Warn("outbox: natija yozilmadi", "id", m.ID, "error", err)
+				r.RespBody, r.Error = "", ""
+				if err := ob.FinishOutbox(ctx, m.ID, r); err != nil {
+					return total, err
+				}
 			}
 			total++
 		}
@@ -221,7 +244,7 @@ func (s *Server) sendOutbox(ctx context.Context, m storage.OutboxMessage) storag
 		return retry(err.Error(), 0, "")
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4000))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, outboxRespRead))
 	switch code := resp.StatusCode; {
 	case code >= 200 && code < 300:
 		return storage.OutboxResult{Status: storage.OutboxSent, NextAt: now, RespStatus: code, RespBody: string(raw), At: now}

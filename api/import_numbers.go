@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -40,8 +41,12 @@ const (
 	sepGroup
 )
 
-// numberStyle - yolg'iz ajratgiç ("50,000", "1.234") nimani bildiradi.
-type numberStyle struct{ comma, dot sepRole }
+// numberStyle - yolg'iz ajratgiç ("50,000", "1.234") nimani bildiradi. exp - eksponentali yozuv olinadi (faqat xom qiymat:
+// ekran matnida "1,23E+05" yaxlitlangan son, undan asl qiymat tiklanmaydi).
+type numberStyle struct {
+	comma, dot sepRole
+	exp        bool
+}
 
 var (
 	numberSpaces   = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "\u2009", "", "'", "", "\u2019", "")
@@ -92,6 +97,12 @@ func scanNumber(text string, st numberStyle) (d string, twoWay, spaced bool, sep
 
 // numberStyleOf - rows'dagi son maydonlari (known) böyiça ajratgiçlarning vazifasi.
 func numberStyleOf(nf numberFormat, known map[string]metadata.FieldDef, rows []map[string]string) (numberStyle, error) {
+	st, err := separatorsOf(nf, known, rows)
+	st.exp = nf.Group == nil
+	return st, err
+}
+
+func separatorsOf(nf numberFormat, known map[string]metadata.FieldDef, rows []map[string]string) (numberStyle, error) {
 	raw := nf.Group == nil
 	switch nf.Decimal {
 	case ".":
@@ -169,16 +180,23 @@ func numberStyleOf(nf numberFormat, known map[string]metadata.FieldDef, rows []m
 	return st, nil
 }
 
+func (st numberStyle) plain(text string) string {
+	if st.exp {
+		return xlsx.PlainNumber(strings.TrimSpace(text))
+	}
+	return text
+}
+
 // decimal - matndagi son nuqtali matnda; son bölmasa ok=false.
 func (st numberStyle) decimal(text string) (string, bool) {
-	d, _, _, _, _ := scanNumber(text, st)
+	d, _, _, _, _ := scanNumber(st.plain(text), st)
 	return d, importDecimalRe.MatchString(d)
 }
 
 // integer - butun son; nolli kasr ("5.000") ham butun. Kasr faqat ajratgiçi tekşirilgan yozuvda kesiladi: scanNumber
 // "+50,000" ni tanimaydi, undan "+50" qolardi. Şuning uçun plyusli sonda uç xonali kasr olinmaydi.
 func (st numberStyle) integer(text string) (string, bool) {
-	d, _, _, _, _ := scanNumber(text, st)
+	d, _, _, _, _ := scanNumber(st.plain(text), st)
 	num, plus := strings.CutPrefix(d, "+")
 	if _, frac, ok := strings.Cut(num, "."); ok && importDecimalRe.MatchString(num) && strings.Trim(frac, "0") == "" && !(plus && len(frac) == 3) {
 		d = strings.TrimSuffix(d, "."+frac)

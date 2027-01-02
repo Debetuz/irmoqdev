@@ -8,11 +8,14 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // B72: jonli ro'yxat va bildirishnomalar (SSE).
@@ -248,4 +251,54 @@ func TestLivePing_ShorterThanProxyTimeout(t *testing.T) {
 	if livePing > 12*time.Second {
 		t.Fatalf("livePing %v - 15 soniyadan zaxira bilan qisqa bölişi kerak", livePing)
 	}
+}
+
+// Bitta Idempotency-Key bilan bir vaqtda kelgan sörovlardan bittasi yaratadi, qolganlari uning javobini oladi: bekor bölgan
+// tranzaksiyadagi id jonli hodisa bölib çiqmaydi.
+func TestLiveEvents_ParallelReplay(t *testing.T) {
+	for _, b := range rvBackends() {
+		t.Run(b.name, func(t *testing.T) {
+			h := &stepStore{}
+			ts := b.open(t, liveSchema(t), func(s *Server) { h.wrap(s); s.Store = idemStepStore{h, h.Engine.(storage.IdempotencyStore)} })
+			events, off := sseOpen(t, ts.URL, "")
+			defer off()
+			// Ikkala sörov kalitni "yöq" deb topgandan keyin tranzaksiya oçadi.
+			var both sync.WaitGroup
+			both.Add(2)
+			var n atomic.Int32
+			h.at = func(s string) {
+				if s == "begin" && n.Add(1) <= 2 {
+					both.Done()
+					both.Wait()
+				}
+			}
+			ids := make([]string, 2)
+			var wg sync.WaitGroup
+			for i := range ids {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					code, m, _ := idemDo(t, ts.URL+"/api/v1/catalogs/Goods", "k1", `{"title":"a"}`)
+					if code != http.StatusCreated {
+						t.Errorf("%d %v", code, m)
+						return
+					}
+					ids[i] = m["id"].(string)
+				}()
+			}
+			wg.Wait()
+			if ids[0] != ids[1] {
+				t.Fatalf("ikki yozuv: %v", ids)
+			}
+			if ev := sseNext(t, events); ev.Data["id"] != ids[0] {
+				t.Errorf("hodisa %v, yozuv %s", ev.Data, ids[0])
+			}
+			sseNone(t, events)
+		})
+	}
+}
+
+type idemStepStore struct {
+	*stepStore
+	storage.IdempotencyStore
 }

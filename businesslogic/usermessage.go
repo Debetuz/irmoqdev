@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"fmt"
 	"unicode/utf8"
 
@@ -17,13 +18,20 @@ const (
 	maxUserMessageLen = 1000
 )
 
-func newUserMessageFunction(list *[]string) *tengo.UserFunction {
+func newUserMessageFunction(ctx context.Context, list *[]string) *tengo.UserFunction {
 	return &tengo.UserFunction{Name: "user_message", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) != 1 {
 			return nil, fmt.Errorf("user_message(matn) 1 ta argument talab qiladi")
 		}
-		text, ok := tengo.ToString(args[0])
-		if !ok || text == "" {
+		text, langs, err := langText(args[0])
+		if err != nil {
+			return nil, fmt.Errorf("user_message: %w", err)
+		}
+		if langs != nil {
+			l := langOf(ctx)
+			text = pickLang(langs, l.lang, l.main)
+		}
+		if text == "" {
 			return nil, fmt.Errorf("user_message: matn bo'sh")
 		}
 		if utf8.RuneCountInString(text) > maxUserMessageLen {

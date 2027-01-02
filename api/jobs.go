@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -182,6 +183,7 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 // yozilmaydi (bitta yozuv butun tarixni almaştirib yuborardi), natija log'da qoladi.
 func (s *Server) execJob(ctx context.Context, j *metadata.ScheduledJobDef, trigger, user string) (jobRun, error) {
 	ctx = s.withBasePrefix(ctx) // hujjat raqamlari prefiksi (almashuv, 2026-12-07)
+	ctx = businesslogic.WithLang(ctx, "", s.mainLang())
 	start := s.now()
 	run := jobRun{StartedAt: start.UTC(), Trigger: trigger, User: user}
 	out, err := func() (out map[string]any, err error) {

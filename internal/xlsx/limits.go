@@ -2,6 +2,7 @@ package xlsx
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -58,4 +59,85 @@ func textFits(s string) bool {
 		}
 	}
 	return n <= MaxCellText
+}
+
+// MaxCells - öqiladigan jadvaldagi kataklar (qator x ustun) odatdagi çegarasi: kiçik fayl ham bitta keng qator yoki uzoq katak bilan
+// server xotirasini töldirişi mumkin edi.
+const MaxCells = 2_000_000
+
+// maxScanCells - varaqdan kelgan kataklar, böşlari bilan. Faqat formatlangan böş katak jadvalga kirmaydi, lekin öqişga vaqt ketadi;
+// 64 MB lik varaqda (ReadLimit) haqiqiy kataklar bundan kam.
+const maxScanCells = 2 * MaxCells
+
+// maxCellBytes - matnning umumiy hajmi (jsonLen) çegarasi bir katakka örtaça şunça bayt: bitta uzun satrga minglab katak havola qilsa,
+// xotirada u bitta turadi, JSON javobda esa har birida takrorlanadi.
+const maxCellBytes = 32
+
+// jsonLen - matn JSON javobda egallaydigan joy, kami bilan emas: encoding/json bitta belgini 6 baytgaça uzaytiradi.
+func jsonLen(s string) int {
+	n := len(s)
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c < 0x20 || c == '<' || c == '>' || c == '&':
+			n += 5
+		case c == '"' || c == '\\':
+			n++
+		case c == 0xE2: // U+2028, U+2029
+			n += 3
+		}
+	}
+	return n
+}
+
+// TooLargeError - jadval çegaradan katta: Rows yoki Cells.
+type TooLargeError struct {
+	Rows  int // qatorlar çegarasi; 0 - kataklar yoki matn hajmi oşdi
+	Cells int
+}
+
+func (e *TooLargeError) Error() string {
+	if e.Rows > 0 {
+		return fmt.Sprintf("jadvalda %d dan ortiq qator", e.Rows)
+	}
+	return fmt.Sprintf("jadval juda katta: qator x ustun %d katakdan oşmasin", e.Cells)
+}
+
+// grid - öqilayotgan jadval. Çegara tenglaştirişdan oldin, har qatorda tekşiriladi.
+type grid struct {
+	rows              [][]string
+	width, bytes      int
+	maxRows, maxCells int
+}
+
+// add - qator qöşadi. Oxiridagi böş kataklar hisobga olinmaydi, böş qator taşlanadi.
+func (g *grid) add(cells []string) error {
+	n := len(cells)
+	for n > 0 && cells[n-1] == "" {
+		n--
+	}
+	if n == 0 {
+		return nil
+	}
+	if g.maxRows > 0 && len(g.rows) >= g.maxRows {
+		return &TooLargeError{Rows: g.maxRows}
+	}
+	for _, c := range cells[:n] {
+		g.bytes += jsonLen(c)
+	}
+	// Nusxa: qirqilgan qator oxiridagi böş kataklar massivini ham xotirada uşlab turardi.
+	g.rows, g.width = append(g.rows, slices.Clone(cells[:n])), max(g.width, n)
+	if len(g.rows)*g.width > g.maxCells || g.bytes > g.maxCells*maxCellBytes {
+		return &TooLargeError{Cells: g.maxCells}
+	}
+	return nil
+}
+
+// done - hamma qator eng kengi bilan teng uzunlikda.
+func (g *grid) done() [][]string {
+	for i, r := range g.rows {
+		if len(r) < g.width {
+			g.rows[i] = append(r, make([]string, g.width-len(r))...)
+		}
+	}
+	return g.rows
 }

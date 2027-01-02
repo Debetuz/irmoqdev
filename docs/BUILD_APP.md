@@ -58,6 +58,7 @@ detected). The user can turn statistics off with `irmoq telemetry off`.
 | sidebar menu by sections | `subsystems/*.yaml` (Sales, Purchases, Cash and bank, Warehouse, Reports, Settings) |
 | users and roles | `roles/` |
 | Telegram bot for customers: products, prices, orders, "where is my order" | `app.yaml` `telegram_bots`, `processors/client_bot.yaml` (section "Telegram bot" below) |
+| phone robot: answers a call in Uzbek or Russian, tells prices and stock, writes a draft order | `app.yaml` `phone_lines`, `processors/phone_*.yaml`, `modules/phone.tengo` (section "Phone robot" below) |
 
 So for a typical request **step 1 is enough**. Change things only if the user asked for something the template
 does not have.
@@ -90,6 +91,13 @@ build-app.cmd Hisob
 
 It prints configuration errors with the file name, runs tests from `tests/`, and packs the `.exe`. Fix and
 repeat until `READY`. If the program is running, close it first.
+
+The platform is downloaded once and is **not updated by itself**: later builds use the copy in `.irmoq\platform` as long
+as it is new enough for `min_platform`. To build with the latest release (new features, fixes):
+
+```bat
+build-app.cmd Hisob -Refresh
+```
 
 Lines starting with `OGOHLANTIRISH (skript)` do not stop the build, but fix them too: a name in the script is not in the
 schema. A wrong field or constant gives the script `undefined` (an empty value) and wrong figures; a wrong source or column
@@ -265,7 +273,23 @@ Change the template's bot only where the request differs. Never call the Telegra
 5. The bot answers only while the program is running. Messages sent while it is off are kept by Telegram for
    24 hours and are processed when the program starts again; older ones are lost. For a bot that must always
    answer, run the program on an always-on computer or a server as a Windows service
-   (`<Name>.exe service install`).
+   (`<Name>.exe service install`, run as administrator). Keep the program in its own folder (for example
+   `C:\<Name>`): the service runs under its own account and can write only there.
+
+## Phone robot (if the user asked for one)
+
+The `savdo` template already has it, switched off until the administrator enters the operator and AI data. It needs
+nothing else from you: no port, no library, no separate program. What the robot says and how it writes the order is in
+`processors/phone_*.yaml`; the script API and the rules the platform enforces are in [`phone.md`](phone.md).
+
+Remove `phone_lines:` from `app.yaml` when the user does not want a phone robot. Never put a SIP password or an AI key
+in YAML. Tell the user these steps after the build:
+
+1. Get a paid Gemini API key, open **Настройки -> Телефонный робот**, enter it and press "Сохранить и проверить ИИ".
+2. Talk to the robot through the microphone on the same page. No phone number is needed for that.
+3. Ask a phone operator for a number that is connected through SIP (server, login, password), enter them and switch
+   the line on. At the operator, turn on forwarding to a person for "no answer" and "busy".
+4. The connection to a real operator has not been tested yet: make the first calls yourself and check the orders.
 
 ## When something goes wrong
 

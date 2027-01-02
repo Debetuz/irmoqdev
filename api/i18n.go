@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -130,10 +131,20 @@ func (s *Server) handleI18nCatalog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: til %q", storage.ErrNotFound, r.PathValue("file")))
 		return
 	}
-	core, pack := coreCatalog(tag), s.packCatalog(tag)
-	if core == nil && pack == nil {
+	a := s.catalogAsset(tag)
+	if a == nil {
 		writeError(w, fmt.Errorf("%w: til %q", storage.ErrNotFound, tag))
 		return
+	}
+	a.serve(w, r, "application/json; charset=utf-8")
+}
+
+// catalogAsset - tayyor katalog (til yöq - nil). Sxema paketi Konfiguratorda özgarişi mumkin: matn har safar yiğiladi, siqilgan
+// nusxa esa u özgargandagina yangilanadi.
+func (s *Server) catalogAsset(tag string) *asset {
+	core, pack := coreCatalog(tag), s.packCatalog(tag)
+	if core == nil && pack == nil {
+		return nil
 	}
 	merged := make(map[string]string, len(core)+len(pack))
 	for k, v := range core {
@@ -142,6 +153,11 @@ func (s *Server) handleI18nCatalog(w http.ResponseWriter, r *http.Request) {
 	for k, v := range pack {
 		merged[k] = v
 	}
-	w.Header().Set("Cache-Control", "no-cache")
-	writeJSON(w, http.StatusOK, merged)
+	data, _ := json.Marshal(merged) // map[string]string: xato bölmaydi, kalitlar tartibli
+	if old, ok := s.catalogs.Load(tag); ok && bytes.Equal(old.(*asset).data, data) {
+		return old.(*asset)
+	}
+	a := newAsset(data)
+	s.catalogs.Store(tag, a)
+	return a
 }

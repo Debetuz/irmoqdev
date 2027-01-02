@@ -48,9 +48,11 @@ type errorInfo struct {
 	Column         int            `json:"column,omitempty"`
 	Cell           *cellInfo      `json:"cell,omitempty"`       // cell_too_long: matni Excel katagiga siğmagan katak
 	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
+	Phone          string         `json:"phone,omitempty"`      // telefon liniyasi sozlamasidagi notöğri maydon (phone_api.go, badPhone)
 	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Commit         string         `json:"commit,omitempty"`     // ötkazilgan hujjat tahriri: rolled_back - yozilmadi, takrorlaş xavfsiz; unknown - nomaʼlum
 	Edit           string         `json:"edit,omitempty"`       // ötkazilgan hujjat tahriri yozilmadi: retry_or_unpost | unpost_first - nima qiliş kerak
+	Notes          []noteItem     `json:"notes,omitempty"`      // Konfigurator: sabablar foydalanuvçi tilida (cfgnote.go)
 	Restricted     bool           `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
 
 	// shortHidden - yetişmovçilikning bir qismi (registr, qator yoki ölçov) foydalanuvçiga yopiq: javobdagi `error` ham
@@ -121,8 +123,10 @@ func (s *Server) errorCause(ctx context.Context, p *principal, err error) errorC
 	c := errorCause{Code: code, Info: s.errorInfo(ctx, p, err)}
 	c.Error = c.Info.visibleText(publicText(err, code), code)
 	var re *businesslogic.RejectError
-	if errors.As(err, &re) && re.Message != c.Error {
-		c.Error, c.Detail = re.Message, c.Error
+	if errors.As(err, &re) {
+		if text := re.In(ctx); text != c.Error {
+			c.Error, c.Detail = text, c.Error
+		}
 	}
 	return c
 }
@@ -168,6 +172,21 @@ func (s *Server) setViewer(r *http.Request) {
 	if mw, ok := r.Context().Value(userMsgKey{}).(*msgWriter); ok {
 		mw.viewer = &errorViewer{s: s, r: r}
 	}
+}
+
+func (v *errorViewer) context() context.Context {
+	if v == nil {
+		return context.Background()
+	}
+	return v.r.Context()
+}
+
+// account - xatoni köradigan hisob kaliti; "" - nomaʼlum yoki oçiq rejim.
+func (v *errorViewer) account() string {
+	if v == nil {
+		return ""
+	}
+	return principalOf(v.r).accountKey()
 }
 
 func (v *errorViewer) info(err error) *errorInfo {
@@ -297,6 +316,9 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	}
 	if !out.Restricted && mentionsHidden(p, reg, err.Error()) {
 		out.Restricted = true
+	}
+	if !out.Restricted {
+		out.Notes = errorNotes(err)
 	}
 	if reflect.ValueOf(*out).IsZero() {
 		return nil

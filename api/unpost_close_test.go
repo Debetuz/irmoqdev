@@ -205,6 +205,10 @@ func TestUnpost_ClosedTwiceByOldVersion(t *testing.T) {
 		}
 		try := func(what, path string, code int, lock string) {
 			t.Helper()
+			// Hujjat oçilganda ham şu qaror: forma "Bekor qiliş" ni faqat u rad etiladigan bölsa yaşiradi.
+			if c, r := e.call("GET", strings.TrimSuffix(path, "/unpost"), nil); c != 200 || (r["period_lock"] != nil) != (code == 409) {
+				t.Errorf("%s: %d, köriniş %v, bekor qiliş %d", what, c, r["period_lock"], code)
+			}
 			if c, r := e.call("POST", path, map[string]any{}); c != code || c == 409 && r["code"] != "period_locked" {
 				t.Errorf("%s: %d %v, kutilgan %d", what, c, r, code)
 			}
@@ -301,9 +305,13 @@ func TestUnpost_ClosingRandom(t *testing.T) {
 				}
 			default:
 				what = fmt.Sprintf("bekor %d %s", i, d.day)
+				_, view := e.call("GET", "documents/Close/"+d.id, nil)
 				c, _ = e.call("POST", "documents/Close/"+d.id+"/unpost", map[string]any{})
 				if at, ok = unpost(i); ok {
 					*d = doc{id: d.id}
+				}
+				if (view["period_lock"] == nil) != ok {
+					t.Errorf("seed %d, qadam %d, %s: köriniş %v, bekor qiliş mumkin: %v", seed, step, what, view["period_lock"], ok)
 				}
 			}
 			log = append(log, fmt.Sprintf("%s: %d", what, c))

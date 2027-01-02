@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 )
 
 // Çegaradan katta tana - 413 va aniq kod, katta yuklaşga ruxsat bor yöllar esa umumiy çegaradan keyin ham işlaydi.
@@ -51,6 +53,7 @@ func TestBodyLimitFor(t *testing.T) {
 		"/api/v1/documents/sale/some-id/attachments": maxAttachmentSize + 1<<20,
 		"/api/v1/documents/sale/import-rows":         bodyLimitImport,
 		"/api/v1/external-processors":                processorFileMax*4/3 + 1<<20,
+		"/api/v1/update/upload":                      selfupdate.MaxUpload,
 	} {
 		if got := bodyLimitFor(path); got < want {
 			t.Errorf("%s: çegara %d, kamida %d kerak", path, got, want)

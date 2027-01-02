@@ -204,6 +204,18 @@ func TestI18n_ErrorCodesMatchCatalog(t *testing.T) {
 	}
 }
 
+// Ruscha ot songa qarab turlanadi ("у 1 элементов" böladi), shuning uçun son otdan keyin yoziladi: "документов: {n}" (O197).
+// Bundan mustasno - doimiy çegara ("первые {n} строк"), u hech qaçon 1 emas.
+func TestI18n_RussianCounts(t *testing.T) {
+	limits := map[string]bool{"query.dml_sample": true, "report.first_rows": true, "onec.dsync_limit": true, "cfg.find_more": true}
+	bad := regexp.MustCompile(`\{n\} [а-яё]+`)
+	for k, v := range loadCore(t, "ru") {
+		if m := bad.FindString(v); m != "" && !limits[k] && m != "{n} из" && m != "{n} не" {
+			t.Errorf("%s: %q - sondan keyin ot turlanmaydi: %s", k, m, v)
+		}
+	}
+}
+
 // Raqam/sana namunalari (2026-09-19): har yadro tilida bor va yaroqli — aks holda
 // UI'da fmtDec()/wall() buziladi.
 func TestI18n_FormatKeys(t *testing.T) {

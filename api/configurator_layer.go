@@ -207,6 +207,5 @@ func (s *Server) handleLayerResolve(w http.ResponseWriter, r *http.Request) {
 	} else if upd, _ := l.files(); upd[rel].BaseHash == "" {
 		status = "new"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": rel, "status": status,
-		"note": "Saqlandi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, withNotes(map[string]any{"path": rel, "status": status}, noteSaved))
 }

@@ -376,7 +376,7 @@ func runApprovalBoundLife(t *testing.T, open boundOpen) {
 		var srv *Server
 		var bs *boundStore
 		ts := open(t, boundReg(t), nil, func(s *Server) {
-			srv, bs = s, &boundStore{Engine: s.Store, SettingsStore: s.Store.(storage.SettingsStore)}
+			srv, bs = s, &boundStore{Engine: s.Store, SettingsStore: s.Store.(storage.SettingsStore), EventPreparer: s.Store.(storage.EventPreparer)}
 			s.Store = bs
 		})
 		e := boundEnv{t: t, base: ts.URL}

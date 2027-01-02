@@ -20,6 +20,7 @@ import (
 type findStore struct {
 	storage.Engine
 	storage.SettingsStore
+	storage.EventPreparer
 	table string
 	left  int
 	fire  func()
@@ -72,7 +73,7 @@ func TestIntegration_RowMovedBeforeAction(t *testing.T) {
 
 func wrapFind(s *Server, authPath string) *findStore {
 	s.AuthPath = authPath
-	fs := &findStore{Engine: s.Store, SettingsStore: s.Store.(storage.SettingsStore)}
+	fs := &findStore{Engine: s.Store, SettingsStore: s.Store.(storage.SettingsStore), EventPreparer: s.Store.(storage.EventPreparer)}
 	s.Store = fs
 	return fs
 }

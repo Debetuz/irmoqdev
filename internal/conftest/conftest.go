@@ -76,6 +76,7 @@ type Options struct {
 	SchemaDir string
 	Overlays  []string       // qatlam papkalari (naşr): sxema ular bilan yuklanadi, testlari ham bajariladi
 	Run       *regexp.Regexp // nil - hammasi; aks holda test nomi bo'yicha filtr
+	Now       *time.Time     // test boşlanğiçidagi soat (oy va yil çegarasini tekşiriş uçun); nil - haqiqiy vaqt. clock.set uni almaştiradi
 }
 
 // Discover - `tests/` dagi *.tengo fayllari, ost papkalari bilan (alifbo tartibida). Avval ost papkadagi testlar jim
@@ -133,7 +134,7 @@ func Run(ctx context.Context, opts Options) ([]Result, error) {
 			if opts.Run != nil && !opts.Run.MatchString(name) {
 				continue
 			}
-			out = append(out, runFile(ctx, reg, name, f))
+			out = append(out, runFile(ctx, reg, name, f, opts.Now))
 		}
 	}
 	if len(out) == 0 {
@@ -145,7 +146,7 @@ func Run(ctx context.Context, opts Options) ([]Result, error) {
 	return out, nil
 }
 
-func runFile(ctx context.Context, reg *metadata.SchemaRegistry, name, file string) Result {
+func runFile(ctx context.Context, reg *metadata.SchemaRegistry, name, file string, now *time.Time) Result {
 	start := time.Now()
 	res := Result{Name: name, File: file}
 	src, err := os.ReadFile(file)
@@ -159,6 +160,7 @@ func runFile(ctx context.Context, reg *metadata.SchemaRegistry, name, file strin
 		return res
 	}
 	defer cleanup()
+	e.now = now
 	script, err := businesslogic.NewScript(reg, businesslogic.MarkCallLines(string(src), "assert", "assert_at"), e.globals())
 	if err != nil {
 		res.Error = err.Error()
@@ -192,6 +194,7 @@ type env struct {
 	client *http.Client
 	token  string // joriy foydalanuvchi ("" - ochiq rejim yoki administrator)
 	admin  string // test administratori tokeni (birinchi users.add dan keyin)
+	lang   string // xabarlar tili (Accept-Language), "" - dastur tili
 	users  map[string]bool
 	mu     sync.Mutex
 	now    *time.Time
@@ -276,6 +279,9 @@ func (e *env) call(method, path string, body any) (any, int, error) {
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if e.lang != "" {
+		req.Header.Set("Accept-Language", e.lang)
 	}
 	if e.token != "" {
 		req.Header.Set("Authorization", "Bearer "+e.token)

@@ -92,11 +92,11 @@ func runSavdoOrders(t *testing.T, ts *httptest.Server) {
 	}
 	// B buyurtmasi rezerv 9 — bo'sh qoldiq 20 - 12 = 8 -> rad.
 	ob := create("CustomerOrder", map[string]any{"customer": cusB, "warehouse": wh}, line("9", "150.00", "reserve", "9"))
-	if code, b := post("CustomerOrder", ob, "2026-01-06T10:00:00Z"); code != http.StatusUnprocessableEntity || !strings.Contains(b["error"].(string), "bo'sh qoldiq") {
+	if code, b := post("CustomerOrder", ob, "2026-01-06T10:00:00Z"); code != http.StatusUnprocessableEntity || !strings.Contains(b["error"].(string), "Недостаточно свободного остатка для резерва") {
 		t.Errorf("ortiqcha rezerv: 422 kutilgandi, %d %v", code, b)
 	}
 	// Buyurtmasiz sotuv 9 — bo'sh 8 -> rad; 8 -> o'tadi.
-	if code, b := post("Sale", create("Sale", map[string]any{"customer": cusB, "warehouse": wh}, line("9", "150.00")), "2026-01-07T09:00:00Z"); code != http.StatusUnprocessableEntity || !strings.Contains(b["error"].(string), "rezervi") {
+	if code, b := post("Sale", create("Sale", map[string]any{"customer": cusB, "warehouse": wh}, line("9", "150.00")), "2026-01-07T09:00:00Z"); code != http.StatusUnprocessableEntity || !strings.Contains(b["error"].(string), "в резерве") {
 		t.Errorf("rezervdagi tovar sotildi: %d %v", code, b)
 	}
 	mustPost("Sale", create("Sale", map[string]any{"customer": cusB, "warehouse": wh}, line("8", "150.00")), "2026-01-07T10:00:00Z")

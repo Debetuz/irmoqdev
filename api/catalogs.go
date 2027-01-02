@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -117,17 +118,16 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
 	resp := maskMap(expandChars(recordJSON(rec), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name))
-	if idem != nil {
-		// Kalit va element bitta tranzaksiyada (B59).
-		err = s.inTx(r.Context(), func(tx storage.Tx) error {
-			if err := tx.BulkInsert(r.Context(), rec.Table, []storage.Record{rec}); err != nil {
-				return err
-			}
-			return idem.put(r.Context(), tx, http.StatusCreated, resp)
-		})
-	} else {
-		err = s.Store.Insert(r.Context(), rec)
-	}
+	// Element, uning tarixdagi hodisasi va (berilgan bölsa) takrorlanmaslik kaliti (B59) bitta tranzaksiyada.
+	err = s.inTx(r.Context(), func(tx storage.Tx) error {
+		if err := tx.BulkInsert(r.Context(), rec.Table, []storage.Record{rec}); err != nil {
+			return err
+		}
+		if err := storage.LogAction(r.Context(), tx, catalogAction(cat, rec.ID, "create", fields)); err != nil || idem == nil {
+			return err
+		}
+		return idem.put(r.Context(), tx, http.StatusCreated, resp)
+	})
 	if err != nil {
 		if s.idemFail(w, r, idem, err) {
 			return
@@ -136,8 +136,21 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	noteActedRow(r.Context(), fields)
 	writeJSON(w, http.StatusCreated, resp)
+}
+
+func catalogAction(cat *metadata.CatalogDef, id, action string, row map[string]any) storage.ObjectAction {
+	return storage.ObjectAction{Kind: "catalog", Object: cat.Name, ID: id, Action: action, Row: row}
+}
+
+// updateCatalogRow - element qatori va uning tarixdagi hodisasi bitta tranzaksiyada; row - özgarişdan keyingi holati.
+func (s *Server) updateCatalogRow(ctx context.Context, cat *metadata.CatalogDef, id, action string, fields map[string]any, version int64, row map[string]any) error {
+	return s.inTx(ctx, func(tx storage.Tx) error {
+		if err := tx.Update(ctx, postgres.CatalogTable(cat.Name), id, fields, version); err != nil {
+			return err
+		}
+		return storage.LogAction(ctx, tx, catalogAction(cat, id, action, row))
+	})
 }
 
 // GET /api/v1/catalogs/{name}/{id}
@@ -190,25 +203,10 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	q := storage.Query{
-		Table:     postgres.CatalogTable(cat.Name),
-		Where:     []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
-		OrderBy:   []string{"id"},
-		OrderKeys: defaultOrder(cat.OrderBy),
-	}
-	if cat.Hierarchical && len(q.OrderKeys) > 0 {
-		// Ierarxik ma'lumotnomada papkalar baribir birinchi (1C va OneBase odati).
-		q.OrderKeys = append([]storage.OrderKey{{Column: metadata.HierarchyIsGroup, Desc: true}}, q.OrderKeys...)
-	}
-	known := fieldMap(cat.Attributes)
 	hidden := s.hiddenFor(r, metadata.PermCatalogs, cat.Name)
-	search, err := hideListFields(&q, r, hidden, known, cat.SearchFields)
+	q, err := catalogListQuery(cat, r, hidden)
 	if err != nil {
 		writeListError(w, err)
-		return
-	}
-	if err := applyListFiltersSearch(&q, r, known, cat.SearchSet, search, nil); err != nil { // search_fields (2026-12-17)
-		writeError(w, err)
 		return
 	}
 	if !s.applyRowScope(w, r, &q, metadata.PermCatalogs, cat.Name) {
@@ -229,6 +227,61 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, maskList(expandCharsList(out, charFieldNames(cat.Attributes)), hidden))
+}
+
+// catalogListQuery - röyxat sörovi: filtrlar, qidiruv va tartib (foydalanuvçining qator çegarasisiz).
+func catalogListQuery(cat *metadata.CatalogDef, r *http.Request, hidden map[string]bool) (storage.Query, error) {
+	q := storage.Query{
+		Table:     postgres.CatalogTable(cat.Name),
+		Where:     []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
+		OrderBy:   []string{"id"},
+		OrderKeys: defaultOrder(cat.OrderBy),
+	}
+	if cat.Hierarchical && len(q.OrderKeys) > 0 {
+		// Ierarxik ma'lumotnomada papkalar baribir birinchi (1C va OneBase odati).
+		q.OrderKeys = append([]storage.OrderKey{{Column: metadata.HierarchyIsGroup, Desc: true}}, q.OrderKeys...)
+	}
+	known := fieldMap(cat.Attributes)
+	search, err := hideListFields(&q, r, hidden, known, cat.SearchFields)
+	if err != nil {
+		return q, err
+	}
+	return q, applyListFiltersSearch(&q, r, known, cat.SearchSet, search, nil) // search_fields (2026-12-17)
+}
+
+// GET /api/v1/catalogs/{name}/count?<röyxat filtrlari> (O198) - şu şartlarga mos yozuvlar soni: {"total": N}. Röyxatning özi
+// sanalmaydi, sahifa sonini UI röyxat çizilgandan keyin, faqat sahifalaş kerak bölsa söraydi.
+func (s *Server) handleCatalogCount(w http.ResponseWriter, r *http.Request) {
+	cat, err := s.lookupCatalog(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	qs := r.URL.Query()
+	for _, k := range []string{"limit", "offset", "sort", "order", "columns", "format", "lang"} {
+		qs.Del(k)
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.RawQuery = qs.Encode()
+	q, err := catalogListQuery(cat, r2, s.hiddenFor(r, metadata.PermCatalogs, cat.Name))
+	if err != nil {
+		writeListError(w, err)
+		return
+	}
+	conds, deny, err := principalOf(r).scope(metadata.PermCatalogs, s.canonicalName(metadata.PermCatalogs, cat.Name), metadata.ActionRead).conditions()
+	if err != nil {
+		writeRowForbidden(w, err)
+		return
+	}
+	var n int64
+	if !deny {
+		q.Where = append(q.Where, conds...)
+		if n, err = s.Store.Count(r.Context(), q); err != nil {
+			writeError(w, fmt.Errorf("catalog %q: sanaşda xato: %w", cat.Name, err))
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total": n})
 }
 
 // PUT /api/v1/catalogs/{name}/{id} — QISMAN yangilash: tanadagi
@@ -311,11 +364,10 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.Store.Update(r.Context(), postgres.CatalogTable(cat.Name), id, fields, version); err != nil {
+	if err := s.updateCatalogRow(r.Context(), cat, id, "update", fields, version, mergeFields(before, fields)); err != nil {
 		writeError(w, fmt.Errorf("catalog %q (id=%s): yangilanmadi: %w", cat.Name, id, err))
 		return
 	}
-	noteActedRow(r.Context(), mergeFields(before, fields))
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -44,7 +44,7 @@ Paketda standart fayl bor; dastur öz `modules/kassa_app.tengo` faylini yozib al
 ```tengo
 price := func(ctx) { ... }        // ctx {query, decimal, constants, item, terminal}; undefined - kassir kiritadi
 vat_percent := func(ctx) { ... }  // ctx {query, decimal, constants, item, item_vat_rate, op, object, id}
-check := func(ctx) { return "" }  // ctx {query, decimal, constants, op, object, rows, doc, id}; matn - rad etiş
+check := func(ctx) { return "" }  // ctx {query, decimal, constants, op, object, rows, doc, id}; matn yoki {til: matn} - rad etiş
 export { price: price, vat_percent: vat_percent, check: check }
 ```
 

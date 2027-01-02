@@ -39,7 +39,10 @@ func imageAccessReg(t *testing.T) *metadata.SchemaRegistry {
 		"tasks/check.yaml": f("kind: task\nname: Check\nheader:\n  - {name: title, type: string, length: 20}\n  - {name: photo, " + img),
 
 		"roles/reader.yaml": f("kind: role\nname: Reader\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n  tasks: {Check: [read]}\n"),
-		"roles/none.yaml":   f("kind: role\nname: Nobody\npermissions:\n  charts: {}\n"),
+		"roles/writer.yaml": f("kind: role\nname: Writer\npermissions:\n  catalogs: {Goods: [write]}\n"),
+		// Yozadi, lekin rasm maydonlari undan yaşirin - qöyadigan joyi yöq.
+		"roles/blind.yaml": f("kind: role\nname: Blind\npermissions:\n  info_registers: {Shelf: [read, write]}\nhidden_fields:\n  info_registers: {Shelf: [plan]}\n"),
+		"roles/none.yaml":  f("kind: role\nname: Nobody\npermissions:\n  charts: {}\n"),
 		"roles/mask.yaml": f("kind: role\nname: Masked\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n" +
 			"hidden_fields:\n  catalogs: {Goods: [secret]}\n  documents: {Act: [photo]}\n  info_registers: {Shelf: [plan]}\n"),
 		"roles/north.yaml": f("kind: role\nname: North\npermissions:\n  catalogs: {Goods: [read]}\n  documents: {Act: [read]}\n  info_registers: {Shelf: [read]}\n  processors: {Pick: [run]}\nrow_access:\n" +
@@ -85,7 +88,7 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 	tokens := map[string]string{"admin": admin, "reader": user("imreader", "Reader"), "nobody": user("imnobody", "Nobody"),
 		"masked": user("immasked", "Masked"), "north": user("imnorth", "North"), "mixed": user("immixed", "North", "KindK")}
 	png := pngBytes(t)
-	upload := func(token string) string {
+	post := func(token string) (int, []byte) {
 		t.Helper()
 		req, _ := http.NewRequest("POST", base+"images", bytes.NewReader(png))
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -94,10 +97,15 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 			t.Fatal(err)
 		}
 		defer resp.Body.Close()
-		var m map[string]any
 		b, _ := io.ReadAll(resp.Body)
-		if _ = jsonUnmarshal(b, &m); resp.StatusCode != http.StatusCreated {
-			t.Fatalf("yuklaş: %d %s", resp.StatusCode, b)
+		return resp.StatusCode, b
+	}
+	upload := func(token string) string {
+		t.Helper()
+		code, b := post(token)
+		var m map[string]any
+		if _ = jsonUnmarshal(b, &m); code != http.StatusCreated {
+			t.Fatalf("yuklaş: %d %s", code, b)
 		}
 		return m["id"].(string)
 	}
@@ -206,9 +214,17 @@ func runImageAccess(t *testing.T, ts *httptest.Server) {
 	call("konstanta", "PUT", "constants", admin, map[string]any{"values": map[string]any{"logo": id}, "version": 0})
 	check("konstanta hammaga oçiq", id, "reader", "nobody", "masked", "north", "mixed")
 
-	id = upload(tokens["nobody"]) // forma hali saqlanmagan: yuklagan kişi rasmni körişi kerak
-	check("yuklagan kişi", id, "reader", "nobody")
-	if v := get(tokens["nobody"], id).Header.Get("Vary"); !strings.Contains(v, "Authorization") {
+	// O167: rasm qöyadigan joyi yöq hisob (faqat öqiydi yoki maydon yaşirin) bazaga rasm ham yoza olmaydi.
+	tokens["writer"], tokens["blind"] = user("imwriter", "Writer"), user("imblind", "Blind")
+	for who, want := range map[string]int{"reader": 403, "nobody": 403, "masked": 403, "blind": 403, "writer": 201, "north": 201, "admin": 201} {
+		if code, b := post(tokens[who]); code != want { // north - rasm parametrli işlovni yurita oladi
+			t.Errorf("yuklaş, %s: %d %s, kutilgan %d", who, code, b, want)
+		}
+	}
+
+	id = upload(tokens["writer"]) // forma hali saqlanmagan: yuklagan kişi rasmni körişi kerak
+	check("yuklagan kişi", id, "reader", "writer")
+	if v := get(tokens["writer"], id).Header.Get("Vary"); !strings.Contains(v, "Authorization") {
 		t.Errorf("Vary: %q - brauzer keşi rasmni boşqa foydalanuvçiga bermasin", v)
 	}
 

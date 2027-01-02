@@ -82,6 +82,11 @@ func (c MigrateChange) RetypesMoves() bool {
 	return c.Kind == MigrateRetypeColumn && movesClass(c.Table) >= 0
 }
 
+// Note - String'ning tarjima uçun şakli (storage.MigrateNote).
+func (c MigrateChange) Note() (string, map[string]any) {
+	return storage.MigrateNote(string(c.Kind), c.Table, c.Column, c.From, c.To)
+}
+
 func (c MigrateChange) String() string {
 	switch c.Kind {
 	case MigrateCreateTable:

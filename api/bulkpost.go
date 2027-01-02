@@ -157,7 +157,6 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 		return map[string]any{"posted": posted, "skipped": skipped, "failed": failed, "failed_list": list, "total": len(items)}
 	}
 	user := principalName(r)
-	el, hasLog := s.Store.(storage.EventLog)
 	for i, it := range items {
 		if ctx.Err() != nil {
 			return result(), ctx.Err()
@@ -165,18 +164,16 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 		j.progress(int64(i), int64(len(items)), "")
 		// Boşlangan hujjat oxirigaça boradi: bekor qiliş faqat hujjatlar orasida.
 		err := errRepostStopped
-		ictx, row := withActedRow(context.WithoutCancel(ctx))
 		if queued[it.id] == nil {
-			err = s.bulkPostOne(r.WithContext(ictx), user, it)
+			var ictx context.Context
+			if ictx, _, err = s.trackEvent(context.WithoutCancel(ctx), storage.ObjectEvent{Kind: "document", Object: it.doc.Name, ObjectID: it.id, Action: "post", User: user}); err == nil {
+				err = s.bulkPostOne(r.WithContext(ictx), user, it)
+			}
 		}
 		switch {
 		case err == nil:
 			posted++
 			touched[it.doc.Name] = it.doc
-			if hasLog {
-				s.appendEventQuiet(ictx, el, storage.ObjectEvent{Kind: "document", Object: it.doc.Name, ObjectID: it.id, Action: "post", User: user, Detail: it.date.Format(time.RFC3339),
-					Scope: s.scopeOf(metadata.PermDocuments, it.doc.Name, row.fields)})
-			}
 		case errors.Is(err, posting.ErrAlreadyPosted), errors.Is(err, posting.ErrMarkedForDeletion), errors.Is(err, storage.ErrNotFound):
 			skipped++ // iş davomida boşqa odam ötkazgan, belgilagan
 		default:

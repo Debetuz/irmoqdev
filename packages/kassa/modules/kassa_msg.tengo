@@ -1,0 +1,42 @@
+// Kassa xabarlari 4 tilda (ru, uz-Cyrl, uz-Latn, en): reject(import("kassa_msg").no_cash("100", "250")). Har nom - funksiya, natijasi
+// {til: matn} jadvali; platforma kassir tilidagisini körsatadi (IRMOQ 0.71). Matndagi {1}, {2}... örniga argumentlar tartib
+// bilan qöyiladi. Hamma til töliq va yozuvi toza ekanini configs/messages_test.go tekşiradi.
+
+text := import("text")
+
+fill := func(s, args, lang) {
+	parts := text.split(s, "{")
+	out := parts[0]
+	for i := 1; i < len(parts); i++ {
+		p := parts[i]
+		v := args[int(p[0:1]) - 1]
+		if is_map(v) { v = v[lang] }
+		out += string(v) + p[2:]
+	}
+	return out
+}
+
+t := func(ru, cyrl, latn, en) {
+	langs := {ru: ru, "uz-Cyrl": cyrl, "uz-Latn": latn, en: en}
+	return func(...args) {
+		out := {}
+		for lang, s in langs { out[lang] = fill(s, args, lang) }
+		return out
+	}
+}
+
+export {
+	pos_not_found: t("Касса не найдена", "Касса топилмади", "Kassa topilmadi", "Cash register not found"),
+	no_provider: t("В кассе не выбран фискальный провайдер", "Кассада фискал провайдер танланмаган", "Kassada fiskal provayder tanlanmagan", "No fiscal provider is selected for the cash register"),
+	item_not_found: t("Товар не найден: {1}", "Товар топилмади: {1}", "Tovar topilmadi: {1}", "Item not found: {1}"),
+	no_ikpu: t("У товара нет кода ИКПУ (MXIK): {1}", "Товарда ИКПУ (MXIK) коди йўқ: {1}", "Tovarda IKPU (MXIK) kodi yöq: {1}", "The item has no IKPU (MXIK) code: {1}"),
+	receipt_empty: t("Чек пуст", "Чек бўш", "Çek böş", "The receipt is empty"),
+	qty_positive: t("Количество должно быть больше нуля: {1}", "Миқдор мусбат бўлиши керак: {1}", "Miqdor musbat bölişi kerak: {1}", "The quantity must be greater than zero: {1}"),
+	qty_row: t("Количество в строке {1} должно быть больше нуля", "{1}-қатордаги миқдор мусбат бўлиши керак", "{1}-qatordagi miqdor musbat bölişi kerak", "The quantity in line {1} must be greater than zero"),
+	payment_negative: t("Сумма оплаты не может быть отрицательной", "Тўлов суммаси манфий бўлиши мумкин эмас", "Tölov summasi manfiy bölişi mumkin emas", "The payment amount cannot be negative"),
+	payment_sum: t("Сумма оплат не равна сумме чека: {1} / {2}", "Тўловлар йиғиндиси чек суммасига тенг эмас: {1} / {2}", "Tölovlar yiğindisi çek summasiga teng emas: {1} / {2}", "The payments do not add up to the receipt total: {1} / {2}"),
+	refund_too_many: t("Возвращается больше, чем в чеке: осталось {1}", "Қайтарилаётган миқдор чекдагидан кўп: қолган {1}", "Qaytarilayotgan miqdor çekdagidan köp: qolgan {1}", "The returned quantity exceeds the receipt: {1} left"),
+	refund_unsigned: t("У исходного чека нет фискального признака", "Асл чек фискал белгисиз", "Asl çek fiskal belgisiz", "The original receipt has no fiscal sign"),
+	no_cash: t("Недостаточно наличных в кассе: есть {1}, нужно {2}", "Кассада нақд пул етарли эмас: бор {1}, керак {2}", "Kassada naqd pul yetarli emas: bor {1}, kerak {2}", "Not enough cash in the register: available {1}, needed {2}"),
+	collection_negative: t("Сумма инкассации не может быть отрицательной", "Инкассация суммаси манфий бўлиши мумкин эмас", "Inkassasiya summasi manfiy bölişi mumkin emas", "The cash collection amount cannot be negative")
+}

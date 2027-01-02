@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"slices"
 	"sort"
-	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -548,6 +547,9 @@ func nextTrashGroup(left map[string]*trashNode, order []string) []*trashNode {
 // trashDeleteGroup - guruhni (hujjat bölsa tabel qismlari bilan) bitta tranzaksiyada öçiradi: yo hammasi, yo heç biri. Bir-biriga
 // havola qilgan yozuvlarda avval ixtiyoriy havola böşatiladi, keyin majburiy havolasi borlari birinçi öçiriladi.
 func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error {
+	if err := s.prepareEvents(ctx); err != nil {
+		return err
+	}
 	tx, err := s.Store.BeginTx(ctx)
 	if err != nil {
 		return err
@@ -562,6 +564,13 @@ func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error
 		}
 		tables[n.it.key()] = table
 		in[n.it.key()] = n
+		if n.it.Kind == "document" { // yopilgan davrdan hujjat ham, fayli ham yöqolmaydi (attachmentGuard dagi qoida)
+			if d := docDateOf(n.rec.Fields); !d.IsZero() {
+				if err := storage.CheckPeriodLock(ctx, tx, d); err != nil {
+					return err
+				}
+			}
+		}
 		for _, sec := range sections {
 			if _, err := tx.DeleteWhere(ctx, sec, []storage.Condition{{Column: "doc_id", Op: storage.OpEq, Value: n.it.ID}}); err != nil {
 				return fmt.Errorf("%s: %w", sec, err)
@@ -629,6 +638,11 @@ func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error
 			return storage.ErrStaleState // belgisi olib taşlangan yoki yozuvni boşqa odam özgartirgan
 		}
 		delete(in, k)
+		it := next.it // yozuv endi yöq: hodisasi öçiriş bilan bitta tranzaksiyada
+		if err := eventInTx(ctx, tx, storage.ObjectEvent{Kind: it.Kind, Object: it.Name, ObjectID: it.ID, Action: "delete", User: storage.AuditUser(ctx),
+			Scope: s.scopeOf(eventGroup(it.Kind), it.Name, next.rec.Fields)}); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
@@ -660,9 +674,5 @@ func (s *Server) trashCleanup(ctx context.Context, table string, n *trashNode) {
 	}
 	if ls, ok := s.Store.(storage.DocLinkStore); ok && it.Kind == "document" {
 		_ = ls.DeleteDocLinksOf(ctx, storage.DocKey{Doc: it.Name, ID: it.ID})
-	}
-	if el, ok := s.Store.(storage.EventLog); ok {
-		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: it.Kind, Object: it.Name, ObjectID: it.ID, Action: "delete",
-			User: storage.AuditUser(ctx), At: time.Now().UTC(), Scope: s.scopeOf(eventGroup(it.Kind), it.Name, n.rec.Fields)}) // yozuv endi yöq
 	}
 }

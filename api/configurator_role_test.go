@@ -14,7 +14,7 @@ func TestConfiguratorRole_GetPutRoundTrip(t *testing.T) {
 	file := filepath.Join(dir, "roles", "regional_seller.yaml")
 	before, err := os.ReadFile(file)
 	if err != nil {
-		t.Skip("demo sxemada regional_seller yo'q")
+		t.Fatal(err)
 	}
 	resp, body := doJSON(t, http.MethodGet, ts.URL+"/api/v1/configurator/roles/RegionalSeller", nil)
 	if resp.StatusCode != http.StatusOK || body["name"] != "RegionalSeller" || len(body["groups"].([]any)) < 10 {

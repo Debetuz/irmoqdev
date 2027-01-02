@@ -55,6 +55,7 @@ type ProcessorContext struct {
 	Telegram  TelegramLinker         // 2026-12-08: `telegram.link_code`; nil - kontekstda yo'q
 	Bot       *BotMessage            // 2026-12-08: bot ishlovchisi sifatida ishga tushganda - `message` va `reply`
 	Print     PrintRenderer          // 0.30: `print.pdf(...)`; nil - aniq xato
+	Call      *PhoneCall             // O148: telefon liniyasi işlovçisi yoki asbobi sifatida - `call` (phone.go)
 	// Fon ishi (2026-12-07): Ctx - bekor qilish (nil - bekor qilinmaydi), Timeout - vaqt chegarasi (0 - ScriptTimeout),
 	// Progress - `progress(done, total[, matn])` chaqiruvi (nil - jim e'tiborsiz qoldiriladi).
 	Ctx      context.Context
@@ -64,6 +65,10 @@ type ProcessorContext struct {
 	// foydalanuvchi belgilagan qator kalitlari (processor_result.go).
 	Preview  bool
 	Selected map[string]bool
+	// Preparing - amal tayyorlanyapti, foydalanuvçi hali tasdiqlamagan (SI asbobi, O143): taşqi tizimga faqat GET ketadi.
+	Preparing bool
+	// Approved - tasdiqlangan SI amalida foydalanuvçi körgan taşqi sörov (ExternalRequestError.Request): birinçisi boşqa bölsa yuborilmaydi.
+	Approved string
 
 	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
 	QueryPrivileged QueryRunner
@@ -207,6 +212,9 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if ctx.Bot != nil {
 		globals = append(globals, "message")
 	}
+	if ctx.Call != nil {
+		globals = append(globals, "call")
+	}
 	s, limit := prepareDebug(reg, "", ctx.Processor.TengoScript, globals, ctx.Debug)
 	params := ctx.Params
 	if params == nil {
@@ -214,7 +222,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	}
 	result := &ProcessorResult{}
 	var allowedDomains []string
-	if reg.App != nil {
+	if reg.App != nil && ctx.Call == nil { // telefon suhbatida taşqi sörov yöq: notaniş odam gapi uni boşqarmasin
 		allowedDomains = reg.App.HTTPAllowedDomains
 	}
 	adds := []struct {
@@ -225,7 +233,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
-		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
+		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints, &externalGate{preparing: ctx.Preparing, approved: ctx.Approved})},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},
 		{"mail", newMailGlobal(ctx.Mail)},
@@ -255,7 +263,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 			return nil, fmt.Errorf("businesslogic: RunProcessor: %s global'ini qo'shib bo'lmadi: %w", a.name, err)
 		}
 	}
-	if err := s.Add("user_message", newUserMessageFunction(&result.Messages)); err != nil {
+	if err := s.Add("user_message", newUserMessageFunction(ctx.Ctx, &result.Messages)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: user_message: %w", err)
 	}
 	if err := s.Add("notify", newNotifyFunction(&result.Notifications, reg)); err != nil {
@@ -279,6 +287,15 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		}
 		if err := s.Add("reply", newReplyFunction(&result.Telegram, ctx.Bot.Bot, ctx.Bot.ChatID)); err != nil {
 			return nil, fmt.Errorf("businesslogic: RunProcessor: reply: %w", err)
+		}
+	}
+	if ctx.Call != nil {
+		call, err := newCallGlobal(ctx.Call)
+		if err != nil {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: %w", err)
+		}
+		if err := s.Add("call", call); err != nil {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: call: %w", err)
 		}
 	}
 	if err := s.Add("progress", newProgressFunction(ctx.Progress)); err != nil {
