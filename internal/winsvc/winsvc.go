@@ -15,7 +15,8 @@
 // Xizmat öz hisobida (NT SERVICE\<nom>) işlaydi: paroli yöq, yoziş huquqi faqat dastur, baza, -schema va -overlay papkalarida;
 // foydalanuvçilar fayli (<baza>.auth.json) boşqa hisoblardan yopiladi (O161). Boşqa papkaga (masalan tarmoqdagi zaxira) ruxsat
 // qölda beriladi; eski tartib - `service install -account system`. Avval örnatilgan xizmatlar özgarmaydi. PostgreSQL ulaniş satri
-// xizmat buyruq satriga emas, dastur yonidagi `<nom>-service.dsn` ga yoziladi (O162).
+// xizmat buyruq satriga emas, dastur yonidagi `<nom>-service.dsn` ga yoziladi (O162). Örnatayotgan foydalanuvçining sirlar kaliti
+// (internal/vault) `<nom>-service.key` ga yoziladi, xizmat öçirilsa qaytadi: telefon roboti paroli qayta kiritilmaydi (O208).
 package winsvc
 
 import (
@@ -30,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/internal/secfile"
+	"github.com/Debetuz/irmoqdev/internal/vault"
 )
 
 // RunArg — xizmat jarayonining birinchi argumenti: `<exe> service-run <nom> <buyruq argumentlari...>`.
@@ -257,6 +259,9 @@ func takeDSN(args []string, file string) (out []string, dsn string, err error) {
 // dsnFile - xizmatning ulaniş satri fayli (dastur yonida, faqat xizmat va administratorlarga oçiq).
 func dsnFile(exe, name string) string { return filepath.Join(filepath.Dir(exe), name+"-service.dsn") }
 
+// keyFile - xizmatning sirlar kaliti fayli (dastur yonida, faqat xizmat va administratorlarga oçiq).
+func keyFile(exe, name string) string { return filepath.Join(filepath.Dir(exe), name+"-service.key") }
+
 // LANPort — argumentlardagi -addr lokal tarmoqqa ochiqmi (127.0.0.1 / localhost emas) va porti.
 func LANPort(args []string) (string, bool) {
 	addr := flagValue(args, "addr")
@@ -288,6 +293,7 @@ func ServiceMain(args []string, fn func(ctx context.Context, args []string) int)
 		if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 			redirectLog(f)
 		}
+		vault.UseService(vault.File{Path: keyFile(exe, name), Guard: secfile.RestrictToSelf})
 	}
 	return Run(name, func(ctx context.Context) int { return fn(ctx, rest) }), true
 }

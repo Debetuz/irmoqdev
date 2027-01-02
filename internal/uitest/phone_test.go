@@ -66,13 +66,19 @@ func TestUI_PhoneSettings(t *testing.T) {
 		t.Error("sir sahifada")
 	}
 	// Har holat va tugaş sababining matni bor.
-	if miss := p.str(`[...["no_login","other_key","other_place","leased","base_error","broken","no_address","no_answer","bad_login","refused","bad_method","failed"].map((x) => "phone.st_" + x),
+	if miss := p.str(`[...["no_login","other_key","key_file","other_place","leased","base_error","broken","no_address","no_answer","bad_login","refused","bad_method","failed"].map((x) => "phone.st_" + x),
 	  ...["robot","silence","time","money","ai_lost","ai","script","refused","limit_number","limit_hidden","limit_day","limit_money","running","caller","canceled","no_ack","no_audio","shutdown","panic"].map((x) => "phone.end_" + x),
 	  ...["auth","rate_limit","bad_request","unavailable","network"].map((x) => "phone.ai_" + x)].filter((k) => t(k) === k).join(" ")`); miss != "" {
 		t.Errorf("matni yöq: %s", miss)
 	}
 	p.do(`document.querySelector("main").append(...phoneState({ enabled: true, state: "refused", status: 403, refused: "999", usage: { calls: 2, seconds: 125, cost: "0.5" } }).notes)`)
 	p.until("rad javobi", `document.querySelector("main").textContent.includes(t("phone.st_refused", { status: 403, sip: "SIP" }))`)
+	// Sirlar oçilmagan: sababi liniya öçiq turganda ham, yoqilganda ham bir marta yoziladi.
+	for _, l := range []string{`enabled: false`, `enabled: true, state: "key_file"`} {
+		if n := p.str(`String(phoneState({ ` + l + `, secrets_lost: true, secrets_why: "key_file", usage: { calls: 0, seconds: 0, cost: "" } }).notes.filter((x) => x.textContent === pt("st_key_file")).length)`); n != "1" {
+			t.Errorf("{%s}: sababi %s marta", l, n)
+		}
+	}
 }
 
 // Mikrofon bilan sinov: brauzer ovozi SI ga, SI ovozi brauzerga boradi, suhbat jurnalda öqiladi.

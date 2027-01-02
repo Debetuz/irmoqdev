@@ -6,12 +6,18 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// DPAPI: kalit fayli şu Windows foydalanuvçisidan boşqasiga foydasiz.
-func protect(b []byte) ([]byte, error) { return dpapi(b, true) }
+// DPAPI: kalit fayli şu Windows foydalanuvçisidan boşqasiga foydasiz. machine - şu kompyuterdan taşqarida foydasiz (xizmat fayli).
+func protect(b []byte, machine bool) ([]byte, error) {
+	flags := uint32(windows.CRYPTPROTECT_UI_FORBIDDEN)
+	if machine {
+		flags |= windows.CRYPTPROTECT_LOCAL_MACHINE
+	}
+	return dpapi(b, true, flags)
+}
 
-func unprotect(b []byte) ([]byte, error) { return dpapi(b, false) }
+func unprotect(b []byte) ([]byte, error) { return dpapi(b, false, windows.CRYPTPROTECT_UI_FORBIDDEN) }
 
-func dpapi(b []byte, seal bool) ([]byte, error) {
+func dpapi(b []byte, seal bool, flags uint32) ([]byte, error) {
 	if len(b) == 0 {
 		return nil, ErrBroken
 	}
@@ -19,9 +25,9 @@ func dpapi(b []byte, seal bool) ([]byte, error) {
 	var out windows.DataBlob
 	var err error
 	if seal {
-		err = windows.CryptProtectData(&in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out)
+		err = windows.CryptProtectData(&in, nil, nil, 0, nil, flags, &out)
 	} else {
-		err = windows.CryptUnprotectData(&in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out)
+		err = windows.CryptUnprotectData(&in, nil, nil, 0, nil, flags, &out)
 	}
 	if err != nil {
 		return nil, err

@@ -11208,7 +11208,7 @@ async function telegramView() {
 
 // "Telefon roboti" (O148, admin): operator va SI ulanişi, çeklovlar, mikrofon bilan sinov. Parol va kalit serverdan
 // qaytmaydi, böş qoldirilsa saqlangani qoladi.
-const PHONE_WORDS = { sip: "SIP", gem: "Gemini", site: "aistudio.google.com", https: "HTTPS", br: "Edge, Chrome", svc: "<Dastur>.exe service install", ex: "sip.operator.uz" };
+const PHONE_WORDS = { sip: "SIP", gem: "Gemini", site: "aistudio.google.com", https: "HTTPS", br: "Edge, Chrome", svc: "<Dastur>.exe service install", ex: "sip.operator.uz", win: "Windows" };
 const PHONE_LIMITS = [["call_minutes", 60], ["day_minutes", 1440], ["number_minutes", 1440], ["number_calls", 1000], ["hidden_minutes", 1440], ["keep_days", 3650]];
 const PHONE_PRICES = ["audio_in", "audio_out", "text_in", "text_out"];
 const phoneTime = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
@@ -11222,7 +11222,7 @@ function phoneState(l) {
     l.talking ? h("span", { class: "badge warn" }, pt("talking")) : null].filter(Boolean);
   const notes = [
     kind === "fault" ? h("div", { class: "alert err" }, pt("st_" + code, { status: l.status })) : null,
-    l.secrets_lost && code !== "other_key" ? h("div", { class: "alert warn" }, pt("lost")) : null,
+    l.secrets_lost && code !== l.secrets_why ? h("div", { class: "alert warn" }, pt("st_" + l.secrets_why)) : null,
     l.refused ? h("div", { class: "alert warn" }, pt("refused_call", { to: l.refused })) : null].filter(Boolean);
   const u = l.usage;
   const usage = pt("usage", { n: u.calls, time: phoneTime(u.seconds) }) + (u.cost && u.calls ? ", $" + fmtDec(u.cost) : "");

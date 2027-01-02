@@ -88,6 +88,15 @@ func Restrict(path string, accounts ...*windows.SID) error {
 	return setDACL(path, dacl)
 }
 
+// RestrictToSelf - Restrict, faylni şu jarayonning hisobi ham oça oladi.
+func RestrictToSelf(path string) error {
+	me, err := currentUser()
+	if err != nil {
+		return err
+	}
+	return Restrict(path, me)
+}
+
 // Inherit - Restrict ni bekor qiladi: faylda yana papka ruxsatlari işlaydi.
 func Inherit(path string) error {
 	sd, err := windows.SecurityDescriptorFromString("D:") // böş röyxat: faqat papkadan oladigani qoladi

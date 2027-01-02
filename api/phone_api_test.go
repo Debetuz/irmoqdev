@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -137,8 +138,8 @@ func TestPhoneAPI_Refused(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.srv.phone().vault = v
-	if b.lines()["secrets_lost"] != true {
-		t.Fatal("secrets_lost")
+	if got := b.lines(); got["secrets_lost"] != true || got["secrets_why"] != "other_key" {
+		t.Fatalf("secrets_lost = %v, secrets_why = %v", got["secrets_lost"], got["secrets_why"])
 	}
 	if code, out, text := b.put(map[string]any{"enabled": true}); code != 400 || infoPhone(out) != "secrets" {
 		t.Fatalf("%d %s", code, text)
@@ -359,5 +360,41 @@ func TestPhoneAPI_Rights(t *testing.T) {
 		if authorize(req(c.method, c.path), who("Outsider")) {
 			t.Errorf("Outsider %s %s", c.method, c.path)
 		}
+	}
+}
+
+// TestPhoneAPI_KeyFile - kalit fayli oçilmay qolsa (Windows paroli almaştirilgan) sababi aytiladi, parol va kalit qayta kiritilsa
+// fayl yangilanadi; faylni qölda öçiriş kerak emas (O208).
+func TestPhoneAPI_KeyFile(t *testing.T) {
+	b := newPhoneBench(t, false, nil)
+	b.config(nil)
+	file := b.srv.SecretFile
+	if err := os.WriteFile(file, []byte("oçilmaydigan"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.srv.phone().vault = nil // dastur qayta oçildi
+	if got := b.lines(); got["secrets_lost"] != true || got["secrets_why"] != "key_file" {
+		t.Errorf("secrets_lost = %v, secrets_why = %v", got["secrets_lost"], got["secrets_why"])
+	}
+	if code, out, text := b.put(map[string]any{"enabled": true}); code != 400 || infoPhone(out) != "vault" {
+		t.Errorf("%d %s", code, text)
+	}
+	if code, out, text := b.put(map[string]any{"password": "yangi"}); code != 400 || infoPhone(out) != "secrets" { // ikkinçisi hali eski
+		t.Errorf("%d %s", code, text)
+	}
+	if code, _, text := b.put(map[string]any{"password": "yangi", "key": "AIza-yangi"}); code != 200 {
+		t.Fatalf("%d %s", code, text)
+	}
+	b.srv.phone().vault = nil
+	cfg, _ := b.srv.phoneConfig(context.Background(), "sales")
+	if p, k, err := b.srv.phoneUnseal("sales", cfg); p != "yangi" || k != "AIza-yangi" || err != nil {
+		t.Fatalf("%q %q %v", p, k, err)
+	}
+	if got := b.lines(); got["secrets_lost"] != false || got["secrets_why"] != nil {
+		t.Errorf("sirlar oçildi, belgi qoldi: %v %v", got["secrets_lost"], got["secrets_why"])
+	}
+	// Eski qator fayldan öçirilmaydi.
+	if now, _ := os.ReadFile(file); !bytes.HasPrefix(now, []byte("oçilmaydigan\n")) {
+		t.Errorf("%s", now)
 	}
 }

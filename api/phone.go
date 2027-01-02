@@ -124,7 +124,8 @@ func (s *Server) phone() *phoneState {
 const (
 	phoneOff        = "off"
 	phoneNoLogin    = "no_login"    // operator yoki SI maʼlumoti kiritilmagan
-	phoneOtherKey   = "other_key"   // sirlar boşqa kompyuterda şifrlangan
+	phoneOtherKey   = "other_key"   // sirlar boşqa kompyuterda yoki boşqa Windows hisobida şifrlangan
+	phoneKeyFile    = "key_file"    // şifr kalitining özi oçilmadi (vault.ErrUnreadable, fayl yopiq)
 	phoneOtherPlace = "other_place" // baza nusxasi: liniya asosiy bazada yoqilgan
 	phoneLeased     = "leased"      // liniyani dasturning boşqa nusxasi yurityapti
 	phoneBaseError  = "base_error"
@@ -210,13 +211,13 @@ func (s *Server) phoneSaveConfig(ctx context.Context, line string, cfg phoneConf
 	return ss.SetSetting(ctx, settingPhonePrefix+strings.ToLower(line), string(raw))
 }
 
-// phoneVault - sirlar kaliti; fayl birinçi kerak bölganda tuziladi.
-func (s *Server) phoneVault() (*vault.Vault, error) {
+// phoneVault - sirlar kaliti; fayl birinçi kerak bölganda tuziladi. open - vault.Open yoki yangi sir saqlanayotganda vault.Renew.
+func (s *Server) phoneVault(open func(file string) (*vault.Vault, error)) (*vault.Vault, error) {
 	st := s.phone()
 	st.vaultMu.Lock()
 	defer st.vaultMu.Unlock()
 	if st.vault == nil {
-		v, err := vault.Open(s.SecretFile)
+		v, err := open(s.SecretFile)
 		if err != nil {
 			return nil, err
 		}
@@ -234,7 +235,7 @@ func (s *Server) phoneUnseal(line string, cfg phoneConfig) (password, key string
 	if key, err = s.phoneKey(line, cfg); err != nil {
 		return "", "", err
 	}
-	v, err := s.phoneVault()
+	v, err := s.phoneVault(vault.Open)
 	if err != nil {
 		return "", "", err
 	}
@@ -244,11 +245,19 @@ func (s *Server) phoneUnseal(line string, cfg phoneConfig) (password, key string
 
 // phoneKey - SI kaliti: suhbat va sinovga operator paroli kerak emas (baza köçganda avval kalitning özi kiritilişi mumkin).
 func (s *Server) phoneKey(line string, cfg phoneConfig) (string, error) {
-	v, err := s.phoneVault()
+	v, err := s.phoneVault(vault.Open)
 	if err != nil {
 		return "", err
 	}
 	return v.Unseal(phoneSecret(line, "key"), cfg.Key)
+}
+
+// phoneLost - sirlar nega oçilmagani: liniya holati va interfeys matni (phone.st_<kod>).
+func phoneLost(err error) string {
+	if errors.Is(err, vault.ErrOtherKey) || errors.Is(err, vault.ErrBroken) {
+		return phoneOtherKey
+	}
+	return phoneKeyFile
 }
 
 func (c phoneConfig) notifyTo() string {
@@ -501,7 +510,7 @@ func (s *Server) phoneServe(ctx context.Context, l *phoneLine) (wait time.Durati
 	}
 	password, key, err := s.phoneUnseal(def.Name, cfg)
 	if err != nil {
-		return off(phoneOtherKey, err.Error())
+		return off(phoneLost(err), err.Error())
 	}
 	if cfg.Host == "" || cfg.User == "" || key == "" {
 		return off(phoneNoLogin, "operator yoki SI maʼlumoti kiritilmagan")
