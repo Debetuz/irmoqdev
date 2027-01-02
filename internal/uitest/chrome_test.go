@@ -36,6 +36,9 @@ type wsConn struct {
 	wm sync.Mutex
 }
 
+// wsHandshake - Chrome ulanişni qabul qilgandan keyin javobini kutiş muddati.
+var wsHandshake = 10 * time.Second
+
 func wsDial(raw string) (*wsConn, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -45,6 +48,7 @@ func wsDial(raw string) (*wsConn, error) {
 	if err != nil {
 		return nil, err
 	}
+	_ = c.SetDeadline(time.Now().Add(wsHandshake)) // port oçiq, lekin Chrome javob bermasa ham qayta urinişga navbat kelsin
 	key := make([]byte, 16)
 	_, _ = rand.Read(key)
 	fmt.Fprintf(c, "GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n",
@@ -59,6 +63,7 @@ func wsDial(raw string) (*wsConn, error) {
 		_ = c.Close()
 		return nil, fmt.Errorf("websocket: %s", resp.Status)
 	}
+	_ = c.SetDeadline(time.Time{}) // keyingi xabarlar soatlab kutilişi mumkin
 	return &wsConn{c: c, r: r}, nil
 }
 
