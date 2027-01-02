@@ -5,9 +5,9 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.74.0 (2027-01-02)
 
-**Qöşildi**
+**Yangi**
 
 - **Ikki kompyuterdagi baza bitta kod bilan ulanadi (O244).** «Maʼlumot almaşuvi» sahifasida asosiy bazada «Kompyuter ulaş», ikkinçi kompyuterda «Boş bazaga
   ulaş» tugmasi bor. Kod bir marta, 24 soat işlaydi. Tugun kodi, login va parolni yoziş kerak emas: ulangan kompyuter öz kalitini oladi, u faqat almaşuvga yaraydi va

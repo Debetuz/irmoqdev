@@ -11,6 +11,18 @@
 
 What changed in each version, in plain language. Download: [Releases](https://github.com/Debetuz/irmoqdev/releases). Full technical list (in Uzbek): [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.74.0 (2027-01-02)
+
+- Databases on two computers are linked with a single code. In the main one choose "Connect a computer", then paste the code into "Connect to the main base" on the second computer. No login or password to type. The code works once, for 24 hours
+- Databases synchronize by themselves: every few minutes or hours, every day at set times, or when the program opens. If the connection drops, the program tries again on its own
+- When you connect a new computer, the lists that came with the program are not duplicated. If it has records you typed or imported from Excel, nothing is deleted
+- On a server without a screen (Docker, VPS) the first administrator's password is read from a file
+- Updating the program no longer stops when an antivirus is checking the file at that moment
+
+To link databases, the program needs an exchange plan, and both computers must run the same version.
+
+Back up your database before updating.
+
 ## 0.73.1 (2027-01-02)
 
 This version has no new features, only fixes

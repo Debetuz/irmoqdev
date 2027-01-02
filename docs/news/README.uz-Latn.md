@@ -11,6 +11,18 @@
 
 Har versiyada nima özgargani oddiy tilda. Yuklab oliş: [Releases](https://github.com/Debetuz/irmoqdev/releases). Töliq texnik röyxat: [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.74.0 (2027-01-02)
+
+- Ikki kompyuterdagi baza bitta kod bilan ulanadi. Boş bazada «Kompyuter ulaş» ni bosib kod olasiz, ikkinçi kompyuterda «Boş bazaga ulaş» ga qöyasiz. Login, parol va sozlama yoziş şart emas. Kod bir marta va 24 soat işlaydi
+- Bazalar özi sinxronlanadi: har neça daqiqa yoki soatda, har kuni belgilangan vaqtda yoki dastur oçilganda. Aloqa uzilsa, dastur özi qayta urinadi
+- Yangi kompyuterni ulaganda dastur bilan kelgan tayyor röyxatlar ikkilanmaydi. Öşa bazada siz yozgan yoki Excel'dan yuklagan maʼlumot bölsa, heç narsa öçmaydi
+- Ekransiz serverda (Docker, VPS) birinçi administrator paroli fayldan olinadi
+- Dasturni yangilaş antivirus faylni tekşirayotgan paytda töxtab qolmaydi
+
+Bazalarni ulaş uçun dasturda almaşuv rejasi bölişi kerak, ikkala kompyuterda dastur versiyasi bir xil bölsin.
+
+Yangilaşdan oldin bazadan nusxa oling.
+
 ## 0.73.1 (2027-01-02)
 
 Bu versiyada yangi imkoniyat yöq, xatolar tuzatildi
