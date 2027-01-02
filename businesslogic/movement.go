@@ -265,7 +265,7 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 			if t.IsZero() {
 				return nil, fmt.Errorf("bo'sh vaqt berildi")
 			}
-			return t.UTC().Format(time.RFC3339Nano), nil
+			return t.UTC().Truncate(time.Microsecond).Format(time.RFC3339Nano), nil
 		}
 		s, ok := v.(string)
 		if !ok {

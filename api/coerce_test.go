@@ -27,7 +27,7 @@ func TestCoerceValue_Accepted(t *testing.T) {
 		{"int son", metadata.FieldDef{Type: metadata.TypeInt64}, json.Number("42"), int64(42)},
 		{"bool", metadata.FieldDef{Type: metadata.TypeBool}, true, true},
 		{"timestamp", metadata.FieldDef{Type: metadata.TypeTimestamp}, ts, wantTime},
-		{"timestamp nano", metadata.FieldDef{Type: metadata.TypeTimestamp}, "2026-09-14T10:30:00.123456789Z", time.Date(2026, 9, 14, 10, 30, 0, 123456789, time.UTC)},
+		{"timestamp nano", metadata.FieldDef{Type: metadata.TypeTimestamp}, "2026-09-14T10:30:00.123456789Z", time.Date(2026, 9, 14, 10, 30, 0, 123456000, time.UTC)},
 		{"string", metadata.FieldDef{Type: metadata.TypeString}, "abc", "abc"},
 		{"uuid", metadata.FieldDef{Type: metadata.TypeUUID}, "0190c0de-0000-7000-8000-000000000001", "0190c0de-0000-7000-8000-000000000001"},
 		{"ref", metadata.FieldDef{Type: metadata.TypeRef}, "0190c0de-0000-7000-8000-000000000002", "0190c0de-0000-7000-8000-000000000002"},
@@ -75,6 +75,29 @@ func TestCoerceValue_Rejected(t *testing.T) {
 	for _, c := range cases {
 		if got, err := coerceValue(c.f, c.in); err == nil {
 			t.Errorf("%s: xato kutilgandi, olingan qiymat: %#v", c.name, got)
+		}
+	}
+}
+
+func TestCoerceValue_TimestampTruncatedToMicrosecond(t *testing.T) {
+	f := metadata.FieldDef{Type: metadata.TypeTimestamp}
+	cases := []struct {
+		name string
+		in   string
+		want int // nanoseconds component
+	}{
+		{"nanoseconds trimmed", "2026-09-14T10:30:00.123456789Z", 123456000},
+		{"microseconds kept", "2026-09-14T10:30:00.123456Z", 123456000},
+		{"seconds only", "2026-09-14T10:30:00Z", 0},
+	}
+	for _, c := range cases {
+		got, err := coerceValue(f, c.in)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if g := got.(time.Time).Nanosecond(); g != c.want {
+			t.Errorf("%s: Nanosecond()=%d, want %d", c.name, g, c.want)
 		}
 	}
 }

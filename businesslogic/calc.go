@@ -33,10 +33,10 @@ var implicitCalcFields = map[string]bool{"id": true, "recorder_id": true, "recor
 func parseCalcTime(v interface{}) (time.Time, error) {
 	switch x := v.(type) {
 	case time.Time:
-		return x.UTC(), nil
+		return x.UTC().Truncate(time.Microsecond), nil
 	case string:
 		if t, err := time.Parse(time.RFC3339Nano, x); err == nil {
-			return t.UTC(), nil
+			return t.UTC().Truncate(time.Microsecond), nil
 		}
 		if t, err := time.Parse("2006-01-02", x); err == nil {
 			return t.UTC(), nil

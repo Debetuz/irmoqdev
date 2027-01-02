@@ -15,6 +15,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **HTTP servis, taşqi çaqiruv va mapping maydonlari tekşiriladi (O65, ikkinçi qism).** `request.metod` (HTTP servis),
   `response.statuz` (post_external.finish), `entry.debet` (chart_of_accounts_mapping) kabi notoğri maydon nomlari endi ogohlantirişga
   olib keladi. Fayl: `internal/schemacheck/fields.go`.
+- **Vaqt kirişda mikrosekundgaça yaxlitlanadi (O24).** Nanosekund aniqligi SQLite'da saqlanar, PostgreSQL esa
+  mikrosekundgaça qisqartirar edi: kelişuv izi ikkala bazada turliça çiqardi. Endi API, skript va hisob-kitob registri
+  vaqtni mikrosekundgaça yaxlitlaydi. Fayllar: `api/coerce.go`, `businesslogic/movement.go`, `businesslogic/calc.go`.
 
 ## 0.72.1 (2027-01-02)
 

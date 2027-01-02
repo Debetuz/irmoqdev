@@ -86,9 +86,9 @@ Platforma (IRMOQ):
   Band hujjat `/sync` ning qolgan qismini töxtatmaydi: javob 200, `busy` da sabab va hujjat, ötmagan hujjatlar (`post_errors`) ham
   körinadi. Navbat har hujjatda bazadan öqiladi (`queueReader`, `api/repost.go`): xabar tuzilayotganda navbatdan çiqqan hujjat
   ötkazilgan bölib ketmaydi. Testlar: `TestExchange_TwoServers*`, `TestUI_ExchangeSyncBusy`.
-- [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
-  (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
-  mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).
+- [x] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi (2027-01-02, `api/coerce.go`,
+  `businesslogic/movement.go`, `businesslogic/calc.go`). Vaqt kirişda mikrosekundgaça yaxlitlanadi: API, skript va
+  hisob-kitob registri endi nanosekund qismini tashlab yuboradi (8-topilma).
 - [x] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` olardi,
   «Davom etiş» esa uni ötkazardi. Endi qölda ötkazişda ham navbat qoidasi işlaydi (`approvalGatePost`, `api/approval_print.go`):
   ötkazilgan mazmuni özgarmagan bölsa kelişuv soralmaydi; özgartirilgan, boşqa kunga ötkazilayotgan yoki navbatdan ataylab
