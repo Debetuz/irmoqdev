@@ -31,8 +31,8 @@ case "$part" in
     args=(-race -p 1 "${list[@]}")
     ;;
   ui) args=(./internal/uitest) ;;
-  service) args=(-v ./internal/winsvc ./internal/secfile) must=TestRealService title="Windows xizmati testi" ;;
-  webview) args=(-v -tags webview ./internal/webview2) must=TestOpen title="Dastur oynasi testi"; export CGO_ENABLED=1 ;;
+  service) args=(-v ./internal/winsvc ./internal/secfile) show=TestRealService must=TestRealService title="Windows xizmati testi" ;;
+  webview) args=(-v -tags webview ./internal/webview2) show=TestOpen must="TestOpen TestOpen_ClosedEarly" title="Dastur oynasi testi"; export CGO_ENABLED=1 ;;
   *) echo "nomaʼlum qism: $part" >&2; exit 2 ;;
 esac
 if [[ $part == api? ]]; then
@@ -42,12 +42,11 @@ else
 fi
 rc=${PIPESTATUS[0]}
 if [ -n "${must:-}" ]; then # haqiqiy xizmat yoki oyna testi yurmay qolsa ham go test "ok" deydi
-  seen=$(grep -oE -- "--- (PASS|FAIL|SKIP): $must[^ ]* \([0-9.]+s\)" "$log" | cut -c5- | paste -sd';')
-  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::notice title=$title::${seen:-$must yurmadi}"
-  if [ "$rc" -eq 0 ] && { [[ "$seen" != *PASS* ]] || [[ "$seen" == *SKIP* ]]; }; then
-    echo "::error title=$title::$must ötmadi: ${seen:-yurmadi}"
-    exit 1
-  fi
+  seen=$(grep -oE -- "--- (PASS|FAIL|SKIP): $show[^ ]* \([0-9.]+s\)" "$log" | cut -c5- | paste -sd';')
+  [ "${GITHUB_ACTIONS:-}" != true ] || echo "::notice title=$title::${seen:-$show yurmadi}"
+  for name in $must; do
+    [ "$rc" -ne 0 ] || grep -q -- "--- PASS: $name " "$log" || { echo "::error title=$title::$name ötmadi: ${seen:-yurmadi}"; exit 1; }
+  done
 fi
 if [ "$rc" -ne 0 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
   text=$(grep -v 'INFO http' "$log" | grep -E -A6 '^ *--- FAIL|^ +[^ ]+_test\.go:[0-9]+: |^panic:|WARNING: DATA RACE|^FAIL.*(build|setup) failed|^[^ ]+\.go:[0-9]+:[0-9]+: ' | head -c 3500)

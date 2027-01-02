@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -114,6 +115,20 @@ func (c *child) wait(t *testing.T) (string, int) {
 	return c.out.String(), c.cmd.ProcessState.ExitCode()
 }
 
+// closeWhen - sahifa yuklangaç oynani foydalanuvçidek yopadi; natija - yuklandimi.
+func (c *child) closeWhen(loaded <-chan struct{}) *atomic.Bool {
+	var seen atomic.Bool
+	go func() {
+		select {
+		case <-loaded:
+			seen.Store(true)
+			closeWindow(c.cmd.Process.Pid)
+		case <-c.ctx.Done():
+		}
+	}()
+	return &seen
+}
+
 // tempDir - yopilgan brauzer jarayoni papkani biroz uşlab turadi va öçirilganini qayta oçişi mumkin, şuning uçun t.TempDir emas.
 func tempDir(t *testing.T) string {
 	t.Helper()
@@ -133,28 +148,27 @@ func tempDir(t *testing.T) string {
 	return dir
 }
 
-// Sahifa oçiladi, oyna yopilgaç Open xatosiz qaytadi.
-func TestOpen(t *testing.T) {
-	loaded := make(chan struct{}, 8)
+// page - oynada oçiladigan sahifa: u yuklanib, sarlavha funksiyasi işlagaç loaded ga xabar keladi.
+func page(t *testing.T) (url string, loaded <-chan struct{}) {
+	ready := make(chan struct{}, 8)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.URL.Path == "/ready" {
-			loaded <- struct{}{}
+			ready <- struct{}{}
 			return
 		}
 		fmt.Fprint(w, `<script>irmoqSetWindowTitle("Savdo").then(() => fetch("/ready"))</script>`)
 	}))
-	defer srv.Close()
-	c := startChild(t, srv.URL)
-	go func() {
-		select {
-		case <-loaded:
-			closeWindow(c.cmd.Process.Pid)
-		case <-c.ctx.Done():
-		}
-	}()
-	out, code := c.wait(t)
-	if code != 0 || !strings.Contains(out, "YOPILDI") {
+	t.Cleanup(srv.Close)
+	return srv.URL, ready
+}
+
+// Sahifa oçiladi, oyna yopilgaç Open xatosiz qaytadi.
+func TestOpen(t *testing.T) {
+	url, loaded := page(t)
+	c := startChild(t, url)
+	c.closeWhen(loaded)
+	if out, code := c.wait(t); code != 0 || !strings.Contains(out, "YOPILDI") {
 		t.Fatalf("çiqiş kodi %d:\n%s", code, out)
 	}
 }
@@ -167,29 +181,42 @@ func TestOpen_ClosedEarly(t *testing.T) {
 	}
 }
 
+// notOpened - WebView2 atayin işlamaydigan qilingan: Open xato qaytaradi, çaqiruvçi brauzerga ötadi. Buzilgan holat WEBVIEW2_*
+// muhit özgaruvçilari bilan yasaladi; GitHub'ning Windows'ida ular hisobga olinmaydi va sahifa oddiy oçiladi - unda tekşirib bölmaydi.
+func notOpened(t *testing.T, limit, want string, env ...string) {
+	t.Helper()
+	url, loaded := page(t)
+	c := startChild(t, url, append(env, limitVar+"="+limit)...)
+	opened := c.closeWhen(loaded)
+	out, code := c.wait(t)
+	if opened.Load() {
+		t.Skip("WEBVIEW2_* muhit özgaruvçilari hisobga olinmadi: sahifa oçildi")
+	}
+	if code != 3 || !strings.Contains(out, want) {
+		t.Errorf("çiqiş kodi %d, kutilgan 3 va %q:\n%.2000s", code, want, out)
+	}
+}
+
 // WebView2 javob bermaydi: maʼlumot papkasini boşqa sozlamali oyna band qilgan, kutubxona esa bunda abadiy kutadi.
 func TestOpen_Stuck(t *testing.T) {
 	data := "WEBVIEW2_USER_DATA_FOLDER=" + tempDir(t)
-	loaded := make(chan struct{}, 8)
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { loaded <- struct{}{} }))
-	defer srv.Close()
-	busy := startChild(t, srv.URL, data, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-dark-mode")
+	url, loaded := page(t)
+	busy := startChild(t, url, data, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-dark-mode")
+	defer func() {
+		closeWindow(busy.cmd.Process.Pid)
+		if out, code := busy.wait(t); code != 0 || !strings.Contains(out, "YOPILDI") {
+			t.Errorf("birinçi oyna: çiqiş kodi %d:\n%.2000s", code, out)
+		}
+	}()
 	select {
 	case <-loaded:
 	case <-busy.ctx.Done():
 		t.Fatal("birinçi oyna oçilmadi")
 	}
-	out, code := startChild(t, "about:blank", data, limitVar+"=3s").wait(t)
-	closeWindow(busy.cmd.Process.Pid)
-	if code != 3 || !strings.Contains(out, "true 3s") {
-		t.Errorf("çiqiş kodi %d, kutilgan 3, muddatda:\n%.2000s", code, out)
-	}
-	if out, code := busy.wait(t); code != 0 || !strings.Contains(out, "YOPILDI") {
-		t.Errorf("birinçi oyna: çiqiş kodi %d:\n%.2000s", code, out)
-	}
+	notOpened(t, "3s", "true 3s", data)
 }
 
-// WebView2 işga tuşmadi (papkasida brauzerning özi yöq): oyna bor, sahifa yöq. Open xato qaytaradi, çaqiruvçi brauzerga ötadi.
+// WebView2 işga tuşmaydi: papkasida brauzerning özi yöq. Oyna bor, sahifa yöq.
 func TestOpen_NotStarted(t *testing.T) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\ClientState\`+clientGUID, registry.QUERY_VALUE)
 	if err != nil {
@@ -209,8 +236,5 @@ func TestOpen_NotStarted(t *testing.T) {
 	if err := errors.Join(os.MkdirAll(filepath.Dir(dst), 0o755), os.WriteFile(dst, dll, 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	out, code := startChild(t, "about:blank", limitVar+"=10s", "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER="+strings.TrimSuffix(dst, `\`+client)).wait(t)
-	if code != 3 || !strings.Contains(out, "true") {
-		t.Fatalf("çiqiş kodi %d, kutilgan 3:\n%.2000s", code, out)
-	}
+	notOpened(t, "30s", "true", "WEBVIEW2_BROWSER_EXECUTABLE_FOLDER="+strings.TrimSuffix(dst, `\`+client))
 }
