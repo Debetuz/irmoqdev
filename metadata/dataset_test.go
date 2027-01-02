@@ -79,3 +79,37 @@ func TestDatasetSnapshot_Validation(t *testing.T) {
 		}
 	}
 }
+
+// Körsatkiçlar `<<` bilan ham qöşiladi (Codex Y2): bir xil hisob bir neça töplamda takror yozilmaydi.
+func TestDatasetMeasures_Merge(t *testing.T) {
+	body := func(measures string) map[string]string {
+		return map[string]string{"datasets/d.yaml": "kind: dataset\nname: D\nsource: excel\nfields:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n" + measures}
+	}
+	for _, m := range []string{
+		"measures:\n  n: {expr: \"COUNT(*)\"}\n  total: {expr: SUM(amount), scale: 2}\n",
+		"measures: {<<: {n: {expr: \"COUNT(*)\"}}, total: {expr: SUM(amount), scale: 2}}\n",
+		"measures: {<<: [{n: \"COUNT(*)\"}, {n: \"MAX(amount)\", total: {<<: {scale: 2}, expr: SUM(amount)}}]}\n",
+		"measures: {total: {expr: SUM(amount), scale: 2}, <<: {total: \"MAX(amount)\", n: \"COUNT(*)\"}}\n",
+	} {
+		reg, err := loadFiles(body(m))
+		if err != nil {
+			t.Errorf("%s: %v", m, err)
+			continue
+		}
+		got := map[string]string{}
+		for _, x := range reg.Datasets["D"].Measures {
+			got[x.Name] = x.Expr
+			if x.Name == "total" && (x.Scale == nil || *x.Scale != 2) {
+				t.Errorf("%s: scale %v", m, x.Scale)
+			}
+		}
+		if len(got) != 2 || got["n"] != "COUNT(*)" || got["total"] != "SUM(amount)" {
+			t.Errorf("%s: %v", m, got)
+		}
+	}
+	for _, m := range []string{"measures:\n  n: \"COUNT(*)\"\n  n: SUM(amount)\n", "measures:\n  n: \"COUNT(*)\"\n  N: SUM(amount)\n"} {
+		if _, err := loadFiles(body(m)); err == nil || !strings.Contains(err.Error(), "takror") {
+			t.Errorf("takror körsatkiç: %v", err)
+		}
+	}
+}

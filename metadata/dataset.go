@@ -232,31 +232,41 @@ func parseDataset(el errorList, rd rawDataset) *DatasetDef {
 		}
 	}
 	n := &rd.Measures
+	if n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
 	if n.Kind != 0 && n.Kind != yaml.MappingNode {
 		el.addf("measures", "Dataset.%s: measures - xarita {nom: {expr: ...}}", rd.Name)
 		return d
 	}
-	seen := map[string]bool{}
+	// yaml.Node da takror kalitni yaml.v3 tekşirmaydi, eachYAMLPair esa ikkinçisini taşlab ketadi: ular avval sanaladi.
+	count := map[string]int{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		name := n.Content[i].Value
+		count[n.Content[i].Value]++
+	}
+	seen := map[string]bool{}
+	eachYAMLPair(n, func(name string, v *yaml.Node) {
+		if v.Kind == yaml.AliasNode {
+			v = v.Alias
+		}
 		var rm rawMeasure
-		if n.Content[i+1].Kind == yaml.ScalarNode {
-			rm.Expr = n.Content[i+1].Value // qisqa yozuv: `revenue: SUM(amount)`
-		} else if err := n.Content[i+1].Decode(&rm); err != nil {
+		if v.Kind == yaml.ScalarNode {
+			rm.Expr = v.Value // qisqa yozuv: `revenue: SUM(amount)`
+		} else if err := v.Decode(&rm); err != nil {
 			el.addf("measures."+name, "Dataset.%s: %v", rd.Name, err)
-			continue
+			return
 		}
 		p := "measures." + name
 		switch {
 		case !measureNameRe.MatchString(name):
 			el.addf(p, "Dataset.%s: ko'rsatkiç nomi %q - lotin harfi, raqam, _", rd.Name, name)
-			continue
-		case seen[strings.ToLower(name)]:
+			return
+		case seen[strings.ToLower(name)] || count[name] > 1:
 			el.addf(p, "Dataset.%s: ko'rsatkiç %q takrorlandi", rd.Name, name)
-			continue
+			return
 		case strings.TrimSpace(rm.Expr) == "":
 			el.addf(p+".expr", "Dataset.%s: %s.expr majburiy", rd.Name, name)
-			continue
+			return
 		case !measureFormats[rm.Format]:
 			el.addf(p+".format", "Dataset.%s: format %q noma'lum (money, percent, thousands)", rd.Name, rm.Format)
 		case rm.Scale != nil && (*rm.Scale < 0 || *rm.Scale > 10):
@@ -265,7 +275,7 @@ func parseDataset(el errorList, rd rawDataset) *DatasetDef {
 		seen[strings.ToLower(name)] = true
 		d.Measures = append(d.Measures, MeasureDef{Name: name, Expr: strings.TrimSpace(rm.Expr), Scale: rm.Scale, Format: rm.Format,
 			Synonyms: parseSynonyms(el, p+".synonyms", "Dataset."+rd.Name, rm.Synonyms)})
-	}
+	})
 	return d
 }
 

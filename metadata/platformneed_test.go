@@ -114,6 +114,14 @@ func TestLoad_NeededPlatform_BotLanguage(t *testing.T) {
 		`if len(message.languages) > 1 { log("x") }`:              "0.70.0",
 		`log(message.from.language)`:                              "0.6.2",
 		`reply("message.lang") // message.lang hali işlatilmagan`: "0.6.2",
+		// Codex T8: indeks bilan yozilgani, `languages` siz köp tilli xabar va boşqa narsaga berilgan "message" nomi.
+		`reply({ru: "a"}[message["lang"]])`:                              "0.70.0",
+		`telegram.send("staff", "1", {text: {"uz-Cyrl": "а", ru: "b"}})`: "0.70.0",
+		`p := {contact_button: {ru: "b"}}; reply(p)`:                     "0.70.0",
+		`telegram.send("staff", "1", {text: "a"}); log("text: {")`:       "0.6.2",
+		`m := {text: {ru: "a"}}; log(string(m))`:                         "0.6.2",
+		`message := {lang: "ru"}; log(message.lang)`:                     "0.6.2",
+		"log(`message[\"lang\"]`)":                                       "0.6.2",
 	} {
 		reg, err := loadFiles(map[string]string{"processors/job.yaml": "kind: processor\nname: Job\nscript_inline: |\n  " + script + "\n"})
 		if err != nil {
@@ -309,6 +317,7 @@ func TestLoad_NeededPlatform_MergeKeys(t *testing.T) {
 		"içma-iç":        {"catalogs/items.yaml", form("        - {field: title, <<: {<<: {view: input}}}\n"), "0.55.0", "view"},
 		"rol xaritasi":   {"roles/r.yaml", "kind: role\nname: Seller\npermissions:\n  documents: {<<: {Sale: [read, post_only]}}\n", "0.59.0", "post_only"},
 		"qiymat ustun":   {"roles/r.yaml", "kind: role\nname: Seller\npermissions:\n  documents: {Sale: [read], <<: {Sale: [read, post_only]}}\n", "0.6.2", ""},
+		"kalit langar":   {"catalogs/items.yaml", form("        - {field: code, synonyms: {en: &k view}}\n        - {field: title, *k : input}\n"), "0.55.0", "view"},
 		"xossa xaritasi": {"reports/r.yaml", "kind: report\nname: R\nsource: Catalog.Items\n<<: {filter_form: {columns: 2}}\n", "0.35.0", ""},
 	} {
 		files := map[string]string{"catalogs/items.yaml": cat, "documents/sale.yaml": doc}

@@ -31,6 +31,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Şu bilan birga: «Tekşiriş» tugmasi Telegram javobini kutayotgan payt boşqa administrator tilni yopsa, u qayta oçilib qolmaydi; baza bir lahza band
   bölsa, mijozning til tanlovi yöqolmaydi; tili yopilgan mijoz yangisini tanlasa, suhbat boşidan boşlanmaydi; sozlamadan `languages` olib taşlansa,
   platforma qöygan `/til` buyruği menyudan ham olinadi. Testlar: `TestTelegram_*`.
+- **Dasturçi uçun mayda tuzatişlar (O229).** `dataset` körsatkiçlarini `<<` bilan umumiy töplamdan qöşsa böladi: avval `measures` içidagi `<<` xato deb rad
+  etilardi. Konfiguratsiya qaysi versiyadagi platformani talab qilişi aniqroq topiladi: `message["lang"]`, `{text: {ru: "..."}}` köp tilli xabar va kaliti
+  langar bilan yozilgan YAML ham hisobga olinadi, skriptning öz `message` özgaruvçisi esa adaştirmaydi. Skriptda `decimal` nomli parametr bölsa ham
+  tenglik töğri solişturiladi. Testlar: `TestDatasetMeasures_Merge`, `TestLoad_NeededPlatform_*`, `TestScript_DecimalNameShadowed`.
 
 ## 0.72.0 (2027-01-02)
 

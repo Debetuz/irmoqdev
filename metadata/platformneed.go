@@ -124,11 +124,15 @@ var nodeShapes = map[string]reflect.Type{
 var scriptNames = []struct {
 	name, version string
 	re            *regexp.Regexp
+	with, unless  *regexp.Regexp // skriptda bu ham bölsa / bölmasa (nil - şartsiz)
 }{
-	{"reject({til: matn})", "0.71.0", regexp.MustCompile(`\b(reject|user_message|ask)\s*\(\s*\{`)},
-	{"message.lang", "0.70.0", regexp.MustCompile(`\bmessage\s*\.\s*lang(uages|_buttons)?\b`)},
-	{"stop_timer", "0.67.0", regexp.MustCompile(`\bstop_timer\b`)},
-	{"query.privileged", "0.61.0", regexp.MustCompile(`\bquery\s*\.\s*privileged\b`)},
+	{name: "reject({til: matn})", version: "0.71.0", re: regexp.MustCompile(`\b(reject|user_message|ask)\s*\(\s*\{`)},
+	// message - bot xabari; skript şu nomda öz özgaruvçisini oçgan bölsa, u boşqa narsa.
+	{name: "message.lang", version: "0.70.0", re: regexp.MustCompile(`\bmessage\s*\.\s*lang(uages|_buttons)?\b`), unless: regexp.MustCompile(`\bmessage\s*:=`)},
+	{name: "xabar {text: {til: matn}}", version: "0.70.0", re: regexp.MustCompile(`\b(text|contact_button)\s*:\s*\{`),
+		with: regexp.MustCompile(`\breply\s*\(|\btelegram\s*\.\s*(send|broadcast)\b`)},
+	{name: "stop_timer", version: "0.67.0", re: regexp.MustCompile(`\bstop_timer\b`)},
+	{name: "query.privileged", version: "0.61.0", re: regexp.MustCompile(`\bquery\s*\.\s*privileged\b`)},
 }
 
 // scriptValues - qiymati Tengo matni bölgan kalitlar. `script:` köp joyda fayl yöli (faylning özini yuklovçi beradi),
@@ -158,6 +162,20 @@ var scriptValues = map[string]bool{
 // scriptNoise - izoh va matn literallari: ulardagi nom işlatilgan hisoblanmaydi.
 var scriptNoise = regexp.MustCompile("(?s)//[^\n]*|/\\*.*?\\*/|\"(?:\\\\.|[^\"\\\\\n])*\"|`[^`]*`")
 
+// scriptIndex - `message["lang"]` ham `message.lang` bilan bir narsa.
+var scriptIndex = regexp.MustCompile(`\[\s*"([A-Za-z_]\w*)"\s*\]`)
+
+// scriptCode - solişturiş uçun skript matni: izoh va matn literallarisiz, indeksdagi nom nuqta bilan.
+func scriptCode(src string) string {
+	src = scriptNoise.ReplaceAllStringFunc(src, func(m string) string {
+		if m[0] == '/' {
+			return " "
+		}
+		return m
+	})
+	return scriptNoise.ReplaceAllString(scriptIndex.ReplaceAllString(src, ".$1"), " ")
+}
+
 // scanScript - bitta skript matni (YAML qiymati yoki .tengo fayli).
 func (n *PlatformNeed) scanScript(file, src string) {
 	if n == nil {
@@ -170,7 +188,10 @@ func (n *PlatformNeed) scanScript(file, src string) {
 			continue
 		}
 		if clean == "" {
-			clean = scriptNoise.ReplaceAllString(src, " ")
+			clean = scriptCode(src)
+		}
+		if s.with != nil && !s.with.MatchString(clean) || s.unless != nil && s.unless.MatchString(clean) {
+			continue
 		}
 		if s.re.MatchString(clean) && version.Compare(s.version, n.Version) > 0 {
 			*n = PlatformNeed{Version: s.version, Key: s.name, File: file}

@@ -153,6 +153,9 @@ func eachMergedPair(node *yaml.Node, seen map[string]bool, done map[*yaml.Node]b
 	var merge *yaml.Node
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		k, v := node.Content[i], node.Content[i+1]
+		if k.Kind == yaml.AliasNode { // kalitning özi langar bilan yozilgan: `*k : input`
+			k = k.Alias
+		}
 		if k.ShortTag() == "!!merge" {
 			merge = v
 		} else if !seen[k.Value] {

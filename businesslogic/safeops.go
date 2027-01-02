@@ -506,7 +506,7 @@ func rewriteSafe(src string) safeResult {
 		ins = append(ins, insert{file.Offset(startPos(e)), 1, safeRefOpen + fn + "("}, insert{file.Offset(e.End()), 0, ")"})
 	}
 	divisor := func(e parser.Expr) {
-		if needsZeroCheck(e) {
+		if needsZeroCheck(e, own) {
 			wrap("nz", e)
 		}
 	}
@@ -516,7 +516,7 @@ func rewriteSafe(src string) safeResult {
 			if x.Token == token.Quo || x.Token == token.Rem {
 				divisor(x.RHS)
 			}
-			if (x.Token == token.Equal || x.Token == token.NotEqual) && needsEitherSide(x.LHS, x.RHS) {
+			if (x.Token == token.Equal || x.Token == token.NotEqual) && needsEitherSide(x.LHS, x.RHS, own) {
 				wrap("eq", x.LHS)
 			}
 			if x.Token == token.Add && isText(x.LHS) && !plainLiteral(x.RHS) && !isText(x.RHS) {
@@ -562,7 +562,7 @@ func rewriteSafe(src string) safeResult {
 // needsZeroCheck - böluvçi nol bölişi mumkinmi. Son literali va decimal(...) tekşirilmaydi (Decimal nolni özi aytadi);
 // error va import son bermaydi. immutable(...) oxirini parser yopuvçi `)` dan oldin körsatadi: qöşiladigan matn ham `)` bilan
 // tugaydi, şuning uçun natija bir xil.
-func needsZeroCheck(e parser.Expr) bool {
+func needsZeroCheck(e parser.Expr, own map[string]bool) bool {
 	switch x := e.(type) {
 	case *parser.IntLit:
 		return x.Value == 0
@@ -570,7 +570,7 @@ func needsZeroCheck(e parser.Expr) bool {
 		return x.Value == 0
 	case *parser.CallExpr:
 		id, ok := x.Func.(*parser.Ident)
-		return !ok || id.Name != "decimal"
+		return !ok || id.Name != "decimal" || own["decimal"]
 	case *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr, *parser.BinaryExpr, *parser.CondExpr,
 		*parser.ImmutableExpr:
 		return true
@@ -592,15 +592,16 @@ func startPos(e parser.Expr) parser.Pos {
 }
 
 // needsEitherSide - çapda int, string yoki ular turgan röyxat, öngda Decimal bölişi mumkinmi. Öngdagi literal Decimal emas:
-// skriptlardagi tenglikning köpi (`x == "abc"`, `x == undefined`, `x == []`) özgarmaydi va sekinlaşmaydi.
-func needsEitherSide(l, r parser.Expr) bool {
+// skriptlardagi tenglikning köpi (`x == "abc"`, `x == undefined`, `x == []`) özgarmaydi va sekinlaşmaydi. own - skript özi
+// egallagan nomlar: `decimal` ulardan biri bölsa, çaqiruv natijasi Decimal emas, istalgan narsa bölişi mumkin.
+func needsEitherSide(l, r parser.Expr, own map[string]bool) bool {
 	if plainLiteral(r) {
 		return false
 	}
 	switch x := l.(type) {
 	case *parser.CallExpr:
 		id, ok := x.Func.(*parser.Ident)
-		return !ok || id.Name != "decimal"
+		return !ok || id.Name != "decimal" || own["decimal"]
 	case *parser.IntLit, *parser.StringLit, *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.SliceExpr, *parser.ParenExpr,
 		*parser.UnaryExpr, *parser.BinaryExpr, *parser.ImmutableExpr, *parser.ArrayLit, *parser.MapLit:
 		return true

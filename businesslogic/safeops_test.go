@@ -174,6 +174,26 @@ func TestScript_DecimalEqualityBothSides(t *testing.T) {
 	}
 }
 
+// Skript `decimal` nomini özi egallasa (parametr yoki özgaruvçi), uning natijasi Decimal emas: tenglik va nolga bölinişni tekşiriş
+// baribir işlaydi (Codex D1).
+func TestScript_DecimalNameShadowed(t *testing.T) {
+	const vars = "d := decimal(\"5\")\nf := func(decimal, x) { return decimal() == x }\n"
+	for expr, want := range map[string]string{
+		`f(func() { return [5] }, [d])`:    "true",
+		`f(func() { return 5 }, d)`:        "true",
+		`f(func() { return [6] }, [d])`:    "false",
+		`f(func() { return [d] }, [5, 1])`: "false",
+	} {
+		_, err := safeRun(&metadata.SchemaRegistry{}, vars+"reject(string("+expr+"))")
+		if err == nil || !strings.Contains(err.Error(), "rad etdi: "+want+"\n") {
+			t.Errorf("%s: %v, kutilgan %q", expr, err, want)
+		}
+	}
+	if _, err := safeRun(&metadata.SchemaRegistry{}, "f := func(decimal) { return 1 / decimal() }\nx := f(func() { return 0 })"); err == nil || strings.Contains(err.Error(), "panic") {
+		t.Errorf("nolga böliniş: %v", err)
+	}
+}
+
 // O61: röyxat va lug'at içidagi decimal ham qiymat böyiça solişturiladi, operandlar tartibi va çuqurlikdan qatʼi nazar.
 func TestScript_DecimalEqualityInside(t *testing.T) {
 	reg := &metadata.SchemaRegistry{Modules: map[string]string{"m": "export {same: func(a, b) { return a == b }}"}}
