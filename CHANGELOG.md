@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Eski bazaga yangi kompyuter ulanganda almaşuv töxtab qolmaydi.** Dasturning keyingi versiyasida qöşilgan ixtiyoriy matn maydoni eski bazada böş (NULL) turardi,
+  yangi yaratilgan baza esa uni «töldirilmagan» deb butun xabarni rad etardi. Endi almaşuvda u böş matn bölib boradi, eski platformadan kelgani ham qabul
+  qilinadi. Test: `TestExchangeLink_AddedText`.
+
 ## 0.74.0 (2027-01-02)
 
 **Yangi**
