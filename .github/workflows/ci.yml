@@ -81,6 +81,9 @@ jobs:
           go vet -tags webview ./cmd/irmoq ./launcher ./standalone ./internal/webview2
           go test -count=1 -tags webview ./internal/webview2
       # Haqiqiy Windows xizmati: öz hisobi, papka ruxsatlari (administrator huquqi kerak, şuning uçun faqat şu yerda).
-      - run: go test -count=1 ./internal/winsvc ./internal/secfile
+      # Natijasi iş sahifasida körinadi: jurnal GitHub'ga kirmasdan oçilmaydi, oddiy "ok" esa ötkazib yuborilganini (SKIP) bildirmaydi.
+      - name: Windows xizmati testi
+        shell: bash
         env:
           IRMOQ_SERVICETEST: "1"
+        run: bash tools/citest.sh service
