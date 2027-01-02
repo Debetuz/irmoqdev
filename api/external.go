@@ -109,7 +109,7 @@ func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metad
 		s.markExternalError(ctx, doc, id, err.Error())
 		return false, fmt.Errorf("%w: %v. Taşqi tizim jurnalini tekşiring: çek çiqqan bo'lsa natijani qöl bilan kiriting, çiqmagan bo'lsa \"qayta yuboriş\"", errExternalUnknown, err)
 	}
-	if _, err := s.externalFinish(ctx, user, doc, id, resp); err != nil {
+	if _, err := s.externalFinish(ctx, user, doc, id, resp, nil); err != nil { // sörovni server özi yubordi: natija yozilişi şart
 		return false, err
 	}
 	return true, nil
@@ -244,10 +244,14 @@ func (s *Server) externalPrepare(ctx context.Context, user string, doc *metadata
 }
 
 // externalFinish - finish skripti: reject - pending olinadi (taşqi tizim aniq rad etdi, qayta yuboriş xavfsiz);
-// boşqa skript xatosi - pending qoladi (javob keldi, lekin tahlil qilinmadi: natija noma'lum).
-func (s *Server) externalFinish(ctx context.Context, user string, doc *metadata.DocumentDef, id string, resp businesslogic.ExternalResponse) (map[string]string, error) {
+// boşqa skript xatosi - pending qoladi (javob keldi, lekin tahlil qilinmadi: natija noma'lum). inScope - javobni brauzer olib kelgan:
+// hujjat orada boşqa doiraga ötgan bölsa natija yozilmaydi, pending qoladi.
+func (s *Server) externalFinish(ctx context.Context, user string, doc *metadata.DocumentDef, id string, resp businesslogic.ExternalResponse, inScope func(map[string]any) error) (map[string]string, error) {
 	pe := doc.PostExternal
 	header, sections, err := s.fetchDocument(ctx, doc, id)
+	if err == nil && inScope != nil {
+		err = inScope(header.Fields)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +496,7 @@ func (s *Server) handleExternalFinish(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: %s. Taşqi tizim jurnalini tekşiring", errExternalUnknown, req.Error))
 		return
 	}
-	res, err := s.externalFinish(r.Context(), principalName(r), doc, id, businesslogic.ExternalResponse{Status: req.Status, Body: []byte(req.Body)})
+	res, err := s.externalFinish(r.Context(), principalName(r), doc, id, businesslogic.ExternalResponse{Status: req.Status, Body: []byte(req.Body)}, s.rowCheck(r, metadata.PermDocuments, doc.Name))
 	if err != nil {
 		writeError(w, err)
 		return

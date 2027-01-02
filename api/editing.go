@@ -205,6 +205,13 @@ func (s *Server) handleDocumentEditing(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `kutilgan: {"state": "open" | "edit" | "leave"} va ` + clientHdr + " sarlavhasi"})
 		return
 	}
-	list, rev := s.live.setForm(keyOf(principalOf(r), client), doc.Name, strings.ToLower(id), in.State, time.Now().UTC())
+	key, id := keyOf(principalOf(r), client), strings.ToLower(id)
+	list, rev := s.live.setForm(key, doc.Name, id, in.State, time.Now().UTC())
+	// Hujjat withAuth tekşiruvidan keyin boşqa doiraga ötgan bölişi mumkin: röyxat unga berilmaydi, yorliq ham hisobdan çiqadi.
+	if allowed := s.liveRowGuard(principalOf(r), doc.Name, id); allowed != nil && !allowed() {
+		s.live.setForm(key, doc.Name, id, "leave", time.Now().UTC())
+		writeError(w, errRowClosed)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"editors": list, "rev": rev})
 }

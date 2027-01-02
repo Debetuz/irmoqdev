@@ -34,8 +34,9 @@ func TestRowMoved_ApprovalAndExternal(t *testing.T) {
 			reg := rvLoad(t, fstest.MapFS{
 				"documents/purchase.yaml": rvFile("kind: document\nname: Purchase\nnumbering:\n  prefix: \"P-\"\nheader:\n  - {name: region, type: string, length: 5}\napproval:\n  steps:\n    - {name: head, role: North}\nscript_inline: |\n  x := 1\n"),
 				"documents/receipt.yaml":  rvFile(ext),
-				"roles/north.yaml": rvFile("kind: role\nname: North\npermissions:\n  documents: {Purchase: [read], Receipt: [read]}\nrow_access:\n  documents:\n" +
-					"    Purchase:\n" + scope + "    Receipt:\n" + scope),
+				"documents/receiptc.yaml": rvFile(strings.NewReplacer("Receipt\n", "ReceiptC\n", "transport: server", "transport: client").Replace(ext)),
+				"roles/north.yaml": rvFile("kind: role\nname: North\npermissions:\n  documents: {Purchase: [read], Receipt: [read], ReceiptC: [read, post]}\nrow_access:\n  documents:\n" +
+					"    Purchase:\n" + scope + "    Receipt:\n" + scope + "    ReceiptC:\n" + scope),
 			})
 			ms := movedStore{boundStore: &boundStore{}}
 			base := b.open(t, reg, func(s *Server) {
@@ -102,9 +103,36 @@ func TestRowMoved_ApprovalAndExternal(t *testing.T) {
 					if strings.Contains(body, "SIR") {
 						t.Errorf("%s, %d-öqişdan keyin köçdi: begona doiradagi maʼlumot: %d %s", c.what, at, code, body)
 					}
+					if at == 1 && reads == 0 {
+						t.Errorf("%s: hujjat öqilmadi, sinov köçirmadi", c.what)
+					}
 					if at == 0 && (code != http.StatusOK || c.path == "approvals" && !strings.Contains(body, id)) {
 						t.Errorf("%s, köçmagan: %d %s", c.what, code, body)
 					}
+				}
+			}
+
+			// Brauzer olgan javob: hujjat orada boşqa doiraga ötgan bölsa natija yozilmaydi, sörov "natijasi nomaʼlum" bölib qoladi.
+			for _, moved := range []bool{false, true} {
+				id := doc("ReceiptC", M{"title": "a", "amount": "1"})
+				must("POST", "documents/ReceiptC/"+id+"/external/prepare", north, M{}, http.StatusOK)
+				if moved {
+					ms.onFind = func(tb string, recs []storage.Record) {
+						if tb == postgres.DocumentTable("ReceiptC") && len(recs) > 0 {
+							ms.onFind = nil
+							if err := ms.Engine.Update(t.Context(), tb, id, M{"region": "S"}, -1); err != nil {
+								t.Error(err)
+							}
+						}
+					}
+				}
+				want, sign, status := http.StatusOK, any("FS77"), "done"
+				if moved {
+					want, sign, status = http.StatusNotFound, "", "pending"
+				}
+				must("POST", "documents/ReceiptC/"+id+"/external/finish", north, M{"status": 200, "body": `{"error": false, "message": {"fiscalSign": "FS77", "qrCodeURL": "https://qr"}}`}, want)
+				if st := must("GET", "documents/ReceiptC/"+id+"/external", boss, nil, http.StatusOK); st["status"] != status || st["result"].(M)["fiscal_sign"] != sign {
+					t.Errorf("finiş, köçgan=%v: %v", moved, st)
 				}
 			}
 		})
@@ -166,9 +194,28 @@ func TestRowMoved_Editing(t *testing.T) {
 			ali.form(id, "open", "")
 			north.sees(id, "")
 
+			// Ruxsat tekşirilgandan keyin köçdi: javobda yangi doiradagi odam yöq, yorliq uning hodisalarini ham olmaydi.
+			north.form(id, "open", "")
+			ali.form(id, "edit", "")
+			north.sees(id, "ali")
+			bs.onFind = func(table string, recs []storage.Record) {
+				if table == postgres.DocumentTable("Note") && len(recs) > 0 {
+					bs.onFind = nil
+					move("S")
+				}
+			}
+			code, out := north.call(id, "edit")
+			if code != http.StatusNotFound || out["editors"] != nil {
+				t.Errorf("tekşiruvdan keyin köçdi: %d %v", code, out)
+			}
+			ali.sees(id, "north")
+			ali.sees(id, "") // rad etilgani hisobdan çiqdi
+			move("N")
+			ali.form(id, "open", "")
+
 			// Ruxsat öqilmadi: tahrir belgisi qabul qilinmaydi.
 			fail = true
-			code, out := north.call(id, "edit")
+			code, out = north.call(id, "edit")
 			fail = false
 			if code == http.StatusOK {
 				t.Errorf("ruxsat öqilmadi: %d %v", code, out)
