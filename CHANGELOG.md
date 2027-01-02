@@ -9,6 +9,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Skript xatosidagi ustun raqami asl matnga qaytariladi (O158).** `rewriteSafe` himoya qöşganda (`string`, `format`, `copy`,
+  `int`, `/`, `%`, `==`, `"matn" + x`) xato xabaridagi ustun surilardi: `v := [string(1), decimal("x")]` da 18 örniga 36 çiqardi.
+  Endi qöşilgan joylar röyxati böyiça ustun asl matnga qaytariladi. Modul içidagi xatolar ham tuzatiladi.
 - **Özini öz içiga olgan qiymat dasturni yopmaydi (O149).** Skriptda `a.x = a` kabi qiymatni matnga ögirsangiz, nusxalasangiz, JSON'ga yozsangiz yoki
   platforma funksiyasiga bersangiz, qatori bilan xato çiqadi. Ilgari butun dastur yopilar, serverda hamma foydalanuvçi uzilardi. Ota qatoriga
   havolasi bor daraxtni yasaş, öqiş va `find_rows`, `sort_by`, `index_by` ga beriş avvalgidek mumkin. Hali himoyalanmagan
