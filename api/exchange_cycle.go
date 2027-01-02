@@ -66,7 +66,7 @@ func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metad
 				return nil, err
 			}
 			m.Kept, m.Lost = node.Code, self.Code
-			if slices.ContainsFunc(changed, func(o exObject) bool { return o.ID == id }) { // köçirişni xabar olib kelgan
+			if node.PartialSeqs[id] > 0 || slices.ContainsFunc(changed, func(o exObject) bool { return o.ID == id }) { // köçirişni xabar olib kelgan
 				m.Kept, m.Lost = self.Code, node.Code
 			}
 			mets = append(mets, *m)
@@ -75,11 +75,30 @@ func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metad
 	return mets, nil
 }
 
+// page - qabul qilingan sahifadan keyingi holat. Guruhlarning raqamlari oxirgi sahifagaça saqlanadi: aylana öşanda yeçiladi.
+func (n *exNode) page(msg *exMessage) {
+	if n.Partial = msg.More; !msg.More {
+		n.PartialSeqs = nil
+		return
+	}
+	for _, o := range msg.Objects {
+		if parent, _ := o.Fields[metadata.HierarchyParent].(string); parent != "" && o.Kind == "catalog" && o.Fields[metadata.HierarchyIsGroup] == true && o.Seq != nil && *o.Seq > 0 {
+			if n.PartialSeqs == nil {
+				n.PartialSeqs = map[string]int64{}
+			}
+			n.PartialSeqs[o.ID] = *o.Seq
+		} else {
+			delete(n.PartialSeqs, o.ID) // keyingi sahifada daraxtning yuqorisiga çiqqan
+		}
+	}
+}
+
 // cycleMark - ikkala bazada bir xil çiqadigan aylana raqami: undagi har guruhning oxirgi tahriri qaysi bazada bölsa, öşa yerdagi
-// raqami (xabarda kelgani - yuboruvçiniki, qolgani - şu bazaniki). Aylanani ikkala baza alohida yeçişi mumkin,
+// raqami (xabarda yoki uning oldingi sahifalarida kelgani - yuboruvçiniki, qolgani - şu bazaniki). Aylanani ikkala baza alohida yeçişi mumkin,
 // yozuv versiyasi esa ularda har xil (bir bazada guruh ikki marta tahrirlangan): u bilan bitta uçraşuv ikki yozuv bölib çiqardi (O239).
 func cycleMark(ctx context.Context, rd storage.TxReader, node *exNode, msg *exMessage, parent map[string]string, id string) (int64, error) {
 	edits := map[string]int64{}
+	maps.Copy(edits, node.PartialSeqs)
 	for _, o := range msg.Objects {
 		if o.Seq != nil && *o.Seq > 0 { // 0 - yuboruvçining öz tahriri yöq, mazmunni undan oldin şu baza bergan
 			edits[o.ID] = *o.Seq

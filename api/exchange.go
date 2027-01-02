@@ -132,6 +132,8 @@ type exNode struct {
 	MetReceived int64 `json:"met_received,omitempty"` // tugundan şu raqamgaça oldik
 	// Partial - sahifalarga bölingan xabarning oxirgi sahifasi hali qabul qilinmagan: guruhlar aylanasi öşanda oçiladi (breakGroupCycles).
 	Partial bool `json:"partial,omitempty"`
+	// PartialSeqs - oldingi sahifalarda boşqa guruh içida kelgan guruhlar va ularning tuğundagi tahrir raqami (cycleMark): oxirgi sahifada ular yöq.
+	PartialSeqs map[string]int64 `json:"partial_seqs,omitempty"`
 }
 
 // exSending - yöldagi sinxronlaş xabari.
@@ -1353,7 +1355,7 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 			n.LastImport = &now
 			n.hear(msg)
 			if last && n.ReceivedUpto == checked.ReceivedUpto { // orada keyingi sahifa kelgan bölsa, yakuni hali oldinda
-				n.Partial = false
+				n.Partial, n.PartialSeqs = false, nil
 			}
 			if !res.Skipped || n.Log != checked.Log || n.PeerLog != checked.PeerLog { // davr almaşgan: yozuvlar yangi davrda qayta keladi
 				return nil
@@ -1876,7 +1878,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				return fmt.Errorf("%s tugunidan şu payt boşqa xabar qabul qilindi: %w", n.Code, storage.ErrStaleState)
 			}
 			n.ReceivedUpto, n.ReceivedAt, n.Drift, n.GotFull, n.Restored = msg.Upto, &msg.Created, 0, n.GotFull || msg.Full, n.Restored && !msg.Full
-			n.Partial = msg.More
+			n.page(msg)
 			res.Met, err = saveMets(ctx, tx, plan.Name, n, mets, msg)
 			return err
 		})

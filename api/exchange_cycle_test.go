@@ -97,11 +97,16 @@ func TestExchangeCycle_BothRepair(t *testing.T) {
 			t.Helper()
 			e.ok("PUT", "catalogs/Items/"+id, map[string]any{"version": e.ok("GET", "catalogs/Items/"+id, nil)["version"], "title": title, "is_group": true, "parent": parent})
 		}
-		for round := 1; round <= 2; round++ { // ikkinçi aylana - yangi uçraşuv
+		for round := 1; round <= 3; round++ { // ikkinçi aylana - yangi uçraşuv, uçinçisida markaz xabari ikki sahifa, oxirgisi böş
 			move(hq, g1, "G1 tahrir", nil)
 			move(hq, g1, "G1", g2)
 			move(br, g2, "G2", g1)
 			fromHQ, fromBR := hq.ok("GET", "exchange/Branches/nodes/B1/export", nil), br.ok("GET", "exchange/Branches/nodes/HQ/export", nil)
+			if round == 3 {
+				fromHQ["more"] = true
+				br.ok("POST", "exchange/Branches/nodes/HQ/import", fromHQ)
+				fromHQ["more"], fromHQ["objects"] = false, []any{}
+			}
 			br.ok("POST", "exchange/Branches/nodes/HQ/import", fromHQ)
 			hq.ok("POST", "exchange/Branches/nodes/B1/import", fromBR)
 			for range 2 {
@@ -113,8 +118,14 @@ func TestExchangeCycle_BothRepair(t *testing.T) {
 					t.Errorf("%s: G1 yuqorida, G2 uning içida kutilgan: %v, %v", e.node(), a["parent"], b["parent"])
 				}
 				plans, _ := e.ok("GET", "exchange", nil)["plans"].([]any)
-				if mets, _ := plans[0].(map[string]any)["met"].([]any); len(mets) != round {
+				mets, _ := plans[0].(map[string]any)["met"].([]any)
+				if len(mets) != round {
 					t.Errorf("%s, %d-aylana: %d ta uçraşuv yozuvi: %v", e.node(), round, len(mets), mets)
+				}
+				for _, m := range mets { // G1 ni markaz köçirgan, şu tahrir bekor böldi
+					if m := m.(map[string]any); m["kept"] != "B1" || m["lost"] != "HQ" {
+						t.Errorf("%s, %d-aylana: saqlangani %v, yöqolgani %v", e.node(), round, m["kept"], m["lost"])
+					}
 				}
 			}
 			move(br, g2, "G2", nil) // boşlang'iç holat
