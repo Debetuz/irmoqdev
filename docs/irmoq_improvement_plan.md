@@ -560,8 +560,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O204 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Yopilgan davrdagi belgilangan hujjat savatdan butunlay öçadi: `trashDeleteGroup`, sinov `api/trash_period_test.go`.
 - [x] O205 (2027-01-02). Örtaça. `[Opus 5.6, high]` Almaşuv: aylana böş bazaga tuşmaydi (O138 dan keyin): `lateRefs` (`api/exchange_cycle.go`), sinov `ExchangeCycleToEmpty`.
 - [x] O206 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Bot yopilgan tildagi matnni yuboradi (O124 dan keyin): `TelegramSend.In`, sinov `TestTelegramSend_ClosedLang`.
-- [ ] O207. Örtaça. `[Sonnet 5.6, medium]` `app.yaml` da ilova nomi (`synonyms`) joriy tilda ham, inglizça ham yozilmagan bölsa, oyna «Yuklanmoqda» da
-  xatosiz qoladi: `appShortName` (`api/ui/app.js`) undefined ustida `split` çaqiradi. 2027-01-02 da amalda tasdiqlandi. Yeçim varianti: bor tildagi nom.
+- [x] O207 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `app.yaml` da ilova nomi (`synonyms`) joriy tilda ham, inglizça ham yozilmagan bölsa, oyna
+  «Yuklanmoqda» da qotib qolardi: `lblIn` (`api/ui/app.js`) endi bor tildagi nomni oladi, sinov `TestUI_AppNameOtherLang`.
 - [x] O209 (2027-01-02). Örtaça. `[Opus 5.6, high]` Hisobot va dataset davrining oxiri virtual jadvalda ham kirmaydi: keyingi kun 00:00 dagi harakat
   ikki davrda çiqardi. `query.ExclusiveEnd`, sinov `ReportPeriodEnd` (ikkala baza).
 - [x] O210 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Launcher: birinçi parolni bir vaqtda ikki sörov qöyardi, baza yozuvining tanasi çegarasiz edi:

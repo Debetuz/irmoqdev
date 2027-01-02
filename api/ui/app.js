@@ -100,7 +100,8 @@ function lbl(o) { return lblIn(o, i18n.lang); }
 function lblIn(o, lang) {
   if (!o) return "";
   const sy = o.synonyms;
-  return (sy && (sy[lang] || sy.en)) || o.title || o.name;
+  const own = (sy && (sy[lang] || sy.en)) || o.title || o.name;
+  return own || (sy && Object.values(sy).find(Boolean)) || ""; // dastur nomida title ham, name ham yöq: bor tildagisi (O207)
 }
 
 // secLbl (2026-12-06) — tabel qismi nomi: sinonim (til -> en); yo'q bo'lsa identifikator emas, "Табличная часть"
