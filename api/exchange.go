@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -144,6 +145,8 @@ type exNode struct {
 	Partial bool `json:"partial,omitempty"`
 	// PartialSeqs - oldingi sahifalarda boşqa guruh içida kelgan guruhlar va ularning tuğundagi tahrir raqami (cycleMark): oxirgi sahifada ular yöq.
 	PartialSeqs map[string]int64 `json:"partial_seqs,omitempty"`
+	// Constants - ulanganda böşatilgan konstanta -> serverdagi qiymati: yozuvi kelgaç qöyiladi (placeConstants).
+	Constants map[string]string `json:"constants,omitempty"`
 }
 
 // exSending - yöldagi sinxronlaş xabari.
@@ -2103,6 +2106,11 @@ func (s *Server) syncNode(ctx context.Context, user string, plan *metadata.Excha
 	})
 	if saveErr == nil && sendCause == nil { // boşqa serverniki qolgan bölsa: yuborilmagan narsa bormi
 		s.dropDelivered(saved, plan.Name, n)
+	}
+	if saveErr == nil && receive == nil && len(n.Constants) > 0 {
+		if err := s.placeConstants(saved, plan.Name, code); err != nil { // keyingi sinxronlaşda qayta uriniladi
+			slog.Warn("almaşuv: konstantalar qöyilmadi", "plan", plan.Name, "node", code, "error", err)
+		}
 	}
 	res := syncResult{out: out, send: send, receive: receive, err: err}
 	if n != nil {

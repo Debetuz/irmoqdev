@@ -8127,6 +8127,10 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
 - **Belgi migratsiyaning özida qöyiladi** (`starter/<Maʼlumotnoma>/<id>`, `migrate.ensure_catalog`), tarixdan taxmin qilinmaydi. Avval «hodisasi yöq» yozuv boşlanğiç deb
   olinardi, lekin Excel, işlov, HTTP xizmat va taşqi tizim kiritgan maʼlumotnomada ham hodisa yöq: yuklangan tovarlar röyxati söramasdan öçib ketardi. Id turi (UUIDv7) ham
   farqlamaydi: migratsiya ham, Excel ham bir xilini beradi. Belgisi yöq yozuvda xavfsiz tomon tanlanadi: heç narsa öçmaydi.
+- **Boşlanğiç yozuvga havola qilgan konstanta** ulanişga xalaqit bermaydi (O245): server uni kod javobida beradi (`constants`, faqat rejadagi maʼlumotnomalarga havolalar),
+  yangi kompyuter öz qiymatini yozuv bilan birga böşatadi va serverdagisini yozuv kelgandan keyin qöyadi. Oldin qöyib bölmaydi: konstanta ustunida taşqi kalit bor. Kutilayotgani
+  tugunda turadi (`exNode.Constants`). Boşqa konstantalar kompyuterniki bölib qoladi: ikkinçi dökonning ombori va kassasi boşqa. Nomi böyiça moslaş rad etildi: nom ikki xil
+  bölişi mumkin.
 - **Jadval tugunda turadi** (`exNode.Auto`), rejalaştirilgan işda emas: uni foydalanuvçi özi özgartiradi, sxema tegilmaydi. Bitta bazada ikki server işlasa, sinxronlaşni
   `SyncTry` belgisi bittasiga beradi. Boşqa markaziy rele server kerak emas: server ofis yoki uy tarmoğida bölsa yetadi.
 - Rad etilgan: login va parolni kodga soliş (parol almaşsa aloqa uzilardi, kod esa butun bazaga ruxsat bölardi); tugunni topiş uçun tarmoqni skanerlaş (boşqa tarmoqdagi

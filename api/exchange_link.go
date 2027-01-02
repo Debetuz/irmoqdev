@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -343,8 +344,9 @@ func (s *Server) handleExchangeAccept(w http.ResponseWriter, r *http.Request) {
 		if err := json.Unmarshal([]byte(raw), &self); err != nil {
 			return err
 		}
-		out = map[string]any{"code": in.Code, "title": in.Title, "server": self.Code, "server_title": self.Title}
-		return nil
+		consts, err := s.planConstants(ctx, tx, plan)
+		out = map[string]any{"code": in.Code, "title": in.Title, "server": self.Code, "server_title": self.Title, "constants": consts}
+		return err
 	})
 	if err != nil {
 		fail(err)
@@ -462,7 +464,7 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 			return "", 0, errExchangeCode
 		}
 	}
-	var starter []*trashNode
+	starter := &starterSet{}
 	if fresh {
 		if starter, err = s.starterRecords(ctx, plan); err != nil {
 			return "", 0, err
@@ -480,10 +482,11 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 	}
 	req, _ := json.Marshal(map[string]string{"id": c.ID, "secret": c.Secret, "key_hash": tokenHash(key), "schema": s.reg().Version})
 	var got struct {
-		Code        string `json:"code"`
-		Title       string `json:"title"`
-		Server      string `json:"server"`
-		ServerTitle string `json:"server_title"`
+		Code        string            `json:"code"`
+		Title       string            `json:"title"`
+		Server      string            `json:"server"`
+		ServerTitle string            `json:"server_title"`
+		Constants   map[string]string `json:"constants"`
 	}
 	to := c.URL + "/api/v1/exchange/" + url.PathEscape(plan.Name) + "/join"
 	for try := 0; ; try++ { // javob yölda yöqolgan bölsa server şu kalitga yana "ha" deydi
@@ -497,7 +500,7 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 	if !exchangeCodeRe.MatchString(got.Code) || !exchangeCodeRe.MatchString(got.Server) {
 		return "", 0, errExchangeCode
 	}
-	if len(starter) > 0 {
+	if len(starter.recs) > 0 {
 		if err := s.clearStarter(ctx, starter); err != nil {
 			return "", 0, err
 		}
@@ -510,12 +513,20 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 	n.Title, n.URL, n.Center, n.CenterAt = got.ServerTitle, c.URL, true, now
 	n.Key = v.Seal(nodeSecret(plan.Name, n.Code), key)
 	n.Auto, n.AutoSet = &exAuto{Every: 15, OnStart: true}, &now
+	for name := range starter.consts {
+		if id := got.Constants[name]; storage.IsUUID(id) {
+			if n.Constants == nil {
+				n.Constants = map[string]string{}
+			}
+			n.Constants[name] = id
+		}
+	}
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		ts, err := lockNodes(ctx, tx)
 		if err != nil {
 			return err
 		}
-		for _, x := range starter {
+		for _, x := range starter.recs {
 			if err := ts.SetSetting(ctx, storage.StarterKey(x.it.Name, x.it.ID), ""); err != nil {
 				return err
 			}
@@ -525,14 +536,20 @@ func (s *Server) exchangeJoin(ctx context.Context, plan *metadata.ExchangePlanDe
 		}
 		return writeSetting(ctx, ts, nodeKey(plan.Name, n.Code), n)
 	})
-	return n.Code, len(starter), err
+	return n.Code, len(starter.recs), err
+}
+
+// starterSet - starterRecords topgani: yozuvlar va ularga havola qilgan konstantalar (Savdo'da asosiy taşkilot).
+type starterSet struct {
+	recs   []*trashNode
+	consts map[string]string // konstanta -> yozuv
 }
 
 // starterRecords - yangi dastur özi bilan olib kelgan yozuvlar (migratsiyadagi gruppalar kabi). Serverda ham xuddi şular bor, lekin boşqa
 // id bilan: qoldirilsa har biri ikki marta körinadi. Faqat migratsiya belgilagan (storage.StarterKey) va keyin özgarmagan yozuv shunday
 // hisoblanadi: tarixda hodisa yöqligi yetarli emas, Excel yoki işlov kiritgan yozuvda ham u yöq. Boşqa bitta narsa ham bölsa -
 // errExchangeNotNew, heç narsa öçmaydi.
-func (s *Server) starterRecords(ctx context.Context, plan *metadata.ExchangePlanDef) ([]*trashNode, error) {
+func (s *Server) starterRecords(ctx context.Context, plan *metadata.ExchangePlanDef) (*starterSet, error) {
 	reg := s.reg()
 	sl, ok := s.Store.(storage.SettingsLister)
 	events, hasEvents := s.Store.(storage.EventLog)
@@ -576,22 +593,40 @@ func (s *Server) starterRecords(ctx context.Context, plan *metadata.ExchangePlan
 	for _, n := range out {
 		picked[n.it.key()] = n
 	}
+	consts := map[string]string{}
 	for _, n := range out {
 		if err := s.trashScan(ctx, n, picked); err != nil {
 			return nil, err
 		}
-		if len(n.refs) > 0 { // rejaga kirmagan obyekt unga havola qiladi
-			return nil, errExchangeNotNew
+		for _, ref := range n.refs {
+			name, ok := strings.CutPrefix(ref.Object, "Constant.")
+			if !ok { // rejaga kirmagan obyekt unga havola qiladi
+				return nil, errExchangeNotNew
+			}
+			consts[name] = n.it.ID
 		}
 	}
-	return out, nil
+	return &starterSet{recs: out, consts: consts}, nil
 }
 
-// clearStarter - starterRecords topganlarini öçiradi: avval belgi, keyin savatdagi kabi bitta tranzaksiyada.
-func (s *Server) clearStarter(ctx context.Context, list []*trashNode) error {
+// clearStarter - starterRecords topganlarini öçiradi: avval belgi, keyin savatdagi kabi bitta tranzaksiyada. Ularga havola qilgan
+// konstantalar belgi bilan birga böşaydi.
+func (s *Server) clearStarter(ctx context.Context, set *starterSet) error {
 	mark := func(to bool) error {
 		return s.inTx(ctx, func(tx storage.Tx) error {
-			for _, n := range list {
+			if len(set.consts) > 0 {
+				put := make(map[string]any, len(set.consts))
+				for name, id := range set.consts {
+					put[name] = id
+					if to {
+						put[name] = nil
+					}
+				}
+				if err := putConstants(ctx, tx, put); err != nil {
+					return err
+				}
+			}
+			for _, n := range set.recs {
 				if n.rec.Fields["deleted"] == to {
 					continue
 				}
@@ -607,8 +642,88 @@ func (s *Server) clearStarter(ctx context.Context, list []*trashNode) error {
 	if err := mark(true); err != nil {
 		return err
 	}
-	if err := s.trashDeleteGroup(ctx, list); err != nil {
+	if err := s.trashDeleteGroup(ctx, set.recs); err != nil {
 		return errors.Join(err, mark(false))
 	}
 	return nil
+}
+
+// planConstants - serverning rejadagi maʼlumotnomalarga havola konstantalari: yangi kompyuter boşlanğiç yozuvini öçirgaç, konstantasi
+// şularga ötadi.
+func (s *Server) planConstants(ctx context.Context, tx storage.Tx, plan *metadata.ExchangePlanDef) (map[string]string, error) {
+	row, err := constantsRow(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, c := range s.reg().Constants {
+		cat, ok := c.Field.RefCatalog()
+		id, set := row.Field(c.Field.Name).(string)
+		if ok && set && slices.ContainsFunc(plan.Content, func(it metadata.ExchangeItem) bool { return it.Kind == "catalog" && it.Object == cat.Name }) {
+			out[c.Field.Name] = id
+		}
+	}
+	return out, nil
+}
+
+// placeConstants - ulanganda böşatilgan konstantalar serverdagi yozuvga ötadi: yozuv kelgan va bu orada odam boşqasini tanlamagan bölsa.
+func (s *Server) placeConstants(ctx context.Context, plan, code string) error {
+	return s.inTx(ctx, func(tx storage.Tx) error {
+		rd, err := storage.ReaderOf(tx)
+		if err != nil {
+			return err
+		}
+		put := map[string]any{}
+		_, err = changeNode(ctx, tx, plan, code, func(n *exNode) error {
+			row, err := constantsRow(ctx, tx)
+			if err != nil {
+				return err
+			}
+			for _, c := range s.reg().Constants {
+				id, wait := n.Constants[c.Field.Name]
+				cat, ok := c.Field.RefCatalog()
+				if !wait || !ok {
+					continue
+				}
+				if row.Field(c.Field.Name) == nil {
+					recs, err := rd.Find(ctx, storage.Query{Table: postgres.CatalogTable(cat.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
+					if err != nil {
+						return err
+					}
+					if len(recs) == 0 {
+						continue
+					}
+					put[c.Field.Name] = id
+				}
+				delete(n.Constants, c.Field.Name)
+			}
+			return nil
+		})
+		if err != nil || len(put) == 0 {
+			return err
+		}
+		return putConstants(ctx, tx, put)
+	})
+}
+
+// constantsRow - konstantalar qatori; hali saqlanmagan bölsa böş.
+func constantsRow(ctx context.Context, tx storage.Tx) (storage.Record, error) {
+	rd, err := storage.ReaderOf(tx)
+	if err != nil {
+		return storage.Record{}, err
+	}
+	recs, err := rd.Find(ctx, storage.Query{Table: metadata.ConstantsTable, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: metadata.ConstantsRowID}}})
+	if err != nil || len(recs) == 0 {
+		return storage.Record{}, err
+	}
+	return recs[0], nil
+}
+
+// putConstants - konstantalarni tranzaksiya içida özgartiradi.
+func putConstants(ctx context.Context, tx storage.Tx, values map[string]any) error {
+	row, err := constantsRow(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return tx.Update(ctx, metadata.ConstantsTable, metadata.ConstantsRowID, values, recordVersion(row))
 }

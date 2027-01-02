@@ -9,6 +9,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Savdo'da «Yangi kompyuter» ulanişi işlaydi (O245).** Savdo yangi bazaga asosiy taşkilot va asosiy narx turini özi qöyadi. Şu ikkisi konstantada turgani uçun ikkinçi
+  kompyuter «bu bazada siz yozgan maʼlumot bor» deb rad etilardi. Endi ulanganda ular serverdagi taşkilot va narx turiga almaşadi. Aloqa şu payt uzilib qolsa,
+  keyingi sinxronlaşda qöyiladi, bu orada özingiz tanlaganingiz özgarmaydi. Ikkala kompyuterda ham 0.74.1 bölsin. Test: `TestExchangeLink_FreshConstants`.
 - **Skriptda sörov natijasining ustuni xato yozilsa, tekşiruv aytadi (O65).** `for r in query.run("SELECT i.title AS t ...")` içida `r.tt` yozilsa, qiymat jim
   `undefined` bölib, natija notöğri çiqardi. Endi `irmoq check` va Konfigurator ogohlantiradi. HTTP servisdagi `request`, taşqi çaqiruv javobidagi
   `response` va hisoblar rejasi tarjimasidagi `entry` maydonlari ham şunday tekşiriladi. Testlar: `TestCheck_QueryRunColumns`, `TestCheck_MappingEntry`,

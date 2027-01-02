@@ -685,9 +685,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
 - [x] O244. (2027-01-02) Katta. Bazalarni bitta kod bilan ulaş (`api/exchange_link.go`), jadval böyiça avtomatik sinxronlaş (`api/exchange_auto.go`) va ekransiz
   serverda birinçi administrator fayldan (`IRMOQ_ADMIN_PASSWORD_FILE`). «Yangi kompyuter» faqat migratsiya belgilagan yozuvlarni (`storage.StarterKey`) almaştiradi: Excel yoki
   işlov kiritgani öçmaydi. Testlar: `TestExchangeLink_*`, `TestExchangeAuto_*`, `TestSetupAdminFile`, `TestUI_Exchange*`.
-- [ ] O245. Past. `[Opus 5.6, high]` «Yangi kompyuter» ulanişi: konstanta boşlanğiç yozuvga havola qilsa (Savdo'da asosiy taşkilot va asosiy narx turi), ulaniş
-  «bu bazada siz yozgan maʼlumot bor» deb rad etiladi, heç narsa öçmaydi. Birlaştiriş tanlansa boşlanğiç yozuvlar ikkitadan böladi. Tayyor belgisi: konstanta
-  serverdagi yozuvga ötkaziladi yoki xabar aynan qaysi konstanta xalaqit berayotganini aytadi.
+- [x] O245. (2027-01-02) Past. «Yangi kompyuter» ulanişi konstanta boşlanğiç yozuvga havola qilsa (Savdo'da asosiy taşkilot va asosiy narx turi) rad etilardi.
+  Endi konstanta serverdagi yozuvga ötadi (`planConstants`, `placeConstants`, `api/exchange_link.go`). Test: `TestExchangeLink_FreshConstants`.
 - [x] O247. (2027-01-02) Past. Dasturni yangilaş va qaytariş antivirus uşlab turgan faylda yiqilmaydi: `patient` (`internal/selfupdate`) 5 soniyagaça qayta urinadi.
   Test: `TestSwap_FileBusy`.
 

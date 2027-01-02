@@ -4,8 +4,12 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -23,6 +27,8 @@ func onLinkBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
 		fs["processors/add_place.yaml"] = rvFile("kind: processor\nname: AddPlace\nscript_inline: |\n  catalogs.Places.add({title: \"Işlovdan\", is_group: true})\n")
 		fs["processors/edit_place.yaml"] = rvFile("kind: processor\nname: EditPlace\nparams:\n  - {name: place, type: ref, ref: Catalog.Places}\nscript_inline: |\n" +
 			"  catalogs.Places.set(params.place, {title: \"Menikilar\"})\n")
+		fs["constants/main.yaml"] = rvFile("kind: constants\nconstants:\n  - {name: main_place, type: ref, ref: Catalog.Places}\n  - {name: spare_place, type: ref, ref: Catalog.Places}\n")
+		fs["catalogs/shelves.yaml"] = rvFile("kind: catalog\nname: Shelves\nattributes:\n  - {name: place, type: ref, ref: Catalog.Places}\n") // rejada yöq
 		fs["exchange/branches.yaml"] = rvFile("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Places, Document.CashIn]\n")
 	}, func(t *testing.T, hq, br *repostEnv) {
 		for _, e := range []*repostEnv{hq, br} {
@@ -301,6 +307,95 @@ func TestExchangeLink_Fresh(t *testing.T) {
 			t.Error("guruh öçib ketdi")
 		}
 	})
+}
+
+// constant - konstantaning bazadagi qiymati; set - avval şuni yozadi.
+func (e *repostEnv) constant(name string, set ...any) any {
+	e.t.Helper()
+	got := e.ok("GET", "constants", nil)
+	if len(set) > 0 {
+		got = e.ok("PUT", "constants", map[string]any{"values": map[string]any{name: set[0]}, "version": got["version"]})
+	}
+	return got["values"].(map[string]any)[name]
+}
+
+// Dastur boşlanğiç yozuvni konstantaga ham qöyadi (Savdo'da asosiy taşkilot): yangi kompyuterda u serverdagi yozuvga ötadi.
+func TestExchangeLink_FreshConstants(t *testing.T) {
+	both := func(run func(t *testing.T, hq, br *repostEnv, theirs, mine string)) {
+		onLinkBases(t, func(t *testing.T, hq, br *repostEnv) {
+			theirs, mine := hq.starter("Uy", nil), br.starter("Uy", nil)
+			hq.constant("main_place", theirs)
+			br.constant("main_place", mine)
+			br.constant("spare_place", mine) // serverda böş
+			run(t, hq, br, theirs, mine)
+		})
+	}
+	both(func(t *testing.T, hq, br *repostEnv, theirs, mine string) {
+		own := br.place("Menikilar", "", true)
+		br.refuse("odam yozgan guruh", "exchange_not_new", "POST", "exchange/join", map[string]any{"code": hq.invite(hq.ts.URL), "fresh": true})
+		if got := br.constant("main_place"); got != mine || br.placesIn()["Menikilar"] != own {
+			t.Errorf("rad etilgan ulaniş konstantani özgartirdi: %v", got)
+		}
+	})
+	both(func(t *testing.T, hq, br *repostEnv, theirs, mine string) {
+		br.ok("POST", "catalogs/Shelves", map[string]any{"place": mine})
+		br.refuse("rejadan taşqari havola", "exchange_not_new", "POST", "exchange/join", map[string]any{"code": hq.invite(hq.ts.URL), "fresh": true})
+		if got := br.constant("main_place"); got != mine || br.placesIn()["Uy"] != mine {
+			t.Errorf("rad etilgan ulaniş bazani özgartirdi: %v %v", got, br.placesIn())
+		}
+	})
+	both(func(t *testing.T, hq, br *repostEnv, theirs, mine string) {
+		if got := br.ok("POST", "exchange/join", map[string]any{"code": hq.invite(hq.ts.URL), "fresh": true}); got["synced"] != true {
+			t.Errorf("ulaniş: %v", got)
+		}
+		if got := br.placesIn(); len(got) != 1 || got["Uy"] != theirs {
+			t.Errorf("guruhlar: %v", got)
+		}
+		if got := br.constant("main_place"); got != theirs {
+			t.Errorf("konstanta %v, serverda %s", got, theirs)
+		}
+		if got := br.constant("spare_place"); got != nil {
+			t.Errorf("serverda böş konstanta: %v", got)
+		}
+	})
+	// Ulangandan keyin aloqa uzildi: konstanta keyingi sinxronlaşda qöyiladi, orada odam tanlagani esa qoladi.
+	for name, chosen := range map[string]bool{"kutadi": false, "odam tanladi": true} {
+		t.Run(name, func(t *testing.T) {
+			both(func(t *testing.T, hq, br *repostEnv, theirs, mine string) {
+				target, _ := url.Parse(hq.ts.URL)
+				var down atomic.Bool
+				down.Store(true)
+				pass := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) }}
+				line := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if down.Load() && !strings.HasSuffix(r.URL.Path, "/join") {
+						w.WriteHeader(http.StatusBadGateway)
+						return
+					}
+					pass.ServeHTTP(w, r)
+				}))
+				defer line.Close()
+				got := br.ok("POST", "exchange/join", map[string]any{"code": hq.invite(line.URL), "fresh": true})
+				if got["synced"] != false || br.constant("main_place") != nil || len(br.placesIn()) != 0 {
+					t.Fatalf("aloqasiz ulaniş: %v, konstanta %v, %v", got, br.constant("main_place"), br.placesIn())
+				}
+				want := theirs
+				if chosen {
+					want = br.place("Yangi", "", true)
+					br.constant("main_place", want)
+				}
+				down.Store(false)
+				for range 2 {
+					br.ok("POST", "exchange/Branches/nodes/"+got["node"].(string)+"/sync", map[string]any{})
+				}
+				if got := br.constant("main_place"); got != want {
+					t.Errorf("konstanta %v, kutilgan %s", got, want)
+				}
+				if strings.Contains(br.raw(), "constants") {
+					t.Errorf("kutilayotgan konstanta tugunda qolib ketdi: %s", br.raw())
+				}
+			})
+		})
+	}
 }
 
 // Odam yozgan, lekin obyekt tarixida hodisasi yöq yozuvlar (Excel, işlov) ham "dastur bilan kelgan" emas: öçib ketmasin.
