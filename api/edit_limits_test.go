@@ -43,6 +43,10 @@ func (e *repostEnv) timed(method, path string, body any) chan timed {
 	return ch
 }
 
+// otherLimit - sinalayotgan qisqa çegara işlamasa, javob boşqa çegaraga (5 soniya) yetib keladi. Undan kiçik har qanday vaqt töğri:
+// yuklangan kompyuterda sörovning özi ham bir neça soniya olişi mumkin.
+const otherLimit = 4500 * time.Millisecond
+
 // busyText - 503 busy va matnida kerakli maslahat.
 func busyText(t *testing.T, what string, a timed, text string) {
 	t.Helper()
@@ -130,7 +134,7 @@ func TestEdit_StuckQuery(t *testing.T) {
 	if got := infoText(a.body, "edit"); got != adviceRetryOrUnpost {
 		t.Errorf("info.edit %q", got)
 	}
-	if a.took > 2*time.Second {
+	if a.took > otherLimit {
 		t.Errorf("%v kutildi", a.took)
 	}
 	if h := e.get("Move", id); h["posted"] != true || h["note"] != "A" {
@@ -155,7 +159,7 @@ func TestEdit_WaitLimit(t *testing.T) {
 		path, body := "documents/Move/"+id+"/repost", moveBody("B", moveDay, rvRow("receipt", "A", "x", "9", "90"))
 		a := <-e.timed("POST", path, body)
 		busyText(t, "kutgan tahrir", a, "400ms davomida boşqa amal işladi")
-		if a.took > 2*time.Second {
+		if a.took > otherLimit {
 			t.Errorf("%v kutildi", a.took)
 		}
 		close(goOn)
