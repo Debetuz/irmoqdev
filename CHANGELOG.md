@@ -81,6 +81,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Endi bosma varaq ham, çop etiladigan har sahifa ham yorug' ranglarda; Windows qorong'i rejimda bölsa ham.
 - **Kassir ekrani menyuda (O178).** "Kassa (çakana)" bölimida birinçi band - "Kassir ekrani". Oldin unga faqat çeklar röyxatidagi tugmadan ötilardi,
   "+ Çek" esa oddiy hujjat formasini oçardi. `pos:` li hujjat turgan har bölimda şunday, çek yaratiş huquqi yöq foydalanuvçiga körinmaydi.
+- **Savdo'da bir xil artikulli ikkinçi tovar qabul qilinmaydi (O181).** Dökon API tovarni artikul böyiça topadi: ikkita bölsa boşqasi sotilib ketişi
+  mumkin edi. Bazada takror artikul bölsa dastur işlayveradi, administratorga qaysilari takrorlangani körsatiladi, tuzatib qayta işga tuşirilgaç
+  noyoblik yoqiladi. 1C'dan sinxronlaşda takror artikulli tovar ötkazib yuboriladi va hisobotda sababi yoziladi.
 
 ## 0.70.0 (2027-01-02)
 
