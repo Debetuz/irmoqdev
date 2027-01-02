@@ -112,8 +112,8 @@ func runSavdoBatch(t *testing.T, ts *httptest.Server, count *atomic.Int64) {
 		"T01 1100 1600 1600\n- <nil> <nil> <nil>\nT01 1100 1600 5"; got != want {
 		t.Errorf("narx turi almaşdi:\n%s\nkutilgan:\n%s", got, want)
 	}
-	// Taşqi dastur id'ni katta harfda yuborsa ham narx topiladi.
-	if got := form("on-change", m{"field": "price_type", "header": m{"date": ""}, "sections": m{"rows": []any{m{"item": strings.ToUpper(item[1]), "price": ""}}}}); got != "- 1100 1600 1600" {
+	// Taşqi dastur id'ni katta harfda yuborsa ham narx topiladi va tovar yagona yozuvda qaytadi (O236).
+	if got := form("on-change", m{"field": "price_type", "header": m{"date": ""}, "sections": m{"rows": []any{m{"item": strings.ToUpper(item[1]), "price": ""}}}}); got != "T01 1100 1600 1600" {
 		t.Errorf("katta harfli id: %s", got)
 	}
 

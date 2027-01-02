@@ -96,7 +96,7 @@ func (p *principal) scope(group, object, action string) rowScope {
 				}
 			}
 			if rl.Ref {
-				v = strings.ToLower(v)
+				v = metadata.CanonicalUUID(v)
 			}
 			set = append(set, rowCond{rl.Field, v})
 		}

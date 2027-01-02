@@ -192,7 +192,7 @@ func (s *Server) handleDocumentOnOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.ID != "" {
-		rec, err := s.fetchHeader(r.Context(), doc, req.ID)
+		rec, err := s.fetchHeader(r.Context(), doc, metadata.CanonicalUUID(req.ID))
 		if err == nil && !p.scope(metadata.PermDocuments, doc.Name, action).matches(rec.Fields) {
 			err = errRowClosed
 		}

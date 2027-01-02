@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -76,7 +77,7 @@ func (s *Server) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 // Huquq - rasm turgan yozuv va maydonniki (image_access.go).
 func (s *Server) handleImageGet(w http.ResponseWriter, r *http.Request) {
 	as, ok := s.Store.(storage.AttachmentStore)
-	id := strings.ToLower(r.PathValue("id"))
+	id := metadata.CanonicalUUID(r.PathValue("id"))
 	// Huquq istalgan payt özgaradi: brauzer rasmni saqlaydi, lekin har safar serverdan söraydi (özgarmagan bölsa 304, tanasiz).
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("Vary", "Authorization, Cookie")

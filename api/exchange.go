@@ -1567,10 +1567,12 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	defer release()
 	reg := s.reg()
 	linked := false
-	for _, o := range msg.Objects {
+	for i := range msg.Objects {
+		o := &msg.Objects[i]
 		if !plan.Has(o.Kind, o.Object) {
 			return fmt.Errorf("xabarda rejaga kirmagan obyekt: %s.%s", o.Kind, o.Object)
 		}
+		o.canonicalIDs(reg)
 		if !exchangeIDRe.MatchString(o.ID) {
 			return fmt.Errorf("xabarda noto'g'ri id (%s.%s %q)", o.Kind, o.Object, o.ID)
 		}
@@ -1580,9 +1582,6 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 		}
 		linked = linked || len(o.BasedOn) > 0
-	}
-	for i := range msg.Objects {
-		msg.Objects[i].canonicalIDs(reg)
 	}
 	if ls, ok := s.Store.(storage.DocLinkStore); ok && linked { // jadval tranzaksiyadan oldin yaratiladi
 		if err := ls.EnsureDocLinks(ctx); err != nil {

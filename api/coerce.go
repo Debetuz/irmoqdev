@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -163,6 +162,9 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		if err := metadata.CheckText(s); err != nil {
 			return nil, err
 		}
+		if f.Type != metadata.TypeString || f.Format == metadata.FormatImage { // uzunlikdan oldin: qavsli yozuv 38 belgi
+			s = metadata.CanonicalUUID(s)
+		}
 		if err := f.CheckPattern(s); err != nil { // B61: pattern (faqat string maydonda e'lon qilinadi)
 			return nil, err
 		}
@@ -179,15 +181,11 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 			if s != "" && !uuidRe.MatchString(s) {
 				return nil, fmt.Errorf("rasm identifikatori noto'g'ri: %q", s)
 			}
-			s = strings.ToLower(s) // rasm jadvalidagi va huquq qidiruvidagi yozuv (O113)
 		case metadata.FormatRichText:
 			s = sanitizeRichText(s)
 			if f.Length > 0 && len([]rune(s)) > f.Length {
 				return nil, &tooLongError{n: len([]rune(s)), max: f.Length}
 			}
-		}
-		if f.Type != metadata.TypeString {
-			s = metadata.CanonicalUUID(s)
 		}
 		return s, nil
 

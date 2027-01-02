@@ -198,7 +198,7 @@ func parseAnyDocRefValue(f metadata.FieldDef, v interface{}) (id, docType string
 			return "", "", fmt.Errorf("hujjat turi %q ruxsat etilgan ro'yxatda yo'q (%v)", docType, f.Refs)
 		}
 	}
-	return id, docType, nil
+	return metadata.CanonicalUUID(id), docType, nil
 }
 
 // convertFieldValue — bitta maydon qiymatini (adapter.go'dagi
