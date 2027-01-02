@@ -135,6 +135,41 @@ func TestExchangeCycle_BothRepair(t *testing.T) {
 	})
 }
 
+// Guruhni oldingi sahifa köçirgan, keyin şu bazadagi xodim ham köçirgan: aylana uning tahririni bekor qiladi, yuboruvçinikini emas (O239).
+func TestExchangeCycle_MovedBetweenPages(t *testing.T) {
+	onExchangeBasesWith(t, func(fs fstest.MapFS) {
+		fs["catalogs/items.yaml"] = rvFile("kind: catalog\nname: Items\nhierarchical: true\nattributes:\n  - {name: title, type: string, length: 50}\n")
+		fs["exchange/branches.yaml"] = rvFile("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Items]\n")
+	}, func(t *testing.T, hq, br *repostEnv) {
+		var g [3]string // yaratiliş tartibida: g[0] eng kiçik
+		for i := range g {
+			g[i] = hq.create("catalogs/Items", map[string]any{"title": fmt.Sprint("G", i), "is_group": true})
+		}
+		send(hq, br)
+		send(br, hq)
+		move := func(e *repostEnv, i, parent int) {
+			t.Helper()
+			e.ok("PUT", "catalogs/Items/"+g[i], map[string]any{"version": e.ok("GET", "catalogs/Items/"+g[i], nil)["version"], "title": fmt.Sprint("G", i), "is_group": true, "parent": g[parent]})
+		}
+		page := func(only int, more bool) {
+			t.Helper()
+			msg := hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
+			msg["more"], msg["objects"] = more, slices.DeleteFunc(msg["objects"].([]any), func(o any) bool { return o.(map[string]any)["id"] != g[only] })
+			br.ok("POST", "exchange/Branches/nodes/HQ/import", msg)
+		}
+		move(hq, 0, 1)
+		page(0, true)
+		move(br, 0, 2)
+		move(hq, 2, 0)
+		page(2, false)
+		plans, _ := br.ok("GET", "exchange", nil)["plans"].([]any)
+		mets, _ := plans[0].(map[string]any)["met"].([]any)
+		if len(mets) != 1 || mets[0].(map[string]any)["kept"] != "HQ" || mets[0].(map[string]any)["lost"] != "B1" {
+			t.Errorf("filialdagi köçiriş bekor bölgan, yozuv: %v", mets)
+		}
+	})
+}
+
 func TestGroupCycles(t *testing.T) {
 	got := groupCycles(map[string]string{"a": "", "b": "a", "d": "c", "c": "e", "e": "d", "f": "c", "h": "h", "x": "yöq"})
 	if !slices.Equal(got, []string{"c", "h"}) {

@@ -61,12 +61,16 @@ func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metad
 			if err != nil {
 				return nil, err
 			}
+			_, paged, err := cycleEdit(ctx, rd, node, msg, id)
+			if err != nil {
+				return nil, err
+			}
 			m, err := s.newMet(node, now, was, 0, mark)
 			if err != nil {
 				return nil, err
 			}
 			m.Kept, m.Lost = node.Code, self.Code
-			if node.PartialSeqs[id] > 0 || slices.ContainsFunc(changed, func(o exObject) bool { return o.ID == id }) { // köçirişni xabar olib kelgan
+			if paged || slices.ContainsFunc(changed, func(o exObject) bool { return o.ID == id }) { // köçirişni xabar olib kelgan
 				m.Kept, m.Lost = self.Code, node.Code
 			}
 			mets = append(mets, *m)
@@ -97,31 +101,50 @@ func (n *exNode) page(msg *exMessage) {
 // raqami (xabarda yoki uning oldingi sahifalarida kelgani - yuboruvçiniki, qolgani - şu bazaniki). Aylanani ikkala baza alohida yeçişi mumkin,
 // yozuv versiyasi esa ularda har xil (bir bazada guruh ikki marta tahrirlangan): u bilan bitta uçraşuv ikki yozuv bölib çiqardi (O239).
 func cycleMark(ctx context.Context, rd storage.TxReader, node *exNode, msg *exMessage, parent map[string]string, id string) (int64, error) {
-	edits := map[string]int64{}
-	maps.Copy(edits, node.PartialSeqs)
-	for _, o := range msg.Objects {
-		if o.Seq != nil && *o.Seq > 0 { // 0 - yuboruvçining öz tahriri yöq, mazmunni undan oldin şu baza bergan
-			edits[o.ID] = *o.Seq
-		}
-	}
 	sum := fnv.New64a()
 	for at := id; ; {
-		seq, came := edits[at]
-		if !came {
-			recs, err := rd.Find(ctx, storage.Query{Table: storage.ChangesTable, OrderBy: []string{"seq"}, OrderDesc: true, Limit: 1, Where: []storage.Condition{
-				{Column: "object_id", Op: storage.OpEq, Value: at}, {Column: "origin", Op: storage.OpNeq, Value: node.Code}}})
-			if err != nil {
-				return 0, err
-			}
-			if len(recs) > 0 {
-				seq, _ = recs[0].Fields["seq"].(int64)
-			}
+		seq, _, err := cycleEdit(ctx, rd, node, msg, at)
+		if err != nil {
+			return 0, err
 		}
 		fmt.Fprintln(sum, at, seq)
 		if at = parent[at]; at == id {
 			return int64(sum.Sum64()), nil
 		}
 	}
+}
+
+// cycleEdit - guruhning oxirgi tahriri raqami. paged - uni xabarning oldingi sahifasi olib kelgan: undan keyin guruh şu bazada ham
+// tahrirlangan bölsa, raqam bizniki.
+func cycleEdit(ctx context.Context, rd storage.TxReader, node *exNode, msg *exMessage, id string) (seq int64, paged bool, err error) {
+	for _, o := range msg.Objects {
+		if o.ID == id && o.Seq != nil && *o.Seq > 0 { // 0 - yuboruvçining öz tahriri yöq, mazmunni undan oldin şu baza bergan
+			return *o.Seq, false, nil
+		}
+	}
+	last := func(more ...storage.Condition) (*storage.Record, error) {
+		recs, err := rd.Find(ctx, storage.Query{Table: storage.ChangesTable, OrderBy: []string{"seq"}, OrderDesc: true, Limit: 1,
+			Where: append([]storage.Condition{{Column: "object_id", Op: storage.OpEq, Value: id}}, more...)})
+		if err != nil || len(recs) == 0 {
+			return nil, err
+		}
+		return &recs[0], nil
+	}
+	if came := node.PartialSeqs[id]; came > 0 {
+		rec, err := last()
+		if err != nil {
+			return 0, false, err
+		}
+		if rec == nil || rec.Fields["origin"] == node.Code {
+			return came, true, nil
+		}
+	}
+	rec, err := last(storage.Condition{Column: "origin", Op: storage.OpNeq, Value: node.Code})
+	if err != nil || rec == nil {
+		return 0, false, err
+	}
+	seq, _ = rec.Fields["seq"].(int64)
+	return seq, false, nil
 }
 
 // planTrees - rejadagi guruhli maʼlumotnomalar.
