@@ -29,6 +29,7 @@ type tgFake struct {
 	srv     *httptest.Server
 	// commands - "Menyu" buyruqlari (getMyCommands / setMyCommands), token böyiça.
 	commands map[string][]any
+	before   func(method string) // javobdan oldin (test sörovni uşlab turişi uçun)
 }
 
 func newTGFake(t *testing.T) *tgFake {
@@ -62,6 +63,12 @@ func newTGFake(t *testing.T) *tgFake {
 		ok := func(res any) {
 			b, _ := json.Marshal(map[string]any{"ok": true, "result": res})
 			_, _ = w.Write(b)
+		}
+		f.mu.Lock()
+		before := f.before
+		f.mu.Unlock()
+		if before != nil {
+			before(method)
 		}
 		switch method {
 		case "getMe":

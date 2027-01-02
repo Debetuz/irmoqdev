@@ -644,6 +644,12 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
   hisoblanardi. Yeçim: `reportRangeFilters` va `runTurnoverReport` (butun soniya), `dayStart`, `lastSecond`, `drillCall`, `given` (`api/ui/app.js`). Testlar:
   `TestReport_RangeLastSecond`, `TestConfigs_ReportPeriodNames`, `TestUI_Report*Period*`, `TestUI_ReportPresetWithoutMidnight`. R2 (eski saqlangan variantda
   soat bilan yozilgan davr oxiri kun oxirigaça kengayadi) özgartirilmadi: davr oynada kun bilan tanlanadi, oxirgi kun töliq kiradi (loyiha qarori, 2027-01-02).
+- [x] O227 (2027-01-02). Örtaça. `[Opus 5.6, high]` Telegram bot tillari (0.70.0 ning Codex tekşiruvi, T1, T3-T5, T7): til navbatga yozişda tanlanardi, sozlama eski
+  nusxa bilan yozilardi, tanlov yozilmasa ham suhbat davom etardi. Yeçim: `tgPayloadOf`, `tgLocalize`, `tgUpdateConfig` (tranzaksiya va qulf), `tgChatChoice`.
+  Testlar: `TestTelegram_LangAtDelivery`, `TestTelegram_ConfigNotOverwritten`, `TestTelegram_LangChoiceNotLost`, `TestTelegram_LangClosedThenChosen`,
+  `TestTelegram_StaleLangCommand`.
+- [ ] O228. Past, yangi imkoniyat. `[Sonnet 5.6, medium]` «Рассылки» sahifasida administrator xabarni faqat bitta tilda yoza oladi (Codex T6), skriptdagi
+  `telegram.broadcast` esa til -> matn jadvalini oladi. Kerak: `POST /telegram/broadcasts` da `text` jadval ham bölsin, oynada botning har oçiq tili uçun maydon.
 - [x] O214. (2027-01-02) Örtaça. `[Sonnet 5.6, high]` Gemini va OpenAI-mos xizmat bir lahza band bölsa, foydalanuvçi darhol xato körardi, agent
   tsiklining bajarilgan qadamlari ham yöqolardi; Claude'da SDK özi takrorlaydi. Bajarildi: `internal/llm/retry.go` (`postJSON`), ikkala protokol
   şundan foydalanadi. Testlar: `TestRetry_*`, `TestRetryDelay`.

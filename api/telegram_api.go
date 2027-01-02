@@ -66,30 +66,39 @@ func (s *Server) handleTGBotPut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	cfg.Disabled = req.Disabled
-	if err := tgSetLangs(def, &cfg, req.Languages, req.MainLang); err != nil {
+	if err := tgSetLangs(def, &cfg, req.Languages, req.MainLang); err != nil { // notöğri sozlama Telegram'ga murojaatsiz rad etiladi
 		writeError(w, err)
 		return
 	}
+	token := cfg.Token
 	if req.Token != nil {
-		tok := strings.TrimSpace(*req.Token)
-		if strings.ContainsAny(tok, " /\r\n") {
+		token = strings.TrimSpace(*req.Token)
+		if strings.ContainsAny(token, " /\r\n") {
 			writeError(w, fmt.Errorf("token noto'g'ri ko'rinishda"))
 			return
 		}
-		if tok != cfg.Token {
-			cfg.Token, cfg.Username = tok, ""
+	}
+	username := cfg.Username
+	if token != cfg.Token || username == "" {
+		username = ""
+		if token != "" {
+			if username, err = s.tgGetMe(r, token); err != nil {
+				writeError(w, err)
+				return
+			}
 		}
 	}
-	if cfg.Token != "" && cfg.Username == "" {
-		if u, err := s.tgGetMe(r, cfg.Token); err == nil {
-			cfg.Username = u
-		} else {
-			writeError(w, err)
-			return
+	cfg, err = s.tgUpdateConfig(r.Context(), def.Name, func(c *tgBotConfig) error {
+		c.Disabled = req.Disabled
+		if req.Token != nil {
+			c.Token = token
 		}
-	}
-	if err := s.tgSaveConfig(r.Context(), def.Name, cfg); err != nil {
+		if c.Token == token { // token şu orada boşqa odam almaştirgan bölsa, nomi ham uniki
+			c.Username = username
+		}
+		return tgSetLangs(def, c, req.Languages, req.MainLang)
+	})
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -136,8 +145,12 @@ func (s *Server) handleTGBotTest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	cfg.Username = u
-	if err := s.tgSaveConfig(r.Context(), def.Name, cfg); err != nil {
+	if _, err := s.tgUpdateConfig(r.Context(), def.Name, func(c *tgBotConfig) error {
+		if c.Token == cfg.Token {
+			c.Username = u
+		}
+		return nil
+	}); err != nil {
 		writeError(w, err)
 		return
 	}

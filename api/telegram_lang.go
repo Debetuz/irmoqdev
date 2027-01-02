@@ -10,7 +10,6 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
-	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Bot tillari (O124): `telegram_bots: - languages: [uz-Cyrl, ru]`. Platforma /start da tilni söraydi, tanlovni har çat
@@ -71,13 +70,19 @@ func tgLangKey(bot, chat string) string {
 	return settingTGLangPrefix + strings.ToLower(bot) + "/" + chat
 }
 
-// tgChatLang - çat tili va u tanlanganmi. Tanlangan til keyin yopilgan bölsa - asosiy til.
-func (s *Server) tgChatLang(ctx context.Context, def *metadata.TelegramBotDef, langs tgLangSet, chat string) (string, bool) {
+// tgChatChoice - çat tanlagan til, keyin yopilgan bölsa ham; hali tanlamagan - böş.
+func (s *Server) tgChatChoice(ctx context.Context, def *metadata.TelegramBotDef, chat string) (string, error) {
 	ss, ok := s.tgSettings()
 	if !ok || len(def.Languages) == 0 {
-		return langs.main, false
+		return "", nil
 	}
 	v, _, err := ss.Setting(ctx, tgLangKey(def.Name, chat))
+	return v, err
+}
+
+// tgChatLang - çat tili va u tanlanganmi. Tanlangan til keyin yopilgan bölsa - asosiy til.
+func (s *Server) tgChatLang(ctx context.Context, def *metadata.TelegramBotDef, langs tgLangSet, chat string) (string, bool) {
+	v, err := s.tgChatChoice(ctx, def, chat)
 	if err != nil {
 		slog.Warn("telegram chat language", "bot", def.Name, "err", err)
 	}
@@ -87,21 +92,46 @@ func (s *Server) tgChatLang(ctx context.Context, def *metadata.TelegramBotDef, l
 	return langs.main, false
 }
 
-// tgLangIndex - köp çatga bir yöla yuboriş uçun: tanlovlar bitta öqişda olinadi.
-func (s *Server) tgLangIndex(ctx context.Context, def *metadata.TelegramBotDef, langs tgLangSet) (func(chat string) string, error) {
-	var all map[string]string
-	if sl, ok := s.Store.(storage.SettingsLister); ok && len(def.Languages) > 0 {
-		var err error
-		if all, err = sl.AllSettings(ctx); err != nil {
-			return nil, err
+// tgPayloadOf - navbatga yoziladigan xabar. Köp tilli bölsa hamma tili birga ketadi: xabar ertaga yoki qayta urinişda yuborilsa,
+// til öşa paytdagi tanlov va oçiq tillar böyiça olinadi (tgLocalize). Text da hozirgi asosiy til turadi.
+func tgPayloadOf(chat string, m businesslogic.TelegramSend, langs tgLangSet) tgPayload {
+	p := tgPayload{Chat: chat, Text: m.Text, Buttons: m.Buttons, ContactButton: m.ContactButton, RemoveKeyboard: m.RemoveKeyboard}
+	if !m.HasLangs() {
+		return p
+	}
+	in := m.In(m.Lang, langs.main, langs.closed...)
+	p.Text, p.ContactButton = in.Text, in.ContactButton
+	p.TextLangs, p.ContactLangs, p.Lang = m.TextLangs, m.ContactLangs, m.Lang
+	for i, r := range in.Buttons {
+		for j := range r {
+			r[j].TextLangs = m.Buttons[i][j].TextLangs
 		}
 	}
-	return func(chat string) string {
-		if v := all[tgLangKey(def.Name, chat)]; langs.has(v) {
-			return v
+	p.Buttons = in.Buttons
+	return p
+}
+
+// tgLocalize - yuboriş paytida xabar tili: şu xabarga berilgani, çat tanlagani yoki asosiysi; yopilgan til işlatilmaydi.
+func (s *Server) tgLocalize(ctx context.Context, bot string, cfg tgBotConfig, p tgPayload) (tgPayload, error) {
+	m := businesslogic.TelegramSend{Text: p.Text, Buttons: p.Buttons, ContactButton: p.ContactButton, TextLangs: p.TextLangs, ContactLangs: p.ContactLangs}
+	def := s.reg().TelegramBot(bot)
+	if def == nil || !m.HasLangs() {
+		return p, nil
+	}
+	langs := s.tgLangsOf(def, cfg)
+	lang := p.Lang
+	if !langs.has(lang) {
+		var err error
+		if lang, err = s.tgChatChoice(ctx, def, p.Chat); err != nil {
+			return p, err
 		}
-		return langs.main
-	}, nil
+		if !langs.has(lang) {
+			lang = langs.main
+		}
+	}
+	m = m.In(lang, langs.main, langs.closed...)
+	p.Text, p.Buttons, p.ContactButton = m.Text, m.Buttons, m.ContactButton
+	return p, nil
 }
 
 func (s *Server) tgLangName(tag string) string {
@@ -135,16 +165,21 @@ func (s *Server) tgAskLang(ctx context.Context, def *metadata.TelegramBotDef, la
 
 // tgChooseLang - til tugmasi bosildi. Birinçi tanlovda suhbat boşidan (event "start"), keyin esa menyu yangi tilda (event "language").
 func (s *Server) tgChooseLang(ctx context.Context, def *metadata.TelegramBotDef, langs tgLangSet, chat string, link *tgLink, from tgUser, tag string) {
-	_, chosen := s.tgChatLang(ctx, def, langs, chat)
+	// Baza bir lahza javob bermasa kutiladi: tanlov yöqolsa, mijoz eski tilda javob olardi va qayta bosişni bilmasdi.
+	var before string
+	if !s.tgRetry(ctx, def.Name, "chat language", func(ctx context.Context) (err error) {
+		before, err = s.tgChatChoice(ctx, def, chat)
+		return err
+	}) {
+		return
+	}
 	event := "start"
-	if langs.has(tag) { // aks holda eski xabardagi tugma: bu til yopilgan, bot asosiy tilda davom etadi
-		if ss, ok := s.tgSettings(); ok {
-			if err := ss.SetSetting(ctx, tgLangKey(def.Name, chat), tag); err != nil {
-				slog.Warn("telegram chat language", "bot", def.Name, "err", err)
-			}
+	if ss, ok := s.tgSettings(); ok && langs.has(tag) { // aks holda eski xabardagi tugma: bu til yopilgan, bot asosiy tilda davom etadi
+		if !s.tgRetry(ctx, def.Name, "chat language", func(ctx context.Context) error { return ss.SetSetting(ctx, tgLangKey(def.Name, chat), tag) }) {
+			return
 		}
 	}
-	if chosen {
+	if before != "" { // ilgari tanlagan, u til keyin yopilgan bölsa ham: suhbat boşidan boşlanmaydi
 		event = "language"
 		lang, _ := s.tgChatLang(ctx, def, langs, chat)
 		s.tgReply(ctx, def.Name, chat, s.tgTL(lang, "tg.lang_set", "name", s.tgLangName(lang)), nil)
@@ -185,11 +220,9 @@ type tgCommand struct {
 	Description string `json:"description"`
 }
 
-// tgSyncCommands - Telegram'ning "Menyu" tugmasida /til. Administrator BotFather'da yozgan boşqa buyruqlar saqlanadi.
+// tgSyncCommands - Telegram'ning "Menyu" tugmasida /til. Administrator BotFather'da yozgan boşqa buyruqlar saqlanadi. Sxemadan
+// languages olib taşlansa, platforma qöygan /til ham menyudan olinadi (tavsifidan taniladi: öz /til i bölgan botga tegilmaydi).
 func (s *Server) tgSyncCommands(ctx context.Context, def *metadata.TelegramBotDef, token string) {
-	if len(def.Languages) == 0 {
-		return
-	}
 	res, err := s.tgCall(ctx, token, "getMyCommands", map[string]any{})
 	var have []tgCommand
 	if err != nil || !res.OK || json.Unmarshal(res.Result, &have) != nil {
@@ -197,7 +230,10 @@ func (s *Server) tgSyncCommands(ctx context.Context, def *metadata.TelegramBotDe
 		return
 	}
 	langs := s.tgLangs(ctx, def)
-	want := slices.DeleteFunc(slices.Clone(have), func(c tgCommand) bool { return c.Command == tgLangCommand })
+	ours := func(c tgCommand) bool {
+		return len(def.Languages) > 0 || slices.ContainsFunc(s.languages(), func(l languageJSON) bool { return s.tgTL(l.Tag, "tg.cmd_lang") == c.Description })
+	}
+	want := slices.DeleteFunc(slices.Clone(have), func(c tgCommand) bool { return c.Command == tgLangCommand && ours(c) })
 	if langs.ask() {
 		if len(want) == 0 {
 			want = append(want, tgCommand{"start", s.tgTL(langs.main, "tg.cmd_start")})

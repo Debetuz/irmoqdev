@@ -26,6 +26,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `korxona` va `hosting` dagi uçta hisobotda oxirgi kun soat 00:00 da uzilib qolardi: parametrlari endi `PeriodStart` va `PeriodEnd`.
   Testlar: `TestReport_RangeLastSecond`, `TestConfigs_ReportPeriodNames`, `TestUI_ReportDrillPeriodAlias`, `TestUI_ReportPresetWithoutMidnight`,
   `TestUI_ReportExportReversedPeriod`.
+- **Telegram boti xabarni yuborilayotgan paytdagi tilda yozadi (O227).** Ertaga rejalaştirilgan ommaviy xabarning tili yaratilgan paytda tanlanardi: mijoz
+  tilni almaştirsa yoki administrator uni yopsa, xabar baribir eski tilda ketardi. Endi til har bir yuborişda, qayta urinişda ham, yangidan tanlanadi.
+  Şu bilan birga: «Tekşiriş» tugmasi Telegram javobini kutayotgan payt boşqa administrator tilni yopsa, u qayta oçilib qolmaydi; baza bir lahza band
+  bölsa, mijozning til tanlovi yöqolmaydi; tili yopilgan mijoz yangisini tanlasa, suhbat boşidan boşlanmaydi; sozlamadan `languages` olib taşlansa,
+  platforma qöygan `/til` buyruği menyudan ham olinadi. Testlar: `TestTelegram_*`.
 
 ## 0.72.0 (2027-01-02)
 

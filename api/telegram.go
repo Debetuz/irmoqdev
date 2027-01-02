@@ -135,13 +135,36 @@ func (s *Server) tgConfig(ctx context.Context, bot string) (tgBotConfig, error) 
 	return cfg, json.Unmarshal([]byte(raw), &cfg)
 }
 
-func (s *Server) tgSaveConfig(ctx context.Context, bot string, cfg tgBotConfig) error {
-	ss, ok := s.tgSettings()
-	if !ok {
-		return fmt.Errorf("baza sozlamalarni saqlamaydi")
-	}
-	raw, _ := json.Marshal(cfg)
-	return ss.SetSetting(ctx, settingTGBotPrefix+strings.ToLower(bot), string(raw))
+// tgUpdateConfig - sozlamani tranzaksiyada qayta öqib özgartiradi: ikki administrator (yoki ikki server) bir vaqtda saqlasa, biri
+// ikkinçisining özgarişini eski nusxa bilan bosib ketmaydi. edit içida tarmoqqa murojaat bölmaydi.
+func (s *Server) tgUpdateConfig(ctx context.Context, bot string, edit func(*tgBotConfig) error) (tgBotConfig, error) {
+	var cfg tgBotConfig
+	key := settingTGBotPrefix + strings.ToLower(bot)
+	err := s.inTx(ctx, func(tx storage.Tx) error {
+		ss, ok := tx.(storage.SettingsStore)
+		if !ok {
+			return fmt.Errorf("baza sozlamalarni saqlamaydi")
+		}
+		if err := tx.Lock(ctx, []storage.LockKey{{Register: key}}); err != nil {
+			return err
+		}
+		raw, _, err := ss.Setting(ctx, key)
+		if err != nil {
+			return err
+		}
+		cfg = tgBotConfig{}
+		if raw != "" {
+			if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+				return err
+			}
+		}
+		if err := edit(&cfg); err != nil {
+			return err
+		}
+		out, _ := json.Marshal(cfg)
+		return ss.SetSetting(ctx, key, string(out))
+	})
+	return cfg, err
 }
 
 func tgLinkKey(bot, chat string) string {
@@ -334,6 +357,10 @@ type tgPayload struct {
 	// 0.34: "telefonni yuboriş" klaviaturasi va uni yopiş (reply {contact_button | remove_keyboard}).
 	ContactButton  string `json:"contact_button,omitempty"`
 	RemoveKeyboard bool   `json:"remove_keyboard,omitempty"`
+	// O227: köp tilli xabarning hamma tili navbatda turadi, kerakligi yuboriş paytida tanlanadi (tgLocalize). Text - asosiy tilda.
+	TextLangs    map[string]string `json:"text_langs,omitempty"`
+	ContactLangs map[string]string `json:"contact_langs,omitempty"`
+	Lang         string            `json:"lang,omitempty"` // şu xabar uçun til (reply({lang}))
 }
 
 type tgFile struct {
@@ -382,15 +409,7 @@ func (s *Server) tgOutbox(ctx context.Context, sends []businesslogic.TelegramSen
 			langs = s.tgLangs(ctx, def)
 		}
 		for _, chat := range chats {
-			m := m
-			if m.HasLangs() {
-				lang := m.Lang
-				if !langs.has(lang) {
-					lang, _ = s.tgChatLang(ctx, def, langs, chat)
-				}
-				m = m.In(lang, langs.main, langs.closed...)
-			}
-			p := tgPayload{Chat: chat, Text: m.Text, Buttons: m.Buttons, ContactButton: m.ContactButton, RemoveKeyboard: m.RemoveKeyboard}
+			p := tgPayloadOf(chat, m, langs)
 			if m.File != nil {
 				if len(m.File.Data) > tgFileMax {
 					return nil, nil, fmt.Errorf("telegram.send: fayl %d MB dan katta", tgFileMax>>20)
@@ -478,6 +497,9 @@ func (s *Server) tgSend(ctx context.Context, m storage.OutboxMessage) storage.Ou
 		return failed("foydalanuvchi botni bloklagan", 403, "")
 	} else if l != nil && l.OptOut && p.Ad {
 		return failed(tgOptOutErr, 0, "")
+	}
+	if p, err = s.tgLocalize(ctx, bot, cfg, p); err != nil {
+		return retry(err.Error(), 0, 0)
 	}
 	var res *tgResult
 	if p.Shared != "" { // ommaviy yuboriş fayli: birinçi marta yuklanadi, keyin file_id bilan

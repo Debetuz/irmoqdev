@@ -24,7 +24,7 @@ type TelegramButton struct {
 	Text string `json:"text"`
 	Data string `json:"data"`
 	// TextLangs - til -> matn (telegram_lang.go); yuborişdan oldin In() bitta matnni qoldiradi.
-	TextLangs map[string]string `json:"-"`
+	TextLangs map[string]string `json:"text_langs,omitempty"`
 }
 
 // TelegramSend — yuboriladigan xabar.
