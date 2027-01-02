@@ -5,6 +5,16 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya
+
+**Özgardi (yangilaşdan oldin qarang)**
+
+- **Sörov tilidagi hisobot manbasiga ruxsati yöq xodimga oçilmaydi (O240).** Hisobotni oçiş huquqining özi yetarli edi: omborga yoki provodkaga ruxsati
+  yöq xodim ular böyiça `query:` hisobotini ekranda ham, Excel'da ham, boşqaruv panelida ham körardi. Endi hisobot oladigan har maʼlumotnoma, hujjat va registrga
+  `read` huquqi kerak, bölmasa hisobot menyuda ham, API tavsifida ham körinmaydi. Dataset'dan olinadigan hisobotga dataset'ning öz huquqi yetadi.
+  **Nima qiliş kerak:** `irmoq check` yoki Konfiguratordagi tekşiruv qaysi rolga qaysi manba yetişmayotganini aytadi, ruxsatni rolga qöşing.
+  Testlar: `TestQueryReport_SourceRight`, `TestCheck_ReportWithoutSourceRight`.
+
 ## 0.72.2 (2027-01-02)
 
 **Tuzatildi**

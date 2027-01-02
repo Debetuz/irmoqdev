@@ -120,6 +120,9 @@ bajaradi. Belgini keyin almaştiriş mumkin, agar mavjud provodkalar qoidaga mos
 foydalanuvçi atributidan) va `subconto_attr` (subkonto qiymati atributdan). `row_access` skriptdagi `query` ga ham
 taʼsir qiladi (ötkaziş skripti va `post_external` dan taşqari); çeklovsiz öqiş - `query.privileged`.
 
+`query:` hisoboti uçun `reports: run` ning özi yetmaydi: u öqiydigan har maʼlumotnoma, hujjat va registrga `read` ham kerak
+(dataset bölsa - `datasets: read`). Yetişmasa hisobot körinmaydi, `irmoq check` esa qaysi manba yetişmayotganini aytadi.
+
 ## Kengaytma
 
 `document_extension`: `extends` (asos hujjat), qöşimça `post_registers`, `post_ledgers`, `script_inline`, `print_forms`.

@@ -8078,3 +8078,15 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
 - **Qaror: SDK almaştirilmaydi.** Ilgari «hajm muhim bölsa stdlib HTTP'ga ötkaziş mumkin» deb yozilgan edi (B33), endi bu hajm sababli qayta taklif
   qilinmaydi. Foydasi: işlab turgan kodga tegilmaydi, qayta uriniş va API özgarişlari SDK yangilanişi bilan keladi.
 - Solişturiş uçun: OneBase'da SDK yöq, Claude oddiy HTTP bilan (`internal/llm/anthropic.go`).
+
+## `query:` hisobotida manba huquqi (O240, loyiha qarori 2027-01-02)
+
+- **Nima bölgan edi.** Bir xil maʼlumotni `source:` bilan yozilgan hisobot böş qaytarar, `query:` bilan yozilgani esa töliq körsatardi: ikkinçisida faqat
+  `reports: run` va qator çeklovi qaralardi.
+- **Qaror.** Har manbaga `read` şart, administrator alohida ruxsat beradigan istisno yöq. Hisobot muallifi manbani bilib yozgan, lekin rolni boşqa odam
+  sozlaydi: huquqlar röyxatida «ombor yopiq» deb turgan narsa hisobot orqali oçilib qolmasin.
+- **Yaşirin JOIN ham manba.** `s.item.title` uçun Items ga huquq kerak: nom öşa maʼlumotnomadan öqiladi. Havolaning özi (`s.item`) uçun kerak emas.
+- **Dataset - bitta manba.** Uning öz huquqi bor (`datasets: read`) va BI'da içidagi jadvallar söralmaydi, hisobotda ham şunday.
+- **Jim yöqolmasin.** Hisobot menyudan sababsiz yöqolsa, sozlovçi xatoni topolmaydi: `irmoq check` va Konfigurator ogohlantiradi
+  (`Role.R: A hisoboti körinmaydi, manbasiga ... Register.Stock`), rad etilgan sörovning sababi xatolar jurnalida. Foydalanuvçining öziga manba nomi aytilmaydi.
+- Rad etilgan: hisobotda «işonçli» belgisi (`query.privileged` ga öxşaş): loyiha egasi istisno kerak emas dedi.

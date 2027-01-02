@@ -22,7 +22,19 @@ import (
 //     guruhlanmaydi; `TOTALS` bo'lsa javobga `query_totals` daraxti qo'shiladi;
 //   - YAML'dagi `format:`/`chart:` (taqdimot) so'rov ustunlari ustida ishlaydi —
 //     manbali hisobot bilan bir xil kod (reportStyles, reportChartJSON).
+//   - har manbaga öqiş huquqi şart (queryReportRight).
 func (s *Server) runQueryReport(w http.ResponseWriter, r *http.Request, rep *metadata.ReportDef) {
+	plan, err := query.Prepare(rep.Query, s.reg())
+	if err == nil {
+		err = queryReportRight(principalOf(r), rep, plan)
+	}
+	if err == nil {
+		err = query.ExclusiveEnd(plan) // davr oxiri - keyingi kunning boşi: u davrga kirmaydi
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	params := rep.QueryParams()
 	known := make(map[string]bool, len(params))
 	args := make(map[string]any, len(params))
@@ -47,14 +59,6 @@ func (s *Server) runQueryReport(w http.ResponseWriter, r *http.Request, rep *met
 
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
-	plan, err := query.Prepare(rep.Query, s.reg())
-	if err == nil {
-		err = query.ExclusiveEnd(plan) // davr oxiri - keyingi kunning boşi: u davrga kirmaydi
-	}
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	res, err := query.RunPlan(ctx, s.Store, plan, args, storage.QueryOptions{MaxRows: reportMaxRows})
 	if err != nil {
 		writeError(w, err)
@@ -218,3 +222,27 @@ var builtinDateParamSynonyms = map[string]map[string]string{
 	"QuarterStart":   {"en": "Quarter start", "ru": "Начало квартала", "uz-Cyrl": "Чорак боши", "uz-Latn": "Çorak boşi"},
 	"YearStart":      {"en": "Year start", "ru": "Начало года", "uz-Cyrl": "Йил боши", "uz-Latn": "Yil boşi"},
 }
+
+// queryReportRight - `query:` hisobotining har manbasiga öqiş huquqi şart (O240, loyiha qarori 2027-01-02): hisobotni
+// bajariş huquqi yopiq maʼlumotni oçmaydi.
+func queryReportRight(p *principal, rep *metadata.ReportDef, plan *storage.PlanQuery) error {
+	if p == nil || p.Admin {
+		return nil
+	}
+	if closed := query.ClosedSources(plan, p.can); len(closed) > 0 {
+		return &reportSourceError{report: rep.Name, sources: closed}
+	}
+	return nil
+}
+
+// reportSourceError - hisobot manbasiga huquq yöq. Matni faqat xatolar jurnalida: foydalanuvçiga manba nomi aytilmaydi.
+type reportSourceError struct {
+	report  string
+	sources []string
+}
+
+func (e *reportSourceError) Error() string {
+	return fmt.Sprintf("%v: Report.%s uçun öqiş huquqi kerak: %s", errForbidden, e.report, strings.Join(e.sources, ", "))
+}
+
+func (e *reportSourceError) Unwrap() error { return errForbidden }

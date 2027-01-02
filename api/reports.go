@@ -12,6 +12,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
@@ -763,5 +764,15 @@ func (s *Server) reportHidden(p *principal, rep *metadata.ReportDef) bool {
 
 // reportOpen - hisobot p ga oçiladimi (runReport rad etadigan hollar): röyxatda va API tavsifida faqat oçiladigani turadi.
 func (s *Server) reportOpen(p *principal, rep *metadata.ReportDef) bool {
-	return !(rep.Query != "" && p.restricted()) && !s.reportHidden(p, rep)
+	if rep.Query == "" {
+		return !s.reportHidden(p, rep)
+	}
+	if p == nil || p.Admin {
+		return true
+	}
+	if p.restricted() {
+		return false
+	}
+	plan, err := query.Prepare(rep.Query, s.reg())
+	return err == nil && queryReportRight(p, rep, plan) == nil
 }

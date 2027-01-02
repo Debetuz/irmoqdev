@@ -3,7 +3,7 @@ package storage
 import "reflect"
 
 // SourceRef — so'rov rejasi o'qiydigan sxema obyekti (B33: SI ma'lumot asbobi har manbaning o'qish ruxsatini
-// tekshiradi). Kind: "catalog" | "document" | "register" | "info_register" | "ledger" | "chart".
+// tekshiradi). Kind: "catalog" | "document" | "register" | "info_register" | "ledger" | "chart" | "dataset".
 type SourceRef struct {
 	Kind string
 	Name string
@@ -12,7 +12,14 @@ type SourceRef struct {
 // PlanSources — reja tegadigan BARCHA manbalar: FROM/JOIN jadvallari, havola bo'ylab o'tishdan hosil bo'lgan
 // yashirin JOIN'lar, virtual jadvallar va ichki so'rovlar (FROM, IN, EXISTS, skalyar). Reja daraxti reflection
 // bilan aylanadi - yangi tugun turi qo'shilsa ham manba ko'zdan qochmaydi (ruxsat tekshiruvi fail-closed bo'lishi uchun).
-func PlanSources(plan *PlanQuery) []SourceRef {
+// Jonli Dataset.X örniga uning sörovidagi manbalar qaytadi.
+func PlanSources(plan *PlanQuery) []SourceRef { return planSources(plan, false) }
+
+// PlanGrantedSources - PlanSources, faqat jonli Dataset.X bitta manba ("dataset"), içiga kirilmaydi: dataset'ning öz öqiş
+// huquqi bor, u içidagi manbalarning huquqini talab qilmaydi (BI bilan bir xil).
+func PlanGrantedSources(plan *PlanQuery) []SourceRef { return planSources(plan, true) }
+
+func planSources(plan *PlanQuery, datasets bool) []SourceRef {
 	seen := map[SourceRef]bool{}
 	var out []SourceRef
 	add := func(kind, name string) {
@@ -48,6 +55,11 @@ func PlanSources(plan *PlanQuery) []SourceRef {
 				}
 				add(kind, x.Name)
 				return
+			case PlanSubquery:
+				if datasets && x.Dataset != "" {
+					add("dataset", x.Dataset)
+					return
+				}
 			case PlanVirtual:
 				switch x.Kind {
 				case "info_slice_last":

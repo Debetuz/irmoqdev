@@ -123,7 +123,7 @@ func (s *Server) reportValue(r *http.Request, rep *metadata.ReportDef, params ur
 	req.URL = &url.URL{Path: "/api/v1/reports/" + url.PathEscape(rep.Name), RawQuery: params.Encode()}
 	req.SetPathValue("name", rep.Name)
 	rec := httptest.NewRecorder()
-	s.handleReportRun(rec, req)
+	s.handleReportRun(&msgWriter{ResponseWriter: rec, viewer: &errorViewer{s: s, r: req}}, req)
 	var body struct {
 		Error  string           `json:"error"`
 		Totals map[string]any   `json:"totals"`
@@ -131,6 +131,9 @@ func (s *Server) reportValue(r *http.Request, rep *metadata.ReportDef, params ur
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		return nil, fmt.Errorf("hisobot %s: javob o'qilmadi", rep.Name)
+	}
+	if rec.Code == http.StatusForbidden {
+		return nil, fmt.Errorf("%w: Report.%s: %s", errForbidden, rep.Name, body.Error)
 	}
 	if rec.Code != http.StatusOK {
 		return nil, fmt.Errorf("hisobot %s: %s", rep.Name, body.Error)

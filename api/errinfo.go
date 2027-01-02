@@ -310,6 +310,10 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	if errors.As(err, &de) {
 		out.Denied = de.action
 	}
+	var rs *reportSourceError
+	if errors.As(err, &rs) {
+		out.Restricted = true
+	}
 	var ee *editError
 	if errors.As(err, &ee) {
 		out.Commit, out.Edit = ee.commit, ee.advice

@@ -21,6 +21,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
 )
 
 // Problem - bitta muammo. Line 0 - fayl darajasida (qatori nomaʼlum).
@@ -86,7 +87,8 @@ func SchemaProblems(fsys fs.FS, err error) []Problem {
 	return out
 }
 
-// roleWarnings - `write` siz berilgan `edit_posted` (metadata.EditPostedWithoutWrite).
+// roleWarnings - `write` siz berilgan `edit_posted` (metadata.EditPostedWithoutWrite) va manbasi yopiq bölgani uçun rolga
+// oçilmaydigan `query:` hisobotlari.
 func roleWarnings(reg *metadata.SchemaRegistry, tree func(string) *yaml.Node, files []string) []Problem {
 	var out []Problem
 	if reg == nil {
@@ -105,6 +107,23 @@ func roleWarnings(reg *metadata.SchemaRegistry, tree func(string) *yaml.Node, fi
 			line, col := Locate(root, "permissions.documents."+obj)
 			out = append(out, Problem{Path: rel, Line: line, Column: col, Severity: "warning",
 				Message: "Role." + name.Value + ": " + obj + " - `edit_posted` özi yetmaydi, ötkazilgan hujjatni özgartiriş uçun `write` ham kerak (uni foydalanuvçining boşqa roli bersa - eʼtibor bermang)"})
+		}
+		for _, rep := range sortedNames(reg.Reports) {
+			if reg.Reports[rep].Query == "" || !reg.Roles[name.Value].Can(metadata.PermReports, rep, metadata.ActionRun) {
+				continue
+			}
+			plan, err := query.Prepare(reg.Reports[rep].Query, reg)
+			if err != nil {
+				continue // sxema xatosi sifatida alohida aytiladi
+			}
+			closed := query.ClosedSources(plan, reg.Roles[name.Value].Can)
+			if len(closed) == 0 {
+				continue
+			}
+			line, col := Locate(root, "permissions.reports."+rep)
+			out = append(out, Problem{Path: rel, Line: line, Column: col, Severity: "warning",
+				Message: "Role." + name.Value + ": " + rep + " hisoboti körinmaydi, manbasiga `read` huquqi yöq: " + strings.Join(closed, ", ") +
+					" (uni foydalanuvçining boşqa roli bersa - eʼtibor bermang)"})
 		}
 	}
 	return out
