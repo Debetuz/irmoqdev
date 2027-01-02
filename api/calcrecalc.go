@@ -272,7 +272,7 @@ func (j *recalcJob) plan(ctx context.Context, rd interface {
 				ci.periods = append(ci.periods, p)
 			}
 			for _, f := range cr.Resources {
-				d, derr := decimal.NewFromString(fmt.Sprint(rec.Fields[f.Name]))
+				d, derr := decimal.NewFromString(fmt.Sprint(rec.Field(f.Name)))
 				if derr != nil {
 					return nil, fmt.Errorf("resurs %q qiymati son emas: %w", f.Name, derr)
 				}
@@ -282,7 +282,7 @@ func (j *recalcJob) plan(ctx context.Context, rd interface {
 		}
 		parts := make([]string, len(keyAttrs))
 		for j, a := range keyAttrs {
-			parts[j] = fmt.Sprint(rec.Fields[a])
+			parts[j] = fmt.Sprint(rec.Field(a))
 		}
 		st, _ := rec.Fields["period_start"].(time.Time)
 		en, _ := rec.Fields["period_end"].(time.Time)
@@ -320,7 +320,7 @@ func (j *recalcJob) plan(ctx context.Context, rd interface {
 		delta := map[string]decimal.Decimal{}
 		nonZero := false
 		for _, f := range cr.Resources {
-			a, derr := decimal.NewFromString(fmt.Sprint(rec.Fields[f.Name]))
+			a, derr := decimal.NewFromString(fmt.Sprint(rec.Field(f.Name)))
 			if derr != nil {
 				return nil, fmt.Errorf("resurs %q qiymati son emas: %w", f.Name, derr)
 			}
@@ -348,7 +348,7 @@ func (j *recalcJob) plan(ctx context.Context, rd interface {
 			"recorder_id": recalcRecorderID(cr.Name, rec.ID), "recorder_type": calcRecalcRecorder, "line_no": lineNo, "source_id": rec.ID,
 		}
 		for _, f := range cr.Attributes {
-			fields[f.Name] = rec.Fields[f.Name]
+			fields[f.Name] = rec.Field(f.Name)
 		}
 		shown := map[string]string{}
 		for _, f := range cr.Resources {

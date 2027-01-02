@@ -258,7 +258,7 @@ func (j *mappingJob) translate(rec storage.Record) (translatedEntry, error) {
 	period, _ := rec.Fields["period"].(time.Time)
 	in.Period = period.UTC().Format(time.RFC3339Nano)
 	for _, rn := range j.resources {
-		in.Resources[rn] = fmt.Sprint(rec.Fields[rn])
+		in.Resources[rn] = fmt.Sprint(rec.Field(rn))
 	}
 	translated, err := businesslogic.TranslateEntryWith(j.s.reg(), j.m, in)
 	if err != nil {
@@ -292,7 +292,7 @@ func (j *mappingJob) translate(rec storage.Record) (translatedEntry, error) {
 			fields[f.Name] = te.Resources[f.Name]
 		}
 		for _, f := range j.dst.Attributes {
-			fields[f.Name] = rec.Fields[f.Name]
+			fields[f.Name] = rec.Field(f.Name)
 		}
 		out.rows = append(out.rows, storage.Record{Table: postgres.LedgerTable(j.dst.Name), ID: id.String(), Fields: fields})
 	}

@@ -370,7 +370,7 @@ func (s *Server) trashLabel(ctx context.Context, it *trashItem) error {
 func (s *Server) trashFill(it *trashItem, rec storage.Record) {
 	switch it.Kind {
 	case "catalog":
-		it.Label = fmt.Sprint(nz(rec.Fields[metadata.CatalogLabelField(s.reg().Catalogs[it.Name].Attributes)]))
+		it.Label = fmt.Sprint(nz(rec.Field(metadata.CatalogLabelField(s.reg().Catalogs[it.Name].Attributes))))
 	case "document":
 		it.Label, it.Date = fmt.Sprint(nz(rec.Fields["number"])), rec.Fields[metadata.DocumentDateColumn]
 	case "task":
@@ -582,7 +582,7 @@ func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error
 		clearRefs := map[string]any{}
 		required[n.it.key()] = map[string]bool{}
 		for _, f := range s.trashFields(n.it) {
-			to := trashItem{ID: fmt.Sprint(nz(n.rec.Fields[f.Name]))}
+			to := trashItem{ID: fmt.Sprint(nz(n.rec.Field(f.Name)))}
 			if c, ok := f.RefCatalog(); ok {
 				to.Kind, to.Name = "catalog", c.Name
 			} else if d, ok := f.RefDocument(); ok {

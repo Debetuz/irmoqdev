@@ -462,7 +462,7 @@ func (rs *refResolver) catalogID(cat *metadata.CatalogDef, text string) (any, er
 				if f.Type != metadata.TypeString || hidden[f.Name] {
 					continue
 				}
-				if v, ok := rec.Fields[f.Name].(string); ok && v != "" {
+				if v, ok := rec.Field(f.Name).(string); ok && v != "" {
 					k := strings.ToLower(strings.TrimSpace(v))
 					if !seen[k] {
 						idx[k] = append(idx[k], rec.ID)

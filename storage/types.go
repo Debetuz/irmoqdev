@@ -37,6 +37,18 @@ type Record struct {
 	Fields map[string]any
 }
 
+// Field - maydon qiymati sxemadagi nomi böyiça. Bazadan öqilgan yozuvda ustun nomi kiçik harfda keladi, sxemada esa `taxAmount`
+// bölişi mumkin: Fields[f.Name] unda jimgina nil berardi.
+func (r Record) Field(name string) any { return r.Fields[r.Key(name)] }
+
+// Key - Fields dagi kalit: sxemadagi nom yoki uning kiçik harfdagisi.
+func (r Record) Key(name string) string {
+	if _, ok := r.Fields[name]; ok {
+		return name
+	}
+	return strings.ToLower(name)
+}
+
 // Op — shart operatori.
 type Op uint8
 

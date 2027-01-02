@@ -253,11 +253,12 @@ func signRegisterResources(reg *metadata.RegisterDef, recs []storage.Record) {
 			continue
 		}
 		for _, f := range reg.Resources {
-			switch v := rec.Fields[f.Name].(type) {
+			key := rec.Key(f.Name)
+			switch v := rec.Fields[key].(type) {
 			case string:
-				rec.Fields[f.Name] = negateDecimalText(v)
+				rec.Fields[key] = negateDecimalText(v)
 			case int64:
-				rec.Fields[f.Name] = -v
+				rec.Fields[key] = -v
 			}
 		}
 	}

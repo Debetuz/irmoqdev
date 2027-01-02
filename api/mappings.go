@@ -180,7 +180,7 @@ func (s *Server) handleMappingTranslate(w http.ResponseWriter, r *http.Request) 
 			in.Period = t.UTC().Format(time.RFC3339Nano)
 		}
 		for _, rn := range resources {
-			in.Resources[rn] = fmt.Sprint(rec.Fields[rn])
+			in.Resources[rn] = fmt.Sprint(rec.Field(rn))
 		}
 		translated, err := businesslogic.TranslateEntryWith(s.reg(), m, in)
 		if err != nil {

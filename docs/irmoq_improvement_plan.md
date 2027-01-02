@@ -566,6 +566,11 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   ikki davrda çiqardi. `query.ExclusiveEnd`, sinov `ReportPeriodEnd` (ikkala baza).
 - [x] O210 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Launcher: birinçi parolni bir vaqtda ikki sörov qöyardi, baza yozuvining tanasi çegarasiz edi:
   `handleSetupAuth`, `decodeBase`, sinovlar `TestLauncherSetup_Race`, `TestLauncher_BodyLimit`.
+- [x] O211 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Katta harfli ustun nomi (`taxAmount`) provodka tarjimasida, qayta hisoblaşda, importda va
+  korzinkada yöqolardi: `storage.Record.Field`, sinov `MappingMixedCase` (ikkala baza).
+- [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
+  tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
+  eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
