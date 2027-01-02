@@ -97,11 +97,16 @@ func (p *page) typed(text string) {
 	}
 }
 
-func (p *page) key(key string, code int) {
+// key - bosilgan klaviş; mods - Input.dispatchKeyEvent bayroqlari (1 Alt, 2 Ctrl, 8 Shift).
+func (p *page) key(key string, code int, mods ...int) {
 	p.t.Helper()
+	mod := 0
+	for _, m := range mods {
+		mod |= m
+	}
 	for _, kind := range []string{"rawKeyDown", "keyUp"} {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
-		err := p.b.call(ctx, p.session, "Input.dispatchKeyEvent", map[string]any{"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code}, nil)
+		err := p.b.call(ctx, p.session, "Input.dispatchKeyEvent", map[string]any{"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code, "modifiers": mod}, nil)
 		cancel()
 		if err != nil {
 			p.t.Fatal(err)

@@ -526,6 +526,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O191 (2027-01-02). Majburiy maydonlar: yorlig'ida "*" (maʼlumotnoma, hujjat, vazifa, maʼlumot registri, tez yaratiş oynasi), saqlaşda böş maydonlarning
   hammasi bitta xatoda aytiladi va belgilanadi. Ilgari xato bittalab çiqardi. Guruh yozuvida `group_optional` maydonlar belgilanmaydi. Test:
   `TestUI_RequiredFields`.
+- [x] O192 (2027-01-02). Tez yaratiş oynasi (havola maydonidagi "+"): Tab fokusi oynadan çiqmaydi (hamma oyna uçun bitta joyda), Escape va "Bekor qiliş"
+  yozilgan maʼlumot bölsa avval söraydi, oçiq röyxatda Escape faqat röyxatni yopadi, yopilgaç fokus maydonga qaytadi. Test: `TestUI_QuickCreateKeyboard`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

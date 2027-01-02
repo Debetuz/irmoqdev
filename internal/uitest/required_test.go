@@ -38,6 +38,7 @@ header:
 // quickCreate - hujjatdagi havola maydonining röyxatidan "+" ni bosadi.
 func (p *page) quickCreate() {
 	p.t.Helper()
+	p.do(`document.activeElement.blur()`) // röyxat fokus kelganda oçiladi
 	p.click("havola maydoni", field("documents", "ReqDoc", "cat"))
 	p.click("tez yaratiş", `document.querySelector("main .ref-list:not([hidden]) .ref-create")`)
 	p.until("tez yaratiş oynasi", `document.querySelector(".quick-create")`)

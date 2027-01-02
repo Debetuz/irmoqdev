@@ -102,6 +102,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   körinadi. Ilgari eski sahifa qimirlamay turar, odam bosiş ötmadi deb qayta bosardi.
 - Majburiy maydon yorlig'ida "*" turadi; saqlaşda böş qolgan majburiy maydonlarning hammasi birdan aytiladi va belgilanadi (ilgari xato bittalab
   çiqardi) (O191)
+- Havola maydonidagi "+" oynasi: Tab orqadagi sahifaga çiqib ketmaydi, Escape yozilgan maʼlumotni sörovsiz yöqotmaydi, yopilgaç kursor maydonga
+  qaytadi (O192)
 
 ## 0.70.0 (2027-01-02)
 

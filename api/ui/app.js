@@ -1398,6 +1398,7 @@ function refCombo(f, value, opts, disabled, required) {
     const lf = labelField(cat);
     const typed = txt.value.trim();
     const id = await quickCreate(f.ref_name, lf && typed && typed !== curLabel ? { [lf]: typed } : {});
+    close(); // fokus maydonga qaytganda röyxat oçiladi, bu yerda u kerak emas
     if (!id) return;
     state.refs.delete(f.ref_name); // to'liq ro'yxat keshi eskirdi
     setVal(id, true);
@@ -1576,24 +1577,39 @@ function pickDialog(pick) {
 
 // quickCreate — ma'lumotnoma elementini oynada yaratish (2026-12-01, havola maydonidagi "+").
 // Natija: yangi element id'si yoki null (bekor qilindi).
+// Yozilgan narsa sörovsiz yöqolmaydi; yopilgaç fokus oçgan maydonga qaytadi (O192).
 function quickCreate(catalog, init = {}) {
   const cat = refMeta("catalogs", catalog);
+  const back = document.activeElement;
   return new Promise((resolve) => {
     const inputs = cat.fields.map((f) => [f, input(f, f.locked ? undefined : init[f.name])]);
     const slot = h("div");
     slot.locate = locateIn("catalogs", catalog, inputs);
     const save = h("button", { type: "submit", class: "btn primary" }, t("common.save"));
     const cancel = h("button", { type: "button", class: "btn" }, t("common.cancel"));
-    const form = h("form", { class: "card quick-create" },
-      h("h2", null, t("ref.create", { name: lbl(cat) })), slot,
+    const title = t("ref.create", { name: lbl(cat) });
+    const form = h("form", { class: "card quick-create", role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("h2", null, title), slot,
       formGrid(inputs.map(([f, i]) => [lbl(f), i.el])),
       h("div", { class: "form-actions" }, save, cancel));
     markRequired(inputs);
     const overlay = h("div", { class: "overlay" }, form);
-    const close = (id) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(id); };
-    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    const snap = () => JSON.stringify(inputs.map(([f, i]) => rawValueOf(f, i)));
+    const was = snap();
+    const close = (id) => {
+      if (!overlay.isConnected) return;
+      overlay.remove();
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", gone);
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+      resolve(id);
+    };
+    const gone = () => close(null);
+    const leave = () => { if ((snap() === was && !inputs.some(([, i]) => halfIn(i.el))) || window.confirm(t("form.unsaved_action"))) close(null); };
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented && isTopOverlay(overlay)) leave(); };
     document.addEventListener("keydown", onKey);
-    cancel.addEventListener("click", () => close(null));
+    window.addEventListener("hashchange", gone);
+    cancel.addEventListener("click", leave);
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       act(slot, [save], async () => {
@@ -4080,6 +4096,19 @@ async function unpostedBlock(ulog) {
 
 // isTopOverlay - oyna eng ustkisimi: ustida boşqa oyna yoki qidiruv (Ctrl+K) oçiq bölsa, klaviş ostkisiga tegişli emas.
 const isTopOverlay = (overlay) => [...document.querySelectorAll(".overlay, .search-overlay")].pop() === overlay;
+
+// Tab (O192) - fokus eng ustki oyna içida aylanadi: aks holda u orqadagi sahifaga ötib, körinmaydigan tugma bosilişi mumkin edi.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+  const top = [...document.querySelectorAll(".overlay")].pop();
+  if (!top || !isTopOverlay(top)) return;
+  const els = [...top.querySelectorAll("button, a[href], input, select, textarea, summary, iframe, [tabindex]")].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent);
+  if (!els.length) return;
+  const edge = e.shiftKey ? els[0] : els[els.length - 1];
+  if (document.activeElement !== edge && top.contains(document.activeElement)) return;
+  e.preventDefault();
+  (e.shiftKey ? els[els.length - 1] : els[0]).focus();
+});
 
 // historyButton (2026-12-01; 1C "История изменений"): obyekt tarixi oynasi — kim, qachon, nima qildi.
 function historyButton(kind, name, id) {
@@ -7393,14 +7422,6 @@ async function showMovements(doc, id, number) {
   const onKey = (e) => {
     if (e.defaultPrevented || !isTopOverlay(overlay)) return;
     if (e.key === "Escape") { close(); return; }
-    if (e.key === "Tab") { // fokus oyna içida qoladi
-      const els = [...overlay.querySelectorAll("button, a[href], input, summary")].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent);
-      const edge = e.shiftKey ? els[0] : els[els.length - 1];
-      if (document.activeElement !== edge && overlay.contains(document.activeElement)) return;
-      e.preventDefault();
-      (e.shiftKey ? els[els.length - 1] : els[0]).focus();
-      return;
-    }
     const i = tabs.indexOf(document.activeElement);
     if (i < 0 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
     e.preventDefault();
