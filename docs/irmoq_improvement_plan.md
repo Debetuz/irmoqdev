@@ -568,6 +568,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   `handleSetupAuth`, `decodeBase`, sinovlar `TestLauncherSetup_Race`, `TestLauncher_BodyLimit`.
 - [x] O211 (2027-01-02). Örtaça. `[Opus 5.6, medium]` Katta harfli ustun nomi (`taxAmount`) provodka tarjimasida, qayta hisoblaşda, importda va
   korzinkada yöqolardi: `storage.Record.Field`, sinov `MappingMixedCase` (ikkala baza).
+- [x] O213 (2027-01-02). Yuqori. `[Opus 5.6, high]` Almaşuv: `-restore` siz tiklangan bazada qayta işlatilgan raqamni narigi bazaning eski tasdig'i
+  yopib, özgariş yöqolardi (Codex 0.71.0, 1-3). Tasdiqda endi xabar vaqti ham bor: `exNode.foreign`, sinov `TestExchange_Reused*`.
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
   eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq.

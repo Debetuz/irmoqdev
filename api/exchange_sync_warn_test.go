@@ -253,7 +253,7 @@ func TestExchange_SyncReusedOldPeer(t *testing.T) {
 					if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
 						t.Errorf("filial javobi: %v", err)
 					}
-					for _, k := range []string{"after", "log", "peer_log", "restored"} {
+					for _, k := range []string{"after", "log", "peer_log", "restored", "received_at"} {
 						delete(b, k)
 					}
 					w.Header().Set("Content-Type", "application/json")

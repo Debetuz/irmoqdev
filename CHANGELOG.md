@@ -9,6 +9,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Nusxadan qölda tiklangan baza almaşuvda özgariş yöqotmaydi (O213).** Baza fayli `-restore` siz almaştirilsa, yangi özgarişlar eski raqamlarni qayta
+  olardi. Aloqa uzilsa, fayl bilan almaşilsa yoki ikkinçi server şu payt fayl tuzsa, narigi baza «bu raqamni olganman» der va özgariş heç kimga
+  yetmay navbatdan öçardi; markazning tahriri filialniki bilan uçraşuv yozuvisiz almaşib ham ketardi. Endi narigi baza raqamni qaysi xabardan
+  olganini ham aytadi. Almaşuvdagi hamma bazani yangilang: eski versiyali baza bilan avvalgi himoya işlaydi.
 - **Hisobotda keyingi davrning birinçi lahzasi qöşilib ketmaydi (O209).** Virtual jadvalli hisobot, KPI va diagrammada (`Turnover(&From, &To)`,
   `Balance(&To)`) keyingi kun 00:00 da yozilgan harakat ikki davrda ham körinardi. Endi davr oxiri u yerda ham kirmaydi, xuddi `< &To` şartidagidek.
   Sörov konsoli, skriptdagi `query.run` va `Balance(&Now)` avvalgidek işlaydi.

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,7 +24,8 @@ import (
 //
 //   - Sezişi: har xabar va javobda After - yuboruvçi tasdiq olgan raqam - boradi. U biz olgan raqamdan katta bölsa yoki narigi
 //     baza biz yubormagan raqamni olganini aytsa, biz tiklanganmiz. `-restore` buni bazaga özi yozib qöyadi (SettingRestored).
-//     Qayta işlatilgan raqam narigi baza olganiga aynan teng kelsa, buni faqat sinxronlaş javobi bildiradi (exchangeAnswer).
+//     Qayta işlatilgan raqam biz yuborganimizdan oşmasa, buni raqam aytmaydi: narigi baza uni qaysi xabardan olganini ham bildiradi
+//     (ReceivedAt), bizda esa şu raqamli xabarlar qaçon tuzilgani turadi (foreign). Eski platformada - faqat sinxronlaş javobi (exchangeAnswer).
 //   - Jurnal davri (Log): tiklangan baza yangi davr oçadi. Narigi baza yangi davrni körib eski raqamni unutadi; eski davrda
 //     tuzilib faylda qolgan xabar endi qabul qilinmaydi.
 //   - Tartib: tiklangan baza (Restored) avval narigi bazadan TÖLIQ xabar oladi va şungaça obyekt yubormaydi: nusxadagi eski
@@ -36,18 +39,67 @@ type exPeer struct {
 	Log      int64  `json:"log,omitempty"`      // yuboruvçi jurnalining davri
 	PeerLog  int64  `json:"peer_log,omitempty"` // yuboruvçi biladigan qabul qiluvçi davri: tasdiqlari şu davr raqamlari
 	Restored bool   `json:"restored,omitempty"` // yuboruvçi tiklangan, töliq xabar kutyapti
+	// ReceivedAt - yuboruvçi bizdan olgan oxirgi raqam (received) qaysi xabarimizdan: u tuzilgan payt, bizning soatimiz. nil - nomaʼlum.
+	ReceivedAt *time.Time `json:"received_at,omitempty"`
+}
+
+// exSent - bitta raqamda tugagan tasdiqlanmagan xabarlar: birinçisi va oxirgisi tuzilgan payt.
+type exSent struct {
+	Upto  int64     `json:"upto"`
+	First time.Time `json:"first"`
+	Last  time.Time `json:"last"`
+}
+
+// exchangeSentLimit - tasdiqlanmagan raqamlar röyxatining çegarasi: javob bermaydigan tugun holatni kattalaştiravermaydi.
+const exchangeSentLimit = 200
+
+// sent - tuzilgan xabarni eslab qoladi. SentUpto özgarişidan OLDIN çaqiriladi.
+func (n *exNode) sent(msg *exMessage) {
+	if msg.Upto <= n.AckedUpto {
+		return
+	}
+	if len(n.Sent) == 0 && n.SentUpto > n.AckedUpto { // ularni eski platforma yuborgan: qaçonligi yozilmagan
+		n.SentKnown = n.SentUpto
+	}
+	list := slices.Clone(n.Sent)
+	if i := slices.IndexFunc(list, func(x exSent) bool { return x.Upto == msg.Upto }); i >= 0 {
+		if msg.Created.Before(list[i].First) { // ikki serverning soati farq qilişi mumkin
+			list[i].First = msg.Created
+		}
+		if msg.Created.After(list[i].Last) {
+			list[i].Last = msg.Created
+		}
+	} else {
+		list = append(list, exSent{msg.Upto, msg.Created, msg.Created})
+	}
+	if len(list) > exchangeSentLimit {
+		n.SentKnown = max(n.SentKnown, list[0].Upto)
+		list = list[1:]
+	}
+	n.Sent = list
+}
+
+// foreign - tugun olgan received raqami bizning hozirgi jurnalimizniki emas: bunday raqamli xabarni biz at paytida tuzmaganmiz. Demak
+// şu baza eski nusxadan tiklangan va raqam qayta işlatilgan.
+func (n *exNode) foreign(received int64, at *time.Time) bool {
+	if at == nil || len(n.Sent) == 0 || received <= max(n.AckedUpto, n.SentKnown) {
+		return false
+	}
+	return !slices.ContainsFunc(n.Sent, func(x exSent) bool {
+		return x.Upto == received && !at.Before(x.First) && !at.After(x.Last)
+	})
 }
 
 func (n *exNode) peer() exPeer {
 	after := n.AckedUpto
-	return exPeer{After: &after, Log: n.Log, PeerLog: n.PeerLog, Restored: n.Restored}
+	return exPeer{After: &after, Log: n.Log, PeerLog: n.PeerLog, Restored: n.Restored, ReceivedAt: n.ReceivedAt}
 }
 
 // restored - şu baza eski nusxadan tiklangan: yangi jurnal davri, narigi bazadan töliq xabar kutiladi.
 func (n *exNode) restored(known int64) {
 	// Tasodifiy qism: bitta nusxadan ikki marta tiklansa, soat esa undagi davrdan orqada bölsa ham davrlar har xil bölsin.
 	n.Log = max(time.Now().UnixMicro(), n.Log+1, known+1) + rand.Int64N(1_000_000)
-	n.Restored, n.GotFull, n.SentUpto = true, false, n.AckedUpto
+	n.Restored, n.GotFull, n.SentUpto, n.Sent, n.SentKnown = true, false, n.AckedUpto, nil, 0
 }
 
 // meet - narigi bazaning holati bizdagisi bilan solişturiladi. part - After dan keyingi özgarişlar xabari (töliq emas). first -
@@ -64,13 +116,13 @@ func (n *exNode) meet(x exPeer, received int64, part, first bool) (old bool) {
 	if x.Log > n.PeerLog { // narigi baza tiklangan: biz olganimiz endi uning After raqamigaça
 		had := n.ReceivedUpto + n.Drift
 		behind = had > 0 && had < *x.After // u yuborib tasdiq olgani bizda yöq: biz ham eskiroq nusxadan
-		n.PeerLog, n.ReceivedUpto, n.Drift, n.FullPending = x.Log, *x.After, had-*x.After, true
+		n.PeerLog, n.ReceivedUpto, n.ReceivedAt, n.Drift, n.FullPending = x.Log, *x.After, nil, had-*x.After, true
 		// Uçraşuv yozuvlari ham ikki tomonga qaytadan: nusxada yöq bölişi mumkin, borini qabul qiluvçi id böyiça taşlaydi.
 		n.MetAcked, n.MetReceived = 0, 0
 	}
 	// Narigi baza bizning keyingiroq davrimizni biladi: ikkinçi marta tiklanganmiz (tiklaş tugamagan bölsa ham yangi davr kerak,
 	// aks holda u sörovimizni eskirgan deb taşlayveradi).
-	lost := behind || x.PeerLog == n.Log && received > n.SentUpto || part && *x.After > n.ReceivedUpto
+	lost := behind || x.PeerLog == n.Log && (received > n.SentUpto || n.foreign(received, x.ReceivedAt)) || part && *x.After > n.ReceivedUpto
 	if x.PeerLog > n.Log || lost && !n.Restored {
 		n.restored(x.PeerLog)
 	}
@@ -122,7 +174,7 @@ func (s *Server) meetNode(ctx context.Context, plan string, self exSelf, n *exNo
 	}
 	first := self.first(n)
 	now := *n
-	if old = now.meet(x, received, part, first); now == *n {
+	if old = now.meet(x, received, part, first); reflect.DeepEqual(now, *n) {
 		return n, old, nil
 	}
 	was := *n

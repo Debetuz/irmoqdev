@@ -118,6 +118,10 @@ type exNode struct {
 	PeerLog  int64 `json:"peer_log,omitempty"` // tugun jurnalining davri, ReceivedUpto şu davrniki
 	Restored bool  `json:"restored,omitempty"` // şu baza eski nusxadan tiklangan: tugundan töliq xabar kutiladi
 	Drift    int64 `json:"drift,omitempty"`    // davr almaşganda: haqiqatan olganimiz ReceivedUpto dan qança farq qiladi (compare)
+	// ReceivedAt - ReceivedUpto ni olib kelgan xabar tuzilgan payt (tugunning soati), nil - raqam xabardan emas (meet) yoki eski platformadan.
+	ReceivedAt *time.Time `json:"received_at,omitempty"`
+	Sent       []exSent   `json:"sent,omitempty"`       // tasdiqlanmagan xabarlarimiz (foreign)
+	SentKnown  int64      `json:"sent_known,omitempty"` // şu raqamgaça Sent töliq emas: eski platforma yuborgan yoki röyxatga sig'magan
 	// Uçraşgan tahrirlar yozuvlari obyektlardan alohida tasdiqlanadi (exMet.Seq).
 	MetSeq      int64 `json:"met_seq,omitempty"`      // bizda tugunga atalgan oxirgi yozuv
 	MetAcked    int64 `json:"met_acked,omitempty"`    // tugun şu raqamgaça oldi
@@ -213,6 +217,7 @@ func (n *exNode) ack(received int64, gotFull bool) {
 		return
 	}
 	n.AckedUpto = max(n.AckedUpto, received)
+	n.Sent = slices.DeleteFunc(slices.Clone(n.Sent), func(x exSent) bool { return x.Upto <= n.AckedUpto })
 	if n.FullPending && gotFull && n.LastExport != nil && received >= n.FullUpto {
 		n.FullPending = false
 	}
@@ -1005,6 +1010,7 @@ func (s *Server) noteSent(ctx context.Context, plan, code, sync string, msg *exM
 		} else if n.Sending != nil {
 			n.Sending.Before = max(n.Sending.Before, msg.Upto)
 		}
+		n.sent(msg)
 		n.SentUpto, n.LastExport = max(n.SentUpto, msg.Upto), &now // töliqdan keyingi birinçi sahifa kiçikroq bölişi mumkin
 		if msg.Full {
 			n.FullUpto = msg.Upto
@@ -1806,7 +1812,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			if n.ReceivedUpto != node.ReceivedUpto || n.PeerLog != node.PeerLog || n.Log != node.Log {
 				return fmt.Errorf("%s tugunidan şu payt boşqa xabar qabul qilindi: %w", n.Code, storage.ErrStaleState)
 			}
-			n.ReceivedUpto, n.Drift, n.GotFull, n.Restored = msg.Upto, 0, n.GotFull || msg.Full, n.Restored && !msg.Full
+			n.ReceivedUpto, n.ReceivedAt, n.Drift, n.GotFull, n.Restored = msg.Upto, &msg.Created, 0, n.GotFull || msg.Full, n.Restored && !msg.Full
 			res.Met, err = saveMets(ctx, tx, plan.Name, n, mets, msg)
 			return err
 		})

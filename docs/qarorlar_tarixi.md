@@ -8002,7 +8002,8 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
   qaraladi: PostgreSQL'da bekor bölgan tranzaksiya raqamni olib ketadi va uni heç kim tasdiqlamasdi.
 - **Har yönaliş xatosini faqat uni bajarib körgan sinxronlaş almaştiradi.** Yuboriş yiqilsa olişning oldingi xatosi turadi, navbatni
   kutmagan sinxronlaş esa tugunga heç narsa yozmaydi.
-- **Çegarasi:** aynan tenglaşgan raqamni fayl orqali almaşuv va narigi baza özi boşlagan sinxronlaş bildirmaydi: u yerda javob kutilmaydi.
+- **Çegarasi (0.72.0 da yöqoldi: «Tasdiq qaysi xabardan»):** aynan tenglaşgan raqamni fayl orqali almaşuv va narigi baza özi boşlagan
+  sinxronlaş bildirmaydi: u yerda javob kutilmaydi.
   Bunday bazada tiklaş `-restore` bilan qilinsin, u belgini özi qöyadi.
 - Test: `api/exchange_sync_warn_test.go`.
 
@@ -8034,3 +8035,20 @@ Telefon roboti paroli va SI kalitini oçadigan kalit foydalanuvçining papkasida
   faqat odam sirni qayta kiritganda qöşiladi, eski qator qoladi: Windows paroli qaytsa, eski sirlar yana oçiladi.
 - 0.71.0 da faylda bitta kalit kutiladi: fayliga ikkinçi kalit qöşilgandan keyin şu foydalanuvçidagi eski dastur sirlarni oça olmaydi, uni
   yangilaş kerak. Bu faqat yuqoridagi ikki holatda böladi.
+
+## Tasdiq qaysi xabardan (2027-01-02)
+
+Codex 0.71.0 ni tekşirib, tiklangan bazada özgariş yöqoladigan uç holatni topdi (O213). Uçalasi testda qaytarildi, törtinçisi - fayl orqali
+almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
+
+- **Ildizi bitta.** «Şu raqamgaça oldim» degan tasdiq raqam bilan solişturilardi. Baza `-restore` siz tiklansa (fayl qölda almaştirilgan),
+  raqamlar qayta işlatiladi va eski tasdiq yangi özgarişnikidek körinadi. Yöldagi xabar çegarasi (`exSending.Before`) buni faqat javob
+  kelganda va orada boşqa xabar tuzilmaganda ajratardi.
+- **Endi tasdiqda raqamni olib kelgan xabarning vaqti ham bor** (`exPeer.ReceivedAt`). U bizning soatimiz, bizning xabarimizdan olingan. Bizda
+  har tasdiqlanmagan raqam uçun birinçi va oxirgi xabar vaqti turadi (`exNode.Sent`). Vaqt mos kelmasa, raqam boşqa jurnalniki: baza yangi
+  davr oçadi va odatdagi tiklaş tartibi işlaydi (`foreign`, `meet`).
+- **Aloqa uzilişi tiklaş deb olinmaydi.** Javobi yöqolgan xabar qayta yuborilsa, narigi baza birinçisining vaqtini aytadi, u röyxatda bor.
+- **Çegarasi.** Röyxatda köpi bilan 200 raqam: undan eskisi va eski platformadagi baza uçun oldingi qoida (faqat raqam) işlaydi.
+- Rad etilgan: uzilgan xabarning `Before` çegarasini saqlab qoliş. Javobi yöqolgan oddiy xabar ham tiklaş deb olinar, har uzilişda baza
+  töliq qayta almaşardi.
+- Test: `api/exchange_reused_test.go`.
