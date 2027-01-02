@@ -546,6 +546,9 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   sanagiçlardan. Testlar: `TestCatalogCount`, `TestUI_PagerTotal`.
 - [x] O199 (2027-01-02). Barmoq bilan işlaydigan ekranda (`pointer: coarse`) tugma, belgi va belgilaş kataklarining bosiladigan joyi kamida 40x40 piksel;
   siçqonçali kompyuterda köriniş özgarmaydi. Test: `TestUI_TouchTargets` bosilgan nuqtani tekşiradi.
+- [x] O146 (2027-01-02). `http.post` va `http.call` tanasi: lug'at va röyxat JSON böladi (decimal - matn, `outbox.send` dagidek), JSON bölmaydigan qiymat -
+  xato. Ilgari `http.post` lug'atning Tengo yozuvini (`{to: "Karimov"}`) JSON deb yuborardi, `http.call` esa decimal örniga `{"Value":"500"}` yozardi. Test:
+  `TestHTTPClient_BodyJSON`.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

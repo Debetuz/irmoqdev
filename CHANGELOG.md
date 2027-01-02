@@ -114,6 +114,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Maʼlumotnoma va hujjat röyxatida sahifalaş yonida jami sahifa va qator soni, birinçi va oxirgi sahifa tugmalari. API: `GET /catalogs/{nom}/count`
   (O198)
 - Telefon va planşetda tugmalar, yorliqni yopiş belgisi va belgilaş kataklarining bosiladigan joyi kamida 40x40 piksel (O199)
+- **`http.post` lug'atni JSON qilib yuboradi (O146).** Ilgari `http.post(url, {...})` JSON emas, skript yozuvini yuborardi, `http.call` esa summani
+  `{"Value":"500"}` qilib buzardi. Endi ikkalasida lug'at va röyxat - JSON, summa va miqdor - matn; JSON bölmaydigan qiymat xato beradi.
 
 ## 0.70.0 (2027-01-02)
 

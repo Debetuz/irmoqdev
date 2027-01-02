@@ -100,13 +100,9 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 					if !ok {
 						return nil, tengo.ErrInvalidArgumentType{Name: "url", Expected: "string", Found: args[0].TypeName()}
 					}
-					var bodyStr string
-					if s, ok := tengo.ToString(args[1]); ok {
-						bodyStr = s
-					} else if m := tengo.ToInterface(args[1]); m != nil {
-						if b, err := json.Marshal(m); err == nil {
-							bodyStr = string(b)
-						}
+					bodyStr, err := httpBody(args[1])
+					if err != nil {
+						return nil, fmt.Errorf("http.post: %w", err)
 					}
 					hdrs := map[string]string{"Content-Type": "application/json"}
 					if len(args) == 3 {
@@ -120,6 +116,27 @@ func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo
 			"call": newHTTPCallFunction(endpoints),
 		},
 	}
+}
+
+// httpBody (O146) - sörov tanasi: lug'at va röyxat JSON böladi (decimal - matn, outbox.send dagidek), matn va oddiy qiymat öz
+// holiça ketadi. JSON bölmaydigan qiymat (funksiya, obyekt) - xato: ilgari uning Tengo yozuvi yuborilardi.
+func httpBody(o tengo.Object) (string, error) {
+	switch o.(type) {
+	case *tengo.Undefined:
+		return "", nil
+	case *tengo.String, *tengo.Bytes, *tengo.Int, *tengo.Float, *tengo.Bool, *tengo.Char, *tengo.Time, *Decimal:
+		s, _ := tengo.ToString(o)
+		return s, nil
+	}
+	v, err := tengoToJSON(o)
+	if err != nil {
+		return "", fmt.Errorf("body JSON qilinmadi: %w", err)
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", fmt.Errorf("body JSON qilinmadi: %w", err)
+	}
+	return string(b), nil
 }
 
 // HTTPEndpointCaller — nomli tashqi manzilga so'rov (2026-12-08, app.yaml http_endpoints). businesslogic tarmoqni va
@@ -175,14 +192,13 @@ func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
 		var body string
 		hdrs := map[string]string{}
 		if len(args) >= 4 && args[3] != tengo.UndefinedValue {
-			if s, ok := args[3].(*tengo.String); ok {
-				body = s.Value
-			} else if m := tengo.ToInterface(args[3]); m != nil {
-				b, err := json.Marshal(m)
-				if err != nil {
-					return nil, fmt.Errorf("http.call: body JSON qilinmadi: %w", err)
-				}
-				body = string(b)
+			var err error
+			if body, err = httpBody(args[3]); err != nil {
+				return nil, fmt.Errorf("http.call: %w", err)
+			}
+			switch args[3].(type) {
+			case *tengo.String, *tengo.Bytes: // turini skript özi aytadi
+			default:
 				hdrs["Content-Type"] = "application/json"
 			}
 		}
