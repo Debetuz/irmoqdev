@@ -56,6 +56,8 @@ bo'lmagan sxema papkasi bilan xato berishini). Server yozilmagan.
   jarayon jurnali (`GET /api/bases/{id}/logs`).
 - Kiriş paroli (`auth.go`, `~/.irmoq/launcher_auth.json`): parol qöyilgaç
   hamma `/api/...` sörovi token talab qiladi, notöğri urinişlar çeklangan
-  (`loginlimit.go`). Fayl buzilgan bölsa kiriş yopiq qoladi.
+  (`loginlimit.go`). Fayl buzilgan bölsa kiriş yopiq qoladi. Parol hali
+  qöyilmagan bölsa faqat şu kompyuterdan boşqariladi, tarmoqdan 403
+  `lan_auth_required` (O218).
 - Bazani lokal tarmoqqa oçiş (`lan.go`), Windows bilan birga işga tuşiş
   (`autostart_windows.go`), platformani yangilaş (`update.go`).

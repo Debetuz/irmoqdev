@@ -54,6 +54,12 @@ function h(tag, props, ...children) {
   return el;
 }
 
+// failure - javobdagi xato: belgisi bor bölsa foydalanuvçi tilida, aks holda server matni.
+function failure(resp, data) {
+  if (data && data.code === "lan_auth_required") return new Error(t("err.lan_auth_required"));
+  return new Error((data && data.error) || `HTTP ${resp.status}`);
+}
+
 async function api(method, path, body) {
   const opts = { method, headers: {} };
   const token = localStorage.getItem("launcher_token");
@@ -79,7 +85,7 @@ async function api(method, path, body) {
     }
     throw new Error(t("auth.required"));
   }
-  if (!resp.ok) throw new Error((data && data.error) || `HTTP ${resp.status}`);
+  if (!resp.ok) throw failure(resp, data);
   return data;
 }
 
@@ -265,7 +271,7 @@ async function buildUpdateSection() {
     const text = await resp.text();
     let data = null;
     try { data = JSON.parse(text); } catch { data = null; }
-    if (!resp.ok) throw new Error((data && data.error) || `HTTP ${resp.status}`);
+    if (!resp.ok) throw failure(resp, data);
     restarting(data);
   }));
   sec.append(

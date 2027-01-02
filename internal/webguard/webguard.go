@@ -70,3 +70,36 @@ func hostName(hostport string) string {
 	}
 	return strings.Trim(host, "[]")
 }
+
+// SameComputer - sörov şu kompyuterning özidan kelganmi. Parol qöyilmagan dastur (api.lanGuard, Launcher) faqat şunday sörovga işonadi.
+func SameComputer(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback() && !viaProxy(r)
+}
+
+// viaProxy - so'rov proksi yoki tunnel orqali kelganmi (B83, 2026-12-12). Cloudflare Tunnel, ngrok, nginx so'rovni
+// shu kompyuterning özidan (127.0.0.1) uzatadi - bunday so'rov "shu kompyuterdan" deb hisoblanmaydi, aks holda
+// foydalanuvçilar yaratilmagan bazaga internetdan parolsiz kirib bo'lardi.
+//
+// Ikki belgi (2026-12-27 sinovidan keyin kengaytirildi): proksi qöyadigan sarlavhalardan biri bor, yoki manzil
+// satridagi nom (Host) şu kompyuterniki emas. Sarlavhalar röyxati heç qaçon töliq bölmaydi (har CDN özinikini
+// qöyadi), Host esa tunnelda deyarli doim taşqi nom bölib keladi - şuning uçun ikkalasi ham tekşiriladi.
+func viaProxy(r *http.Request) bool {
+	for _, h := range proxyHeaders {
+		if r.Header.Get(h) != "" {
+			return true
+		}
+	}
+	return !LoopbackHost(r.Host)
+}
+
+var proxyHeaders = []string{
+	"X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "Forwarded", "X-Forwarded-Host",
+	"Via", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Server", "X-Original-Forwarded-For", "X-Original-Host",
+	"True-Client-Ip", "X-Client-Ip", "X-Cluster-Client-Ip", "Cf-Ray", "Cdn-Loop", "Fastly-Client-Ip", "Fly-Client-Ip",
+	"X-Envoy-External-Address", "X-Azure-Clientip",
+}

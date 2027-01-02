@@ -17,6 +17,7 @@
   "btn.stop": "Stop",
   "confirm.delete": "Remove \"{name}\" from the list?",
   "empty": "No bases yet - add one using the form below.",
+  "err.lan_auth_required": "No password is set in the Launcher, so it can only be managed on its own computer. Open it there at 127.0.0.1, set a password, then sign in from here.",
   "form.add": "Add",
   "form.addr": "Address",
   "form.backend": "Backend",

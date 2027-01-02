@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"database/sql"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -22,7 +21,7 @@ import (
 // lanGuard — ochiq rejimda loopback bo'lmagan manzildan kelgan so'rovlarga 403 (faqat /healthz ochiq).
 func (s *Server) lanGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || (isLoopbackRemote(r.RemoteAddr) && !viaProxy(r)) {
+		if r.URL.Path == "/healthz" || webguard.SameComputer(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -41,38 +40,6 @@ func (s *Server) lanGuard(next http.Handler) http.Handler {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(msg + "\n"))
 	})
-}
-
-// viaProxy - so'rov proksi yoki tunnel orqali kelganmi (B83, 2026-12-12). Cloudflare Tunnel, ngrok, nginx so'rovni
-// shu kompyuterning özidan (127.0.0.1) uzatadi - bunday so'rov "shu kompyuterdan" deb hisoblanmaydi, aks holda
-// foydalanuvçilar yaratilmagan bazaga internetdan parolsiz kirib bo'lardi.
-//
-// Ikki belgi (2026-12-27 sinovidan keyin kengaytirildi): proksi qöyadigan sarlavhalardan biri bor, yoki manzil
-// satridagi nom (Host) şu kompyuterniki emas. Sarlavhalar röyxati heç qaçon töliq bölmaydi (har CDN özinikini
-// qöyadi), Host esa tunnelda deyarli doim taşqi nom bölib keladi - şuning uçun ikkalasi ham tekşiriladi.
-func viaProxy(r *http.Request) bool {
-	for _, h := range proxyHeaders {
-		if r.Header.Get(h) != "" {
-			return true
-		}
-	}
-	return !webguard.LoopbackHost(r.Host)
-}
-
-var proxyHeaders = []string{
-	"X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "Forwarded", "X-Forwarded-Host",
-	"Via", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Server", "X-Original-Forwarded-For", "X-Original-Host",
-	"True-Client-Ip", "X-Client-Ip", "X-Cluster-Client-Ip", "Cf-Ray", "Cdn-Loop", "Fastly-Client-Ip", "Fly-Client-Ip",
-	"X-Envoy-External-Address", "X-Azure-Clientip",
-}
-
-func isLoopbackRemote(remote string) bool {
-	host, _, err := net.SplitHostPort(remote)
-	if err != nil {
-		host = remote
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // GET /healthz — tayyorlik tekshiruvi (monitoring, Windows xizmati, Launcher): autentifikatsiyasiz, ma'lumot

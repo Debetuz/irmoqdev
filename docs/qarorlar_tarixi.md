@@ -8078,3 +8078,12 @@ almaşuv. 0.70.0 da ular aloqa uzilmasa ham yöqolardi.
 - **Qaror: SDK almaştirilmaydi.** Ilgari «hajm muhim bölsa stdlib HTTP'ga ötkaziş mumkin» deb yozilgan edi (B33), endi bu hajm sababli qayta taklif
   qilinmaydi. Foydasi: işlab turgan kodga tegilmaydi, qayta uriniş va API özgarişlari SDK yangilanişi bilan keladi.
 - Solişturiş uçun: OneBase'da SDK yöq, Claude oddiy HTTP bilan (`internal/llm/anthropic.go`).
+
+## Parolsiz Launcher faqat öz kompyuteridan (O218, 2027-01-02)
+
+- `-addr 0.0.0.0` bilan oçilgan, parol qöyilmagan Launcher tarmoqdagi hammaga töliq boşqaruv berardi. Asosiy serverda bu B68 da yopilgan edi (`lanGuard`).
+- **Qaror.** Qoida bitta joyda: `webguard.SameComputer` (loopback manzil, proksi sarlavhasi yöq, Host şu kompyuterniki). `api` dagi nusxa şu yerga köçirildi.
+- **Tekşiruv parol faylini öqigan joyning özida** (`withAuth`, `handleLogin`, `setupOpen`), umumiy `guard` da emas: aks holda fayl ikki marta öqilib, orasida
+  özgarişi mumkin edi.
+- **Sahifaning özi tarmoqdan ham oçiladi**: unda sir yöq, nima qiliş kerakligini aynan u aytadi.
+- Öz kompyuteridan LAN manzili yoki kompyuter nomi bilan kirilsa ham rad etiladi: sörov tunneldan kelganidan farq qilmaydi. Parol qöyilgunça `127.0.0.1` kerak.

@@ -416,7 +416,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    refuses every non-loopback request (except `/healthz`) while no users
    exist (open mode) - a base opened to the office LAN must never give
    anonymous admin rights. Tests that call `Routes().ServeHTTP` directly use
-   `localReq` (httptest's default 192.0.2.1 counts as network). Windows
+   `localReq` (httptest's default 192.0.2.1 counts as network). The Launcher
+   follows the same rule while it has no password (`openHere`, O218): both ask
+   `webguard.SameComputer`, which also refuses a proxy or a tunnel. Windows
    service code lives in `internal/winsvc` (x/sys/windows/svc, pure Go);
    servers must stop on context cancel (`apicmd.MainContext`,
    `standalone` `mainArgs`), not `http.ListenAndServe` forever.

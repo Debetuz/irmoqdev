@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Tarmoqqa oçilgan Launcher'ni parolsiz boşqa kompyuterdan boşqarib bölmaydi (O218).** `-addr 0.0.0.0:9000` bilan oçilib, parol hali qöyilmagan bölsa,
+  tarmoqdagi istalgan kişi bazalarni körar, işga tuşirar, platformani almaştirar va birinçi parolni özi qöyib, egasini kirgizmay qöya olardi. Endi parol
+  qöyilmagunça Launcher faqat öz kompyuteridan (`127.0.0.1`) boşqariladi, boşqalarga nima qiliş kerakligi aytiladi. Proksi yoki tunnel orqali kelgan sörov
+  ham begona hisoblanadi. Parol qöyilgaç tarmoqdan kiriş avvalgidek işlaydi.
+
 ## 0.72.0 (2027-01-02)
 
 **Yangi**

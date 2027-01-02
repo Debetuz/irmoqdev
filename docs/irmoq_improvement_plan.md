@@ -585,6 +585,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
 - [x] O223 (2027-01-02). Past. `[Opus 5.6, high]` Codex 0.72.0 dan qolgan sakkizta topilma, hammasi avval testda qaytarildi: almaşuv
   (`SentBetweenClocks`, `NodeReopenedThenRestored`, `LateSendErrorNothingLeft`), qatlam (`TestLayer_LostCommit`, `TestLayer_UndoRace`), `service uninstall`
   (`TestServiceKey`), Launcher (`TestLauncherSetup_Race`), `reject` (`TestReject_TranslateKeepsPlace`), reliz tegi (`release.yml`).
+- [x] O218 (2027-01-02). Yuqori. `[Opus 5.6, high]` Tarmoqqa oçilgan, parol qöyilmagan Launcher'ni boşqa kompyuter boşqarar va birinçi parolni qöya olardi:
+  `openHere` (`launcher/auth.go`), umumiy qoida `webguard.SameComputer`. Sinov: `TestLauncher_LANWithoutPassword`.
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
   eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq. Registr
@@ -683,7 +685,7 @@ Global tahlil topilmalari (2027-01-01):
   (`storage/outboxsql`). Testlar: `TestSQLite_OutboxAnyResponse`, `TestIntegration_OutboxAnyResponse`, `TestSQLite_OutboxCancelForSending`.
 - [x] O142 (2027-01-02). Muhim. `[Opus 5.6, high]` Launcher boşqa saytdan kelgan sörovni qabul qilardi, DSN paroli javobda çiqardi (global tahlil, X3). Yeçim:
   `internal/webguard` (asosiy server bilan umumiy), `launcher/guard.go`. Testlar: `TestLauncher_RefusesOtherSites`, `TestLauncher_HidesDSNPassword`.
-  Çegara: `-addr 0.0.0.0` bilan oçilgan Launcher tarmoqdagi odamdan hamon parol söramaydi.
+  Qolgan çegarasi (`-addr 0.0.0.0`, parol qöyilmagan) O218 da yopildi.
 - [x] O143 (2027-01-02). Muhim. `[Opus 5.6, high]` `ai_tool` taşqi sörovni tasdiqdan oldin yuborardi (global tahlil, X4). Yeçim:
   `businesslogic/aitool_external.go` (`ExternalRequestError`), `heldTool` (`api/ai_actions.go`). Testlar: `TestSQLite_AIToolNoExternalBeforeConfirm`,
   `TestCheck_AIToolReadExternal`.

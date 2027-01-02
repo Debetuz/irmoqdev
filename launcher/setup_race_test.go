@@ -31,7 +31,7 @@ func TestLauncherSetup_Race(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/api/auth/setup", strings.NewReader(`{"password":"`+setupPass(i)+`"}`))
+			req := ownRequest(http.MethodPost, "/api/auth/setup", strings.NewReader(`{"password":"`+setupPass(i)+`"}`))
 			rec := httptest.NewRecorder()
 			h[i%2].ServeHTTP(rec, req)
 			codes[i] = rec.Code
@@ -92,7 +92,7 @@ func TestLauncher_BodyLimit(t *testing.T) {
 	h := s.Routes()
 	for _, c := range []struct{ method, path string }{{http.MethodPost, "/api/bases"}, {http.MethodPut, "/api/bases/x"}} {
 		body := &endless{}
-		req := httptest.NewRequest(c.method, "http://127.0.0.1"+c.path, io.NopCloser(body))
+		req := ownRequest(c.method, c.path, io.NopCloser(body))
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusRequestEntityTooLarge || body.read > 2<<20 {

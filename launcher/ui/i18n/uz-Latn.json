@@ -17,6 +17,7 @@
   "btn.stop": "Töxtatiş",
   "confirm.delete": "\"{name}\" röyxatdan öçirilsinmi?",
   "empty": "Hozirça baza yöq - pastdagi forma orqali qöşing.",
+  "err.lan_auth_required": "Launcher'ga parol qöyilmagan, şuning uçun u faqat öz kompyuteridan boşqariladi. Öşa yerda 127.0.0.1 manzilida oçib parol qöying, keyin bu yerdan kiring.",
   "form.add": "Qöşiş",
   "form.addr": "Manzil",
   "form.backend": "Backend",
