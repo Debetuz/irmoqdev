@@ -582,9 +582,21 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   `TestShare_GuardsExistingFile` (Codex 0.72.0).
 - [x] O222 (2027-01-02). Örtaça. `[Opus 5.6, medium]` `PeriodStart`/`PeriodEnd` hisobot oynasida ham davr parametrlari: `DATE_TO_PARAMS` (`api/ui/app.js`),
   `builtinDateParam`, sinov `TestReport_PeriodEndNames` (Codex 0.72.0).
+- [ ] O223. Past. `[Opus 5.6, high]` Codex 0.72.0 dan qolganlari. Hammasi kam uçraydigan yoki avvaldan bor holat, kod öqib topilgan, testda
+  hali qaytarilmagan:
+  - almaşuv: qayta işlatilgan raqam va soati farqli ikki server birga kelsa, eski tasdiq vaqti oraliqqa tuşib qolişi mumkin (`foreign`). Yeçimi -
+    har xabarga özining belgisi;
+  - almaşuv: tugun qayta oçilgan (`AckedUpto` = jurnal oxiri) va narigi baza darhol `-restore` bilan tiklansa, sog'lom baza ham tiklangan körinadi;
+  - almaşuv: ikki serverda keçikkan kiriş xatosi muvaffaqiyatdan keyin yozilsa, ogohlantiriş keyingi almaşuvgaça turadi;
+  - Konfigurator: COMMIT javobi yöqolgan payt boşqa server aynan şu mazmunni yozsa, qaytariş uniki bölib çiqadi;
+  - reliz: nashr qilingan teg boşqa commitga köçirilib, qölda qayta yiğilsa, CI söralmaydi; teg iş boşlanguncha köçsa, push iş yangi commitni oladi;
+  - `service uninstall` oçilmaydigan kalit qatorini fayl bilan birga öçiradi (`takeKey`): qator asl kompyuterda kerak bölişi mumkin;
+  - Launcher ikki nusxada oçilsa, birinçi parol poygasi qoladi (qulf jarayon içida);
+  - köp tilli `reject` matni aynan `(main)` bölsa, tarjima xato joyidagi `(main)` ni ham almaştiradi.
 - [ ] O212. Örtaça. `[Opus 5.6, high]` Nomida katta harf bor maydon API'da ikki xil qaytadi: yozganda `fullName`, öqiganda `fullname` (2027-01-02 da amalda
   tasdiqlandi), oyna esa qiymatni sxemadagi nom böyiça qidiradi. Qaror kerak: (1) sxema yuklaganda bunday nom rad etilsin yoki ogohlantirilsin -
-  eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq.
+  eng arzoni; (2) öqişda nom sxemadagidek qaytsin - hamma öqiş yöliga tegadi. Tayyor konfiguratsiyalarda bunday nom yöq. Guruhlanmagan registr
+  hisobotida bunday ustun katagi böş çiqadi (`api/reports.go`, Codex 0.72.0): şu qaror bilan birga yopiladi.
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).
