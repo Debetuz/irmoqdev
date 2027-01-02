@@ -105,6 +105,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Havola maydonidagi "+" oynasi: Tab orqadagi sahifaga çiqib ketmaydi, Escape yozilgan maʼlumotni sörovsiz yöqotmaydi, yopilgaç kursor maydonga
   qaytadi (O192)
 - Forma va jadval maydonlarida ekran öqigiç uçun nom bor: ilgari yorliq yonidagi katakda turgani uçun öqilmas edi (O193)
+- Kassada "Tozalaş" tugmasidan "(Esc)" olindi: Esc çekni tozalamaydi, faqat qidiruvga ötkazadi (O194)
 
 ## 0.70.0 (2027-01-02)
 

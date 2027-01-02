@@ -1755,7 +1755,7 @@
   "pos.search_placeholder": "Ştrix-kod yoki tovar nomi (3*kod - miqdor)",
   "pos.total": "Jami",
   "pos.pay": "Tölov (F2)",
-  "pos.clear": "Tozalaş (Esc)",
+  "pos.clear": "Tozalaş",
   "pos.remove": "Qatorni öçiriş",
   "pos.bad_qty": "Miqdor noldan katta bölişi kerak",
   "pos.not_found": "Topilmadi: {q}",

@@ -386,3 +386,15 @@ func TestUI_PosInMenu(t *testing.T) {
 	p.do(`state.meta.ui = { ...state.meta.ui, nav_style: "" }; state.sub = ""; render()`)
 	p.until("yon menyuda belgilangan", `document.querySelector('#nav .nav-section-body a')?.dataset.key === "pos/PosReceipt" && document.querySelector('#nav [data-key="pos/PosReceipt"].active')`)
 }
+
+// Esc kassada faqat qidiruvga ötkazadi (O194): "Tozalaş" tugmasida (Esc) deb yozilgan edi, kassir Esc çekni tozalaydi deb öylardi.
+func TestUI_PosEscapeKeepsReceipt(t *testing.T) {
+	_, p := posApp(t)
+	p.posAdd("Olma", "1")
+	p.click("miqdor", posQty("0"))
+	p.key("Escape", 27)
+	p.until("qidiruvga ötdi, qator qoldi", `document.activeElement === `+posSearch+` && document.querySelectorAll(".pos-table tbody tr").length === 1`)
+	if got := p.str(`[...document.querySelectorAll(".pos button")].filter((b) => /Esc/.test(b.textContent)).map((b) => b.textContent).join()`); got != "" {
+		t.Errorf("tugma bajarmaydigan klavişni aytyapti: %q", got)
+	}
+}

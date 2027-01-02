@@ -1758,7 +1758,7 @@
   "pos.search_placeholder": "Barcode or item name (3*code - quantity)",
   "pos.total": "Total",
   "pos.pay": "Pay (F2)",
-  "pos.clear": "Clear (Esc)",
+  "pos.clear": "Clear",
   "pos.remove": "Remove line",
   "pos.bad_qty": "Quantity must be greater than zero",
   "pos.not_found": "Not found: {q}",
