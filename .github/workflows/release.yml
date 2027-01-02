@@ -14,12 +14,17 @@ on:
       tag:
         description: "Mavjud teg (masalan v0.33.0)"
         required: true
+      ci_siz:
+        description: "CI siz: teg ci dan oldingi, commitini özim tekşirdim"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
-  # Teg qöyilgan commitda ci yaşil bölmasa reliz çiqmaydi (2027-01-02). Relizi bor tegni qölda qayta yiğişda tekşirilmaydi.
+  # Teg qöyilgan commitda ci yaşil bölmasa reliz çiqmaydi (2027-01-02). Qölda qayta yiğişda ham: relizi bor teg boşqa commitga köçirilgan
+  # bölişi mumkin, istisnoni odam özi belgilaydi (ci_siz).
   # Keyingi işlar tegni emas, şu yerda tekşirilgan commitni oladi: teg orada köçirilsa ham boşqa kod yiğilmaydi.
   ci-yashil:
     runs-on: ubuntu-latest
@@ -36,11 +41,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          CI_SIZ: ${{ github.event.inputs.ci_siz }}
         run: |
           sha=$(git rev-parse 'HEAD^{commit}')
+          if [ "$GITHUB_EVENT_NAME" = push ]; then   # navbat kutguncha teg köçirilgan bölsa, yangi joyi uçun alohida iş boşlangan
+            pushed=$(git rev-parse --verify --quiet "$GITHUB_SHA^{commit}" || true)
+            [ "$pushed" = "$sha" ] || { echo "::error::$TAG endi $sha da, bu iş esa $GITHUB_SHA uçun"; exit 1; }
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_EVENT_NAME" != push ] && gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent; then
-            echo "$TAG relizi bor: qayta yiğiş, ci tekşirilmaydi"
+          if [ "$CI_SIZ" = true ]; then
+            echo "::warning::$TAG ($sha) ci siz yiğilmoqda"
             exit 0
           fi
           n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=success" --jq .total_count)
