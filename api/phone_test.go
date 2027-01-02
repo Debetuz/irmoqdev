@@ -332,6 +332,11 @@ func (b *phoneBench) call(phone string) *phoneCall {
 	if m := c.ai.Next(b.t); !strings.Contains(fmt.Sprint(m), "[go]") {
 		b.t.Fatalf("birinçi turtki: %v", m)
 	}
+	select { // göşak turtkidan keyin kötariladi: undan oldin qöyilgan qönğiroq suhbat emas
+	case <-c.m.answered:
+	case <-time.After(livetest.Wait):
+		b.t.Fatal("göşak kötarilmadi")
+	}
 	return c
 }
 
