@@ -495,6 +495,8 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   röyxatning birinçi sahifasi 128 -> 2 ms.
 - [x] O173 (2027-01-02). Hujjat sanagiçlari (ötkazilgan, qoralama, belgilangan) uç sörov örniga bittada sanaladi: 57 000 sotuvda 44 -> 18 ms, sonlar bir
   paytning özidan (T9).
+- [x] O174 (2027-01-02). Skript xabarlari (`user_message`): bir xil matn takrorlanmaydi, boşqa formaga ötilganda yopiladi, sahifa pastida öz joyida turadi -
+  amallar paneli va summa ustuni oçiq qoladi (Қ6).
 - [ ] O122. Past. `[Opus 5.6, high]` Bitta PostgreSQL bazaga ulangan ikki serverda konfiguratsiya qatlami bir vaqtda tahrirlansa, sxema tekşiruvi bilan yoziş
   orasiga ikkinçi serverning yozuvi tuşişi mumkin: biri obyektni öçiradi, ikkinçisi unga havola qöşadi, keyingi yuklaş yiqiladi. Bitta serverda buni
   `schemaMu` tösadi. Yoziş tekşirilgan qatlam versiyasiga bog'lansin (Codex, O117 tekşiruvi).

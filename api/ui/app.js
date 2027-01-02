@@ -420,23 +420,50 @@ function toast(msg, kind, href) {
 // showUserMessages — skriptdagi user_message(...) (2026-12-07, 1C "Сообщить"): toast'dan farqli, yopilguncha
 // turadi va yangilari qo'shilib boradi (keyingi "Saqlandi" xabari ularni bosib ketmaydi).
 // {text, href, warn, key}: warn - ogohlantiriş rangi; key - şu narsa haqidagi avvalgi xabar örniga qöyiladi.
+// Oddiy matn - skript xabari: u turgan sahifaniki, boşqa formaga ötilganda yopiladi (moveUserMessages). Ekrandagi bilan bir xili
+// qayta qöşilmaydi: ikki maydonning on_change'i bitta gapni ikki marta aytardi (O174).
 function showUserMessages(list) {
   if (!Array.isArray(list) || !list.length) return;
   let box = document.getElementById("user-msgs");
   if (!box) {
     box = h("div", { id: "user-msgs", class: "user-msgs", role: "status" });
-    document.body.append(box);
+    document.querySelector(".layout").append(box); // sahifa mazmuni ostida, öz joyi bilan: tugma va ustunlarni yopmaydi
+    new ResizeObserver(() => document.documentElement.style.setProperty("--umsg-h", box.offsetHeight + "px")).observe(box);
   }
   for (const m of list) {
+    const page = typeof m === "string" ? pagePath() : "";
+    const same = page && [...box.children].find((x) => x.msgPage && x.msgText === m);
+    if (same) {
+      Object.assign(same, { msgPage: page, msgAt: Date.now() });
+      same.classList.remove("again");
+      void same.offsetWidth; // animatsiya boşidan: xabar qaytadan kelgani bilinsin
+      same.classList.add("again");
+      continue;
+    }
     // 2026-12-18: {text, href} - havolali bildirişnoma (notify(..., link.list(...))); bossa sahifa oçiladi, xabar yopiladi.
     const link = m && typeof m === "object" && String(m.href || "").startsWith("#/")
       ? h("a", { href: m.href, class: "toast-link", onclick: () => item.remove() }, t("view.open")) : null;
     const item = h("div", { class: "user-msg" + (m && m.warn ? " warn" : "") }, h("span", null, String(m && typeof m === "object" ? m.text : m), link ? " " : null, link),
-      h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => item.remove() }, "✕"));
+      h("button", { type: "button", class: "icon-btn", title: t("common.close"), "aria-label": t("common.close"), onclick: () => item.remove() }, "✕"));
     if (m && m.key) item.dataset.key = m.key;
+    if (page) Object.assign(item, { msgPage: page, msgText: m, msgAt: Date.now() });
     box.append(item);
   }
   while (box.children.length > 10) box.firstChild.remove();
+  box.scrollTop = box.scrollHeight;
+}
+
+// pagePath - sahifa (tur, obyekt, yozuv): röyxatning отбор va sahifa raqami unga kirmaydi.
+function pagePath() { return routeParts().slice(0, 3).join("/"); }
+
+// moveUserMessages - sahifa almaşdi: skript xabarlari yopiladi. Yangi hujjat saqlanib öz manziliga ötsa (saved) hammasi qoladi,
+// «Saqlaş va yopiş» kabi amaldan keyin esa hozirgina kelgani - foydalanuvçi uni hali öqimagan.
+function moveUserMessages(saved) {
+  const page = pagePath();
+  for (const x of document.querySelectorAll("#user-msgs .user-msg")) {
+    if (!x.msgPage || x.msgPage === page) continue;
+    if (saved || Date.now() - x.msgAt < 3000) x.msgPage = page; else x.remove();
+  }
 }
 
 // act — tugma bosilganda: xatoni tozalaydi, tugmalarni bloklaydi (ikki marta
@@ -13531,6 +13558,7 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
     state.openedForm = "";
     dropUserMessages("form-open");
   }
+  moveUserMessages(!!id && !!pendingTabClose);
 
   let view;
   let failed = false;

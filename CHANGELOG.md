@@ -68,6 +68,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Katta SQLite bazasida hujjatlar röyxati darhol oçiladi (O172).** Röyxatning birinçi sahifasi uçun baza hamma hujjatni öqib saralardi:   57 000
   sotuvda 128 ms. Endi sana indeksi işlaydi - 2 ms.
 - Hujjatlar röyxati tepasidagi sanagiçlar bitta sörovda hisoblanadi: 57 000 sotuvda 44 ms örniga 18 ms (O173).
+- **Skript xabarlari tugmalarni yopmaydi (O174).** Ogohlantiriş ekran burçagida qalqib, amallar paneli va summa ustunini tösardi, bir xil gap ikki
+  marta   çiqardi va boşqa hujjatga ötilganda ham turardi. Endi xabar sahifa pastida öz joyida turadi, takrorlanmaydi va hujjatdan çiqilganda
+  yopiladi.
 
 ## 0.70.0 (2027-01-02)
 
