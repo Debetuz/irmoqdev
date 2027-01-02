@@ -308,18 +308,26 @@ func (l layerFiles) prepare(writes map[string][]byte, removes []string) (apply, 
 		}
 		var puts []storage.ConfigLayerFile
 		for _, f := range back {
+			if now, have := m[f.Path]; have && now.BaseHash == f.BaseHash && bytes.Equal(now.Content, f.Content) {
+				continue // yozuv ötmagan: avvalgi holat joyida
+			}
 			if ours(f.Path) {
 				puts = append(puts, f)
 			}
 		}
 		var drop []string
 		for _, rel := range added {
-			if ours(rel) {
+			if _, have := m[rel]; have && ours(rel) {
 				drop = append(drop, rel)
 			}
 		}
-		if err := l.store.ChangeConfigLayerFiles(context.Background(), puts, drop); err != nil || len(others) == 0 {
-			return err
+		if len(puts)+len(drop) > 0 {
+			if err := l.store.ChangeConfigLayerFiles(context.Background(), puts, drop); err != nil {
+				return err
+			}
+		}
+		if len(others) == 0 {
+			return nil
 		}
 		return fmt.Errorf("%w: boşqa serverda özgartirilgan: %s", storage.ErrStaleState, strings.Join(others, ", "))
 	}

@@ -19,7 +19,26 @@ permissions:
   contents: write
 
 jobs:
+  # Teg qöyilgan commitda ci yaşil bölmasa reliz çiqmaydi (2027-01-02). Eski tegni qölda qayta yiğişda tekşirilmaydi.
+  ci-yashil:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse 'HEAD^{commit}')
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=success" --jq .total_count)
+          echo "$sha: yaşil ci - $n ta"
+          [ "$n" -gt 0 ] || { echo "::error::$sha da ci yaşil emas. ci tugagaç şu işni qayta yuriting."; exit 1; }
+
   windows:
+    needs: ci-yashil
+    if: ${{ !cancelled() && needs.ci-yashil.result != 'failure' }}
     runs-on: windows-latest
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}

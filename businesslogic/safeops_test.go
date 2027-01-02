@@ -85,6 +85,16 @@ func TestScript_IntAndFormatDecimal(t *testing.T) {
 			t.Errorf("%s: %v, kutilgan xato (%s)", expr, err, bad)
 		}
 	}
+	// O62: manfiy aniqlik xato.
+	for _, expr := range []string{
+		`format("%.*f", -1, decimal("1.5"))`,
+		`format("%.*f", -5, decimal("1.5"))`,
+	} {
+		_, err := safeRun(&metadata.SchemaRegistry{}, expr)
+		if err == nil || !strings.Contains(err.Error(), "manfiy") {
+			t.Errorf("%s: manfiy aniqlik xatosi kutilgan: %v", expr, err)
+		}
+	}
 	// Skriptning öz `format` va `int` nomlari almaştirilmaydi.
 	if _, err := safeRun(&metadata.SchemaRegistry{}, "f := func(int) {\n\tformat := func(x) { return \"meniki \" + x }\n\treturn format(int(\"a\"))\n}\nreject(f(func(x) { return x }))"); err == nil || !strings.Contains(err.Error(), "meniki a") {
 		t.Errorf("öz funksiyasi: %v", err)
@@ -224,6 +234,37 @@ func TestScript_ThreeNamesInLoop(t *testing.T) {
 	reg.Modules = map[string]string{"m": "export func() { for a, b, c in [1] {} }"}
 	if _, err := Run(reg, `m := import("m")`, ScriptContext{}); err == nil {
 		t.Error("modul içida ham xato kutilgan")
+	}
+}
+
+// O158: rewriteSafe import(...) qöşganda ustun suriladi - xatodagi ustun asl matnga qaytarilişi.
+func TestScript_SafeColumnUnsafe(t *testing.T) {
+	reg := &metadata.SchemaRegistry{}
+	for _, c := range []struct {
+		src  string
+		want string // xato içida bölişi şart
+	}{
+		// string -> import("__irmoq").string: decimal 18-ustunda, ilgari 36 çiqardi.
+		{`v := [string(1), decimal("x")]`, "(main):1:18"},
+		// Ikkinçi qatordagi xato: qatorlar surilmaydi.
+		{"x := 1\nv := [string(1), decimal(\"x\")]", "(main):2:18"},
+		// Bölüvçidagi nol tekşiruvi.
+		{"x := 1 / 0", "(main):1:"},
+	} {
+		_, err := RunProcessor(reg, ProcessorContext{Processor: &metadata.ProcessorDef{Name: "T", TengoScript: c.src}})
+		if err == nil {
+			t.Errorf("%s: xato kutilgan", c.src)
+			continue
+		}
+		if !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s:\n  kutilgan: %s\n  bor:      %s", c.src, c.want, err.Error())
+		}
+	}
+	// Modul içidagi xato: string ëzilgandan keyin decimal ustuni qaytariladi.
+	reg.Modules = map[string]string{"m": `export func(x) { return string(1) + decimal("x") }`}
+	_, err := RunProcessor(reg, ProcessorContext{Processor: &metadata.ProcessorDef{Name: "T", TengoScript: `m := import("m"); m(1)`}})
+	if err == nil || !strings.Contains(err.Error(), "m:1:37") {
+		t.Errorf("modul ustuni 37 kutilgan: %v", err)
 	}
 }
 

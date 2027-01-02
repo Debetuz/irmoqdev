@@ -2,6 +2,7 @@ package uitest
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -149,7 +150,8 @@ type chrome struct {
 	next int64
 	wait map[int64]chan cdpMsg
 	subs map[string]func(cdpMsg) // sessionId -> hodisa
-	dead chan struct{}
+	dead chan struct{}           // ulaniş uzildi
+	done chan struct{}           // jarayon tugadi
 }
 
 func chromePath() string {
@@ -174,7 +176,23 @@ func chromePath() string {
 	return ""
 }
 
+// chromeTries - Chrome sekin runner'da bir marta işga tuşmasa, brauzer testlarining hammasi yurmay qolmasin (2027-01-02, CI).
+// Faqat işga tuşiriş takrorlanadi: yiqilgan test qayta yurmaydi.
+const chromeTries = 2
+
 func startChrome(bin string) (*chrome, error) {
+	var errs []error
+	for i := 1; i <= chromeTries; i++ {
+		b, err := launchChrome(bin)
+		if err == nil {
+			return b, nil
+		}
+		errs = append(errs, fmt.Errorf("%d-uriniş: %w", i, err))
+	}
+	return nil, errors.Join(errs...)
+}
+
+func launchChrome(bin string) (*chrome, error) {
 	dir, err := os.MkdirTemp("", "irmoq-uitest-")
 	if err != nil {
 		return nil, err
@@ -191,14 +209,30 @@ func startChrome(bin string) (*chrome, error) {
 		args = append(args, "--no-sandbox", "--disable-dev-shm-usage")
 	}
 	cmd := exec.Command(bin, append(args, "about:blank")...)
-	if err := cmd.Start(); err != nil {
+	// Chrome'ning öz xabarlari - faylga: kanal (pipe) bölsa, Wait uning bolalari yopilişini ham kutardi.
+	logPath := filepath.Join(dir, "irmoq-stderr.txt")
+	log, err := os.Create(logPath)
+	if err != nil {
+		_ = os.RemoveAll(dir)
 		return nil, err
 	}
-	b := &chrome{cmd: cmd, dir: dir, wait: map[int64]chan cdpMsg{}, subs: map[string]func(cdpMsg){}, dead: make(chan struct{})}
+	cmd.Stderr = log
+	err = cmd.Start()
+	_ = log.Close()
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, err
+	}
+	b := &chrome{cmd: cmd, dir: dir, wait: map[int64]chan cdpMsg{}, subs: map[string]func(cdpMsg){}, dead: make(chan struct{}), done: make(chan struct{})}
+	go func() { _ = cmd.Wait(); close(b.done) }()
 	// Chrome tanlagan port va manzilni profil papkasidagi faylga yozadi (1-qator port, 2-qator yöl).
-	var addr string
-	for i := 0; i < 300 && addr == ""; i++ {
-		time.Sleep(100 * time.Millisecond)
+	var addr, exited string
+	for i := 0; i < 300 && addr == "" && exited == ""; i++ {
+		select {
+		case <-b.done:
+			exited = cmd.ProcessState.String()
+		case <-time.After(100 * time.Millisecond):
+		}
 		if data, err := os.ReadFile(filepath.Join(dir, "DevToolsActivePort")); err == nil {
 			if l := strings.Fields(string(data)); len(l) == 2 {
 				addr = "ws://127.0.0.1:" + l[0] + l[1]
@@ -206,8 +240,15 @@ func startChrome(bin string) (*chrome, error) {
 		}
 	}
 	if addr == "" {
+		err := errors.New("Chrome 30 soniyada tayyor bölmadi (DevToolsActivePort yöq)")
+		if exited != "" {
+			err = fmt.Errorf("Chrome port oçmay yopildi (%s)", exited)
+		}
+		if msg, _ := os.ReadFile(logPath); len(bytes.TrimSpace(msg)) > 0 {
+			err = fmt.Errorf("%w: %s", err, bytes.ToValidUTF8(bytes.TrimSpace(msg[max(0, len(msg)-800):]), nil))
+		}
 		b.stop()
-		return nil, errors.New("Chrome 30 soniyada tayyor bölmadi (DevToolsActivePort yöq)")
+		return nil, err
 	}
 	if b.ws, err = wsDial(addr); err != nil {
 		b.stop()
@@ -292,13 +333,11 @@ func (b *chrome) stop() {
 		_ = b.call(ctx, "", "Browser.close", nil, nil)
 		cancel()
 	}
-	done := make(chan struct{})
-	go func() { _ = b.cmd.Wait(); close(done) }()
 	select {
-	case <-done:
+	case <-b.done:
 	case <-time.After(5 * time.Second):
 		_ = b.cmd.Process.Kill()
-		<-done
+		<-b.done
 	}
 	for i := 0; i < 30 && os.RemoveAll(b.dir) != nil; i++ {
 		time.Sleep(100 * time.Millisecond)

@@ -281,11 +281,9 @@ Platforma (IRMOQ):
   `index_by` çaqirilsa, stek töladi va butun dastur yopiladi: Go buni ushlay olmaydi, serverda hamma foydalanuvçi uziladi (sinovda
   tasdiqlandi, 2027-01-02). `==` da tuzatilgan (O61). Yeçim varianti: şu funksiyalardan oldin aylana bor-yöqligini tekşiriş va qatorli xato.
   Yopilmagan ikki joy: `s + a` (çap tomon matn ekani yozuvdan körinmasa) va `m[a]` - sababi qarorlar tarixida.
-- [ ] O158. Past. Skript xatosida qator raqami töğri, ustun raqami esa suriladi: bajarilişdan oldin qatorga `import(...)` qöşiladi (`/`, `%`, `==`,
-  `int`, `format`, `string`, `copy`, `"matn" + x`; `rewriteSafe`, `businesslogic/safeops.go`). `v := [string(1), decimal("x")]` da 18 örniga 36
-  çiqadi (sinovda tasdiqlandi, 2027-01-02). Yeçim varianti: qöşilgan joylar röyxati böyiça xatodagi ustunni qaytariş.
-- [ ] O62. Past. `format("%.*f", -1, decimal("1.5"))` xatosiz `2` beradi: manfiy aniqlik 0 deb olinadi (`decimalFormat`,
-  `businesslogic/safeops.go`; sinovda tasdiqlandi, 2026-12-30). Yeçim varianti: O9 dagidek aniq xato.
+- [x] O158. Past. Skript xatosidagi ustun raqami asl matnga qaytariladi. `rewriteSafe` qöşgan `import(...)` himoya matnlari
+  böyiça xatodagi ustun tuzatiladi (safeIns röyxati, unsafeCol, fixSafeColumns). Modul içida ham işlaydi.
+- [x] O62. Past. `format("%.*f", -1, decimal("1.5"))` manfiy aniqlikda aniq xato beradi (O9 dagidek).
 - [ ] O63. Past, faqat test. `TestEdit_CommitReplyLost` (`api/edit_commit_test.go`) kompyuter band paytda baʼzan yiqiladi: 200 örniga 500
   `commit: unknown`. Testdagi muhlat 1 soniya, holatni söraydigan yangi ulaniş 1,2 soniya keçiksa xato qaytariladi (2026-12-30).
   Işlab çiqarişda muhlat 5 soniya (`commitStatusWait`), kod özgarmaydi. Yeçim varianti: javobi aniq holatlarda (200, 503) testda

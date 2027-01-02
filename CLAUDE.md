@@ -63,7 +63,8 @@ litsenziya kaliti, bulut varianti, NSFO.
     sessiya (savol-javob, tahlil) boşqasi bilan bir papkada işlaşi mumkin;
   - bir vaqtda kod yozadigan sessiya 2-3 tadan oşmasin, har biriga boşqa qism berilsin. Boşlaşdan oldin
     `git worktree list` ni qarang: şu iş boşqa papkada ketayotgan bölsa, yangisini oçmang, loyiha egasiga ayting;
-  - main'ga navbat bilan qöşiladi; relizni bir vaqtda faqat bitta sessiya çiqaradi;
+  - main'ga va relizga faqat bitta sessiya (navbatçi) tegadi, qolganlari öz şoxçasiga commit qilib, unga "tayyor" deb xeşini beradi.
+    Navbatçi işlarni `yigma-<versiya>` ga yiğadi: `check.sh full`, push, GitHub CI yaşil, keyin main'ga (`--ff-only`) va teg;
   - şoxça main'ga kirgaç, papka yopiladi: loyiha egasidan sörab, `git worktree remove <papka>` (`--force` siz, Explorer'dan
     emas). Oldin `git status --ignored` ni qarang: git kuzatmaydigan fayllar (`apps/`, `dist/`, baza) ham öçadi. Şoxça qoladi.
 - Reja bandini boşlaşdan oldin band qiling: `bash scripts/band.sh take O81`; yangi band raqami - `band.sh new "<matn>"`

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -32,6 +34,37 @@ func relay(t *testing.T, to *repostEnv, before func(r *http.Request) bool) strin
 	}))
 	t.Cleanup(ts.Close)
 	return ts.URL
+}
+
+// try - call'ning boşqa gorutina uçun turi: aloqa xatosi testni u yerda töxtatmaydi, kod 0 bölib qaytadi.
+func (e *repostEnv) try(method, path string, body any) (code int, b map[string]any) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return 0, map[string]any{"error": err.Error()}
+	}
+	req, err := http.NewRequest(method, e.ts.URL+"/api/v1/"+path, bytes.NewReader(raw))
+	if err != nil {
+		return 0, map[string]any{"error": err.Error()}
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, map[string]any{"error": err.Error()}
+	}
+	defer resp.Body.Close()
+	_ = json.NewDecoder(resp.Body).Decode(&b) // 204 javobida mazmun yöq
+	return resp.StatusCode, b
+}
+
+// result - gorutina natijasi; u hali boşlanmagan bölsa ham test çeksiz kutmaydi.
+func result[T any](t *testing.T, ch <-chan T) (v T) {
+	t.Helper()
+	select {
+	case v = <-ch:
+	case <-time.After(30 * time.Second):
+		t.Fatal("30 soniyada natija kelmadi")
+	}
+	return v
 }
 
 // Ikki baza bir vaqtda bir-biriga /sync qiladi (O84): birinçi xabarlar yölda uçraşadi. Avval har biri narigisining javobini öz
@@ -72,7 +105,7 @@ func TestExchange_SyncBothWays(t *testing.T) {
 		done := make(chan string, 2)
 		for e, node := range map[*repostEnv]string{hq: "B1", br: "HQ"} {
 			go func() {
-				code, r := e.call("POST", "exchange/Branches/nodes/"+node+"/sync", map[string]any{})
+				code, r := e.try("POST", "exchange/Branches/nodes/"+node+"/sync", map[string]any{})
 				if code != http.StatusOK || r["busy"] != nil {
 					done <- fmt.Sprintf("%s ga sinxronlaş: %d %v", node, code, r)
 					return
@@ -81,7 +114,7 @@ func TestExchange_SyncBothWays(t *testing.T) {
 			}()
 		}
 		for range 2 {
-			if s := <-done; s != "" {
+			if s := result(t, done); s != "" {
 				t.Fatal(s)
 			}
 		}
@@ -111,7 +144,7 @@ func TestExchange_SyncResendsLateMessage(t *testing.T) {
 				var first sync.Once
 				hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": relay(t, br, func(*http.Request) bool {
 					first.Do(func() {
-						if code, r := br.call("POST", "exchange/Branches/nodes/HQ/sync", map[string]any{}); code < 300 {
+						if code, r := br.try("POST", "exchange/Branches/nodes/HQ/sync", map[string]any{}); code < 300 {
 							t.Errorf("filial markazdan ololmasligi kerak edi: %v", r)
 						}
 					})
@@ -144,12 +177,12 @@ func TestExchange_SyncHoldsNodeSettings(t *testing.T) {
 		send(br, hq)
 		changes := map[string]func() (int, map[string]any){
 			"şu baza": func() (int, map[string]any) {
-				return hq.call("PUT", "exchange/Branches/self", map[string]any{"code": "HQ", "title": "Yangi"})
+				return hq.try("PUT", "exchange/Branches/self", map[string]any{"code": "HQ", "title": "Yangi"})
 			},
 			"tugun": func() (int, map[string]any) {
-				return hq.call("PUT", "exchange/Branches/nodes/B1", map[string]any{"title": "Yangi", "url": br.ts.URL})
+				return hq.try("PUT", "exchange/Branches/nodes/B1", map[string]any{"title": "Yangi", "url": br.ts.URL})
 			},
-			"öçiriş": func() (int, map[string]any) { return hq.call("DELETE", "exchange/Branches/nodes/B1", nil) },
+			"öçiriş": func() (int, map[string]any) { return hq.try("DELETE", "exchange/Branches/nodes/B1", nil) },
 		}
 		for _, name := range []string{"şu baza", "tugun", "öçiriş"} {
 			done := make(chan int, 1)
@@ -170,11 +203,78 @@ func TestExchange_SyncHoldsNodeSettings(t *testing.T) {
 				return true
 			})})
 			if code, r := hq.call("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); code != http.StatusOK {
-				t.Errorf("%s: sinxronlaş: %d %v", name, code, r)
+				t.Fatalf("%s: sinxronlaş: %d %v", name, code, r)
 			}
-			if c := <-done; c >= 300 {
+			if c := result(t, done); c < 200 || c >= 300 {
 				t.Errorf("%s: %d", name, c)
 			}
 		}
 	})
+}
+
+// Har xabarimiz yölda ekan narigi baza öz xabarini yetkazadi va bizniki eskiradi: narigi baza uni qabul qilmaydi. Sinxronlaş buni
+// aytadi (avval muvaffaqiyatli körinardi), çeksiz qayta yuboravermaydi va narigi bazaning özgarişlarini baribir oladi.
+func TestExchange_SyncReportsUndelivered(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		synced(hq, br)
+		busy := outrun(t, hq, br)
+		fromHQ := hq.doc("CashIn", "3", "2026-01-03T09:00:00Z", true)
+		fromBR := br.doc("CashIn", "4", "2026-01-04T09:00:00Z", true)
+		r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+		if b, _ := r["busy"].(map[string]any); b["code"] != "exchange_undelivered" {
+			t.Errorf("sabab: %v", r["busy"])
+		}
+		if sent := r["sent"].([]any); len(sent) != 1+exchangeLateRetries {
+			t.Errorf("%d marta yuborildi, kutilgan %d", len(sent), 1+exchangeLateRetries)
+		}
+		hq.want("CashIn", fromBR, "posted=true amount=4.00")
+		if code, _ := br.call("GET", "documents/CashIn/"+fromHQ, nil); code != http.StatusNotFound {
+			t.Errorf("hujjat yetib borgan: %d", code)
+		}
+		busy.Store(false)
+		if r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{}); r["busy"] != nil {
+			t.Errorf("ikkinçi sinxronlaş: %v", r["busy"])
+		}
+		br.want("CashIn", fromHQ, "posted=true amount=3.00")
+	})
+}
+
+// Bazalardan biri eski nusxadan tiklangan (`-restore` belgisisiz): sinxronlaşning özi buni sezadi va ikkala tomonning özgarişlari
+// şu sinxronlaşda yetib boradi, ogohlantiriş yöq.
+func TestExchange_SyncHealsRestored(t *testing.T) {
+	for name, restore := range map[string]func(hq, br *repostEnv) error{
+		"qabul raqami orqada": func(hq, _ *repostEnv) error {
+			_, err := hq.srv.updateNode(t.Context(), "Branches", "B1", func(n *exNode) { n.ReceivedUpto = 0 })
+			return err
+		},
+		"jurnal orqada": func(_, br *repostEnv) error {
+			_, err := br.srv.updateNode(t.Context(), "Branches", "HQ", func(n *exNode) { n.ReceivedUpto = 1e6 })
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+				synced(hq, br)
+				hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": br.ts.URL})
+				for _, edit := range []bool{false, true} {
+					if err := restore(hq, br); err != nil {
+						t.Fatal(err)
+					}
+					var fromHQ, fromBR string
+					if edit {
+						fromHQ = hq.doc("CashIn", "3", "2026-01-03T09:00:00Z", true)
+						fromBR = br.doc("CashIn", "4", "2026-01-04T09:00:00Z", true)
+					}
+					r := hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+					if s, rec := nodeErrors(hq); r["busy"] != nil || r["receive_error"] != nil || s != "" || rec != "" {
+						t.Errorf("edit=%v: %v %v, saqlangan: %q %q", edit, r["busy"], r["receive_error"], s, rec)
+					}
+					if edit {
+						hq.want("CashIn", fromBR, "posted=true amount=4.00")
+						br.want("CashIn", fromHQ, "posted=true amount=3.00")
+					}
+				}
+			})
+		})
+	}
 }

@@ -7973,6 +7973,51 @@ O128-O131 va O141-O145 böyiça 40 topilmaning 38 tasi tuzatildi. Qolgani atayla
   ixtiyoriy havola avval böş, hamma element yozilgaç töliq yoziladi. Guruh bölmagan özaro havola (ikki tovar bir-biriga analog) - xato emas, u qoladi.
 - **Yaşirin maydonning «asosida kiritiş» skriptiga oçiq berilişi** tekşiruvda yana kamçilik deb körsatildi. Bu O119 qarori, özgartirilmadi.
 
+## Almaşuvda yuboriş va oliş xatolari alohida (2027-01-02)
+
+- **Yuboriş ogohlantirişi oliş xatosi bilan bosilmaydi.** Ogohlantiriş bölsa, oliş qanday yiqilsa ham javob 200: `busy` - faqat yuboriş,
+  `receive_error` - faqat oliş (narigi bazadagi band hujjat ham). Ogohlantiriş bölmasa, xato avvalgidek HTTP xatosi bölib qaytadi.
+- **«Yetib bormadi» faqat yuboriladigan narsa bölsa aytiladi.** Töla jurnal sahifasi (`More`) buni bildirmaydi: unda faqat narigi bazadan
+  kelgan yoki butunlay öçirilgan obyektlar bölişi mumkin, şuning uçun davomi tekşiriladi (`exchangeQueuedAfter`).
+- **Tugunda har yönaliş xatosi sababi bilan saqlanadi** (`send_error`, `receive_error`, `errorCause` şaklida): jadval ularni `explainError`
+  bilan tarjima qiladi, texnik matn «Batafsil» ostida (AGENTS 63). Aloqa yöqligi va versiya farqi umumiy kod ostida sababini yöqotardi,
+  şuning uçun ularga öz kodi berildi: `exchange_unreachable`, `exchange_version`.
+- **Qayta işlatilgan raqam tasdiqlanmaydi.** Nusxadan tiklangan baza raqamlarni qaytadan beradi. Uning xabari narigi baza allaqaçon olgan
+  raqamda aynan tugasa, javob oddiy «takroriy xabar» ga öxşaydi, aslida esa özgarişlar heç kimga yetmagan. Xabardagi raqamlar
+  (O128, `meet`) buni körsatmaydi. Belgisi: xabar ötkazib yuborilgan, biz esa bu raqamlarni ilgari yubormagan edik. Unda `SentUpto` orqaga
+  qaytariladi, `meet` bazani tiklangan deb biladi va yangi jurnal davrini oçadi: şu sinxronlaşning özida töliq xabar olinadi, keyin
+  özgarişlar ketadi (`exchangeAnswer`). Xabar yölda ekan narigi baza öz xabarini yuborsa, undagi tasdiq ham şu raqamdan oşmaydi
+  (`exSending.Before`): javob hal qiladi. Uçraşuv esa xabardagi raqam böyiça aniqlanadi, aks holda oddiy tahrir ham uçraşuv bölib körinardi.
+- **Javob bitta tranzaksiyada qayta işlanadi** (belgini oliş, `SentUpto`, davr, tasdiq): orada boşqa server xabar tuzsa `SentUpto` kötarilib,
+  narigi bazaning raqami kattaligi bilinmay qolardi.
+- **Ogohlantiriş faqat yetkazib bölmaganda.** Tiklangan baza şu sinxronlaşda tuzalsa aytilmaydi. U qoladigan hollar: har urinişda xabarimiz
+  eskirsa, tiklangan baza narigi bazadan töliq xabarni ololmasa, yoki narigi baza davrni bilmaydigan eski platformada bölsa.
+- **Tugunga yöldagi sinxronlaş xabari bitta (2027-01-02).** Bitta bazadagi ikki server birga yuborsa, narigi baza ikkinçi xabarni
+  takroriy deb ötkazib yuborar, biz buni qayta işlatilgan raqamdan ajratolmasdik: filialning öşa paytdagi tahriri uçraşuv bölib
+  yöqolardi. Endi xabar belgisi tugunda turadi (`exNode.Sending`), ikkinçi server javobni kutadi, javob va yakunni faqat belgi
+  egasi yozadi. Narxi: server xabar yölda ekan öçib qolsa, keyingi sinxronlaş sörov muddati (5,5 daqiqa) ötgunça kutadi.
+  Rad etilgan: PostgreSQL seans qulfi - ulanişni butun sinxronlaşga band qiladi, ölik ulanişda esa soatlab uşlanib qoladi.
+- **Yuboriş ogohlantirişi özgarişlar yetib borganda öçadi** (`dropDelivered`): yuboriş yiqilgan paytda navbatda turganlarning hammasi
+  tasdiqlanişi kerak. Narigi bazaning boşqa xabari ham, undan oldin tuzilgan faylning tasdig'i ham uni öçirmaydi. Raqam emas, jurnal
+  qaraladi: PostgreSQL'da bekor bölgan tranzaksiya raqamni olib ketadi va uni heç kim tasdiqlamasdi.
+- **Har yönaliş xatosini faqat uni bajarib körgan sinxronlaş almaştiradi.** Yuboriş yiqilsa olişning oldingi xatosi turadi, navbatni
+  kutmagan sinxronlaş esa tugunga heç narsa yozmaydi.
+- **Çegarasi:** aynan tenglaşgan raqamni fayl orqali almaşuv va narigi baza özi boşlagan sinxronlaş bildirmaydi: u yerda javob kutilmaydi.
+  Bunday bazada tiklaş `-restore` bilan qilinsin, u belgini özi qöyadi.
+- Test: `api/exchange_sync_warn_test.go`.
+
+## Bitta navbatçi, CI main'dan oldin (2027-01-02)
+
+- **Nima bölgan edi.** 8 sessiya bir vaqtda main'ga yuborardi. CI esa faqat main'ga tuşgandan keyin yurardi: bir kunda ketma-ket 5 ta CI
+  yiqildi, oxirgi yaşil CI dan keyin 115 commit yiğildi va 0.71.0 raqami qöyilib, relizi çiqmay qoldi.
+- **Loyiha qarori.** main'ga va relizga bitta sessiya (navbatçi) tegadi. Boşqalar öz şoxçasiga commit qilib, xeşini beradi. Taxminan har 5
+  commitga bitta reliz, katta imkoniyat alohida relizda.
+- **CI main'dan oldin.** `yigma-**` şoxçasi yuborilsa ham CI yuradi. Yaşil bölgan commitning özi main'ga `--ff-only` bilan ötadi, yaʼni main'da
+  tekşirilmagan kod turmaydi.
+- **Reliz CI siz çiqmaydi.** `release.yml` dagi `ci-yashil` işi teg commitida yaşil CI topmasa, yiğiş ham, kanalga post ham boşlanmaydi.
+  Qölda qayta yiğişda (`workflow_dispatch`) tekşirilmaydi: eski teglarda CI boşqa holatda bölgan.
+- Rad etilgan: har sessiya PR oçsin. GitHub'ga bu kompyuterdan faqat git orqali kiriladi, PR uçun har gal loyiha egasi kerak bölardi.
+
 ## Sirlar kaliti Windows xizmatiga ham ötadi (2027-01-02)
 
 Telefon roboti paroli va SI kalitini oçadigan kalit foydalanuvçining papkasida, DPAPI bilan uning hisobiga boğlangan edi. Xizmat öz hisobida

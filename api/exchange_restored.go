@@ -22,6 +22,7 @@ import (
 //
 //   - Sezişi: har xabar va javobda After - yuboruvçi tasdiq olgan raqam - boradi. U biz olgan raqamdan katta bölsa yoki narigi
 //     baza biz yubormagan raqamni olganini aytsa, biz tiklanganmiz. `-restore` buni bazaga özi yozib qöyadi (SettingRestored).
+//     Qayta işlatilgan raqam narigi baza olganiga aynan teng kelsa, buni faqat sinxronlaş javobi bildiradi (exchangeAnswer).
 //   - Jurnal davri (Log): tiklangan baza yangi davr oçadi. Narigi baza yangi davrni körib eski raqamni unutadi; eski davrda
 //     tuzilib faylda qolgan xabar endi qabul qilinmaydi.
 //   - Tartib: tiklangan baza (Restored) avval narigi bazadan TÖLIQ xabar oladi va şungaça obyekt yubormaydi: nusxadagi eski
@@ -116,11 +117,10 @@ func sendsFirst(self, peer string) bool { return strings.ToLower(self) < strings
 // meetNode - meet, özgargan holat bazaga yoziladi. Yozişda tugunning bazadagi hozirgi holati solişturiladi: orada boşqa server
 // xabar qabul qilgan bölişi mumkin.
 func (s *Server) meetNode(ctx context.Context, plan string, self exSelf, n *exNode, x exPeer, received int64, part bool) (_ *exNode, old bool, err error) {
-	if x.After == nil && (n.Log > 0 || n.PeerLog > 0) {
-		// Eski platforma davrni bilmaydi: qayta işlatilgan raqamlarni «eski» deb taşlab, tasdiqlangan derdi. Yoki fayl eski.
-		return nil, false, fmt.Errorf("%w: bazalardan biri zaxiradan tiklangan, %s bazasining xabari esa IRMOQ'ning eski versiyasida tuzilgan - uni yangilang va xabarni qayta oling", errExchangeConfig, n.Code)
+	if err := n.checkPeer(x); err != nil {
+		return nil, false, err
 	}
-	first := self.Center || !n.Center && sendsFirst(self.Code, n.Code)
+	first := self.first(n)
 	now := *n
 	if old = now.meet(x, received, part, first); now == *n {
 		return n, old, nil
@@ -130,17 +130,35 @@ func (s *Server) meetNode(ctx context.Context, plan string, self exSelf, n *exNo
 	if err != nil {
 		return nil, false, err
 	}
+	n.logMeet(plan, &was)
+	return n, old, nil
+}
+
+// checkPeer - eski platforma davrni bilmaydi: qayta işlatilgan raqamlarni «eski» deb taşlab, tasdiqlangan derdi. Yoki fayl eski.
+func (n *exNode) checkPeer(x exPeer) error {
+	if x.After == nil && (n.Log > 0 || n.PeerLog > 0) {
+		return fmt.Errorf("%w: bazalardan biri zaxiradan tiklangan, %s bazasining xabari esa IRMOQ'ning eski versiyasida tuzilgan - uni yangilang va xabarni qayta oling", errExchangeConfig, n.Code)
+	}
+	return nil
+}
+
+// first - ikkala baza ham tiklangan bölsa n tugunga avval şu baza yuboradi.
+func (self exSelf) first(n *exNode) bool {
+	return self.Center || !n.Center && sendsFirst(self.Code, n.Code)
+}
+
+// logMeet - meet tiklanganini aniqladi: was - undan oldingi holat.
+func (n *exNode) logMeet(plan string, was *exNode) {
 	if n.Restored && !was.Restored {
 		slog.Warn("almaşuv: baza eski nusxadan tiklangan, narigi bazadan töliq xabar kutiladi", "plan", plan, "node", n.Code)
 	}
 	if n.PeerLog > was.PeerLog {
 		slog.Warn("almaşuv: narigi baza eski nusxadan tiklangan, unga töliq xabar yuboriladi", "plan", plan, "node", n.Code)
 	}
-	return n, old, nil
 }
 
 // noteRestored - `-restore` qöygan belgi bölsa, hamma tugun uçun yangi davr oçiladi (nusxada hali almaşmagani uçun ham: keyin almaşgan
-// bölişi mumkin). Xabarlardan sezib bölmaydigan hol ham bor: yangi raqamlar eskisiga aynan teng kelib qolsa.
+// bölişi mumkin). Fayldan va narigi baza boşlagan almaşuvdan sezib bölmaydigan hol ham bor: yangi raqamlar eskisiga aynan teng kelib qolsa.
 func (s *Server) noteRestored(ctx context.Context) error {
 	ss, err := s.settingsStore()
 	if err != nil {
@@ -174,10 +192,9 @@ func (s *Server) noteRestored(ctx context.Context) error {
 }
 
 // exchangeEmpty - tiklangan bazaning xabari: obyektsiz, faqat holati (töliq xabar sörovi).
-func (s *Server) exchangeEmpty(ctx context.Context, plan *metadata.ExchangePlanDef, n *exNode, msg *exMessage) (*exMessage, error) {
+func (s *Server) exchangeEmpty(ctx context.Context, plan *metadata.ExchangePlanDef, n *exNode, msg *exMessage, sync string) (*exMessage, error) {
 	msg.Full, msg.Upto = false, n.AckedUpto
-	now := time.Now().UTC()
-	if _, err := s.updateNode(ctx, plan.Name, n.Code, func(n *exNode) { n.LastExport = &now }); err != nil {
+	if err := s.noteSent(ctx, plan.Name, n.Code, sync, msg); err != nil {
 		return nil, err
 	}
 	return msg, nil

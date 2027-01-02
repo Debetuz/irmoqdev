@@ -47,19 +47,30 @@ import (
 // bo'lsa yana o'tkaziladi - registr harakatlari uzatilmaydi.
 
 const (
-	exchangeFormat     = "irmoq-exchange/1"
-	exchangeFormat2    = "irmoq-exchange/2" // markaz bilan: uçraşuvni sezmaydigan eski platforma bunday xabarni rad etadi
-	exchangeKeyPrefix  = "exchange/"
-	exchangeBatchLimit = 20000     // bitta xabarga kiradigan jurnal yozuvlari
-	exchangeBodyLimit  = 256 << 20 // import xabari chegarasi
+	exchangeFormat    = "irmoq-exchange/1"
+	exchangeFormat2   = "irmoq-exchange/2" // markaz bilan: uçraşuvni sezmaydigan eski platforma bunday xabarni rad etadi
+	exchangeKeyPrefix = "exchange/"
+	exchangeBodyLimit = 256 << 20 // import xabari chegarasi
+)
+
+// Testlar kiçraytiradi.
+var (
+	exchangeBatchLimit = 20000 // bitta xabarga kiradigan jurnal yozuvlari
+	exchangeSendLimit  = 50    // bitta sinxronlaşda neça xabar yuboriladi (qabul ham şuncha)
 )
 
 var (
 	errExchangeConfig = errors.New("almashuv sozlanmagan")
 	errExchangeReset  = errors.New("o'zgarishlar jurnali qayta boshlangan")
 	errExchangeBusy   = errors.New("hujjat hozir qabul qilinmoqda, özgarişlar yuborilmadi - 10-15 daqiqadan keyin qayta sinxronlang")
-	exchangeCodeRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
-	exchangeIDRe      = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
+	// Xabar yetib bordi, lekin narigi baza uni eskirgan deb ötkazib yubordi (exchangeSync).
+	errExchangeUndelivered = errors.New("narigi baza özgarişlarni qabul qilmadi, ular navbatda qoldi - qayta sinxronlang")
+	errExchangeVersion     = errors.New("konfiguratsiya versiyasi farq qiladi - ikkala bazani bir xil yangilang")
+	errExchangeUnreachable = errors.New("narigi baza javob bermadi")
+	// Şu bazadagi boşqa serverning xabari yölda (exNode.inFlight): exchangeSync kutadi, xato faqat mijoz kutmay uzilganda qaytadi.
+	errExchangeSending = errors.New("boşqa serverning sinxronlaş xabari yölda")
+	exchangeCodeRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	exchangeIDRe       = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
 )
 
 // exchangeBusyError - errExchangeBusy sababçisi bölgan hujjat.
@@ -93,8 +104,15 @@ type exNode struct {
 	LastImport   *time.Time `json:"last_import,omitempty"`
 	LastSync     *time.Time `json:"last_sync,omitempty"`
 	LastError    string     `json:"last_error,omitempty"`
-	Center       bool       `json:"center,omitempty"` // eng yangi xabarida özini markaz degan
-	CenterAt     time.Time  `json:"center_at"`        // öşa xabar tuzilgan payt (tugunning soati)
+	// Sending - sinxronlaş xabari yölda, javobi kutilmoqda (inFlight).
+	Sending *exSending `json:"sending,omitempty"`
+	// LastError ning sabablari (noteErrors): jadval ularni explainError bilan foydalanuvçi tilida körsatadi.
+	SendError    *errorCause `json:"send_error,omitempty"`
+	ReceiveError *errorCause `json:"receive_error,omitempty"`
+	// SendErrorUpto - yuboriş yiqilganda jurnalning oxirgi raqami: şungaça yozilgan özgarişlar tasdiqlanmaguniça SendError turadi (dropDelivered).
+	SendErrorUpto int64     `json:"send_error_upto,omitempty"`
+	Center        bool      `json:"center,omitempty"` // eng yangi xabarida özini markaz degan
+	CenterAt      time.Time `json:"center_at"`        // öşa xabar tuzilgan payt (tugunning soati)
 	// Tiklangan baza (exchange_restored.go).
 	Log      int64 `json:"log,omitempty"`      // jurnalimizning şu tugun biladigan davri
 	PeerLog  int64 `json:"peer_log,omitempty"` // tugun jurnalining davri, ReceivedUpto şu davrniki
@@ -104,6 +122,27 @@ type exNode struct {
 	MetSeq      int64 `json:"met_seq,omitempty"`      // bizda tugunga atalgan oxirgi yozuv
 	MetAcked    int64 `json:"met_acked,omitempty"`    // tugun şu raqamgaça oldi
 	MetReceived int64 `json:"met_received,omitempty"` // tugundan şu raqamgaça oldik
+}
+
+// exSending - yöldagi sinxronlaş xabari.
+type exSending struct {
+	Sync string    `json:"sync"` // sinxronlaş belgisi: javobni va yakunni faqat öşa sinxronlaş yozadi
+	At   time.Time `json:"at"`
+	// Before - şu xabarsiz ham yuborilgan raqam: undan oldingi SentUpto yoki orada narigi baza sörovi yoxud fayl uçun tuzilgan
+	// xabarniki. Javob kelguniça tugunning öz xabari bundan kattasini tasdiqlamaydi (ack): raqam qayta işlatilgan bölsa, u eski
+	// jurnalniki bölişi mumkin.
+	Before int64 `json:"before"`
+}
+
+// exchangeSendingSpare - sörov muddatiga qöşimça: boşqa serverning soati sal farq qilişi mumkin.
+const exchangeSendingSpare = 30 * time.Second
+
+// inFlight - yöldagi xabar; nil - yöq. Sörov muddati ötgani hisobga olinmaydi: server javobni kutmay öçgan.
+func (n *exNode) inFlight() *exSending {
+	if n.Sending == nil || time.Since(n.Sending.At) > exchangeHTTP.Timeout+exchangeSendingSpare {
+		return nil
+	}
+	return n.Sending
 }
 
 type exSelf struct {
@@ -170,7 +209,7 @@ type exResult struct {
 
 // ack — tugun bizdan `received`gacha olganini tasdiqladi (yuborilganidan katta raqam e'tiborsiz).
 func (n *exNode) ack(received int64, gotFull bool) {
-	if received > n.SentUpto {
+	if x := n.inFlight(); received > n.SentUpto || x != nil && received > x.Before {
 		return
 	}
 	n.AckedUpto = max(n.AckedUpto, received)
@@ -522,7 +561,7 @@ func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
 			pending, _ := s.exchangePending(ctx, p, n)
 			m := map[string]any{"code": n.Code, "title": n.Title, "url": n.URL, "user": n.User, "has_password": n.Password != "",
 				"acked_upto": n.AckedUpto, "received_upto": n.ReceivedUpto, "sent_upto": n.SentUpto, "full_pending": n.FullPending, "restored": n.Restored,
-				"pending": pending, "last_error": n.LastError, "center": n.Center}
+				"pending": pending, "last_error": n.LastError, "send_error": n.SendError, "receive_error": n.ReceiveError, "center": n.Center}
 			for k, t := range map[string]*time.Time{"last_export": n.LastExport, "last_import": n.LastImport, "last_sync": n.LastSync} {
 				if t != nil {
 					m[k] = *t
@@ -773,7 +812,7 @@ func (s *Server) handleExchangeExport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.exchangeMu.Lock()
 	defer s.exchangeMu.Unlock()
-	msg, err := s.exchangeBuild(r.Context(), plan, r.PathValue("code"), r.URL.Query().Get("full") == "true")
+	msg, err := s.exchangeBuild(r.Context(), plan, r.PathValue("code"), r.URL.Query().Get("full") == "true", "")
 	if err != nil {
 		writeError(w, err)
 		return
@@ -783,8 +822,9 @@ func (s *Server) handleExchangeExport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, msg)
 }
 
-// exchangeBuild — tugun uchun xabar (exchangeMu ostida). Tugun holatiga sent_upto yoziladi.
-func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanDef, code string, full bool) (*exMessage, error) {
+// exchangeBuild — tugun uchun xabar (exchangeMu ostida). Tugun holatiga sent_upto yoziladi. sync - sinxronlaş belgisi: xabarning
+// javobi kutiladi, boşqa sinxronlaşniki yölda bölsa errExchangeSending. Fayl yoki narigi baza sörovi uçun "".
+func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanDef, code string, full bool, sync string) (*exMessage, error) {
 	// Qayta ötkaziş paytida hujjatlar vaqtinça bekor qilingan: boşqa bazaga şu oraliq holat ketmasin.
 	ctx, release, err := s.gate.enter(noGateWait(ctx))
 	if err != nil {
@@ -805,6 +845,9 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	if err != nil {
 		return nil, err
 	}
+	if sync != "" && n.inFlight() != nil {
+		return nil, errExchangeSending
+	}
 	cl, err := s.changeLog()
 	if err != nil {
 		return nil, err
@@ -820,7 +863,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 		return nil, err
 	}
 	if n.Restored {
-		return s.exchangeEmpty(ctx, plan, n, msg)
+		return s.exchangeEmpty(ctx, plan, n, msg, sync)
 	}
 	reg := s.reg()
 	last := map[string]int64{} // obyekt (id) -> Seq
@@ -943,17 +986,34 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	if err := s.exchangeLinks(ctx, plan, msg.Objects); err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
-	_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
-		n.SentUpto, n.LastExport = max(n.SentUpto, msg.Upto), &now // töliqdan keyingi birinçi sahifa kiçikroq bölişi mumkin
-		if full {
-			n.FullUpto = msg.Upto
-		}
-	})
-	if err != nil {
+	if err := s.noteSent(ctx, plan.Name, code, sync, msg); err != nil {
 		return nil, err
 	}
 	return msg, nil
+}
+
+// noteSent - tuzilgan xabar tugun holatiga yoziladi. sync - exchangeBuild dagidek.
+func (s *Server) noteSent(ctx context.Context, plan, code, sync string, msg *exMessage) error {
+	now := time.Now().UTC()
+	blocked := false
+	_, err := s.updateNode(ctx, plan, code, func(n *exNode) {
+		if sync != "" {
+			if blocked = n.inFlight() != nil; blocked { // xabar tuzilayotganda boşqa server öziniki bilan ulgurdi
+				return
+			}
+			n.Sending = &exSending{Sync: sync, At: now, Before: n.SentUpto}
+		} else if n.Sending != nil {
+			n.Sending.Before = max(n.Sending.Before, msg.Upto)
+		}
+		n.SentUpto, n.LastExport = max(n.SentUpto, msg.Upto), &now // töliqdan keyingi birinçi sahifa kiçikroq bölişi mumkin
+		if msg.Full {
+			n.FullUpto = msg.Upto
+		}
+	})
+	if blocked && err == nil {
+		err = errExchangeSending
+	}
+	return err
 }
 
 // exchangeLinks - hujjatlarga asosini yozadi. Rejaga kirmagan ota qabul qiluvçida heç qaçon bölmaydi, u yuborilmaydi.
@@ -1193,7 +1253,7 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	case !strings.EqualFold(msg.From, n.Code) || !strings.EqualFold(msg.To, self.Code):
 		return nil, fmt.Errorf("xabar %s -> %s uchun, bu yerda %s -> %s kutilgan", msg.From, msg.To, n.Code, self.Code)
 	case msg.Schema != reg.Version:
-		return nil, fmt.Errorf("%w: konfiguratsiya versiyasi farq qiladi (xabarda %s, bazada %s) - ikkala bazani bir xil yangilang", errExchangeConfig, msg.Schema, reg.Version)
+		return nil, fmt.Errorf("%w (xabarda %s, bazada %s)", errExchangeVersion, msg.Schema, reg.Version)
 	}
 	n.hear(msg)
 	msg.Center = n.Center
@@ -1247,9 +1307,11 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 			res = &exResult{PostErrors: []map[string]any{}, Errors: []map[string]any{}}
 			continue
 		}
+		cause := s.exchangeCause(saved, err)
 		_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
 			now := time.Now().UTC()
-			n.LastError, n.LastImport = err.Error(), &now
+			n.noteErrors(n.SendError, cause)
+			n.LastImport = &now
 		})
 		return nil, err
 	}
@@ -1257,8 +1319,9 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	err = s.inTx(saved, func(tx storage.Tx) (err error) {
 		n, err = changeNode(saved, tx, plan.Name, code, func(n *exNode) error {
 			n.ackSince(checked, msg.Received, msg.ReceivedFull, msg.MetReceived) // tasdiq: tugun bizdan şu raqamgaça olgan
+			n.noteErrors(n.SendError, nil)
 			now := time.Now().UTC()
-			n.LastImport, n.LastError = &now, ""
+			n.LastImport = &now
 			n.hear(msg)
 			if !res.Skipped || n.Log != checked.Log || n.PeerLog != checked.PeerLog { // davr almaşgan: yozuvlar yangi davrda qayta keladi
 				return nil
@@ -1275,9 +1338,30 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	if res.Met > 0 || len(msg.Met) > 0 {
 		s.trimMets(saved, plan.Name)
 	}
+	s.dropDelivered(saved, plan.Name, n)
 	res.Received, res.ReceivedFull, res.MetReceived, res.exPeer = n.ReceivedUpto, n.GotFull, n.MetReceived, n.peer()
 	s.purgeExchangeChanges(ctx)
 	return res, nil
+}
+
+// dropDelivered - yuboriş ogohlantirişini oladi, agar u yozilgan paytdagi hamma özgariş endi tasdiqlangan bölsa. Raqam emas, jurnal
+// qaraladi: bekor bölgan tranzaksiya olgan raqam jurnalda yöq va uni heç kim tasdiqlamaydi. Yiqilsa keyingi xabarda qayta qaraladi.
+func (s *Server) dropDelivered(ctx context.Context, plan string, n *exNode) {
+	if n.SendError == nil || n.FullPending {
+		return
+	}
+	cl, err := s.changeLog()
+	if err != nil {
+		return
+	}
+	if left, err := cl.ChangesAfter(ctx, n.AckedUpto, 1); err != nil || len(left) > 0 && left[0].Seq <= n.SendErrorUpto {
+		return
+	}
+	_, _ = s.updateNode(ctx, plan, n.Code, func(x *exNode) {
+		if x.SendErrorUpto == n.SendErrorUpto {
+			x.noteErrors(nil, x.ReceiveError)
+		}
+	})
 }
 
 // exchangeFields — JSON qiymatlarini saqlash turlariga: butun son - int64, qolgani o'zgarishsiz (decimal,
@@ -1821,7 +1905,7 @@ func (o exObject) canon() string {
 // HTTP orqali sinxronlash (boshqa IRMOQ bazasi bilan)
 // ---------------------------------------------------------------------------
 
-// exchangeLateRetries - eskirgan xabar neça marta qayta tuziladi; undan keyin özgarişlar keyingi sinxronlaşda ketadi.
+// exchangeLateRetries - eskirgan xabar neça marta qayta tuziladi; undan keyin yuboriş töxtaydi (errExchangeUndelivered).
 const exchangeLateRetries = 3
 
 var exchangeHTTP = &http.Client{
@@ -1851,48 +1935,123 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	defer s.lockExchangeConfig()()
 	ctx := r.Context()
-	out, err := s.exchangeSync(ctx, principalName(r), plan, code)
-	_, _ = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
-		now := time.Now().UTC()
-		n.LastSync, n.LastError = &now, ""
-		if err != nil {
-			n.LastError = err.Error()
-		}
-	})
-	if err != nil && out == nil {
+	sync := uuid.NewString()
+	out, send, receive, err := s.exchangeSync(ctx, principalName(r), plan, code, sync)
+	if errors.Is(err, errExchangeSending) { // mijoz navbatni kutmadi: bu sinxronlaş tugun holatiga heç narsa qöşmaydi
 		writeError(w, err)
 		return
 	}
+	sendCause, receiveCause := s.exchangeCause(ctx, send), s.exchangeCause(ctx, receive)
+	saved, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second) // mijoz uzilsa ham yoziladi, baza jim qolsa kutilmaydi
+	defer cancel()
+	last, lastErr := int64(0), error(nil)
+	if send != nil {
+		last, lastErr = s.lastChange(saved)
+	}
+	_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
+		now := time.Now().UTC()
+		n.LastSync = &now
+		if n.Sending != nil && n.Sending.Sync == sync {
+			n.Sending = nil // javobsiz qolgan xabarni tugunning keyingi xabari tasdiqlaydi
+		}
+		lastReceive := receiveCause
+		if err != nil && receive == nil { // yuboriş yiqildi, olişga navbat kelmadi: uning oxirgi xatosi turadi
+			lastReceive = n.ReceiveError
+		}
+		n.noteErrors(sendCause, lastReceive)
+		if n.SendErrorUpto = last; lastErr != nil {
+			n.SendErrorUpto = n.SentUpto
+		}
+	})
 	if err != nil {
-		out["busy"] = s.errorCause(ctx, principalOf(r), err)
+		writeError(w, err)
+		return
+	}
+	for key, e := range map[string]error{"busy": send, "receive_error": receive} {
+		if e != nil {
+			out[key] = s.errorCause(ctx, principalOf(r), e)
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// exchangeSync - yuboradi, keyin oladi. Band hujjat (errExchangeBusy) faqat öz yönalişini töxtatadi: natija xato bilan BIRGA
-// qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati (post_errors) yöqolardi. Boşqa xatoda natija nil.
+// lastChange - jurnalning oxirgi raqami.
+func (s *Server) lastChange(ctx context.Context) (int64, error) {
+	cl, err := s.changeLog()
+	if err != nil {
+		return 0, err
+	}
+	return cl.MaxChangeSeq(ctx)
+}
+
+// exchangeCause - tugunga yoziladigan xato sababi (nil - xato yöq). Tranzaksiyadan oldin hisoblanadi: bazadan öqişi mumkin.
+// Röyxatni faqat administrator köradi.
+func (s *Server) exchangeCause(ctx context.Context, err error) *errorCause {
+	if err == nil {
+		return nil
+	}
+	c := s.errorCause(ctx, &principal{Admin: true}, err)
+	return &c
+}
+
+// noteErrors - tugunning oxirgi xatolari: yuboriş va oliş (nil - xato yöq).
+func (n *exNode) noteErrors(send, receive *errorCause) {
+	n.LastError, n.SendError, n.ReceiveError = "", send, receive
+	for _, c := range []*errorCause{send, receive} {
+		if c != nil {
+			n.LastError = strings.TrimPrefix(n.LastError+"; "+c.Error, "; ")
+		}
+	}
+}
+
+// exchangeSync - yuboradi, keyin oladi. Band hujjat (errExchangeBusy) yoki qabul qilinmagan xabar (errExchangeUndelivered) faqat öz
+// yönalişini töxtatadi: natija xato (send, receive) bilan BIRGA qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati
+// (post_errors) yöqolardi. Yuborişda ogohlantiriş bölsa, oliş har qanday xato bilan yiqilsa ham natija qaytadi. Boşqa xatoda
+// err ham bor: u send yoki receive ning özi, natija nil.
 //
 // exchangeMu ostida çaqiriladi, lekin narigi baza javobini kutganda qulf boşatiladi (O84): şu payt narigi bazaning öz xabari
 // qabul qilinişi mumkin. Şuning uçun tugun holati har qadamda bazadan qayta öqiladi.
-func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string) (map[string]any, error) {
+//
+// sync - şu sinxronlaş belgisi. Bitta bazada ikki server bölsa, tugunga yuborilgan xabar bir vaqtda bitta: ikkinçisi birinçisining
+// javobini kutadi (build). Ikkalasi birga yuborilsa, narigi baza ikkinçisini takroriy deb ötkazib yuborar, biz esa buni raqam qayta
+// işlatilganidan ajratolmasdik.
+func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code, sync string) (out map[string]any, send, receive, err error) {
 	call := func(method, u, token string, body []byte, out any) error {
 		s.exchangeMu.Unlock()
 		defer s.exchangeMu.Lock()
 		return exchangeCall(ctx, method, u, token, body, out)
 	}
+	build := func() (*exMessage, error) {
+		for {
+			msg, err := s.exchangeBuild(ctx, plan, code, false, sync)
+			if !errors.Is(err, errExchangeSending) {
+				return msg, err
+			}
+			s.exchangeMu.Unlock()
+			select {
+			case <-ctx.Done():
+			case <-time.After(200 * time.Millisecond):
+			}
+			s.exchangeMu.Lock()
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("%w: %w", errExchangeSending, ctx.Err())
+			}
+		}
+	}
+	failed := func(err error) (map[string]any, error, error, error) { return nil, err, nil, err }
 	self, err := s.exchangeSelf(ctx, plan.Name)
 	if err != nil {
-		return nil, err
+		return failed(err)
 	}
 	n, err := s.exchangeNode(ctx, plan.Name, code)
 	if err != nil {
-		return nil, err
+		return failed(err)
 	}
 	if n.URL == "" {
-		return nil, fmt.Errorf("%w: %s tugunining manzili (url) berilmagan - fayl orqali almashing", errExchangeConfig, n.Code)
+		return failed(fmt.Errorf("%w: %s tugunining manzili (url) berilmagan - fayl orqali almashing", errExchangeConfig, n.Code))
 	}
 	if err := s.checkExchangeTopology(ctx, plan.Name, self); err != nil {
-		return nil, err
+		return failed(err)
 	}
 	base := strings.TrimRight(n.URL, "/") + "/api/v1/exchange/" + url.PathEscape(plan.Name) + "/nodes/" + url.PathEscape(self.Code)
 	token := ""
@@ -1902,57 +2061,65 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 			Token string `json:"token"`
 		}
 		if err := call(http.MethodPost, strings.TrimRight(n.URL, "/")+"/api/v1/auth/login", "", b, &lr); err != nil {
-			return nil, fmt.Errorf("%s: kirish: %w", n.Code, err)
+			return failed(fmt.Errorf("%s: kirish: %w", n.Code, err))
 		}
 		token = lr.Token
 	}
-	out := map[string]any{}
+	out = map[string]any{}
 	sent, received := []any{}, []any{}
-	var busy error
-	late, round := 0, 0
+	// fail - oliş yiqildi: yuboriş ogohlantirişi bölsa, u yöqolmaydi.
+	fail := func(err error) (map[string]any, error, error, error) {
+		if send == nil {
+			return nil, nil, err, err
+		}
+		out["received"] = received
+		return out, send, err, nil
+	}
+	tries, round := 0, 0
 again:
+	send = nil
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
-	for i := 0; i < 50; i++ {
-		msg, err := s.exchangeBuild(ctx, plan, code, false)
+	for i := 0; i < exchangeSendLimit; i++ {
+		msg, err := build()
 		if errors.Is(err, errExchangeBusy) {
-			busy = err
+			send = err
 			break
 		}
 		if err != nil {
-			return nil, err
+			return failed(err)
 		}
 		b, err := json.Marshal(msg)
 		if err != nil {
-			return nil, err
+			return failed(err)
 		}
 		var res exResult
 		if err := call(http.MethodPost, base+"/import", token, b, &res); err != nil {
-			return nil, fmt.Errorf("%s: yuborish: %w", n.Code, err)
+			return failed(fmt.Errorf("%s: yuborish: %w", n.Code, err))
 		}
 		sent = append(sent, res)
 		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
-		if n, err = s.exchangeNode(ctx, plan.Name, code); err != nil {
-			return nil, err
+		if n, err = s.exchangeAnswer(ctx, plan.Name, self, code, sync, msg, &res); err != nil {
+			return failed(err)
 		}
-		n, old, err := s.meetNode(ctx, plan.Name, self, n, res.exPeer, res.Received, false)
-		if err != nil {
-			return nil, err
+		// Narigi baza tiklangan ekan (endi töliq xabar) yoki xabar yölda ekan bizga öz xabarini yetkazdi va bizniki eskirdi: yangisi tuziladi.
+		late := n.FullPending && !msg.Full && !n.Restored || res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull)
+		if late && tries < exchangeLateRetries && i+1 < exchangeSendLimit {
+			tries++
+			continue
 		}
-		if !old && n.knows(res.exPeer) {
-			checked := n
-			n, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) { n.ackSince(checked, res.Received, res.ReceivedFull, res.MetReceived) })
-			if err != nil {
-				return nil, err
+		// Özgarişlar yetib bormadi: urinişlar tugadi yoki şu baza eski nusxadan tiklangan (avval narigi bazadan töliq xabar oladi). Narigi
+		// baza davrni bilmaydigan eski platformada bölsa, buni faqat u olgan raqam biz yuborganimizdan kattaligi bildiradi.
+		if late || n.Restored || res.Skipped && res.Received > n.SentUpto {
+			queued := len(msg.Objects) > 0 || n.FullPending
+			if !queued && (msg.More || n.Restored) { // sahifa töla bölişi yuboradigan narsa borligini bildirmaydi
+				if queued, err = s.exchangeQueuedAfter(ctx, plan, code, msg.Upto); err != nil {
+					return failed(err)
+				}
 			}
-		}
-		if n.FullPending && !msg.Full && !n.Restored && late < exchangeLateRetries { // narigi baza tiklangan ekan: endi töliq xabar
-			late++
-			continue
-		}
-		// Xabar yölda ekan narigi baza bizga öz xabarini yetkazdi va bizniki eskirdi: yangisi tuziladi.
-		if res.Skipped && (res.Received < msg.Upto || msg.Full && !res.ReceivedFull) && late < exchangeLateRetries {
-			late++
-			continue
+			if queued {
+				send = fmt.Errorf("%s: %w", n.Code, errExchangeUndelivered)
+			}
+			break
 		}
 		if !msg.More {
 			break
@@ -1960,19 +2127,19 @@ again:
 	}
 	out["sent"] = sent
 	// 2) Olish.
-	for i := 0; i < 50; i++ {
+	for i := 0; i < exchangeSendLimit; i++ {
 		var msg exMessage
 		err := call(http.MethodGet, base+"/export", token, nil, &msg)
 		if errors.Is(err, errExchangeBusy) {
-			busy = fmt.Errorf("%s: %w", n.Code, err)
+			receive = fmt.Errorf("%s: %w", n.Code, err)
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: olish: %w", n.Code, err)
+			return fail(fmt.Errorf("%s: olish: %w", n.Code, err))
 		}
 		res, err := s.exchangeApply(ctx, user, plan, code, &msg)
 		if err != nil {
-			return nil, err
+			return fail(err)
 		}
 		received = append(received, res)
 		if !msg.More {
@@ -1982,15 +2149,93 @@ again:
 	// Şu baza tiklangan ekan: yana bir aylanişda narigi baza buni biladi va töliq xabar beradi, keyingisida öz özgarişlarimiz ketadi.
 	wait := n.Restored
 	if n, err = s.exchangeNode(ctx, plan.Name, code); err != nil {
-		return nil, err
+		return fail(err)
 	}
-	if (n.Restored || wait) && busy == nil && round < 2 {
+	if (n.Restored || wait) && !errors.Is(send, errExchangeBusy) && receive == nil && round < 2 {
 		round++
 		goto again
 	}
 	out["received"] = received
 	s.purgeExchangeChanges(ctx)
-	return out, busy
+	return out, send, receive, nil
+}
+
+// exchangeAnswer - narigi bazaning şu sinxronlaş (sync) xabariga javobi: tasdiqlar va davrlar tugunga yoziladi. Hammasi bitta
+// tranzaksiyada: orada boşqa server xabar tuzsa SentUpto kötarilar, narigi bazaning raqami kattaligi bilinmay qolardi.
+func (s *Server) exchangeAnswer(ctx context.Context, plan string, self exSelf, code, sync string, msg *exMessage, res *exResult) (n *exNode, err error) {
+	var was exNode
+	err = s.inTx(ctx, func(tx storage.Tx) (err error) {
+		n, err = changeNode(ctx, tx, plan, code, func(n *exNode) error {
+			was = *n
+			if n.Sending == nil || n.Sending.Sync != sync { // javob muddatidan keyin keldi va boşqa server öz xabarini yubordi: natijani uniki hal qiladi
+				return fmt.Errorf("%s: şu tugun bilan boşqa server sinxronladi: %w", n.Code, storage.ErrStaleState)
+			}
+			if err := n.checkPeer(res.exPeer); err != nil {
+				return err
+			}
+			before := n.Sending.Before
+			n.Sending = nil
+			switch {
+			case n.Log != msg.Log || n.PeerLog != msg.PeerLog: // xabar yölda ekan davr almaşdi: uning raqamlari endi heç narsani bildirmaydi
+			case !res.Skipped:
+				n.SentUpto = max(n.SentUpto, msg.Upto) // yetib borgani aniq
+			case !msg.Full && len(msg.Objects) > 0 && res.Received >= msg.Upto && msg.Upto > before:
+				// Narigi baza bu raqamlarni allaqaçon olgan, biz esa ularni hali heç kimga yubormagan edik: şu baza eski nusxadan tiklangan
+				// va raqamlar qayta işlatilgan. Tasdiqlansa özgarişlar jurnaldan öçib, heç qaçon yetib bormasdi. Davrni meet almaştiradi.
+				n.SentUpto = before
+			}
+			if old := n.meet(res.exPeer, res.Received, false, self.first(n)); !old && n.knows(res.exPeer) {
+				n.ack(res.Received, res.ReceivedFull)
+				n.ackMet(res.MetReceived)
+			}
+			return nil
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	n.logMeet(plan, &was)
+	return n, nil
+}
+
+// exchangeQueuedAfter - jurnalning seq'dan keyingi qismida tugunga yuboriladigan obyekt bormi. Tugunning öziniki qaytarilmaydi,
+// butunlay öçirilgani esa yuborilmaydi (exchangeBuild). Faqat hozirgaça yozilgani qaraladi va exchangeMu (çaqiruvçi uşlab turgan)
+// boşatiladi: uzun jurnal boşqa xabarlarni kuttirmaydi.
+func (s *Server) exchangeQueuedAfter(ctx context.Context, plan *metadata.ExchangePlanDef, code string, seq int64) (bool, error) {
+	s.exchangeMu.Unlock()
+	defer s.exchangeMu.Lock()
+	cl, err := s.changeLog()
+	if err != nil {
+		return false, err
+	}
+	last, err := cl.MaxChangeSeq(ctx)
+	if err != nil {
+		return false, err
+	}
+	reg, queued, seen := s.reg(), &queueReader{s: s}, map[string]bool{}
+	for seq < last {
+		chs, err := cl.ChangesAfter(ctx, seq, exchangeBatchLimit)
+		if err != nil || len(chs) == 0 {
+			return false, err
+		}
+		for _, c := range chs {
+			key := c.Kind + "/" + c.Object + "/" + c.ObjectID
+			if seen[key] || c.Origin == code || !plan.Has(c.Kind, c.Object) {
+				continue
+			}
+			seen[key] = true
+			obj, err := s.exchangeCurrent(ctx, reg, c.Kind, c.Object, c.ObjectID, queued)
+			if errors.Is(err, errExchangeBusy) {
+				return true, nil
+			}
+			if obj != nil || err != nil {
+				return err == nil, err
+			}
+		}
+		seq = chs[len(chs)-1].Seq
+	}
+	return false, nil
 }
 
 func exchangeCall(ctx context.Context, method, u, token string, body []byte, out any) error {
@@ -2010,12 +2255,17 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 	}
 	resp, err := exchangeHTTP.Do(req)
 	if err != nil {
-		return err
+		if ctx.Err() != nil { // foydalanuvçi kutmadi
+			return err
+		}
+		return fmt.Errorf("%w: %w", errExchangeUnreachable, err)
 	}
 	defer resp.Body.Close()
 	lr := io.LimitReader(resp.Body, exchangeBodyLimit)
 	if resp.StatusCode >= 300 {
 		raw, _ := io.ReadAll(io.LimitReader(lr, 4096))
+		// Oradagi proksi javobi: bazaning özi işlamayapti. Bazaning öz javobida kod bor.
+		gateway := resp.StatusCode >= 502 && resp.StatusCode <= 504
 		var e struct {
 			Error string `json:"error"`
 			Code  string `json:"code"`
@@ -2032,10 +2282,19 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 					return known
 				}
 			}
+			if e.Code == "exchange_version" {
+				return fmt.Errorf("%w (%s)", errExchangeVersion, e.Error)
+			}
 			if e.Code == "stale_state" { // u yerda boşqa server şu payt xabar qabul qildi
 				return fmt.Errorf("%s: %w", e.Error, storage.ErrStaleState)
 			}
+			if gateway && !slices.Contains(errorCodes, e.Code) {
+				return fmt.Errorf("%w: HTTP %d: %s", errExchangeUnreachable, resp.StatusCode, e.Error)
+			}
 			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error)
+		}
+		if gateway {
+			return fmt.Errorf("%w: HTTP %d", errExchangeUnreachable, resp.StatusCode)
 		}
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}

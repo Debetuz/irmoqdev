@@ -1,8 +1,9 @@
 name: ci
 
+# yigma-** - main'ga qöşiladigan töplam: CI main'dan OLDIN yuradi, yaşil bölgaç şu commitning özi main'ga ötadi (2027-01-02).
 on:
   push:
-    branches: [main]
+    branches: [main, "yigma-**"]
   pull_request:
 
 jobs:
