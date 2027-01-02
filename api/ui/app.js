@@ -2283,13 +2283,16 @@ function formGrid(rows, columns) {
 // fitColumns - eʼlon qilingan ustunlar sig'masa (maydon minField dan tor), ularni kamaytiradi; joy çiqsa qaytaradi. Media sörov bunga
 // yetmaydi: joy oynadan taşqari yorliqlar uzunligi, çap menyu va masştabga ham bog'liq.
 function fitColumns(grid, max) {
-  // Hisobga kirmaydi: davr (.filter-range) - butun qatorda, yaşirin maydon (visible_when) - joy olmaydi. Otbor şartida (O127) esa yaşirin
-  // qiymat ham hisobda: «böş» tanlansa ustunlar sakramasin.
-  const has = (sel) => [...grid.querySelectorAll(sel)].some((e) => !e.closest(".filter-range") && (e.closest(".cond-value") || !e.closest("[hidden]")));
+  // Maydonning eng tor kengligi: sana kesilmasin, havolada tugmadan taşqari nomga ham joy qolsin; şartli otborda yonida şart tanlovi
+  // (.cond-op) ham bor. Hisobga kirmaydi: davr (.filter-range) - butun qatorda, yaşirin maydon (visible_when) - joy olmaydi. Otbor şartida
+  // (O127) esa yaşirin qiymat ham hisobda: «böş» tanlansa ustunlar sakramasin.
+  const need = (cell) => {
+    const has = (sel) => [cell, ...cell.querySelectorAll("*")].some((e) => e.matches(sel) && (e.closest(".cond-value") || !e.closest("[hidden]")));
+    return (has("input[type=datetime-local]") ? 195 : has(".ref-field") ? 160 : has("input[type=date]") ? 130 : 100) + (has(".filter-cond") ? 134 : 0);
+  };
   const fit = () => {
     if (!grid.clientWidth) return; // hali sahifada emas yoki yopiq sahifada
-    // Eng tor maydon: sana kesilmasin, havolada tugmadan taşqari nomga ham joy qolsin; şartli otborda yonida şart tanlovi (.cond-op) ham bor.
-    const minField = (has("input[type=datetime-local]") ? 195 : has(".ref-field") ? 160 : has("input[type=date]") ? 130 : 100) + (has(".filter-cond") ? 134 : 0);
+    const minField = Math.max(100, ...[...grid.children].filter((c) => c.offsetWidth && !c.matches("label, .filter-range, .fit-ruler")).map(need));
     for (let n = max; n >= 1; n--) {
       for (let i = 2; i <= max; i++) grid.classList.toggle(`cols-${i}`, i === n);
       const w = getComputedStyle(grid).gridTemplateColumns.split(" ").map(parseFloat); // yorliq, maydon, yorliq, maydon...

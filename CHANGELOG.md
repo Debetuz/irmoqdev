@@ -28,6 +28,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   (0xc0000005). Endi erta yopilgan oyna oddiy yopilgan hisoblanadi. WebView2 işga tuşmasa, dastur yana ikki marta urinadi, keyin Edge yoki Chrome ilova
   oynasida, u ham bölmasa oddiy brauzerda oçiladi. Maʼlumotlar bazasiga bu xato taʼsir qilmagan. Oyna kutubxonasi topa olmaydigan yoki juda eski
   WebView2 endi örnatilmagan hisoblanadi: ilgari dastur oynasiz osilib qolardi. Testlar: `TestOpen_ClosedEarly`, `TestOpen_NotStarted`, `TestUsableEngine`.
+- **Hisobot otborida maydonlar tör joyga siqilib qolmaydi (O242).** Yonida şart tanlovi (teng, oraliqda, röyxatda...) bor maydonlar keng ekranda ham keragidan
+  tor ustunga tuşar, telefonda esa qiymat uçun 18-49 piksel joy qolar edi: yozilgan qiymat körinmasdi. Endi ustunlar soni har maydonning öz kengligidan
+  hisoblanadi, tor ekranda şart va qiymat ikki qatorga tuşadi. Testlar: `TestUI_ConditionColumns`, `TestUI_NarrowColumns`.
 
 ## 0.72.2 (2027-01-02)
 

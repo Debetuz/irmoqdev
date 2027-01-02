@@ -57,15 +57,30 @@ form:
 	p.tab()
 	p.until("uzun maydon körindi", `!!`+wfield("b4")+`?.offsetWidth`)
 	state("uzun nomli maydon bilan")
-	for _, w := range []int{1024, 800, 761, 360} { // sahifa qayta yuklanmaydi: oyna torayadi
+	// Siğadigan eng köp ustun tanlanadi (F4). Aniq soni şriftga bog'liq (Linux'da yorliqlar kengroq), şuning uçun kutilgani yorliqlarning
+	// özidan hisoblanadi: har ustunda eng uzun yorliq, 100 px maydon va oraliqlar. Çegaradan 2 px beri - ikkalasi ham töğri.
+	most := func(what string) {
+		t.Helper()
+		p.settle()
+		if got := p.str(`(() => { const g = ` + grids + `[1], st = getComputedStyle(g), gap = parseFloat(st.columnGap), width = g.clientWidth;
+		  const text = (l) => { const r = document.createRange(); r.selectNodeContents(l); return r.getBoundingClientRect().width; };
+		  const labels = [...g.children].filter((l) => l.tagName === "LABEL" && l.offsetWidth).map(text), is = st.gridTemplateColumns.split(" ").length / 2;
+		  const need = (n) => Array.from({ length: n }, (_, i) => Math.max(...labels.filter((_, k) => k % n === i))).reduce((a, b) => a + b, 0) + (2 * n - 1) * gap + n * 100;
+		  let n = 4; while (n > 1 && need(n) > width) n--;
+		  return n === is || Math.abs(need(Math.max(n, is)) - width) < 2 ? "" : is + " ustun, siğadigani " + n + " (" + [2, 3, 4].map((k) => Math.round(need(k))).join("/") + " px, joy " + width + " px)"; })()`); got != "" {
+			t.Errorf("%s: %s", what, got)
+		}
+	}
+	for _, w := range []int{1200, 1024, 900, 800, 761, 360} { // sahifa qayta yuklanmaydi: oyna torayadi
 		p.size(w, 900)
 		state(fmt.Sprintf("%d px", w))
+		if w > 760 { // telefonda yorliq tepada: doim bitta ustun
+			most(fmt.Sprintf("%d px", w))
+		}
+		if w == 800 {
+			p.screenshot("800")
+		}
 	}
-	p.size(800, 900)
-	if got := state("800 px"); strings.HasSuffix(got, ",4") { // aniq soni şriftga bog'liq: Linux'da yorliqlar kengroq
-		t.Errorf("800 px: ustunlar kamaymadi: %s", got)
-	}
-	p.screenshot("800")
 	p.size(1900, 900)
 	if got := state("1900 px"); strings.HasPrefix(got, "1,") || !strings.HasSuffix(got, ",4") {
 		t.Errorf("oyna kengaydi, ustunlar qaytmadi: %s", got)
@@ -198,5 +213,68 @@ func TestUI_NarrowConditions(t *testing.T) {
 	p.settle()
 	if got := p.str(cols); got != before {
 		t.Errorf("«böş» şartida ustunlar %s dan %s ga özgardi", before, got)
+	}
+}
+
+// Hisobotda eʼlon qilingan ustunlar keng oynada haqiqatan çiqadi (F1): şartli maydon oddiysidan keng, ustun çegarasi esa undan tor edi, şuning uçun törtinçi
+// (havolada uçinçi) ustun heç qaçon körinmasdi. Oddiy sana bilan şartli matn bir otborda bölsa, ikkalasining kengligi qöşilmaydi.
+func TestUI_ConditionColumns(t *testing.T) {
+	a := startAppWith(t, func(dir string) {
+		ref := func(n string) string {
+			return "  - {name: " + n + ", type: ref, ref: Catalog.Counterparties, optional: true}\n"
+		}
+		for f, s := range map[string]string{
+			"catalogs/goods.yaml": "kind: catalog\nname: Goods\nattributes:\n  - {name: title, type: string, length: 50}\n" +
+				"  - {name: a1, type: string, length: 9, optional: true}\n  - {name: a2, type: string, length: 9, optional: true}\n  - {name: a3, type: int, optional: true}\n" +
+				"  - {name: a4, type: string, length: 9, optional: true}\n" + ref("r1") + ref("r2") + ref("r3"),
+			"reports/four.yaml":  "kind: report\nname: Four\nsource: Catalog.Goods\ncolumns: [title]\nfilter_form: {columns: 4, hidden: [title, r1, r2, r3]}\n",
+			"reports/three.yaml": "kind: report\nname: Three\nsource: Catalog.Goods\ncolumns: [title]\nfilter_form: {columns: 3, hidden: [title, a1, a2, a3, a4]}\n",
+			"reports/one.yaml": "kind: report\nname: One\nsource: Catalog.Goods\ncolumns: [title]\nfilter_form: {columns: 1, hidden: [title, r2, r3, a4]}\n" +
+				"column_synonyms: {a1: {ru: \"Очень длинное название поля, которое не помещается в одну строку\"}}\n",
+		} {
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(f)), []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	p := newPage(t, a.url)
+	p.size(1900, 900)
+	cols := `getComputedStyle(document.querySelector("main .report-filter .form-grid")).gridTemplateColumns.split(" ").length / 2`
+	for rep, want := range map[string]string{"Four": "4", "Three": "3"} {
+		p.open("/#/report/" + rep)
+		p.until("filtr", `document.querySelectorAll("main .report-filter .filter-cond").length >= 3`)
+		p.settle()
+		if got := p.str(cols); got != want {
+			t.Errorf("%s, 1900 px: %s ustun, kutilgan %s", rep, got, want)
+		}
+		p.screenshot(rep)
+	}
+
+	// «Röyxatda» şartida qiymat yozadigan maydon ham tor bölmaydi: yonidagi «+» tugmasi siğmasa pastga tuşadi (F3).
+	p.open("/#/report/Four")
+	p.until("filtr", `document.querySelectorAll("main .report-filter .filter-cond").length >= 3`)
+	p.do(`for (const s of document.querySelectorAll("main .report-filter .cond-op")) { s.value = "in"; s.dispatchEvent(new Event("change", { bubbles: true })); }`)
+	thin := `(() => { const g = document.querySelector("main .report-filter .form-grid"), box = g.closest(".report-filter").getBoundingClientRect();
+	  return [...g.querySelectorAll(".filter-cond")].map((c) => [c.dataset.cond, [...c.querySelectorAll(".cond-value input")].find((i) => i.offsetWidth)]).filter(([, i]) => i)
+	    .filter(([, i]) => { const r = i.getBoundingClientRect(); return r.width < 99 || r.right > box.right; }).map(([n, i]) => n + " " + i.offsetWidth + " px").join("; "); })()`
+	for w := 1900; w >= 340; w -= 40 {
+		p.size(w, 900)
+		p.do(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`)
+		if got := p.str(thin); got != "" {
+			t.Errorf("röyxatda, %d px: %s", w, got)
+		}
+	}
+	p.screenshot("list")
+
+	// Bitta ustunli otborda uzun nom telefonda qiymatni siqib qöymaydi (F2), keng oynada esa nomning özi köçadi.
+	p.open("/#/report/One")
+	p.until("filtr", `document.querySelectorAll("main .report-filter .filter-cond").length >= 3`)
+	for _, w := range []int{360, 740, 761, 900} {
+		p.size(w, 900)
+		p.settle()
+		if got := p.str(thin); got != "" {
+			t.Errorf("bitta ustun, %d px: %s", w, got)
+		}
+		p.screenshot(fmt.Sprint("one", w))
 	}
 }

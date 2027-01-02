@@ -181,6 +181,11 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 .form-grid.cols-2 { grid-template-columns: repeat(2, max-content minmax(0, 320px)); }
 .form-grid.cols-3 { grid-template-columns: repeat(3, max-content minmax(0, 260px)); }
 .form-grid.cols-4 { grid-template-columns: repeat(4, max-content minmax(0, 200px)); }
+@media (min-width: 761px) { /* otbor şarti (.cond-op 128 + 6 px) ham ustun içida: usiz eng keng maydon çegaraga siğmasdi (fitColumns) */
+  .form-grid.cols-2:has(.filter-cond) { grid-template-columns: repeat(2, max-content minmax(0, 454px)); }
+  .form-grid.cols-3:has(.filter-cond) { grid-template-columns: repeat(3, max-content minmax(0, 394px)); }
+  .form-grid.cols-4:has(.filter-cond) { grid-template-columns: repeat(4, max-content minmax(0, 334px)); }
+}
 .form-grid:has(> .fit-ruler) { position: relative; }
 .fit-ruler { position: absolute; left: 0; right: 0; top: 0; height: 0; visibility: hidden; } /* fitColumns (app.js) */
 .form-group-title { margin: 0 0 10px; }
@@ -1448,7 +1453,7 @@ body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline
 .form-grid .filter-range { grid-column: 2 / -1; contain: inline-size; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .form-grid .filter-range > input, .form-grid .filter-range > div { flex: 1 1 200px; max-width: 260px; }
 .form-grid:not([class*="cols-"]) .filter-range { contain: none; flex-wrap: nowrap; }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .form-grid label:has(> .filter-range-label), .form-grid .filter-range { grid-column: auto; }
 }
 
@@ -1543,19 +1548,20 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .nav-popover .nav-pop-col .nav-group { margin: 10px 10px 6px; }
 /* Hisobot davri bitta qatorda: [dan] - [gaça] [Сегодня][Этот месяц][Этот год] (2026-12-16). */
 .form-grid .filter-range > .presets-inline { flex: 0 0 auto; max-width: none; margin: 0 0 0 8px; flex-wrap: nowrap; }
-.report-filter .form-grid:not([class*="cols-"]) { grid-template-columns: max-content minmax(0, 1fr); }
+/* Uzun nom ikkinçi qatorga köçadi, qiymatni siqmaydi; telefonda nom maydon tepasida (.form-grid, 760px). */
+@media (min-width: 761px) { .report-filter .form-grid:not([class*="cols-"]) { grid-template-columns: fit-content(50%) minmax(0, 1fr); } }
 .report-filter .form-grid .filter-range { flex-wrap: nowrap; }
 .report-filter .form-grid .filter-range > input, .report-filter .form-grid .filter-range > div:not(.presets-inline) { flex: 0 1 220px; }
 @media (max-width: 900px) { .report-filter .form-grid .filter-range { flex-wrap: wrap; } }
 /* Maydon şarti (O127): [şart][qiymat], «röyxatda» - qiymatlar belgilar bilan. */
-.filter-cond { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
+.filter-cond { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; min-width: 0; }
 .filter-cond > .cond-op { flex: 0 0 128px; width: 128px; }
-.filter-cond > .cond-value { flex: 1 1 0; min-width: 0; }
+.filter-cond > .cond-value { flex: 1 1 100px; min-width: 0; }
 .cond-value > [hidden], .filter-range > [hidden] { display: none !important; }
 .cond-value input:not([type=checkbox]), .cond-value select { width: 100%; }
 .report-filter .form-grid .filter-range > .cond-op { flex: 0 0 128px; max-width: none; }
-.cond-add { display: flex; gap: 6px; }
-.cond-add > :first-child { flex: 1 1 0; min-width: 0; }
+.cond-add { display: flex; flex-wrap: wrap; gap: 6px; }
+.cond-add > :first-child { flex: 1 1 100px; min-width: 0; }
 .cond-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .cond-chips:not(:empty) { margin-bottom: 6px; }
 .cond-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 2px 1px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--hover); font-size: 13px; }

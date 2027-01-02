@@ -671,6 +671,8 @@ Telegram boti IRMOQ'ning özida, özbekça va rusça (loyiha qarori, 2027-01-01)
 - [x] O235 (2027-01-02). Örtaça. `[Opus 5.6, medium]` WebView2 oynasi tayyor bölmasdan yopilsa yoki oçilmasa dastur yiqilmaydi: `webview2.Open`
   (`internal/webview2/window_webview.go`), standalone va launcher şundan foydalanadi. `TestUI_OnOpenOnce` va `TestUI_OnOpen` vaqtga boğliq emas: on_open
   javobini testning özi uşlaydi (`holdOpen`). Testlar: `TestOpen*` (`-tags webview`), `TestUsableEngine`.
+- [x] O242. (2027-01-02) Hisobot otborida şartli maydon (`.filter-cond`) keng ekranda ustunni behuda kamaytirardi, telefonda qiymatga 18-49 px qoldirardi:
+  `fitColumns` kenglikni har maydon uçun alohida hisoblaydi, tor joyda şart va qiymat qatorga bölinadi; `TestUI_NarrowColumns` endi siğadigan eng köp ustunni talab qiladi.
 - [x] O214. (2027-01-02) Örtaça. `[Sonnet 5.6, high]` Gemini va OpenAI-mos xizmat bir lahza band bölsa, foydalanuvçi darhol xato körardi, agent
   tsiklining bajarilgan qadamlari ham yöqolardi; Claude'da SDK özi takrorlaydi. Bajarildi: `internal/llm/retry.go` (`postJSON`), ikkala protokol
   şundan foydalanadi. Testlar: `TestRetry_*`, `TestRetryDelay`.
