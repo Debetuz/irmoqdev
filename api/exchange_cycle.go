@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"maps"
 	"slices"
 
@@ -56,7 +57,11 @@ func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metad
 			if err := tx.Update(storage.WithChangeEcho(ctx, map[string]bool{id: true}), table, id, map[string]any{metadata.HierarchyParent: nil}, recordVersion(g)); err != nil {
 				return nil, fmt.Errorf("Catalog.%s %s: %w", name, id, err)
 			}
-			m, err := s.newMet(node, now, was, 0, recordVersion(g))
+			mark, err := cycleMark(ctx, rd, node, msg, parent, id)
+			if err != nil {
+				return nil, err
+			}
+			m, err := s.newMet(node, now, was, 0, mark)
 			if err != nil {
 				return nil, err
 			}
@@ -68,6 +73,36 @@ func (s *Server) breakGroupCycles(ctx context.Context, tx storage.Tx, reg *metad
 		}
 	}
 	return mets, nil
+}
+
+// cycleMark - ikkala bazada bir xil çiqadigan aylana raqami: undagi har guruhning oxirgi tahriri qaysi bazada bölsa, öşa yerdagi
+// raqami (xabarda kelgani - yuboruvçiniki, qolgani - şu bazaniki). Aylanani ikkala baza alohida yeçişi mumkin,
+// yozuv versiyasi esa ularda har xil (bir bazada guruh ikki marta tahrirlangan): u bilan bitta uçraşuv ikki yozuv bölib çiqardi (O239).
+func cycleMark(ctx context.Context, rd storage.TxReader, node *exNode, msg *exMessage, parent map[string]string, id string) (int64, error) {
+	edits := map[string]int64{}
+	for _, o := range msg.Objects {
+		if o.Seq != nil && *o.Seq > 0 { // 0 - yuboruvçining öz tahriri yöq, mazmunni undan oldin şu baza bergan
+			edits[o.ID] = *o.Seq
+		}
+	}
+	sum := fnv.New64a()
+	for at := id; ; {
+		seq, came := edits[at]
+		if !came {
+			recs, err := rd.Find(ctx, storage.Query{Table: storage.ChangesTable, OrderBy: []string{"seq"}, OrderDesc: true, Limit: 1, Where: []storage.Condition{
+				{Column: "object_id", Op: storage.OpEq, Value: at}, {Column: "origin", Op: storage.OpNeq, Value: node.Code}}})
+			if err != nil {
+				return 0, err
+			}
+			if len(recs) > 0 {
+				seq, _ = recs[0].Fields["seq"].(int64)
+			}
+		}
+		fmt.Fprintln(sum, at, seq)
+		if at = parent[at]; at == id {
+			return int64(sum.Sum64()), nil
+		}
+	}
 }
 
 // planTrees - rejadagi guruhli maʼlumotnomalar.

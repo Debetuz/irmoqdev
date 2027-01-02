@@ -82,6 +82,48 @@ func runExchangeGroupCycle(t *testing.T, pair func() (*httptest.Server, *httptes
 	}
 }
 
+// Ikkala baza xabarini bir-birinikini qabul qilmasdan oldin tuzgan: aylanani ikkalasi ham özi yeçadi, uçraşuv yozuvi esa bitta
+// qoladi. Guruh bitta bazada ikki marta tahrirlangan, demak yozuvning versiyasi bazalarda har xil (O239).
+func TestExchangeCycle_BothRepair(t *testing.T) {
+	onExchangeBasesWith(t, func(fs fstest.MapFS) {
+		fs["catalogs/items.yaml"] = rvFile("kind: catalog\nname: Items\nhierarchical: true\nattributes:\n  - {name: title, type: string, length: 50}\n")
+		fs["exchange/branches.yaml"] = rvFile("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Items]\n")
+	}, func(t *testing.T, hq, br *repostEnv) {
+		g1 := hq.create("catalogs/Items", map[string]any{"title": "G1", "is_group": true})
+		g2 := hq.create("catalogs/Items", map[string]any{"title": "G2", "is_group": true})
+		send(hq, br)
+		send(br, hq)
+		move := func(e *repostEnv, id, title string, parent any) {
+			t.Helper()
+			e.ok("PUT", "catalogs/Items/"+id, map[string]any{"version": e.ok("GET", "catalogs/Items/"+id, nil)["version"], "title": title, "is_group": true, "parent": parent})
+		}
+		for round := 1; round <= 2; round++ { // ikkinçi aylana - yangi uçraşuv
+			move(hq, g1, "G1 tahrir", nil)
+			move(hq, g1, "G1", g2)
+			move(br, g2, "G2", g1)
+			fromHQ, fromBR := hq.ok("GET", "exchange/Branches/nodes/B1/export", nil), br.ok("GET", "exchange/Branches/nodes/HQ/export", nil)
+			br.ok("POST", "exchange/Branches/nodes/HQ/import", fromHQ)
+			hq.ok("POST", "exchange/Branches/nodes/B1/import", fromBR)
+			for range 2 {
+				send(hq, br)
+				send(br, hq)
+			}
+			for _, e := range []*repostEnv{hq, br} {
+				if a, b := e.ok("GET", "catalogs/Items/"+g1, nil), e.ok("GET", "catalogs/Items/"+g2, nil); a["parent"] != nil || b["parent"] != g1 {
+					t.Errorf("%s: G1 yuqorida, G2 uning içida kutilgan: %v, %v", e.node(), a["parent"], b["parent"])
+				}
+				plans, _ := e.ok("GET", "exchange", nil)["plans"].([]any)
+				if mets, _ := plans[0].(map[string]any)["met"].([]any); len(mets) != round {
+					t.Errorf("%s, %d-aylana: %d ta uçraşuv yozuvi: %v", e.node(), round, len(mets), mets)
+				}
+			}
+			move(br, g2, "G2", nil) // boşlang'iç holat
+			send(br, hq)
+			send(hq, br)
+		}
+	})
+}
+
 func TestGroupCycles(t *testing.T) {
 	got := groupCycles(map[string]string{"a": "", "b": "a", "d": "c", "c": "e", "e": "d", "f": "c", "h": "h", "x": "yöq"})
 	if !slices.Equal(got, []string{"c", "h"}) {

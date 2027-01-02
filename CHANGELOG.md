@@ -25,6 +25,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Dastur fayliga va konfiguratsiya versiyasiga havola (symlink) orqali begona fayl tuşib qolmaydi (O238).** Sxema papkasidagi oddiy nomli havola parollar fayliga
   yoki papkadan taşqariga olib borsa, mazmuni `.exe` içiga kirib ketardi. Endi `irmoq pack` bunday havolani aniq xato bilan rad etadi, Konfigurator tarixi esa uni
   olmaydi. Papkaning öz fayliga olib boradigan havola avvalgidek işlaydi. Testlar: `TestPack_Links`, `TestHistoryFiles_Links` (Linux'da).
+- **Ikki baza bir xil guruhlar aylanasini bir paytda tuzatsa, uçraşgan tahrirlar röyxatida bitta yozuv qoladi (O239).** Ikkala baza xabarini oldindan tuzib
+  qöygan va guruh bittasida ikki marta tahrirlangan bölsa, bitta voqea ikki marta körinardi. Test: `TestExchangeCycle_BothRepair`.
 
 ## 0.72.1 (2027-01-02)
 
