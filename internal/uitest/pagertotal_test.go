@@ -11,9 +11,10 @@ func TestUI_PagerTotal(t *testing.T) {
 	for i := range 43 { // savdoApp dagi ikkitasi bilan 45
 		a.create("/catalogs/Counterparties", map[string]any{"title": fmt.Sprintf("Mijoz %02d", i), "tin": fmt.Sprint(200000000 + i)})
 	}
+	var sales []string
 	for range 21 {
-		a.create("/documents/Sale", map[string]any{"header": map[string]any{"customer": r.customer, "warehouse": r.warehouse, "date": "2026-01-10T09:00:00Z"},
-			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": "1", "price": "25000.00", "amount": "25000.00"}}}})
+		sales = append(sales, a.create("/documents/Sale", map[string]any{"header": map[string]any{"customer": r.customer, "warehouse": r.warehouse, "date": "2026-01-10T09:00:00Z"},
+			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": "1", "price": "25000.00", "amount": "25000.00"}}}}))
 	}
 	p := savdoPage(t, a)
 	p.open("/#/catalog/Items")
@@ -48,4 +49,17 @@ func TestUI_PagerTotal(t *testing.T) {
 
 	p.open("/#/document/Sale")
 	info("hujjat jami", 2, 21)
+	// Havoladagi qatʼiy şart: röyxatda belgilangan qoralamalar ham bor, son ularsiz emas.
+	for _, id := range sales[:5] {
+		a.call("POST", "/documents/Sale/"+id+"/deletion-mark", map[string]any{"deleted": true}, nil)
+	}
+	for _, c := range []struct {
+		link string
+		n    int
+	}{{"posted=false", 21}, {"only_deleted=false", 21}, {"only_deleted=0&posted=0", 21}} {
+		p.open("/#/document/Sale?" + c.link)
+		info(c.link, 2, c.n)
+		p.click("oxirgi sahifa", edge("pager.last"))
+		rows(c.link+": oxirgi sahifa", 2, 1)
+	}
 }

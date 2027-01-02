@@ -4945,6 +4945,16 @@ function groupSettle(doc, pkey, rows) {
   return gr;
 }
 
+// listedCount - sanagiçlardan şu sörovli röyxatda körinadiganlari. Bayroq server öqigandek: 1, t yoki true. Belgilangan hujjat
+// doim ötkazilmagan.
+function listedCount(q, counts) {
+  const on = (k) => /^(1|t|true)$/i.test(q.get(k) || "");
+  const posted = on("posted");
+  if (on("only_deleted")) return posted ? 0 : counts.deleted;
+  const marked = on("include_deleted") && !posted ? counts.deleted : 0;
+  return (posted ? counts.posted : q.has("posted") ? counts.draft : counts.total) + marked;
+}
+
 async function documentList(name) {
   const doc = metaOf("documents", name);
   const pkey = `document/${name}`;
@@ -4953,12 +4963,12 @@ async function documentList(name) {
   const cextra = { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx };
   delete cextra.posted;
   delete cextra.only_deleted;
+  const listQ = pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx, ...sortExtra(pkey) } });
   const [all, counts] = await Promise.all([
-    api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx, ...sortExtra(pkey) } })}`),
+    api("GET", `/api/v1/documents/${enc(name)}${listQ}`),
     api("GET", `/api/v1/documents/${enc(name)}/counts?${new URLSearchParams(cextra)}`).catch(() => null),
   ]);
-  const listed = { ...docListExtra(doc, pkey), ...fx }; // sanagiçlardan şu röyxatda körinadiganlari
-  const total = counts && (() => (listed.only_deleted ? counts.deleted : listed.posted === "true" ? counts.posted : listed.posted === "false" ? counts.draft : counts.total + (showMarked(pkey) ? counts.deleted : 0)));
+  const total = counts && (() => listedCount(new URLSearchParams(listQ), counts));
   const refs = await preloadRefs(doc.header, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return documentList(name); } // sahifa bo'shab qoldi
   const rows = pageRows(all); // eng yangisi tepada (order=desc) yoki sxemaning order_by tartibi (B65)
