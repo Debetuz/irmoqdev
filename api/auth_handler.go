@@ -450,7 +450,12 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !p.Admin {
-			if id := r.PathValue("id"); id != "" && !s.checkRowAccess(r.Context(), p, needFor(r), id) {
+			ok, err := s.checkRowAccess(r.Context(), p, needFor(r), r.PathValue("id"))
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			if !ok {
 				writeJSON(w, http.StatusNotFound, map[string]string{"error": "topilmadi", "code": "not_found"})
 				return
 			}

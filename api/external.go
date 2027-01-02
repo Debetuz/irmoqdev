@@ -408,12 +408,15 @@ func (s *Server) handleExternalGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	header, _, err := s.fetchDocument(r.Context(), doc, id)
+	st, err := s.loadExternal(r.Context(), doc.Name, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	st, err := s.loadExternal(r.Context(), doc.Name, id)
+	header, _, err := s.fetchDocument(r.Context(), doc, id) // oxirgi öqiş: qator doirasi aynan shu maydonlarda
+	if err == nil {
+		err = rowReadable(r, metadata.PermDocuments, doc.Name, header.Fields)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

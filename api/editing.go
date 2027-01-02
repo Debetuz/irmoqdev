@@ -1,11 +1,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Kim tahrirlayapti (2026-12-26, 0.59, soliştirmadagi D6). Ikki kişi bitta hujjatni oçib özgartirsa, ikkinçisi buni faqat
@@ -75,9 +78,41 @@ func (h *liveHub) tellEditors(doc, id string, except tabKey) {
 			continue
 		}
 		b, err := json.Marshal(map[string]any{"document": doc, "id": id, "editors": h.editors(doc, id, s.key), "rev": h.editRev})
-		if err == nil {
-			s.send(editingEvent, b)
+		if err != nil {
+			continue
 		}
+		var allowed func() bool
+		if h.rowGuard != nil {
+			allowed = h.rowGuard(s.p, doc, id)
+		}
+		if allowed == nil {
+			s.send(editingEvent, b)
+			continue
+		}
+		go func() { // forma oçilgandan keyin hujjat boşqa doiraga ötgan bölişi mumkin; keçikkan eski xabarni UI rev böyiça taşlaydi
+			if !allowed() {
+				return
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if _, open := h.subs[s]; open {
+				s.send(editingEvent, b)
+			}
+		}()
+	}
+}
+
+// liveRowGuard - liveHub.rowGuard: huquq formani oçgandagidek (POST .../editing - yoziş).
+func (s *Server) liveRowGuard(p *principal, doc, id string) func() bool {
+	need := routeNeed{group: metadata.PermDocuments, object: doc, action: metadata.ActionWrite}
+	if p == nil || p.scope(need.group, doc, need.action).unrestricted {
+		return nil
+	}
+	return func() bool {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		ok, err := s.checkRowAccess(ctx, p, need, id)
+		return ok && err == nil
 	}
 }
 

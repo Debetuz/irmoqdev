@@ -180,6 +180,15 @@ func (s *Server) handleApprovalGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// Izohlar hujjatdan keyin, alohida öqildi: şu orada hujjat boşqa doiraga ötgan bölsa, yangi doiradagi izoh berilmaydi.
+	ok, err = s.checkRowAccess(r.Context(), principalOf(r), routeNeed{group: metadata.PermDocuments, object: doc.Name, action: metadata.ActionRead}, id)
+	if err == nil && !ok {
+		err = errRowClosed
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, s.approvalJSON(r, doc, st))
 }
 
@@ -387,11 +396,8 @@ func (s *Server) handleApprovalsMine(w http.ResponseWriter, r *http.Request) {
 		if st.SubmittedAt != nil {
 			item["submitted_at"] = *st.SubmittedAt
 		}
-		if !s.checkRowAccess(r.Context(), p, routeNeed{group: metadata.PermDocuments, object: docName, action: metadata.ActionRead}, id) {
-			continue
-		}
 		header, sections, err := s.fetchDocument(r.Context(), doc, id)
-		if err != nil {
+		if err != nil || rowReadable(r, metadata.PermDocuments, docName, header.Fields) != nil {
 			continue // o'chirilgan yoki ko'rinmaydigan
 		}
 		if print, err := approvalPrint(doc, header.Fields, sections); err != nil || st.bind(print, doc.Approval.RequireForPost) {

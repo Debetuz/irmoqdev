@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya
+
+**Tuzatildi**
+
+- **Boşqa bölimga ötgan hujjatning maʼlumoti eski bölim xodimiga çiqib qolmaydi (O233).** Ruxsat tekşirilib, javob tayyorlanayotgan lahzada hujjat boşqa
+  doiraga ötsa, kelişuv izohlari va taşqi tizim natijasi baribir berilardi. «Hozir falonçi tahrirlamoqda» xabari esa formani oldinroq oçgan odamga
+  hujjat ötgandan keyin ham kelaverardi. Baza ruxsatni öqişda xato bersa, sörov endi bajarilmaydi. Testlar: `TestRowMoved_*`.
+
 ## 0.72.1 (2027-01-02)
 
 **Tuzatildi**

@@ -119,6 +119,8 @@ type liveHub struct {
 	subs map[*liveSub]struct{}
 	// who - token egasining hozirgi huquqi (liveaccess.go); nil - tekşiruvsiz.
 	who func() func(token string) (*principal, bool)
+	// rowGuard - hujjat hali şu odamning doirasidami degan tekşiruv (bazadan öqiydi, h.mu siz çaqiriladi); nil - qator çeklovi yöq.
+	rowGuard func(p *principal, doc, id string) func() bool
 	// Oçiq formalar (editing.go).
 	forms   map[tabKey]*tabForm
 	editRev uint64

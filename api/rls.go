@@ -214,24 +214,28 @@ func (s *Server) canonicalName(group, name string) string {
 	return name
 }
 
-// checkRowAccess — id'li marshrutlar uchun (withAuth): yozuv doirada bo'lmasa false (javob — 404).
-func (s *Server) checkRowAccess(ctx context.Context, p *principal, need routeNeed, id string) bool {
+// checkRowAccess - id'li marshrutlar uchun (withAuth): yozuv doirada bo'lmasa false (javob - 404). Yozuv öqilmasa - xato: handler
+// uni özi öqimasligi mumkin (tahrir belgisi), "ruxsat bor" deb ötkazib bölmaydi.
+func (s *Server) checkRowAccess(ctx context.Context, p *principal, need routeNeed, id string) (bool, error) {
 	if id == "" || (need.group != metadata.PermCatalogs && need.group != metadata.PermDocuments) {
-		return true
+		return true, nil
 	}
 	obj := s.canonicalName(need.group, need.object)
 	sc := p.scope(need.group, obj, need.action)
 	if sc.unrestricted {
-		return true
+		return true, nil
 	}
 	recs, err := s.Store.Find(ctx, storage.Query{
 		Table: rowGroupTable(need.group, obj),
 		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
 	})
-	if err != nil || len(recs) == 0 {
-		return true // mavjud emas — handler o'zi aniq xato beradi
+	if err != nil {
+		return false, fmt.Errorf("qator ruxsati: %w", err)
 	}
-	return sc.matches(recs[0].Fields)
+	if len(recs) == 0 {
+		return true, nil // mavjud emas - handler o'zi aniq xato beradi
+	}
+	return sc.matches(recs[0].Fields), nil
 }
 
 // errRowClosed - yozuv foydalanuvçi doirasida emas: javob withAuth'dagi "topilmadi" bilan bir xil maʼnoda.

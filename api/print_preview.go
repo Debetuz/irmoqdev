@@ -204,7 +204,11 @@ func (s *Server) printAllowed(r *http.Request, o *metadata.PrintOwner, id string
 	if !p.can(o.Group, o.Name, metadata.ActionRead) {
 		return fmt.Errorf("%w: %s - bu foydalanuvçida öqiş huquqi yöq", errForbidden, o.Label)
 	}
-	if !s.checkRowAccess(r.Context(), p, routeNeed{group: o.Group, object: o.Name, action: metadata.ActionRead}, id) {
+	ok, err := s.checkRowAccess(r.Context(), p, routeNeed{group: o.Group, object: o.Name, action: metadata.ActionRead}, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return fmt.Errorf("%w: %s, id=%s", storage.ErrNotFound, o.Label, id)
 	}
 	return nil

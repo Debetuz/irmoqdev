@@ -224,7 +224,7 @@ func (s *Server) reg() *metadata.SchemaRegistry {
 // NewServer — yangi Server yaratadi.
 func NewServer(reg *metadata.SchemaRegistry, store storage.Engine) *Server {
 	s := &Server{Reg: reg, Store: store}
-	s.live.who = s.liveWho
+	s.live.who, s.live.rowGuard = s.liveWho, s.liveRowGuard
 	return s
 }
 
